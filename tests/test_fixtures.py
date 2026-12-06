@@ -59,8 +59,21 @@ def test_gap_is_model_minus_market_in_points(conn):
 def test_predictions_are_saved_once(conn):
     fixture_rows(conn, TODAY)
     fixture_rows(conn, TODAY)
-    # 3 fixtures have a model (the league with no history has none)
-    assert conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] == 3
+    # Only fixtures where both teams have history are saved: Strong v Weak and Mid1 v Mid2.
+    # The league with no history has no model; "Newly Promoted" is an unseen team (see next test).
+    assert conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] == 2
+
+
+def test_unseen_team_is_flagged_and_its_prediction_is_not_saved(conn):
+    # A misspelt name looks exactly like a newly promoted team, so we must never save it as a real prediction.
+    conn.execute("INSERT INTO fixtures VALUES ('2025-06-03','15:00','E0','Strongg','Weak',1.5,4.2,7.0)")
+    rows = fixture_rows(conn, TODAY)
+    typo = next(r for r in rows if r["home"] == "Strongg")
+    assert typo["unseen"] == ["Strongg"] and typo["p_h"] is not None  # still shown, with a flag
+    known = next(r for r in rows if r["home"] == "Strong")
+    assert known["unseen"] == []
+    saved = conn.execute("SELECT home FROM predictions").fetchall()
+    assert "Strongg" not in {r["home"] for r in saved}
 
 
 def test_team_form_is_last_five_most_recent_first(conn):

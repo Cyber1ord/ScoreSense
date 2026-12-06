@@ -29,13 +29,15 @@ def fixture_rows(conn, today: str) -> list:
         model = models[f["league"]]
         mk = markets(model.score_grid(f["home"], f["away"])) if model else None
         row["markets"] = mk
+        # teams the model has never seen get a starting estimate; a misspelt name looks the same
+        row["unseen"] = [t for t in (f["home"], f["away"]) if t not in model.index] if model else []
         row["p_h"], row["p_d"], row["p_a"] = (mk["h"], mk["d"], mk["a"]) if mk else (None, None, None)
         if all(f[k] is not None for k in ("odds_h", "odds_d", "odds_a")):
             row["m_h"], row["m_d"], row["m_a"] = remove_margin(f["odds_h"], f["odds_d"], f["odds_a"])
         else:
             row["m_h"] = row["m_d"] = row["m_a"] = None
         row["gap_h"] = (row["p_h"] - row["m_h"]) * 100 if mk and row["m_h"] is not None else None
-        if mk:
+        if mk and not row["unseen"]:  # never record a guess about an unknown team as a real prediction
             _save_prediction_once(conn, row)
         rows.append(row)
     conn.commit()

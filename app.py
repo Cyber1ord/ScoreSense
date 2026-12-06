@@ -80,7 +80,9 @@ for code in LEAGUES:
         c_time, c_match, c_bar, c_mkt = st.columns([1.2, 3, 4, 3])
         c_time.markdown(f"<span class='mut'>{r['date']}<br>{r['time']}</span>", unsafe_allow_html=True)
         c_match.markdown(f"**{r['home']}**<br>**{r['away']}**", unsafe_allow_html=True)
-        c_bar.markdown(bar(r["p_h"], r["p_d"], r["p_a"]), unsafe_allow_html=True)
+        note = (f"<br><span class='neg'>No history for {', '.join(r['unseen'])}: starting estimate. "
+                f"Check the spelling or press Refresh data.</span>") if r["unseen"] else ""
+        c_bar.markdown(bar(r["p_h"], r["p_d"], r["p_a"]) + note, unsafe_allow_html=True)
         if r["m_h"] is None:
             c_mkt.markdown("<span class='mut'>no market odds</span>", unsafe_allow_html=True)
         else:  # no gap when the league has no model data yet
