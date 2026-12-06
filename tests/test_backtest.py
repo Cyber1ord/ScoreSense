@@ -82,3 +82,17 @@ def test_cli_runs_end_to_end_on_a_database(tmp_path, capsys):
     main(["--db", path, "--league", "E0", "--start", str(df["date"].iloc[60].date()), "--min-train", "40"])
     printed = capsys.readouterr().out
     assert "logloss_model" in printed and "said" in printed
+
+
+def test_rest_signal_groups_by_rest_gap_and_averages_model_miss():
+    from scoresense.backtest import rest_signal
+    d = pd.Timestamp
+    matches = pd.DataFrame({"date": [d("2025-01-01"), d("2025-01-03"), d("2025-01-08"), d("2025-01-09")],
+                            "home": ["A", "C", "A", "D"], "away": ["B", "D", "C", "B"]})
+    result = pd.DataFrame({"date": [d("2025-01-08"), d("2025-01-09")], "home": ["A", "D"], "away": ["C", "B"],
+                           "p_h": [0.5, 0.4], "outcome": ["H", "A"]})
+    out = rest_signal(result, matches).set_index("group")
+    rested, tired, even = out.loc["home more rested"], out.loc["home more tired"], out.loc["about even"]
+    assert (rested["n"], tired["n"], even["n"]) == (1, 1, 0)
+    assert rested["miss"] == pytest.approx(0.5)   # home won, model said 0.5
+    assert tired["miss"] == pytest.approx(-0.4)   # home lost, model said 0.4

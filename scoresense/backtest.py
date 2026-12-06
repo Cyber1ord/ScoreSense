@@ -83,6 +83,29 @@ def calibration_table(df: pd.DataFrame, bins: int = 10) -> pd.DataFrame:
     return table.reset_index().sort_values("said").reset_index(drop=True)
 
 
+def rest_signal(result: pd.DataFrame, matches: pd.DataFrame) -> pd.DataFrame:
+    """Does the model still miss when one team is more rested? miss = home win (1/0) minus model's home chance.
+
+    Rest is counted from league games only (cups are not in our data). A mean miss far from 0
+    (compare with se) means rest may be worth adding to the model. Near 0 means the model already covers it.
+    """
+    both = pd.concat([matches[["date", "home"]].rename(columns={"home": "team"}),
+                      matches[["date", "away"]].rename(columns={"away": "team"})]).sort_values(["team", "date"])
+    both["rest"] = both.groupby("team")["date"].diff().dt.days
+    rest = {(t, d): r for t, d, r in zip(both["team"], both["date"], both["rest"])}
+    df = result.copy()
+    df["gap"] = [rest.get((h, d), np.nan) - rest.get((a, d), np.nan) for h, a, d in zip(df["home"], df["away"], df["date"])]
+    df = df.dropna(subset=["gap"])
+    df["miss"] = (df["outcome"] == "H").astype(float) - df["p_h"]
+    groups = {"home more tired": df["gap"] <= -2, "about even": df["gap"].abs() < 2, "home more rested": df["gap"] >= 2}
+    rows = []
+    for name, mask in groups.items():
+        part = df[mask]["miss"]
+        rows.append({"group": name, "n": len(part), "miss": part.mean() if len(part) else np.nan,
+                     "se": part.std(ddof=1) / np.sqrt(len(part)) if len(part) > 1 else np.nan})
+    return pd.DataFrame(rows)
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description="Walk-forward backtest of the football model")
     parser.add_argument("--db", default="scoresense.db")
@@ -100,6 +123,8 @@ def main(argv=None) -> None:
         print(f"{key}: {value:.4f}" if isinstance(value, float) else f"{key}: {value}")
     if not result.empty:
         print(calibration_table(result).to_string(index=False))
+        print("\nRest check (miss near 0 = model already handles rest):")
+        print(rest_signal(result, matches).to_string(index=False))
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ from datetime import datetime
 import pandas as pd
 
 from scoresense.backtest import remove_margin
+from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
 from scoresense.model import DixonColes, markets
 
 MODEL_VERSION = "dc-v1"
@@ -23,12 +24,15 @@ def fixture_rows(conn, today: str) -> list:
         history = _history(conn, league, today)
         models[league] = DixonColes().fit(history, as_of=pd.Timestamp(today)) if len(history) else None
 
+    tables = {lg: {t["team"]: t["pos"] for t in league_table(conn, lg, today)} for lg in models}
     rows = []
     for f in fixtures:
         row = {k: f[k] for k in ("date", "time", "league", "home", "away")}
         model = models[f["league"]]
         mk = markets(model.score_grid(f["home"], f["away"])) if model else None
         row["markets"] = mk
+        row["rest_h"], row["rest_a"] = rest_days(conn, f["home"], f["date"]), rest_days(conn, f["away"], f["date"])
+        row["pos_h"], row["pos_a"] = tables[f["league"]].get(f["home"]), tables[f["league"]].get(f["away"])
         # teams the model has never seen get a starting estimate; a misspelt name looks the same
         row["unseen"] = [t for t in (f["home"], f["away"]) if t not in model.index] if model else []
         row["p_h"], row["p_d"], row["p_a"] = (mk["h"], mk["d"], mk["a"]) if mk else (None, None, None)
@@ -52,15 +56,3 @@ def _save_prediction_once(conn, row: dict) -> None:
         conn.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)",
                      (datetime.now().isoformat(timespec="seconds"), row["date"], row["league"], row["home"],
                       row["away"], row["p_h"], row["p_d"], row["p_a"], MODEL_VERSION))
-
-
-def team_form(conn, team: str, today: str, n: int = 5) -> list:
-    """Last n results as 'W' / 'D' / 'L', most recent first."""
-    played = conn.execute(
-        "SELECT home, hg, ag FROM matches WHERE (home = ? OR away = ?) AND date < ? ORDER BY date DESC LIMIT ?",
-        (team, team, today, n)).fetchall()
-    out = []
-    for m in played:
-        mine, theirs = (m["hg"], m["ag"]) if m["home"] == team else (m["ag"], m["hg"])
-        out.append("W" if mine > theirs else "D" if mine == theirs else "L")
-    return out

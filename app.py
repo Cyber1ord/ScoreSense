@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from scoresense.db import connect, init_schema
+from scoresense.context import team_profile
 from scoresense.fixtures import fixture_rows, team_form
 from scoresense.loader import refresh
 
@@ -44,6 +45,12 @@ def gap_text(gap):
     return f'<span class="{"pos" if gap >= 0 else "neg"}">{gap:+.0f} pts vs market</span>'
 
 
+def tag(pos, rest):
+    """Small note beside a team name: table position and days of rest."""
+    bits = ([f"#{pos}"] if pos else []) + ([f"{rest}d rest"] if rest is not None else [])
+    return " · ".join(bits)
+
+
 def chips(form):
     return "".join(f'<span class="chip {c}">{c}</span>' for c in form) or '<span class="mut">no games</span>'
 
@@ -79,7 +86,9 @@ for code in LEAGUES:
     for r in league_rows:
         c_time, c_match, c_bar, c_mkt = st.columns([1.2, 3, 4, 3])
         c_time.markdown(f"<span class='mut'>{r['date']}<br>{r['time']}</span>", unsafe_allow_html=True)
-        c_match.markdown(f"**{r['home']}**<br>**{r['away']}**", unsafe_allow_html=True)
+        c_match.markdown(f"**{r['home']}** <span class='mut'>{tag(r['pos_h'], r['rest_h'])}</span>"
+                         f"<br>**{r['away']}** <span class='mut'>{tag(r['pos_a'], r['rest_a'])}</span>",
+                         unsafe_allow_html=True)
         note = (f"<br><span class='neg'>No history for {', '.join(r['unseen'])}: starting estimate. "
                 f"Check the spelling or press Refresh data.</span>") if r["unseen"] else ""
         c_bar.markdown(bar(r["p_h"], r["p_d"], r["p_a"]) + note, unsafe_allow_html=True)
@@ -112,12 +121,37 @@ if rows:
         ]
         st.dataframe(pd.DataFrame(
             [{"Market": n, "Model": pct(m), "Bookmaker": pct(b),
-              "Gap (pts)": "–" if b is None else f"{(m - b) * 100:+.0f}"} for n, m, b in table]),
-            hide_index=True, use_container_width=True)
+              "Gap (pts)": "–" if b is None else f"{(m - b) * 100:+.0f}"} for n, m, b in table]).set_index("Market"),
+            width="stretch")
         st.caption("Bookmaker chances have their margin removed. They sit beside the model and are never used by it.")
     f1, f2 = st.columns(2)
     f1.markdown(f"**{r['home']}** last 5<br>{chips(team_form(conn, r['home'], today))}", unsafe_allow_html=True)
     f2.markdown(f"**{r['away']}** last 5<br>{chips(team_form(conn, r['away'], today))}", unsafe_allow_html=True)
+
+st.divider()
+st.markdown("### Team profile")
+names = [r[0] for r in conn.execute("SELECT DISTINCT home FROM matches ORDER BY home")]
+if not names:
+    st.info("No teams yet. Press Refresh data.")
+else:
+    start = names.index(rows[pick]["home"]) if rows and rows[pick]["home"] in names else 0
+    team = st.selectbox("Team", names, index=start)
+    p = team_profile(conn, team, today)
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("League position", f"#{p['pos']}" if p["pos"] else "–")
+    k2.metric("Points / played", f"{p['pts']} / {p['played']}" if p["pos"] else "–")
+    k3.metric("Goal difference", f"{p['gd']:+d}" if p["gd"] is not None else "–")
+    k4.metric("Days since last game", p["rest_days"] if p["rest_days"] is not None else "–")
+    st.markdown(f"Last 5: {chips(p['form'])}", unsafe_allow_html=True)
+    split = pd.DataFrame([{"": s.title(), "W": p[s]["w"], "D": p[s]["d"], "L": p[s]["l"],
+                           "Goals for": p[s]["gf"], "Goals against": p[s]["ga"]} for s in ("home", "away")]).set_index("")
+    st.dataframe(split, width="stretch")
+    if p["next"]:
+        st.markdown("**Next games**")
+        for g in p["next"]:
+            st.markdown(f"{g['date']} {g['time']} · {'vs' if g['home'] else 'at'} {g['opponent']}")
+    else:
+        st.caption("No upcoming games in the data we hold. Injuries, lineups and news arrive in the next step.")
 
 st.divider()
 st.caption(DISCLAIMER)

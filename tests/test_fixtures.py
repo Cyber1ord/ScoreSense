@@ -83,3 +83,12 @@ def test_team_form_is_last_five_most_recent_first(conn):
                         "ORDER BY date DESC LIMIT 1").fetchone()
     mine, theirs = (last["hg"], last["ag"]) if last["home"] == "Strong" else (last["ag"], last["hg"])
     assert form[0] == ("W" if mine > theirs else "D" if mine == theirs else "L")
+
+
+def test_rows_carry_rest_days_and_table_position(conn):
+    rows = fixture_rows(conn, TODAY)
+    strong = next(r for r in rows if r["home"] == "Strong")
+    assert isinstance(strong["rest_h"], int) and strong["rest_h"] >= 1 and strong["rest_a"] >= 1
+    assert 1 <= strong["pos_h"] <= 20 and 1 <= strong["pos_a"] <= 20
+    spain = next(r for r in rows if r["league"] == "SP1")  # no history: values are empty, not errors
+    assert spain["rest_h"] is None and spain["pos_h"] is None
