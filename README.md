@@ -9,6 +9,15 @@ That workspace could not reach football-data.co.uk, so the download code is test
 files only. The first real download happens on your Mac. Numbers seen during the build came from
 simulated games, not real matches.
 
+## Quick start (Mac)
+
+1. Install Python 3.11 from python.org (once).
+2. Unzip this folder, then **right-click `Start ScoreSense.command` and choose Open** (the first time, macOS asks
+   to confirm because the file came from the internet). It sets everything up and opens the app in your browser.
+3. Click **Refresh data** in the app (needs internet).
+
+The manual steps below do the same thing by hand.
+
 ## Set up on your Intel Mac (macOS Monterey)
 
 1. Install Python 3.11 from python.org (the macOS installer).
