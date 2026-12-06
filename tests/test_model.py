@@ -1,26 +1,8 @@
-import numpy as np
 import pandas as pd
 import pytest
 
 from scoresense.model import DixonColes, markets
-
-TEAMS = {"Strong": 0.6, "Mid1": 0.0, "Mid2": 0.0, "Weak": -0.6}
-
-
-def simulate(rounds=12, seed=1, start="2025-01-01"):
-    """Fake league: every pair plays home and away each round; goals ~ Poisson."""
-    rng = np.random.default_rng(seed)
-    rows, day = [], pd.Timestamp(start)
-    for _ in range(rounds):
-        for h, sh in TEAMS.items():
-            for a, sa in TEAMS.items():
-                if h == a:
-                    continue
-                rows.append(dict(date=day, home=h, away=a,
-                                 hg=rng.poisson(np.exp(0.2 + 0.25 + sh - sa * 0.5)),
-                                 ag=rng.poisson(np.exp(0.2 + sa - sh * 0.5))))
-                day += pd.Timedelta(days=1)
-    return pd.DataFrame(rows)
+from tests.sim import simulate
 
 
 @pytest.fixture(scope="module")
