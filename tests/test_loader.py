@@ -1,0 +1,91 @@
+from datetime import date
+from pathlib import Path
+
+from scoresense.db import connect, init_schema
+from scoresense.loader import (
+    canonical, default_seasons, parse_fixtures_csv, parse_results_csv, refresh,
+)
+
+DATA = Path(__file__).parent / "data"
+RESULTS = (DATA / "E0_sample.csv").read_text()
+FIXTURES = (DATA / "fixtures_sample.csv").read_text()
+
+
+def fake_fetch(url: str) -> str:
+    return FIXTURES if url.endswith("fixtures.csv") else RESULTS
+
+
+def fresh_conn():
+    conn = connect(":memory:")
+    init_schema(conn)
+    return conn
+
+
+def test_parse_results_skips_blank_and_unscored_rows():
+    rows = parse_results_csv(RESULTS, "E0", "2526")
+    assert len(rows) == 29  # 30 data rows - 1 postponed (no score); blank line ignored
+    assert sum(r["odds_h"] is None for r in rows) == 1  # the row with no odds is kept
+    assert rows[0]["date"][:4] == "2025" and "-" in rows[0]["date"]  # ISO date
+
+
+def test_parse_results_prefers_PSC_then_AvgC_then_B365_odds():
+    rows = parse_results_csv(RESULTS, "E0", "2526")
+    srcs = [r["odds_src"] for r in rows]
+    assert srcs.count("PSC") == 26
+    assert srcs.count("AvgC") == 1
+    assert srcs.count("B365") == 1
+    assert srcs.count(None) == 1
+
+
+def test_parse_fixtures_reads_teams_and_prefers_ps_odds():
+    rows = parse_fixtures_csv(FIXTURES)
+    assert [r["home"] for r in rows] == ["Arsenal", "Man City", "Promoted FC"]
+    assert rows[0]["odds_h"] == 1.95  # PS odds win over B365
+    assert rows[1]["odds_h"] == 1.8   # PS blank, falls back to B365
+
+
+def test_canonical_uses_alias_table():
+    conn = fresh_conn()
+    conn.execute("INSERT INTO aliases VALUES ('Man Utd', 'Man United')")
+    assert canonical(conn, "Man Utd") == "Man United"
+    assert canonical(conn, "Arsenal") == "Arsenal"
+
+
+def test_default_seasons_last_five():
+    assert default_seasons(date(2026, 12, 6)) == ("2223", "2324", "2425", "2526", "2627")
+    assert default_seasons(date(2026, 3, 1))[-1] == "2526"  # spring belongs to the season that began last summer
+
+
+def test_refresh_reports_unknown_fixture_team():
+    conn = fresh_conn()
+    report = refresh(conn, leagues=("E0",), seasons=("2526",), fetch=fake_fetch)
+    assert report.unknown_names == ["Promoted FC"]
+    assert report.rows_added > 0
+    assert conn.execute("SELECT COUNT(*) FROM fixtures").fetchone()[0] == 3  # not dropped
+
+
+def test_refresh_applies_alias_before_matching_names():
+    conn = fresh_conn()
+    conn.execute("INSERT INTO aliases VALUES ('Promoted FC', 'Tottenham')")
+    report = refresh(conn, leagues=("E0",), seasons=("2526",), fetch=fake_fetch)
+    assert report.unknown_names == []
+
+
+def test_refresh_is_idempotent():
+    conn = fresh_conn()
+    refresh(conn, leagues=("E0",), seasons=("2526",), fetch=fake_fetch)
+    again = refresh(conn, leagues=("E0",), seasons=("2526",), fetch=fake_fetch)
+    assert again.rows_added == 0
+
+
+def test_refresh_collects_errors_without_raising():
+    conn = fresh_conn()
+
+    def flaky(url: str) -> str:
+        if url.endswith("fixtures.csv"):
+            raise RuntimeError("network down")
+        return RESULTS
+
+    report = refresh(conn, leagues=("E0",), seasons=("2526",), fetch=flaky)
+    assert len(report.errors) == 1
+    assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 29
