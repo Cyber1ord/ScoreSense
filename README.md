@@ -1,3 +1,55 @@
 # ScoreSense (working name)
 
-Football prediction app. Setup notes are added at the end of stage 1.
+Football predictions for the Premier League, La Liga, Bundesliga and Serie A.
+It learns team strength from past results, gives win/draw/loss chances and other markets,
+and shows them beside the bookmaker's odds. It never promises wins.
+
+**Honest status (stage 1):** built and tested in a cloud workspace, never run on a Mac.
+That workspace could not reach football-data.co.uk, so the download code is tested with sample
+files only. The first real download happens on your Mac. Numbers seen during the build came from
+simulated games, not real matches.
+
+## Set up on your Intel Mac (macOS Monterey)
+
+1. Install Python 3.11 from python.org (the macOS installer).
+2. Open Terminal and go to this folder: `cd path/to/sports-prediction-app`
+3. Make a private Python space and install the tools:
+   ```
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+   If `pip` shows an error, copy the error text and send it to Claude. Some newest versions may not exist for older Macs.
+4. Start the app: `streamlit run app.py`
+5. Click **Refresh data** (needs internet). The first refresh downloads 5 seasons for 4 leagues.
+   After that the app works offline. Upcoming fixtures come from the site's `fixtures.csv`, which
+   only lists the next week or so of games.
+
+## Test the model on past seasons
+
+After one Refresh:
+
+```
+python -m scoresense.backtest --league E0 --start 2024-08-01
+```
+
+It replays each week using only what was known before that week and prints log loss, Brier score
+and a calibration table, next to the bookmaker's closing odds. Close to the bookmaker is good.
+Beating the bookmaker is rare. A model that says 70% should be right about 70% of the time.
+
+## Run the tests
+
+```
+python -m pytest
+```
+
+## Where things are
+
+- `scoresense/loader.py` downloads and reads football-data.co.uk files
+- `scoresense/model.py` the Dixon-Coles model and the markets
+- `scoresense/backtest.py` the week-by-week test
+- `scoresense/fixtures.py` upcoming fixtures with model vs market
+- `app.py` the screen
+
+Not built yet (later stages): basketball, live mode, Sources setup page, team profiles,
+confidence tiers, track-record page.
