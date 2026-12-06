@@ -1,6 +1,9 @@
+*.db
+*.spec
+.buildenv/
+.pytest_cache/
 .superpowers/
 .venv/
-*.db
 __pycache__/
-.pytest_cache/
+build/
 dist/

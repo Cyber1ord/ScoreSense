@@ -63,7 +63,8 @@ python -m pytest
 Not built yet (later stages): basketball, live mode, Sources setup page, team profiles,
 confidence tiers, track-record page.
 
-## Mac app
+## Mac app (own window, no browser)
 
-`python tools/build_app.py` builds `dist/ScoreSense-Mac.zip` (a `ScoreSense.app` for Intel Macs, macOS 12+).
-First launch sets up its own Python packages; data lives in `~/Library/Application Support/ScoreSense`.
+Double-click `Build ScoreSense App.command` once (right-click > Open the first time). It builds `ScoreSense.app` on your Mac,
+checks it starts, installs it in Applications and saves `ScoreSense.dmg` on the Desktop. After that, open ScoreSense like any app.
+Data and log live in `~/Library/Application Support/ScoreSense`. Needs Python 3.9+ only for the one-time build.
