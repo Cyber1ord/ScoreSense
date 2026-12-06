@@ -21,6 +21,11 @@ st.markdown("""<style>
 .bar div{display:flex;align-items:center;justify-content:center;color:#141414}
 .h{background:#ffd400}.d{background:#8c8c8c}.a{background:#e6e6e6}
 .mut{color:#a0a0a0;font-size:12px}.pos{color:#ffd400;font-weight:700}.neg{color:#c8c8c8;font-weight:700}
+.mt{width:100%;border-collapse:collapse;font-size:13px}
+.mt th{color:#a0a0a0;font-weight:600;text-align:center;padding:4px 6px;border-bottom:1px solid #3a3a3a}
+.mt td{text-align:center;padding:6px;border-bottom:1px solid #2a2a2a;vertical-align:middle}
+.mt td:nth-child(2),.mt th:nth-child(2){text-align:left}
+.mt td.top{background:#ffd400;color:#141414;font-weight:700;border-radius:4px}
 .chip{display:inline-block;width:22px;height:22px;border-radius:5px;text-align:center;line-height:22px;
  font-weight:700;font-size:11px;margin-right:3px;color:#141414}
 .W{background:#ffd400}.D{background:#8c8c8c}.L{background:#e5534b}
@@ -78,55 +83,43 @@ rows = st.session_state.rows
 if not rows:
     st.info("No upcoming fixtures yet. Press Refresh data (needs internet).")
 
+COLS = [("1", "h"), ("X", "d"), ("2", "a"), ("1X", "dc_1x"), ("12", "dc_12"), ("X2", "dc_x2"),
+        ("DNB 1", "dnb_h"), ("DNB 2", "dnb_a"), ("O2.5", "over25"), ("BTTS", "btts")]
+
+
+def match_row(r):
+    """One table row: time, teams, every market chance, and the gap on the model's top pick."""
+    mk = r["markets"]
+    warn = " ⚠" if r["unseen"] else ""
+    teams = (f"<b>{r['home']}</b>{warn} <span class='mut'>{tag(r['pos_h'], r['rest_h'])}</span><br>"
+             f"<b>{r['away']}</b> <span class='mut'>{tag(r['pos_a'], r['rest_a'])}</span>")
+    cells = f"<td class='mut'>{r['date'][5:]}<br>{r['time']}</td><td>{teams}</td>"
+    if mk is None:
+        return f"<tr>{cells}<td colspan='{len(COLS) + 1}' class='mut'>No model data yet. Press Refresh data.</td></tr>"
+    best = max("hda", key=lambda k: mk[k])  # top of 1 / X / 2
+    for label, key in COLS:
+        cells += f"<td class='{'top' if key == best else ''}'>{pct(mk[key])}</td>"
+    mkt = {"h": r["m_h"], "d": r["m_d"], "a": r["m_a"]}[best]
+    gap = None if mkt is None else (mk[best] - mkt) * 100
+    cells += f"<td>{'<span class=mut>no odds</span>' if gap is None else gap_text(gap)}</td>"
+    return f"<tr>{cells}</tr>"
+
+
 for code in LEAGUES:
     league_rows = [r for r in rows if r["league"] == code]
     if not league_rows:
         continue
     st.subheader(LEAGUES[code])
-    for r in league_rows:
-        c_time, c_match, c_bar, c_mkt = st.columns([1.2, 3, 4, 3])
-        c_time.markdown(f"<span class='mut'>{r['date']}<br>{r['time']}</span>", unsafe_allow_html=True)
-        c_match.markdown(f"**{r['home']}** <span class='mut'>{tag(r['pos_h'], r['rest_h'])}</span>"
-                         f"<br>**{r['away']}** <span class='mut'>{tag(r['pos_a'], r['rest_a'])}</span>",
-                         unsafe_allow_html=True)
-        note = (f"<br><span class='neg'>No history for {', '.join(r['unseen'])}: starting estimate. "
-                f"Check the spelling or press Refresh data.</span>") if r["unseen"] else ""
-        c_bar.markdown(bar(r["p_h"], r["p_d"], r["p_a"]) + note, unsafe_allow_html=True)
-        if r["m_h"] is None:
-            c_mkt.markdown("<span class='mut'>no market odds</span>", unsafe_allow_html=True)
-        else:  # no gap when the league has no model data yet
-            c_mkt.markdown(f"<span class='mut'>Market: {pct(r['m_h'])} home</span><br>"
-                           f"{gap_text(r['gap_h']) if r['gap_h'] is not None else ''}", unsafe_allow_html=True)
+    head = "".join(f"<th>{label}</th>" for label, _ in COLS)
+    st.markdown(f"<table class='mt'><tr><th>When</th><th>Match</th>{head}<th>Top pick vs market</th></tr>"
+                + "".join(match_row(r) for r in league_rows) + "</table>", unsafe_allow_html=True)
+    if any(r["unseen"] for r in league_rows):
+        st.caption("⚠ No history for a team in that match: starting estimate only. Check the spelling or press Refresh data.")
 
-if rows:
-    st.divider()
-    pick = st.selectbox("Open a match", range(len(rows)),
-                        format_func=lambda i: f"{rows[i]['home']} v {rows[i]['away']}  ({rows[i]['date']})")
-    r = rows[pick]
-    st.markdown(f"### {r['home']} vs {r['away']}")
-    if r["markets"] is None:
-        st.info("No history for this league yet. Press Refresh data.")
-    else:
-        mk = r["markets"]
-        have = r["m_h"] is not None
-        mh, md, ma = (r["m_h"], r["m_d"], r["m_a"]) if have else (None, None, None)
-        table = [  # label, model, market (market only exists for the 1X2 family)
-            ("Home win", mk["h"], mh), ("Draw", mk["d"], md), ("Away win", mk["a"], ma),
-            ("Home or draw", mk["dc_1x"], mh + md if have else None),
-            ("Draw or away", mk["dc_x2"], md + ma if have else None),
-            ("Either team wins", mk["dc_12"], mh + ma if have else None),
-            ("Draw no bet · home", mk["dnb_h"], mh / (mh + ma) if have else None),
-            ("Draw no bet · away", mk["dnb_a"], ma / (mh + ma) if have else None),
-            ("Over 2.5 goals", mk["over25"], None), ("Both teams score", mk["btts"], None),
-        ]
-        st.dataframe(pd.DataFrame(
-            [{"Market": n, "Model": pct(m), "Bookmaker": pct(b),
-              "Gap (pts)": "–" if b is None else f"{(m - b) * 100:+.0f}"} for n, m, b in table]).set_index("Market"),
-            width="stretch")
-        st.caption("Bookmaker chances have their margin removed. They sit beside the model and are never used by it.")
-    f1, f2 = st.columns(2)
-    f1.markdown(f"**{r['home']}** last 5<br>{chips(team_form(conn, r['home'], today))}", unsafe_allow_html=True)
-    f2.markdown(f"**{r['away']}** last 5<br>{chips(team_form(conn, r['away'], today))}", unsafe_allow_html=True)
+st.caption("1 home win · X draw · 2 away win · 1X home or draw · 12 either wins · X2 draw or away · "
+           "DNB = draw no bet (stake back on a draw) · O2.5 over 2.5 goals · BTTS both teams score. "
+           "Yellow = the model's top pick of 1 / X / 2. The gap compares that pick with the bookmaker (margin removed); "
+           "the model never sees the odds.")
 
 st.divider()
 st.markdown("### Team profile")
@@ -134,7 +127,7 @@ names = [r[0] for r in conn.execute("SELECT DISTINCT home FROM matches ORDER BY 
 if not names:
     st.info("No teams yet. Press Refresh data.")
 else:
-    start = names.index(rows[pick]["home"]) if rows and rows[pick]["home"] in names else 0
+    start = names.index(rows[0]["home"]) if rows and rows[0]["home"] in names else 0
     team = st.selectbox("Team", names, index=start)
     p = team_profile(conn, team, today)
     k1, k2, k3, k4 = st.columns(4)
