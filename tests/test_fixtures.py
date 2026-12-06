@@ -1,0 +1,72 @@
+import pytest
+
+from scoresense.db import connect, init_schema
+from scoresense.fixtures import fixture_rows, team_form
+from tests.sim import simulate
+
+TODAY = "2025-05-15"  # the simulated league ends around 30 April 2025
+
+
+@pytest.fixture
+def conn():
+    c = connect(":memory:")
+    init_schema(c)
+    for r in simulate(rounds=10).itertuples():
+        c.execute("INSERT INTO matches VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                  (str(r.date.date()), "E0", "2425", r.home, r.away, r.hg, r.ag,
+                   r.odds_h, r.odds_d, r.odds_a, "PSC"))
+    c.executemany("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", [
+        ("2025-06-02", "15:00", "E0", "Mid1", "Mid2", None, None, None),       # no odds, later date
+        ("2025-06-01", "17:30", "E0", "Strong", "Weak", 1.5, 4.2, 7.0),
+        ("2025-06-01", "15:00", "E0", "Newly Promoted", "Mid1", 3.0, 3.3, 2.4),  # team never seen
+        ("2025-06-01", "20:00", "SP1", "Madrid", "Sevilla", 1.8, 3.6, 4.5),      # league with no history
+        ("2025-05-01", "15:00", "E0", "Strong", "Mid1", 1.9, 3.5, 4.0),          # already played: excluded
+    ])
+    c.commit()
+    return c
+
+
+def test_rows_are_upcoming_ordered_and_probabilities_sum_to_one(conn):
+    rows = fixture_rows(conn, TODAY)
+    assert [(r["date"], r["time"]) for r in rows] == sorted((r["date"], r["time"]) for r in rows)
+    assert all(r["date"] >= TODAY for r in rows) and len(rows) == 4
+    for r in rows:
+        if r["p_h"] is not None:
+            assert r["p_h"] + r["p_d"] + r["p_a"] == pytest.approx(1.0)
+
+
+def test_unseen_team_still_gets_a_prediction(conn):
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Newly Promoted")
+    assert row["p_h"] is not None
+
+
+def test_league_without_history_has_no_prediction_but_is_listed(conn):
+    row = next(r for r in fixture_rows(conn, TODAY) if r["league"] == "SP1")
+    assert row["p_h"] is None and row["gap_h"] is None
+
+
+def test_missing_odds_gives_none_market(conn):
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Mid1" and r["away"] == "Mid2")
+    assert row["m_h"] is None and row["gap_h"] is None and row["p_h"] is not None
+
+
+def test_gap_is_model_minus_market_in_points(conn):
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert row["gap_h"] == pytest.approx((row["p_h"] - row["m_h"]) * 100)
+    assert row["m_h"] + row["m_d"] + row["m_a"] == pytest.approx(1.0)
+
+
+def test_predictions_are_saved_once(conn):
+    fixture_rows(conn, TODAY)
+    fixture_rows(conn, TODAY)
+    # 3 fixtures have a model (the league with no history has none)
+    assert conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] == 3
+
+
+def test_team_form_is_last_five_most_recent_first(conn):
+    form = team_form(conn, "Strong", TODAY)
+    assert len(form) == 5 and set(form) <= {"W", "D", "L"}
+    last = conn.execute("SELECT home, hg, ag FROM matches WHERE home='Strong' OR away='Strong' "
+                        "ORDER BY date DESC LIMIT 1").fetchone()
+    mine, theirs = (last["hg"], last["ag"]) if last["home"] == "Strong" else (last["ag"], last["hg"])
+    assert form[0] == ("W" if mine > theirs else "D" if mine == theirs else "L")
