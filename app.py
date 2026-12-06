@@ -17,12 +17,12 @@ DB_PATH = os.environ.get("SCORESENSE_DB", "scoresense.db")
 st.set_page_config(page_title="ScoreSense", layout="wide")
 st.markdown("""<style>
 .bar{display:flex;height:22px;border-radius:5px;overflow:hidden;font-size:11px;font-weight:700}
-.bar div{display:flex;align-items:center;justify-content:center;color:#06121c}
-.h{background:#2fd08a}.d{background:#9fb0c3}.a{background:#5aa7ff}
-.mut{color:#8a9bb0;font-size:12px}.pos{color:#2fd08a;font-weight:700}.neg{color:#f2b84b;font-weight:700}
+.bar div{display:flex;align-items:center;justify-content:center;color:#141414}
+.h{background:#ffd400}.d{background:#8c8c8c}.a{background:#e6e6e6}
+.mut{color:#a0a0a0;font-size:12px}.pos{color:#ffd400;font-weight:700}.neg{color:#c8c8c8;font-weight:700}
 .chip{display:inline-block;width:22px;height:22px;border-radius:5px;text-align:center;line-height:22px;
- font-weight:700;font-size:11px;margin-right:3px;color:#06121c}
-.W{background:#2fd08a}.D{background:#9fb0c3}.L{background:#ef6b6b}
+ font-weight:700;font-size:11px;margin-right:3px;color:#141414}
+.W{background:#ffd400}.D{background:#8c8c8c}.L{background:#e5534b}
 </style>""", unsafe_allow_html=True)
 
 
