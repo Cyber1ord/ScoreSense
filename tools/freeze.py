@@ -14,8 +14,7 @@ args = ["scoresense_app.py", "--name", "ScoreSense", "--noconfirm", "--clean",
 for module in ["scoresense"] + [f"scoresense.{p.stem}" for p in (ROOT / "scoresense").glob("*.py") if p.stem != "__init__"]:
     args += ["--hidden-import", module]
 if sys.platform == "darwin":
-    args += ["--windowed", "--osx-bundle-identifier", "com.scoresense.app",
-             "--hidden-import", "webview.platforms.cocoa"]
+    args += ["--windowed", "--osx-bundle-identifier", "com.scoresense.app"]
     if Path("build/ScoreSense.icns").exists():
         args += ["--icon", "build/ScoreSense.icns"]
 PyInstaller.__main__.run(args)

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds ScoreSense.app and ScoreSense.dmg on THIS Mac, then installs the app. Run once (5 to 10 minutes, needs internet).
+# Builds ScoreSense.app and ScoreSense.dmg on THIS Mac, then installs the app. Run once (10 to 15 minutes, about 600 MB of downloads).
 cd "$(dirname "$0")" || exit 1
 say()  { echo; echo "==> $1"; }
 fail() { echo; echo "STOPPED: $1"; echo "Take a screenshot of this window and send it to Claude. Press Enter to close."; read -r; exit 1; }
@@ -14,14 +14,14 @@ done
 if [ -z "$PY" ]; then open "https://www.python.org/downloads/macos/"; fail "Python is missing. Install it from the page that just opened, then run this again."; fi
 echo "Using $PY"
 
-say "2/6 Installing build tools (you will see a lot of text, that is normal)"
+say "2/6 Downloading build tools and the browser engine (about 600 MB, you will see a lot of text, that is normal)"
 "$PY" -m venv .buildenv && . .buildenv/bin/activate || fail "Could not create the build folder."
 pip install --upgrade pip && pip install -r requirements-app.txt || fail "Download failed. Check your internet and run again."
 
 say "3/6 Drawing the icon"
 python tools/make_icon.py || fail "Icon step failed."
 
-say "4/6 Packaging the app (the slow part, 3 to 8 minutes)"
+say "4/6 Packaging the app (the slow part, 5 to 10 minutes)"
 python tools/freeze.py || fail "Packaging failed."
 [ -d dist/ScoreSense.app ] || fail "The app was not created."
 

@@ -7,7 +7,6 @@ import os
 import socket
 import subprocess
 import sys
-import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -50,6 +49,30 @@ def wait_ready(port: int, child, timeout: float = 90) -> None:
     raise RuntimeError("The ScoreSense server did not start in time.")
 
 
+def show_window(url: str, child) -> None:
+    """A native window with its own modern browser engine (Chromium via Qt), so it works on any macOS version."""
+    from PySide6.QtCore import QTimer, QUrl
+    from PySide6.QtGui import QColor
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+    from PySide6.QtWidgets import QApplication
+    app = QApplication(sys.argv[:1])
+    view = QWebEngineView()
+    view.setWindowTitle("ScoreSense")
+    view.resize(1320, 900)
+    view.page().setBackgroundColor(QColor("#1c1c1c"))
+    view.load(QUrl(url))
+    view.show()
+    watch = QTimer()  # the Quit button stops the server; then the window should close too
+    watch.timeout.connect(lambda: app.quit() if child.poll() is not None else None)
+    watch.start(500)
+    report = os.environ.get("SCORESENSE_SELFTEST")  # build checks only: write the text the window shows, then quit
+    if report:
+        read = lambda: view.page().runJavaScript(
+            "document.body.innerText", lambda text: (Path(report).write_text(text or "NO TEXT"), app.quit()))
+        QTimer.singleShot(12000, read)
+    app.exec()
+
+
 def alert(message: str) -> None:
     try:
         subprocess.run(["osascript", "-e", f'display dialog "{message}" with title "ScoreSense" '
@@ -70,19 +93,7 @@ def main() -> int:
                              env=dict(os.environ, SCORESENSE_DB=str(DATA / "scoresense.db")))
     try:
         wait_ready(port, child)
-        import webview
-        window = webview.create_window("ScoreSense", f"http://127.0.0.1:{port}", width=1320, height=900,
-                                       min_size=(960, 620), background_color="#1c1c1c")
-
-        def close_when_server_stops():  # the Quit button stops the server, which should close the window too
-            child.wait()
-            try:
-                window.destroy()
-            except Exception:
-                pass
-
-        threading.Thread(target=close_when_server_stops, daemon=True).start()
-        webview.start()
+        show_window(f"http://127.0.0.1:{port}", child)
         return 0
     except Exception as error:
         alert(f"ScoreSense could not start. {error} Details: {DATA / 'log.txt'}")
