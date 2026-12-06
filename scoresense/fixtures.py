@@ -40,6 +40,9 @@ def fixture_rows(conn, today: str) -> list:
             row["m_h"], row["m_d"], row["m_a"] = remove_margin(f["odds_h"], f["odds_d"], f["odds_a"])
         else:
             row["m_h"] = row["m_d"] = row["m_a"] = None
+        row["top"] = max("hda", key=lambda k: mk[k]) if mk else None  # the model's most likely of 1 / X / 2
+        market_top = {"h": row["m_h"], "d": row["m_d"], "a": row["m_a"]}.get(row["top"])
+        row["gap_top"] = (mk[row["top"]] - market_top) * 100 if mk and market_top is not None else None
         row["gap_h"] = (row["p_h"] - row["m_h"]) * 100 if mk and row["m_h"] is not None else None
         if mk and not row["unseen"]:  # never record a guess about an unknown team as a real prediction
             _save_prediction_once(conn, row)
@@ -56,3 +59,20 @@ def _save_prediction_once(conn, row: dict) -> None:
         conn.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)",
                      (datetime.now().isoformat(timespec="seconds"), row["date"], row["league"], row["home"],
                       row["away"], row["p_h"], row["p_d"], row["p_a"], MODEL_VERSION))
+
+
+def sort_rows(rows: list, by: str = "time") -> list:
+    """by: 'time', 'top' (top pick chance), 'gap' (top pick vs market), or a market key like 'h', 'over25', 'btts'.
+    Biggest first. Rows with no value (no model, no odds) go last."""
+    if by == "time":
+        return sorted(rows, key=lambda r: (r["date"], r["time"], r["league"]))
+
+    def value(r):
+        if r["markets"] is None:
+            return None
+        if by == "top":
+            return max(r["markets"][k] for k in "hda")
+        return r["gap_top"] if by == "gap" else r["markets"][by]
+
+    have = [r for r in rows if value(r) is not None]
+    return sorted(have, key=value, reverse=True) + [r for r in rows if value(r) is None]

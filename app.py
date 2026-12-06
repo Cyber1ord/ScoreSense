@@ -1,5 +1,6 @@
 """ScoreSense (working name): football predictions. Run with:  streamlit run app.py"""
 import os
+import signal
 from datetime import date
 
 import pandas as pd
@@ -7,7 +8,7 @@ import streamlit as st
 
 from scoresense.db import connect, init_schema
 from scoresense.context import team_profile
-from scoresense.fixtures import fixture_rows, team_form
+from scoresense.fixtures import fixture_rows, sort_rows, team_form
 from scoresense.loader import refresh
 
 LEAGUES = {"E0": "England · Premier League", "SP1": "Spain · La Liga",
@@ -64,8 +65,11 @@ conn = connect(DB_PATH)
 init_schema(conn)
 today = date.today().isoformat()
 
-left, right = st.columns([5, 1])
+left, mid, right = st.columns([6, 1, 1])
 left.markdown("## Score**Sense** <span class='mut'>working name</span>", unsafe_allow_html=True)
+if mid.button("Quit"):  # stops the app's background server, so it can be closed like any Mac app
+    st.write("ScoreSense stopped. You can close this tab.")
+    os.kill(os.getpid(), signal.SIGTERM)
 if right.button("Refresh data ⟳"):
     with st.spinner("Downloading..."):
         report = refresh(conn)
@@ -93,28 +97,40 @@ def match_row(r):
     warn = " ⚠" if r["unseen"] else ""
     teams = (f"<b>{r['home']}</b>{warn} <span class='mut'>{tag(r['pos_h'], r['rest_h'])}</span><br>"
              f"<b>{r['away']}</b> <span class='mut'>{tag(r['pos_a'], r['rest_a'])}</span>")
-    cells = f"<td class='mut'>{r['date'][5:]}<br>{r['time']}</td><td>{teams}</td>"
+    cells = f"<td class='mut'>{r['date'][5:]}<br>{r['time']}<br>{r['league']}</td><td>{teams}</td>"
     if mk is None:
         return f"<tr>{cells}<td colspan='{len(COLS) + 1}' class='mut'>No model data yet. Press Refresh data.</td></tr>"
-    best = max("hda", key=lambda k: mk[k])  # top of 1 / X / 2
+    best = r["top"]  # the model's top of 1 / X / 2
     for label, key in COLS:
         cells += f"<td class='{'top' if key == best else ''}'>{pct(mk[key])}</td>"
-    mkt = {"h": r["m_h"], "d": r["m_d"], "a": r["m_a"]}[best]
-    gap = None if mkt is None else (mk[best] - mkt) * 100
+    gap = r["gap_top"]
     cells += f"<td>{'<span class=mut>no odds</span>' if gap is None else gap_text(gap)}</td>"
     return f"<tr>{cells}</tr>"
 
 
-for code in LEAGUES:
-    league_rows = [r for r in rows if r["league"] == code]
-    if not league_rows:
-        continue
-    st.subheader(LEAGUES[code])
+SORTS = {"Kick-off time": "time", "Top pick chance": "top", "Top pick vs market": "gap",
+         "Home win": "h", "Draw": "d", "Away win": "a", "Over 2.5 goals": "over25", "Both teams score": "btts"}
+c1, c2 = st.columns([2, 2])
+sort_by = SORTS[c1.selectbox("Sort by (biggest first)", list(SORTS))]
+grouped = c2.toggle("Group by league", value=True)
+
+
+def show(title, league_rows):
+    st.subheader(title)
     head = "".join(f"<th>{label}</th>" for label, _ in COLS)
     st.markdown(f"<table class='mt'><tr><th>When</th><th>Match</th>{head}<th>Top pick vs market</th></tr>"
                 + "".join(match_row(r) for r in league_rows) + "</table>", unsafe_allow_html=True)
     if any(r["unseen"] for r in league_rows):
         st.caption("⚠ No history for a team in that match: starting estimate only. Check the spelling or press Refresh data.")
+
+
+if grouped:
+    for code in LEAGUES:
+        league_rows = sort_rows([r for r in rows if r["league"] == code], sort_by)
+        if league_rows:
+            show(LEAGUES[code], league_rows)
+elif rows:
+    show("All leagues", sort_rows(rows, sort_by))
 
 st.caption("1 home win · X draw · 2 away win · 1X home or draw · 12 either wins · X2 draw or away · "
            "DNB = draw no bet (stake back on a draw) · O2.5 over 2.5 goals · BTTS both teams score. "
