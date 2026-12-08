@@ -104,10 +104,11 @@ def shell(body, refresh_seconds=None, quit_button=True):
 
 
 class App:
-    def __init__(self, db_path, refresh_fn=None, on_quit=None, today_fn=None):
+    def __init__(self, db_path, refresh_fn=None, on_quit=None, today_fn=None, show_quit=True):
         self.db_path = db_path
         self.refresh_fn = refresh_fn or refresh
         self.on_quit = on_quit
+        self.show_quit = show_quit
         self.today_fn = today_fn or (lambda: date.today().isoformat())
         self._lock = threading.Lock()
         self._rows = None
@@ -192,9 +193,9 @@ class App:
                         for v, t in (("1", "Group by league"), ("0", "One list")))
         body = ["<div class='top'><h1>Score<b>Sense</b> <span class='mut'>working name</span></h1><div>"
                 "<form method='post' action='/refresh' style='display:inline'><button class='go'>Refresh data ⟳</button></form> "
-                "<form method='post' action='/quit' style='display:inline' onsubmit=\"fetch('/quit',{method:'POST'});"
-                "document.body.innerHTML='<p style=padding:20px>ScoreSense stopped. You can close this window.</p>';return false\">"
-                "<button>Quit</button></form></div></div>", self._take_messages()]
+                + ("<form method='post' action='/quit' style='display:inline' onsubmit=\"fetch('/quit',{method:'POST'});"
+                   "document.body.innerHTML='<p style=padding:20px>ScoreSense stopped. You can close this window.</p>';return false\">"
+                   "<button>Quit</button></form>" if self.show_quit else "") + "</div></div>", self._take_messages()]
         if not rows:
             body.append("<div class='msg'>No upcoming fixtures yet. Press Refresh data (needs internet).</div>")
         body.append(f"<form class='ctl' method='get'><label>Sort (biggest first) <select name='sort' onchange='this.form.submit()'>{opts}</select></label>"

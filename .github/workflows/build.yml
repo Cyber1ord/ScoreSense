@@ -1,0 +1,50 @@
+name: Build apps
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements-app.txt
+      - run: python tools/make_icon.py
+      - run: python tools/freeze.py
+      - name: Start check
+        run: SCORESENSE_HOME="$(mktemp -d)" dist/ScoreSense.app/Contents/MacOS/ScoreSense --selftest | grep "SELFTEST OK"
+      - name: Make dmg
+        run: |
+          mkdir stage && cp -R dist/ScoreSense.app stage/ && ln -s /Applications stage/Applications
+          hdiutil create -volname ScoreSense -srcfolder stage -ov -format UDZO ScoreSense-Mac-Intel.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: mac-dmg, path: ScoreSense-Mac-Intel.dmg }
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }   # Chaquopy needs a matching build Python
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle -p android assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk ScoreSense-Android.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android-apk, path: ScoreSense-Android.apk }
+  release:
+    needs: [mac, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name != '' && startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
+          files: |
+            mac-dmg/ScoreSense-Mac-Intel.dmg
+            android-apk/ScoreSense-Android.apk

@@ -7,3 +7,8 @@
 __pycache__/
 build/
 dist/
+android/app/src/main/python/scoresense/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

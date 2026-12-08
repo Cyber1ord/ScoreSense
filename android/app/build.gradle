@@ -1,0 +1,47 @@
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+    id "com.chaquo.python"
+}
+
+android {
+    namespace "com.scoresense.app"
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.scoresense.app"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "0.1"
+        ndk { abiFilters "arm64-v8a", "x86_64" }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.10"
+        buildPython "python3.10"
+        pip {
+            install "numpy<1.24"
+            install "scipy<1.9"
+            install "pandas<2"
+            install "requests"
+        }
+    }
+}
+
+// The app's Python code is the same scoresense package the Mac app uses: copy it in before every build.
+task syncPython(type: Copy) {
+    from("../../scoresense") { into "scoresense" }
+    into "src/main/python"
+}
+preBuild.dependsOn syncPython
+
+dependencies {
+    implementation "androidx.activity:activity-ktx:1.9.2"
+}

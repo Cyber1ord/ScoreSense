@@ -1,110 +1,52 @@
-"""ScoreSense desktop app: a native window, no browser, no Terminal.
+"""ScoreSense desktop app: a native window (pywebview) showing the local screen server.
 
-The screens run in a small local server (a child process of this program). The window just shows it.
-Running with  --serve PORT  starts only that server (the window process uses this on itself).
+  python scoresense_app.py              open the window
+  python scoresense_app.py --selftest   start the server, fetch the page, print OK, exit (used by build checks)
 """
 import os
-import socket
-import subprocess
 import sys
-import time
+import threading
 import urllib.request
 from pathlib import Path
 
-HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))  # folder holding app.py when packaged
+from scoresense.web import App, make_server
+
 DATA = Path(os.environ.get("SCORESENSE_HOME") or Path.home() / "Library" / "Application Support" / "ScoreSense")
 
 
-def serve(port: int) -> None:
-    from streamlit import config
-    from streamlit.web import bootstrap
-    os.chdir(HERE)
-    script = str(HERE / "app.py")
-    options = {"global.developmentMode": False, "server.headless": True, "server.address": "127.0.0.1",
-               "server.port": port, "browser.gatherUsageStats": False, "server.fileWatcherType": "none"}
-    config._main_script_path = script  # tells Streamlit where .streamlit/config.toml is
-    bootstrap.load_config_options(flag_options=options)
-    bootstrap.run(script, False, [], options)
+def start_server(db_path, on_quit=None):
+    app = App(str(db_path), on_quit=on_quit)
+    server = make_server(app)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    app.start_compute()
+    return app, server, f"http://127.0.0.1:{server.server_address[1]}/"
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-def wait_ready(port: int, child, timeout: float = 90) -> None:
-    """Wait until OUR server says it is healthy. Any other answer (or a dead server) is a failure."""
-    end = time.time() + timeout
-    while time.time() < end:
-        if child.poll() is not None:
-            raise RuntimeError("The ScoreSense server stopped while starting.")
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/_stcore/health", timeout=2) as r:
-                if r.status == 200 and r.read().strip() == b"ok":
-                    return
-        except OSError:
-            pass
-        time.sleep(0.4)
-    raise RuntimeError("The ScoreSense server did not start in time.")
-
-
-def show_window(url: str, child) -> None:
-    """A native window with its own modern browser engine (Chromium via Qt), so it works on any macOS version."""
-    from PySide6.QtCore import QTimer, QUrl
-    from PySide6.QtGui import QColor
-    from PySide6.QtWebEngineWidgets import QWebEngineView
-    from PySide6.QtWidgets import QApplication
-    app = QApplication(sys.argv[:1])
-    view = QWebEngineView()
-    view.setWindowTitle("ScoreSense")
-    view.resize(1320, 900)
-    view.page().setBackgroundColor(QColor("#1c1c1c"))
-    view.load(QUrl(url))
-    view.show()
-    watch = QTimer()  # the Quit button stops the server; then the window should close too
-    watch.timeout.connect(lambda: app.quit() if child.poll() is not None else None)
-    watch.start(500)
-    report = os.environ.get("SCORESENSE_SELFTEST")  # build checks only: write the text the window shows, then quit
-    if report:
-        read = lambda: view.page().runJavaScript(
-            "document.body.innerText", lambda text: (Path(report).write_text(text or "NO TEXT"), app.quit()))
-        QTimer.singleShot(12000, read)
-    app.exec()
-
-
-def alert(message: str) -> None:
-    try:
-        subprocess.run(["osascript", "-e", f'display dialog "{message}" with title "ScoreSense" '
-                        'buttons {"OK"} default button 1 with icon stop'], check=False)
-    except OSError:
-        print(message, file=sys.stderr)
+def selftest() -> int:
+    import tempfile
+    app, server, url = start_server(Path(tempfile.mkdtemp()) / "t.db")
+    page = ""
+    for _ in range(100):
+        page = urllib.request.urlopen(url, timeout=10).read().decode()
+        if "Calculating" not in page:
+            break
+        import time
+        time.sleep(0.2)
+    ok = "ScoreSense" in page and "Press Refresh data" in page
+    print("SELFTEST", "OK" if ok else "FAIL")
+    return 0 if ok else 1
 
 
 def main() -> int:
-    if "--serve" in sys.argv:
-        serve(int(sys.argv[sys.argv.index("--serve") + 1]))
-        return 0
+    if "--selftest" in sys.argv:
+        return selftest()
     DATA.mkdir(parents=True, exist_ok=True)
-    log = open(DATA / "log.txt", "a")
-    port = free_port()
-    own = [] if getattr(sys, "frozen", False) else [str(Path(__file__).resolve())]
-    child = subprocess.Popen([sys.executable, *own, "--serve", str(port)], stdout=log, stderr=log,
-                             env=dict(os.environ, SCORESENSE_DB=str(DATA / "scoresense.db")))
-    try:
-        wait_ready(port, child)
-        show_window(f"http://127.0.0.1:{port}", child)
-        return 0
-    except Exception as error:
-        alert(f"ScoreSense could not start. {error} Details: {DATA / 'log.txt'}")
-        return 1
-    finally:
-        if child.poll() is None:
-            child.terminate()
-            try:
-                child.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                child.kill()
+    import webview
+    holder = {}
+    app, server, url = start_server(DATA / "scoresense.db", on_quit=lambda: holder["w"].destroy())
+    holder["w"] = webview.create_window("ScoreSense", url, width=1300, height=900, background_color="#1c1c1c")
+    webview.start()
+    return 0
 
 
 if __name__ == "__main__":

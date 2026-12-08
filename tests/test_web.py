@@ -156,3 +156,15 @@ def test_empty_database_tells_user_to_refresh(tmp_path):
         assert "Press Refresh data" in get(port, "/")[1]
     finally:
         server.shutdown()
+
+
+def test_quit_button_can_be_hidden(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    app, server, port = start(path, show_quit=False)
+    try:
+        app.start_compute()
+        wait_ready(app)
+        assert "Refresh data" in get(port, "/")[1] and ">Quit<" not in get(port, "/")[1]
+    finally:
+        server.shutdown()

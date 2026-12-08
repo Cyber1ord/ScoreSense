@@ -63,8 +63,12 @@ python -m pytest
 Not built yet (later stages): basketball, live mode, Sources setup page, team profiles,
 confidence tiers, track-record page.
 
-## Mac app (own window, no browser)
+## Install the apps
 
-Double-click `Build ScoreSense App.command` once (right-click > Open the first time). It builds `ScoreSense.app` on your Mac,
-checks it starts, installs it in Applications and saves `ScoreSense.dmg` on the Desktop. After that, open ScoreSense like any app.
-Data and log live in `~/Library/Application Support/ScoreSense`. The window uses its own Chromium engine (Qt), so it does not depend on your macOS/Safari version. The app is about 1 GB.
+Push a tag like `v0.1` (or run "Build apps" by hand on GitHub). It builds `ScoreSense-Mac-Intel.dmg` and
+`ScoreSense-Android.apk` and puts both on the repo's Releases page.
+
+- Mac (Intel): open the .dmg, drag ScoreSense to Applications. First open: right-click, Open (the app is not signed).
+- Android: open the .apk on the phone and allow "install unknown apps" when asked.
+
+Run from source: `python scoresense_app.py` (needs `pip install -r requirements-app.txt`).

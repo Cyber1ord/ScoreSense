@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds ScoreSense.app and ScoreSense.dmg on THIS Mac, then installs the app. Run once (10 to 15 minutes, about 600 MB of downloads).
+# Builds ScoreSense.app and ScoreSense.dmg on THIS Mac, then installs the app. Run once (10 to 15 minutes, a few minutes).
 cd "$(dirname "$0")" || exit 1
 say()  { echo; echo "==> $1"; }
 fail() { echo; echo "STOPPED: $1"; echo "Take a screenshot of this window and send it to Claude. Press Enter to close."; read -r; exit 1; }
@@ -14,7 +14,7 @@ done
 if [ -z "$PY" ]; then open "https://www.python.org/downloads/macos/"; fail "Python is missing. Install it from the page that just opened, then run this again."; fi
 echo "Using $PY"
 
-say "2/6 Downloading build tools and the browser engine (about 600 MB, you will see a lot of text, that is normal)"
+say "2/6 Downloading build tools (a few minutes, you will see a lot of text, that is normal)"
 "$PY" -m venv .buildenv && . .buildenv/bin/activate || fail "Could not create the build folder."
 pip install --upgrade pip && pip install -r requirements-app.txt || fail "Download failed. Check your internet and run again."
 
@@ -26,18 +26,10 @@ python tools/freeze.py || fail "Packaging failed."
 [ -d dist/ScoreSense.app ] || fail "The app was not created."
 
 say "5/6 Checking the app starts before installing it"
-export SCORESENSE_DB="$(mktemp -d)/check.db"
-dist/ScoreSense.app/Contents/MacOS/ScoreSense --serve 8697 >/tmp/scoresense-check.log 2>&1 &
-CHECK=$!
-OK=""
-for _ in $(seq 1 60); do
-  [ "$(curl -s --max-time 2 http://127.0.0.1:8697/_stcore/health)" = "ok" ] && { OK=1; break; }
-  sleep 1
-done
-kill "$CHECK" 2>/dev/null
-[ -n "$OK" ] || fail "The packaged app did not start. Log: /tmp/scoresense-check.log"
-echo "Server check passed."
-unset SCORESENSE_DB
+export SCORESENSE_HOME="$(mktemp -d)"
+dist/ScoreSense.app/Contents/MacOS/ScoreSense --selftest 2>&1 | grep -q "SELFTEST OK" || fail "The packaged app did not start."
+echo "Start check passed."
+unset SCORESENSE_HOME
 
 say "6/6 Installing"
 DEST=/Applications
