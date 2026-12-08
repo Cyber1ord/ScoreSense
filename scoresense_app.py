@@ -32,15 +32,33 @@ def selftest() -> int:
             break
         import time
         time.sleep(0.2)
+    import webview  # the window library must load in the packaged app too
     ok = "ScoreSense" in page and "Press Refresh data" in page
     print("SELFTEST", "OK" if ok else "FAIL")
     return 0 if ok else 1
+
+
+def alert(message):
+    import subprocess
+    msg = message.replace('"', "'")[:400]
+    subprocess.run(["osascript", "-e", f'display dialog "{msg}" with title "ScoreSense" buttons {{"OK"}} icon stop'], check=False)
 
 
 def main() -> int:
     if "--selftest" in sys.argv:
         return selftest()
     DATA.mkdir(parents=True, exist_ok=True)
+    try:
+        return run_window()
+    except BaseException:
+        import traceback
+        text = traceback.format_exc()
+        (DATA / "log.txt").write_text(text)
+        alert("ScoreSense could not start.\n\n" + text.strip().splitlines()[-1] + f"\n\nDetails: {DATA}/log.txt")
+        return 1
+
+
+def run_window() -> int:
     import webview
     holder = {}
     app, server, url = start_server(DATA / "scoresense.db", on_quit=lambda: holder["w"].destroy())

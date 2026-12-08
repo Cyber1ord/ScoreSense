@@ -18,6 +18,12 @@ jobs:
       - run: python tools/freeze.py
       - name: Start check
         run: SCORESENSE_HOME="$(mktemp -d)" dist/ScoreSense.app/Contents/MacOS/ScoreSense --selftest | grep "SELFTEST OK"
+      - name: Oldest macOS each file needs (must be 12 or lower for Monterey)
+        run: |
+          find dist/ScoreSense.app -type f \( -name "*.so" -o -name "*.dylib" -o -perm -u+x \) | while read f; do
+            m=$(otool -l "$f" 2>/dev/null | awk '/minos/{print $2} /LC_VERSION_MIN_MACOSX/{getline; getline; print $2}' | head -1)
+            [ -n "$m" ] && echo "$m $f"
+          done | sort -Vr | head -15
       - name: Make dmg
         run: |
           mkdir stage && cp -R dist/ScoreSense.app stage/ && ln -s /Applications stage/Applications
