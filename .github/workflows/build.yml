@@ -28,9 +28,10 @@ jobs:
         run: |
           mkdir stage && cp -R dist/ScoreSense.app stage/ && ln -s /Applications stage/Applications
           hdiutil create -volname ScoreSense -srcfolder stage -ov -format UDZO ScoreSense-Mac-Intel.dmg
-      - uses: actions/upload-artifact@v4
-        with: { name: mac-dmg, path: ScoreSense-Mac-Intel.dmg, retention-days: 1 }
+      - uses: softprops/action-gh-release@v2
+        with: { tag_name: latest, files: ScoreSense-Mac-Intel.dmg }
   android:
+    needs: mac
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,16 +43,5 @@ jobs:
         with: { gradle-version: "8.7" }
       - run: gradle -p android assembleDebug --no-daemon
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk ScoreSense-Android.apk
-      - uses: actions/upload-artifact@v4
-        with: { name: android-apk, path: ScoreSense-Android.apk, retention-days: 1 }
-  release:
-    needs: [mac, android]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
       - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name != '' && startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
-          files: |
-            mac-dmg/ScoreSense-Mac-Intel.dmg
-            android-apk/ScoreSense-Android.apk
+        with: { tag_name: latest, files: ScoreSense-Android.apk }
