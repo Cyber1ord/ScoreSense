@@ -31,6 +31,10 @@ def fixture_rows(conn, today: str) -> list:
         model = models[f["league"]]
         mk = markets(model.score_grid(f["home"], f["away"])) if model else None
         row["markets"] = mk
+        row["api"] = None
+        if mk is None:  # no history for this competition: use API-Football's own prediction if we saved one
+            a = conn.execute("SELECT * FROM api_pred WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
+            row["api"] = dict(a) if a else None
         row["rest_h"], row["rest_a"] = rest_days(conn, f["home"], f["date"]), rest_days(conn, f["away"], f["date"])
         row["pos_h"], row["pos_a"] = tables[f["league"]].get(f["home"]), tables[f["league"]].get(f["away"])
         # teams the model has never seen get a starting estimate; a misspelt name looks the same

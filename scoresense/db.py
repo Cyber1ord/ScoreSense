@@ -20,6 +20,12 @@ CREATE TABLE IF NOT EXISTS sources (
     id INTEGER PRIMARY KEY, name TEXT UNIQUE, kind TEXT, url TEXT,
     enabled INTEGER DEFAULT 1, builtin INTEGER DEFAULT 0, last_status TEXT, last_run TEXT
 );
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS api_pred (
+    fixture_id INTEGER PRIMARY KEY, date TEXT, home TEXT, away TEXT,
+    p_h REAL, p_d REAL, p_a REAL, advice TEXT, over25 INTEGER
+);
+CREATE TABLE IF NOT EXISTS api_fixtures (fixture_id INTEGER PRIMARY KEY, date TEXT, time TEXT, home TEXT, away TEXT);
 CREATE TABLE IF NOT EXISTS predictions (
     made_at TEXT, fixture_date TEXT, league TEXT, home TEXT, away TEXT,
     p_h REAL, p_d REAL, p_a REAL, model_version TEXT

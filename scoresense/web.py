@@ -3,14 +3,14 @@ import threading
 from datetime import date, timedelta
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from scoresense.context import team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
 from scoresense.slip import build_slip
-from scoresense.sources import KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
+from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
 DISCLAIMER = "Predictions are statistical estimates, never guarantees. Adults 18+. Please gamble responsibly."
@@ -18,6 +18,10 @@ COLS = [("1", "h"), ("X", "d"), ("2", "a"), ("1X", "dc_1x"), ("12", "dc_12"), ("
         ("DNB 1", "dnb_h"), ("DNB 2", "dnb_a"), ("O2.5", "over25"), ("BTTS", "btts")]
 SORTS = {"time": "Kick-off time", "top": "Top pick chance", "gap": "Top pick vs market", "h": "Home win",
          "d": "Draw", "a": "Away win", "over25": "Over 2.5 goals", "btts": "Both teams score"}
+def league_name(code):
+    return LEAGUES.get(code) or (code[3:] if code.startswith("AF:") else code)
+
+
 PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
 NAV = [("/", "Dashboard", "Explore"), ("/fixtures", "Matches & predictions", None), ("/live", "Live matches", None),
        ("/results", "Results", None), ("/slip", "Build a slip", "Your slips"), ("/team", "Team profile", "Tools"), ("/settings", "Settings", None)]
@@ -104,7 +108,7 @@ def chips(form):
 def match_card(r):
     warn = " ⚠" if r["unseen"] else ""
     mk = r["markets"]
-    head = (f"<div class='top'><span>{escape(LEAGUES.get(r['league'], r['league']))}</span>"
+    head = (f"<div class='top'><span>{escape(league_name(r['league']))}</span>"
             f"<span>{escape(r['date'])} · {escape(r['time'] or '')}</span></div>"
             f"<div class='teams'><b>{escape(r['home'])}</b>{warn} <span>{tag(r['pos_h'], r['rest_h'])}</span><br>"
             f"<b>{escape(r['away'])}</b> <span>{tag(r['pos_a'], r['rest_a'])}</span></div>")
@@ -125,6 +129,14 @@ def match_row(r):
     mk = r["markets"]
     teams = (f"<span class='tm'>{escape(r['home'])}{' ⚠' if r['unseen'] else ''}</span><span class='dash'>–</span>"
              f"<span class='tm'>{escape(r['away'])}</span>")
+    api = r.get("api")
+    if mk is None and api:
+        top = max(("h", "d", "a"), key=lambda k: api["p_" + k])
+        cell = lambda k, lab: f"<span class='pc{' top' if k == top else ''}'>{lab} <b>{api['p_' + k] * 100:.0f}%</b></span>"
+        return (f"<div class='mr'><span class='tt'>{escape(r['time'] or '')}</span><span class='tms'>{teams}</span>"
+                f"<span class='pr'>{cell('h', '1')}{cell('d', 'X')}{cell('a', '2')}"
+                f"<span class='pc g'>{'Over 2.5' if api['over25'] else 'Under 2.5'}</span>"
+                f"<span class='pk' title='from API-Football'>{escape(api['advice'] or PICK_NAME[top])}</span></span></div>")
     if mk is None:
         return f"<div class='mr'><span class='tt'>{escape(r['time'] or '')}</span><span class='tms'>{teams}</span><span class='mut pr'>no prediction yet</span></div>"
     best = r["top"]
@@ -307,18 +319,20 @@ class App:
         pick_day = q.get("d", [""])[0]
         pick_day = pick_day if pick_day in dates else (dates[0] if dates else "")
         league = q.get("league", ["all"])[0]
-        league = league if league in LEAGUES else "all"
         tabs = "".join(
-            f"<a class='tab{' on' if d == pick_day else ''}' href='?d={d}&league={league}'>"
+            f"<a class='tab{' on' if d == pick_day else ''}' href='?d={d}&league={quote(league)}'>"
             f"{'Today' if d == day else date.fromisoformat(d).strftime('%a %d %b')}</a>" for d in dates)
-        lopts = "".join(f"<option value='{k}'{' selected' if k == league else ''}>{escape(v)}</option>"
-                        for k, v in [("all", "All leagues")] + list(LEAGUES.items()))
+        extra = sorted({r["league"] for r in rows if r["league"] not in LEAGUES})
+        every = [c for c in extra if c.startswith("AF:UEFA")] + list(LEAGUES) + [c for c in extra if not c.startswith("AF:UEFA")]
+        league = league if league in every else "all"
+        lopts = "".join(f"<option value=\"{escape(k)}\"{' selected' if k == league else ''}>{escape(league_name(k) if k != 'all' else 'All leagues')}</option>"
+                        for k in ["all"] + every)
         shown = [r for r in rows if r["date"] == pick_day and league in ("all", r["league"])]
         body = ""
-        for code, name in LEAGUES.items():
+        for code in every:
             lr = sorted([r for r in shown if r["league"] == code], key=lambda r: r["time"] or "")
             if lr:
-                body += f"<div class='lg'>{escape(name)}</div>" + "".join(match_row(r) for r in lr)
+                body += f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(match_row(r) for r in lr)
         if not body:
             body = "<div class='msg'>No matches for this day. Press Refresh data, then check <a href='/settings'>Settings</a> to see what each source found.</div>"
         return ("<h1>Matches &amp; <i>predictions</i></h1>"
@@ -361,7 +375,7 @@ class App:
                 out += "<div class='msg'>No match with a model and real odds in that period. Press Refresh data, or choose a longer period.</div>"
             else:
                 lines = "".join(f"<div class='pick'><span><b>{escape(p['home'])}</b> v <b>{escape(p['away'])}</b><br>"
-                                f"<span class='mut'>{escape(p['date'])} {escape(p['time'] or '')} · {escape(LEAGUES.get(p['league'], p['league']))}</span></span>"
+                                f"<span class='mut'>{escape(p['date'])} {escape(p['time'] or '')} · {escape(league_name(p['league']))}</span></span>"
                                 f"<span style='text-align:right'><b class='pos'>{p['pick']}</b> @ {p['odds']:.2f}<br>"
                                 f"<span class='mut'>model {pct(p['chance'])}</span></span></div>" for p in s["picks"])
                 note = ("" if s["reached"] else f"<div class='msg err'>Target {target:g} not reached with the matches available. This is the closest slip.</div>")
@@ -398,6 +412,13 @@ class App:
                       + ("" if s["builtin"] else btn("/sources/delete", s["id"], "Delete")) + "</div></div>"
                       f"<div class='mut' style='word-break:break-all;font-family:ui-monospace,Menlo,monospace;margin:6px 0'>{escape(s['url'])}</div>"
                       f"<div class='mut'>Last refresh: {escape(s['last_run'] or 'never')} · {escape(s['last_status'] or 'nothing downloaded yet')}</div></div>")
+        key = get_setting(c, "apifootball_key")
+        used = get_setting(c, f"af_calls_{day}", "0")
+        keycard = ("<div class='card'><h3>API-Football key</h3><p class='mut'>Free key from dashboard.api-football.com (no card needed). "
+                   "It gives all European leagues and cups, plus predictions. Free plan: 100 calls a day.</p>"
+                   + (f"<p>Key saved (ends …{escape(key[-4:])}). Calls used today: {escape(used)} of 100.</p>" if key else "<p class='mut'>No key saved yet.</p>")
+                   + "<form method='post' action='/setting' class='row'><input name='apifootball_key' placeholder='paste key here' style='width:320px'>"
+                   "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         kopts = "".join(f"<option value='{k}'>{escape(v)}</option>" for k, v in KINDS.items())
         add = ("<div class='card'><h3>Add a source</h3><p class='mut'>Paste the web address of a file in the same layout as one of the types below. "
                "Past results: put {season} (like 2526) and {league} (like E0) in the address. openfootball: {season} (like 2026-27) and {code} (like en.1). "
@@ -417,7 +438,7 @@ class App:
                + "".join(f"<div class='pick'><span>{escape(a['alias'])}</span><span class='mut'>→ {escape(a['canonical'])}</span></div>" for a in aliases)
                + "</div>")
         return ("<h1><i>Settings</i></h1><p class='sub'>Where the data comes from. Nothing is downloaded until you press Refresh data.</p>"
-                f"{cards}{add}<div style='height:14px'></div>{fix}")
+                f"{keycard}{cards}{add}<div style='height:14px'></div>{fix}")
 
     def handle_post(self, path, form):
         """Settings actions. Returns where to go next. Problems are shown as a message, never raised."""
@@ -440,10 +461,13 @@ class App:
             elif path == "/sources/test":
                 cur = [s for s in load_sources(c) if s["id"] == sid]
                 if cur:
-                    text = probe(cur[0], fetch=self.fetch_fn)
+                    text = probe(cur[0], fetch=self.fetch_fn, fetch_conn=c)
                     c.execute("UPDATE sources SET last_status=?, last_run=? WHERE id=?",
                               ("Test: " + text, date.today().isoformat(), sid))
                     c.commit()
+            elif path == "/setting":
+                set_setting(c, "apifootball_key", one("apifootball_key").strip())
+                self._set_message("API key saved. Press Refresh data to load European games.")
             elif path == "/alias":
                 add_alias(c, one("alias"), one("canonical"))
                 self._set_message("Team name fix saved. Press Refresh data to apply it.")
@@ -502,7 +526,7 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
         path = urlparse(self.path).path
-        if path.startswith("/sources/") or path == "/alias":
+        if path.startswith("/sources/") or path in ("/alias", "/setting"):
             return self._send(303, "text/plain", "", {"Location": self.app.handle_post(path, parse_qs(self._body))})
         if path == "/refresh":
             self.app.handle_refresh()

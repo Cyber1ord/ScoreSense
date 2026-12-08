@@ -4,16 +4,27 @@ from datetime import date
 from scoresense.loader import FIXTURES_URL, OPENFOOTBALL_URL, RESULTS_URL, _http_get, long_season, OPENFOOTBALL_CODE, \
     parse_fixtures_csv, parse_openfootball, parse_results_csv
 
-KINDS = {"results_csv": "Past results (football-data CSV)", "fixtures_csv": "Upcoming games (football-data CSV)",
+KINDS = {"apifootball": "Matches and predictions (API-Football, needs a free key)", "results_csv": "Past results (football-data CSV)", "fixtures_csv": "Upcoming games (football-data CSV)",
          "openfootball": "Upcoming games (openfootball JSON)"}
 BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("football-data.co.uk fixtures", "fixtures_csv", FIXTURES_URL),
-           ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL)]
+           ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL),
+           ("API-Football (all European games)", "apifootball", "https://v3.football.api-sports.io")]
 
 
 def seed_builtin(conn):
     for name, kind, url in BUILTIN:
         conn.execute("INSERT OR IGNORE INTO sources (name, kind, url, enabled, builtin) VALUES (?,?,?,1,1)", (name, kind, url))
+
+
+def get_setting(conn, key, default=""):
+    row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return row[0] if row else default
+
+
+def set_setting(conn, key, value):
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", (key, value))
+    conn.commit()
 
 
 def load_sources(conn, enabled_only=False):
@@ -51,11 +62,22 @@ def add_alias(conn, alias, canonical_name):
     conn.commit()
 
 
-def probe(src, leagues=("E0",), fetch=None):
+def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
     """Try one download from this source and say what it contains. Saves nothing."""
     fetch = fetch or _http_get
     today = date.today()
     try:
+        if src["kind"] == "apifootball":
+            import json
+            from scoresense.apifootball import headers_for
+            h = headers_for(fetch_conn) if fetch_conn is not None else None
+            if not h:
+                return "failed: no API key saved yet"
+            info = json.loads(fetch(src["url"].rstrip("/") + "/status", headers=h))
+            if info.get("errors"):
+                return f"failed: {info['errors']}"
+            req = (info.get("response") or {}).get("requests") or {}
+            return f"OK: key works, {req.get('current', '?')} of {req.get('limit_day', '?')} calls used today"
         if src["kind"] == "results_csv":
             start = today.year if today.month >= 7 else today.year - 1
             season = f"{start % 100:02d}{(start + 1) % 100:02d}"

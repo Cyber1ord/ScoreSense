@@ -245,3 +245,23 @@ def test_empty_fixtures_point_to_settings(tmp_path):
         assert "/settings" in get(port, "/")[1]
     finally:
         server.shutdown()
+
+
+def test_european_cup_games_show_api_predictions_and_key_card(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    c = connect(path)
+    c.execute("INSERT INTO fixtures (date,time,league,home,away) VALUES ('2025-06-01','21:00','AF:UEFA Champions League','Barca','City')")
+    c.execute("INSERT INTO api_pred VALUES (1,'2025-06-01','Barca','City',0.45,0.35,0.20,'Barca or draw',1)")
+    c.commit(); c.close()
+    app, server, port = start(path)
+    try:
+        app.start_compute(); wait_ready(app)
+        body = get(port, "/fixtures?d=2025-06-01")[1]
+        assert "UEFA Champions League" in body and "Barca or draw" in body and "45%" in body and "Over 2.5" in body
+        assert body.index("UEFA Champions League") < body.index("England · Premier League")   # cups first
+        assert "No key saved yet" in get(port, "/settings")[1]
+        post_form(port, "/setting", {"apifootball_key": "abcd1234"})
+        assert "ends …1234" in get(port, "/settings")[1] and "abcd1234" not in get(port, "/settings")[1]
+    finally:
+        server.shutdown()

@@ -118,8 +118,8 @@ def default_seasons(today: date) -> tuple:
     return tuple(f"{s % 100:02d}{(s + 1) % 100:02d}" for s in range(start - 4, start + 1))
 
 
-def _http_get(url: str) -> str:
-    response = requests.get(url, timeout=30)
+def _http_get(url: str, headers=None) -> str:
+    response = requests.get(url, headers=headers, timeout=30)
     response.raise_for_status()
     return response.content.decode("utf-8-sig", errors="replace")
 
@@ -128,7 +128,7 @@ OPENFOOTBALL_URL = "https://raw.githubusercontent.com/openfootball/football.json
 OPENFOOTBALL_CODE = {"E0": "en.1", "SP1": "es.1", "D1": "de.1", "I1": "it.1"}
 LEGACY_SOURCES = [{"name": "football-data results", "kind": "results_csv", "url": RESULTS_URL},
                   {"name": "football-data fixtures", "kind": "fixtures_csv", "url": FIXTURES_URL}]
-KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2}   # results first: they teach us the team names
+KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "apifootball": 3}   # results first: they teach us the team names
 
 
 def long_season(today: date) -> str:
@@ -218,6 +218,9 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 fixtures += allf
                 up = [f for f in allf if f["date"] >= today.isoformat()]
                 status = f"{len(allf)} games without a score, {len(up)} upcoming ({_span([f['date'] for f in allf])})"
+            elif src["kind"] == "apifootball":
+                from scoresense.apifootball import run_apifootball
+                status = run_apifootball(conn, fetch, today.isoformat(), url=src["url"])
             else:
                 status = f"unknown source type {src['kind']}"
         except Exception as err:
