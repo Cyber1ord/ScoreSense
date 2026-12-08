@@ -6,6 +6,7 @@ import pytest
 
 from scoresense.db import connect, init_schema
 from scoresense.loader import RefreshReport
+from scoresense.sources import load_sources
 from scoresense.web import App, make_server
 from tests.sim import simulate
 
@@ -188,5 +189,60 @@ def test_quit_button_can_be_hidden(tmp_path):
         app.start_compute()
         wait_ready(app)
         assert "Refresh data" in get(port, "/")[1] and ">Quit<" not in get(port, "/")[1]
+    finally:
+        server.shutdown()
+
+
+def post_form(port, path, data):
+    from urllib.parse import urlencode
+    body = urlencode(data).encode()
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    c.request("POST", path, body=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    r = c.getresponse()
+    return r.status, r.read().decode(), dict(r.getheaders())
+
+
+def test_settings_lists_sources_with_status_and_url(served):
+    _, port, _ = served
+    body = get(port, "/settings")[1]
+    assert "football-data.co.uk results" in body and "openfootball fixtures" in body and "raw.githubusercontent.com" in body
+    assert "Add a source" in body and "Team name fixes" in body
+
+
+def test_settings_add_toggle_test_and_delete_source(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    app, server, port = start(path, fetch_fn=lambda url: "Div,Date,Time,HomeTeam,AwayTeam\nE0,10/01/2099,15:00,A,B\n")
+    try:
+        assert post_form(port, "/sources/add", {"name": "Mine", "kind": "fixtures_csv", "url": "https://example.com/f.csv"})[2]["Location"] == "/settings"
+        page = get(port, "/settings")[1]
+        assert "Mine" in page and "https://example.com/f.csv" in page
+        sid = [s for s in load_sources(connect(path)) if s["name"] == "Mine"][0]["id"]
+        post_form(port, "/sources/test", {"id": sid})
+        assert "OK: 1 matches" in get(port, "/settings")[1]
+        post_form(port, "/sources/toggle", {"id": sid})
+        assert [s for s in load_sources(connect(path)) if s["id"] == sid][0]["enabled"] == 0
+        post_form(port, "/sources/delete", {"id": sid})
+        assert "Mine" not in get(port, "/settings")[1]
+        post_form(port, "/sources/add", {"name": "Bad", "kind": "fixtures_csv", "url": "ftp://nope"})
+        assert "Give a name" in get(port, "/settings")[1]   # the problem is shown, nothing crashes
+    finally:
+        server.shutdown()
+
+
+def test_alias_form_saves_a_team_name_fix(served):
+    _, port, _ = served
+    post_form(port, "/alias", {"alias": "Manchester City FC", "canonical": "Man City"})
+    assert "Manchester City FC" in get(port, "/settings")[1]
+
+
+def test_empty_fixtures_point_to_settings(tmp_path):
+    path = str(tmp_path / "e.db")
+    seed(path, with_history=False)
+    c = connect(path); c.execute("DELETE FROM fixtures"); c.commit(); c.close()
+    app, server, port = start(path)
+    try:
+        app.start_compute(); wait_ready(app)
+        assert "/settings" in get(port, "/")[1]
     finally:
         server.shutdown()

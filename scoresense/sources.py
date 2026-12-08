@@ -1,0 +1,74 @@
+"""Where the app gets its data: a list of sources the user can see, switch off, and add to."""
+from datetime import date
+
+from scoresense.loader import FIXTURES_URL, OPENFOOTBALL_URL, RESULTS_URL, _http_get, long_season, OPENFOOTBALL_CODE, \
+    parse_fixtures_csv, parse_openfootball, parse_results_csv
+
+KINDS = {"results_csv": "Past results (football-data CSV)", "fixtures_csv": "Upcoming games (football-data CSV)",
+         "openfootball": "Upcoming games (openfootball JSON)"}
+BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
+           ("football-data.co.uk fixtures", "fixtures_csv", FIXTURES_URL),
+           ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL)]
+
+
+def seed_builtin(conn):
+    for name, kind, url in BUILTIN:
+        conn.execute("INSERT OR IGNORE INTO sources (name, kind, url, enabled, builtin) VALUES (?,?,?,1,1)", (name, kind, url))
+
+
+def load_sources(conn, enabled_only=False):
+    q = "SELECT * FROM sources" + (" WHERE enabled=1" if enabled_only else "") + " ORDER BY builtin DESC, id"
+    return [dict(r) for r in conn.execute(q)]
+
+
+def add_source(conn, name, kind, url):
+    name, url = (name or "").strip(), (url or "").strip()
+    if kind not in KINDS or not name or not url.startswith(("http://", "https://")):
+        raise ValueError("Give a name, a type and a web address starting with http:// or https://")
+    try:
+        cur = conn.execute("INSERT INTO sources (name, kind, url, enabled, builtin) VALUES (?,?,?,1,0)", (name, kind, url))
+    except Exception:
+        raise ValueError("A source with that name already exists")
+    conn.commit()
+    return cur.lastrowid
+
+
+def set_enabled(conn, sid, on):
+    conn.execute("UPDATE sources SET enabled=? WHERE id=?", (1 if on else 0, sid))
+    conn.commit()
+
+
+def delete_source(conn, sid):
+    conn.execute("DELETE FROM sources WHERE id=? AND builtin=0", (sid,))  # built-in sources can only be switched off
+    conn.commit()
+
+
+def add_alias(conn, alias, canonical_name):
+    alias, canonical_name = (alias or "").strip(), (canonical_name or "").strip()
+    if not alias or not canonical_name:
+        raise ValueError("Type both names")
+    conn.execute("INSERT OR REPLACE INTO aliases (alias, canonical) VALUES (?,?)", (alias, canonical_name))
+    conn.commit()
+
+
+def probe(src, leagues=("E0", "SP1", "D1", "I1"), fetch=None):
+    """Try one download from this source and say what it contains. Saves nothing."""
+    fetch = fetch or _http_get
+    today = date.today()
+    try:
+        if src["kind"] == "results_csv":
+            start = today.year if today.month >= 7 else today.year - 1
+            season = f"{start % 100:02d}{(start + 1) % 100:02d}"
+            rows = parse_results_csv(fetch(src["url"].format(season=season, league=leagues[0])), leagues[0], season)
+            return f"OK: {len(rows)} played matches for {leagues[0]} this season, latest {max((r['date'] for r in rows), default='none')}"
+        if src["kind"] == "fixtures_csv":
+            rows = parse_fixtures_csv(fetch(src["url"]))
+        elif src["kind"] == "openfootball":
+            rows = parse_openfootball(fetch(src["url"].format(season=long_season(today), code=OPENFOOTBALL_CODE[leagues[0]])), leagues[0])
+        else:
+            return "failed: unknown source type"
+        dates = [r["date"] for r in rows]
+        up = [d for d in dates if d >= today.isoformat()]
+        return f"OK: {len(rows)} matches, {len(up)} upcoming, dates {min(dates)} to {max(dates)}" if dates else "OK but it holds 0 matches"
+    except Exception as err:
+        return f"failed: {err}"

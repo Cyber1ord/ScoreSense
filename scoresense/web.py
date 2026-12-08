@@ -10,6 +10,7 @@ from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import refresh
 from scoresense.slip import build_slip
+from scoresense.sources import KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = {"E0": "England · Premier League", "SP1": "Spain · La Liga",
            "D1": "Germany · Bundesliga", "I1": "Italy · Serie A"}
@@ -20,7 +21,7 @@ SORTS = {"time": "Kick-off time", "top": "Top pick chance", "gap": "Top pick vs 
          "d": "Draw", "a": "Away win", "over25": "Over 2.5 goals", "btts": "Both teams score"}
 PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
 NAV = [("/", "Dashboard", "Explore"), ("/fixtures", "Upcoming fixtures", None), ("/live", "Live matches", None),
-       ("/results", "Results", None), ("/slip", "Build a slip", "Your slips"), ("/team", "Team profile", "Tools")]
+       ("/results", "Results", None), ("/slip", "Build a slip", "Your slips"), ("/team", "Team profile", "Tools"), ("/settings", "Settings", None)]
 
 CSS = """
 *{box-sizing:border-box}body{margin:0;background:#161616;color:#eee;font:15px -apple-system,Roboto,Arial,sans-serif}
@@ -155,9 +156,10 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today=""):
 
 
 class App:
-    def __init__(self, db_path, refresh_fn=None, on_quit=None, today_fn=None, show_quit=True):
+    def __init__(self, db_path, refresh_fn=None, on_quit=None, today_fn=None, show_quit=True, fetch_fn=None):
         self.db_path = db_path
-        self.refresh_fn = refresh_fn or refresh
+        self.refresh_fn = refresh_fn or (lambda c: refresh(c, sources=load_sources(c, enabled_only=True)))
+        self.fetch_fn = fetch_fn
         self.on_quit = on_quit
         self.show_quit = show_quit
         self.today_fn = today_fn or (lambda: date.today().isoformat())
@@ -216,6 +218,8 @@ class App:
             finally:
                 c.close()
             self._set_message(f"Refresh done. {rep.rows_added} new rows.")
+            for name, text in getattr(rep, "status", {}).items():
+                self._set_message(f"{name}: {text}")
             if rep.unknown_names:
                 self._set_message("Team names not matched with any past match: " + ", ".join(rep.unknown_names), True)
             for err in rep.errors:
@@ -233,7 +237,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Dashboard", "/fixtures": "Upcoming fixtures", "/slip": "Build a slip", "/team": "Team profile",
-                 "/live": "Live matches", "/results": "Results"}
+                 "/live": "Live matches", "/results": "Results", "/settings": "Settings"}
         if path not in known:
             return None
         rows, day = self.state()
@@ -259,7 +263,7 @@ class App:
             f"<div class='pick'><span>{escape(LEAGUES.get(l, l))}</span><span class='mut'>{n} past matches · to {escape(last)}</span></div>"
             for l, n, last in c.execute("SELECT league, COUNT(*), MAX(date) FROM matches GROUP BY league ORDER BY league")
         ) or "<p class='mut'>No past matches yet. Press Refresh data (needs internet).</p>"
-        up = "".join(match_card(r) for r in rows[:5]) or "<div class='msg'>No upcoming fixtures yet. Press Refresh data (needs internet).</div>"
+        up = "".join(match_card(r) for r in rows[:5]) or "<div class='msg'>No upcoming fixtures yet. Press Refresh data, then check <a href='/settings'>Settings</a> to see what each data source found.</div>"
         return (f"<h1>Hello. <i>Matchday</i></h1><p class='sub'>Your fixtures and predictions at a glance.</p><div class='cards'>"
                 + stat("Fixtures today", sum(r["date"] == day for r in rows), "From downloaded data")
                 + stat("Next 7 days", sum(r["date"] <= week_end for r in rows), "Matches coming up")
@@ -282,7 +286,7 @@ class App:
         lopts = "".join(f"<option value='{k}'{' selected' if k == league else ''}>{v}</option>"
                         for k, v in [("all", "All leagues")] + list(LEAGUES.items()))
         sopts = "".join(f"<option value='{k}'{' selected' if k == sort else ''}>{v}</option>" for k, v in SORTS.items())
-        cards = "".join(match_card(r) for r in shown) or "<div class='msg'>No upcoming fixtures yet. Press Refresh data (needs internet).</div>"
+        cards = "".join(match_card(r) for r in shown) or "<div class='msg'>No upcoming fixtures yet. Press Refresh data, then check <a href='/settings'>Settings</a> to see what each source found.</div>"
         warn = ("<p class='mut'>⚠ No history for a team in a match: starting estimate only. Check the spelling or press Refresh data.</p>"
                 if any(r["unseen"] for r in shown) else "")
         return ("<h1>Upcoming <i>fixtures</i></h1><p class='sub'>Chance of home win, draw and away win for every match. "
@@ -349,6 +353,75 @@ class App:
         return (head + f"<form class='row' method='get'><select name='team' onchange='this.form.submit()'>{topts}</select>"
                 "<noscript><button>Go</button></noscript></form>" + profile_html(team_profile(c, team, day)))
 
+    def _psettings(self, c, rows, day, q):
+        def btn(path, sid, label, cls=""):
+            return (f"<form method='post' action='{path}' style='display:inline'><input type='hidden' name='id' value='{sid}'>"
+                    f"<button class='{cls}'>{label}</button></form> ")
+        cards = ""
+        for s in load_sources(c):
+            on = bool(s["enabled"])
+            cards += (f"<div class='card' style='margin:10px 0{'' if on else ';opacity:.6'}'><div class='row' style='justify-content:space-between'>"
+                      f"<div><b>{escape(s['name'])}</b> <span class='mut'>· {escape(KINDS.get(s['kind'], s['kind']))}"
+                      f"{' · built in' if s['builtin'] else ''}</span></div><div>"
+                      + btn("/sources/test", s["id"], "Test") + btn("/sources/toggle", s["id"], "Turn off" if on else "Turn on")
+                      + ("" if s["builtin"] else btn("/sources/delete", s["id"], "Delete")) + "</div></div>"
+                      f"<div class='mut' style='word-break:break-all;font-family:ui-monospace,Menlo,monospace;margin:6px 0'>{escape(s['url'])}</div>"
+                      f"<div class='mut'>Last refresh: {escape(s['last_run'] or 'never')} · {escape(s['last_status'] or 'nothing downloaded yet')}</div></div>")
+        kopts = "".join(f"<option value='{k}'>{escape(v)}</option>" for k, v in KINDS.items())
+        add = ("<div class='card'><h3>Add a source</h3><p class='mut'>Paste the web address of a file in the same layout as one of the types below. "
+               "Past results: put {season} (like 2526) and {league} (like E0) in the address. openfootball: {season} (like 2026-27) and {code} (like en.1). "
+               "The app only downloads when you press Refresh data.</p><form method='post' action='/sources/add'>"
+               "<label class='f'>Name</label><input name='name' style='width:100%'><label class='f'>Type</label>"
+               f"<select name='kind'>{kopts}</select><label class='f'>Web address</label><input name='url' style='width:100%'>"
+               "<p><button class='go'>Add source</button></p></form></div>")
+        known = [r[0] for r in c.execute("SELECT DISTINCT home FROM matches ORDER BY home")]
+        unknown = sorted({t for r in c.execute("SELECT home, away FROM fixtures WHERE date >= ?", (day,)) for t in r} - set(known))
+        dl = "".join(f"<option value=\"{escape(n)}\">" for n in known)
+        aliases = c.execute("SELECT alias, canonical FROM aliases ORDER BY alias").fetchall()
+        fix = ("<div class='card'><h3>Team name fixes</h3><p class='mut'>If two sources spell a team differently, tell the app which name to use.</p>"
+               + ("<p class='mut'>Names with no past matches: " + ", ".join(escape(u) for u in unknown) + "</p>" if unknown else "")
+               + "<form method='post' action='/alias' class='row'><div><label class='f'>Name as the source writes it</label><input name='alias'></div>"
+               f"<div><label class='f'>Name the app uses</label><input name='canonical' list='teams'><datalist id='teams'>{dl}</datalist></div>"
+               "<button class='go'>Save fix</button></form>"
+               + "".join(f"<div class='pick'><span>{escape(a['alias'])}</span><span class='mut'>→ {escape(a['canonical'])}</span></div>" for a in aliases)
+               + "</div>")
+        return ("<h1><i>Settings</i></h1><p class='sub'>Where the data comes from. Nothing is downloaded until you press Refresh data.</p>"
+                f"{cards}{add}<div style='height:14px'></div>{fix}")
+
+    def handle_post(self, path, form):
+        """Settings actions. Returns where to go next. Problems are shown as a message, never raised."""
+        one = lambda k: (form.get(k) or [""])[0]
+        c = self.conn()
+        try:
+            try:
+                sid = int(one("id") or 0)
+            except ValueError:
+                sid = 0
+            if path == "/sources/add":
+                add_source(c, one("name"), one("kind"), one("url"))
+                self._set_message("Source added. Press Refresh data to use it.")
+            elif path == "/sources/toggle":
+                cur = [s for s in load_sources(c) if s["id"] == sid]
+                if cur:
+                    set_enabled(c, sid, not cur[0]["enabled"])
+            elif path == "/sources/delete":
+                delete_source(c, sid)
+            elif path == "/sources/test":
+                cur = [s for s in load_sources(c) if s["id"] == sid]
+                if cur:
+                    text = probe(cur[0], fetch=self.fetch_fn)
+                    c.execute("UPDATE sources SET last_status=?, last_run=? WHERE id=?",
+                              ("Test: " + text, date.today().isoformat(), sid))
+                    c.commit()
+            elif path == "/alias":
+                add_alias(c, one("alias"), one("canonical"))
+                self._set_message("Team name fix saved. Press Refresh data to apply it.")
+        except ValueError as e:
+            self._set_message(str(e), True)
+        finally:
+            c.close()
+        return "/settings"
+
     def _plive(self, c, rows, day, q):
         return ("<h1>Live <i>matches</i></h1><div class='card'><h3>Coming later</h3><p class='mut'>Live predictions need a live data feed, "
                 "which is a paid service. It is planned after the pre-match model is proven.</p></div>")
@@ -396,9 +469,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._ok_host():
             return
         n = int(self.headers.get("Content-Length") or 0)
-        if n:
-            self.rfile.read(n)
+        self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
         path = urlparse(self.path).path
+        if path.startswith("/sources/") or path == "/alias":
+            return self._send(303, "text/plain", "", {"Location": self.app.handle_post(path, parse_qs(self._body))})
         if path == "/refresh":
             self.app.handle_refresh()
             return self._send(303, "text/plain", "", {"Location": "/"})

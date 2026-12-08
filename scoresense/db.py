@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS fixtures (
 CREATE TABLE IF NOT EXISTS aliases (
     alias TEXT PRIMARY KEY, canonical TEXT
 );
+CREATE TABLE IF NOT EXISTS sources (
+    id INTEGER PRIMARY KEY, name TEXT UNIQUE, kind TEXT, url TEXT,
+    enabled INTEGER DEFAULT 1, builtin INTEGER DEFAULT 0, last_status TEXT, last_run TEXT
+);
 CREATE TABLE IF NOT EXISTS predictions (
     made_at TEXT, fixture_date TEXT, league TEXT, home TEXT, away TEXT,
     p_h REAL, p_d REAL, p_a REAL, model_version TEXT
@@ -33,4 +37,6 @@ def connect(path: str = "scoresense.db") -> sqlite3.Connection:
 def init_schema(conn: sqlite3.Connection) -> None:
     """Create the tables if they are missing. Safe to call many times."""
     conn.executescript(SCHEMA)
+    from scoresense.sources import seed_builtin
+    seed_builtin(conn)
     conn.commit()

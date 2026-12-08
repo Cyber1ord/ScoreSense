@@ -3,6 +3,9 @@
 The network is only touched inside refresh(), which the Refresh button calls.
 """
 import csv
+import json
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -29,6 +32,7 @@ class RefreshReport:
     rows_added: int = 0
     unknown_names: list = field(default_factory=list)  # team names we could not match
     errors: list = field(default_factory=list)  # one line per failed download
+    status: dict = field(default_factory=dict)  # source name -> one line of what it found
 
 
 def _to_iso(text: str):
@@ -112,40 +116,113 @@ def _http_get(url: str) -> str:
     return response.content.decode("utf-8-sig", errors="replace")
 
 
-def refresh(conn, leagues=("E0", "SP1", "D1", "I1"), seasons=None, fetch=None) -> RefreshReport:
-    """Download results and fixtures, save them, and report what happened."""
-    fetch = fetch or _http_get
-    seasons = seasons or default_seasons(date.today())
-    report = RefreshReport()
+OPENFOOTBALL_URL = "https://raw.githubusercontent.com/openfootball/football.json/master/{season}/{code}.json"
+OPENFOOTBALL_CODE = {"E0": "en.1", "SP1": "es.1", "D1": "de.1", "I1": "it.1"}
+LEGACY_SOURCES = [{"name": "football-data results", "kind": "results_csv", "url": RESULTS_URL},
+                  {"name": "football-data fixtures", "kind": "fixtures_csv", "url": FIXTURES_URL}]
+KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2}   # results first: they teach us the team names
 
-    def save(table: str, rows: list) -> None:
+
+def long_season(today: date) -> str:
+    """'2026-27' style season name for openfootball."""
+    start = today.year if today.month >= 7 else today.year - 1
+    return f"{start}-{(start + 1) % 100:02d}"
+
+
+def _clean(name: str) -> str:
+    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    text = re.sub(r"\b(fc|afc|cf|sc|ac|as|ssc|us|1\.)\b", " ", text)
+    return re.sub(r"[^a-z0-9]+", " ", text).strip()
+
+
+def parse_openfootball(text: str, league: str) -> list:
+    """Games with no final score yet, as fixtures (this feed has no odds)."""
+    out = []
+    for m in json.loads(text).get("matches", []):
+        if (m.get("score") or {}).get("ft") or not (m.get("date") and m.get("team1") and m.get("team2")):
+            continue
+        out.append(dict(date=m["date"], time=m.get("time") or "", league=league, home=m["team1"].strip(),
+                        away=m["team2"].strip(), odds_h=None, odds_d=None, odds_a=None))
+    return out
+
+
+def _span(dates: list) -> str:
+    return f"{min(dates)} to {max(dates)}" if dates else "no dates"
+
+
+def refresh(conn, leagues=("E0", "SP1", "D1", "I1"), seasons=None, fetch=None, sources=None) -> RefreshReport:
+    """Download from each source, save what it finds, and report what happened per source."""
+    fetch = fetch or _http_get
+    today = date.today()
+    seasons = seasons or default_seasons(today)
+    sources = sorted(sources if sources is not None else LEGACY_SOURCES, key=lambda s: KIND_ORDER.get(s["kind"], 9))
+    report = RefreshReport()
+    known = {_clean(r[0]): r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")}
+
+    def save(table: str, rows: list) -> int:
+        added = 0
         for r in rows:
             r["home"], r["away"] = canonical(conn, r["home"]), canonical(conn, r["away"])
-            cols = ", ".join(r)
-            marks = ", ".join("?" for _ in r)
-            cur = conn.execute(f"INSERT OR IGNORE INTO {table} ({cols}) VALUES ({marks})", list(r.values()))
-            report.rows_added += cur.rowcount
-
-    for league in leagues:
-        for season in seasons:
-            url = RESULTS_URL.format(season=season, league=league)
-            try:
-                save("matches", parse_results_csv(fetch(url), league, season))
-            except Exception as err:  # one bad download must not stop the rest
-                report.errors.append(f"{url}: {err}")
+            r["home"], r["away"] = known.get(_clean(r["home"]), r["home"]), known.get(_clean(r["away"]), r["away"])
+            cur = conn.execute(f"INSERT OR IGNORE INTO {table} ({', '.join(r)}) VALUES ({', '.join('?' for _ in r)})", list(r.values()))
+            added += cur.rowcount
+        report.rows_added += added
+        return added
 
     fixtures = []
-    try:
-        fixtures = [f for f in parse_fixtures_csv(fetch(FIXTURES_URL)) if f["league"] in leagues]
-        save("fixtures", fixtures)
-        for f in fixtures:  # odds move between refreshes: keep the newest
-            conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=?",
-                         (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], f["home"], f["away"]))
-    except Exception as err:
-        report.errors.append(f"{FIXTURES_URL}: {err}")
+    for src in sources:
+        errs = []
+        try:
+            if src["kind"] == "results_csv":
+                parsed = 0
+                for league in leagues:
+                    for season in seasons:
+                        url = src["url"].format(season=season, league=league)
+                        try:
+                            rows = parse_results_csv(fetch(url), league, season)
+                            parsed += len(rows)
+                            save("matches", rows)
+                        except Exception as err:  # one bad download must not stop the rest
+                            errs.append(f"{url}: {err}")
+                status = f"{parsed} played matches read"
+            elif src["kind"] == "fixtures_csv":
+                rows = parse_fixtures_csv(fetch(src["url"]))
+                ours = [f for f in rows if f["league"] in leagues]
+                save("fixtures", ours)
+                for f in ours:  # odds move between refreshes: keep the newest
+                    conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=?",
+                                 (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], f["home"], f["away"]))
+                fixtures += ours
+                up = [f for f in ours if f["date"] >= today.isoformat()]
+                status = f"{len(rows)} rows, {len(ours)} in your leagues, {len(up)} upcoming ({_span([f['date'] for f in ours])})"
+            elif src["kind"] == "openfootball":
+                allf = []
+                for league in leagues:
+                    code = OPENFOOTBALL_CODE.get(league)
+                    if not code:
+                        continue
+                    url = src["url"].format(season=long_season(today), code=code)
+                    try:
+                        allf += parse_openfootball(fetch(url), league)
+                    except Exception as err:
+                        errs.append(f"{url}: {err}")
+                save("fixtures", allf)
+                fixtures += allf
+                up = [f for f in allf if f["date"] >= today.isoformat()]
+                status = f"{len(allf)} games without a score, {len(up)} upcoming ({_span([f['date'] for f in allf])})"
+            else:
+                status = f"unknown source type {src['kind']}"
+        except Exception as err:
+            errs.append(f"{src['url']}: {err}")
+            status = "failed"
+        report.errors += errs
+        report.status[src["name"]] = status + (f" · {len(errs)} problem(s): {errs[0]}" if errs else "")
+        if src.get("id"):
+            conn.execute("UPDATE sources SET last_status=?, last_run=? WHERE id=?",
+                         (report.status[src["name"]], datetime.now().strftime("%Y-%m-%d %H:%M"), src["id"]))
     conn.commit()
 
-    known = {r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")}
+    seen = {r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")}
     names = {f["home"] for f in fixtures} | {f["away"] for f in fixtures}
-    report.unknown_names = sorted(names - known)  # shown to the user to match by hand
+    report.unknown_names = sorted(names - seen)  # shown to the user to match by hand
     return report

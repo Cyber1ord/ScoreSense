@@ -1,0 +1,89 @@
+import json
+
+from scoresense.db import connect, init_schema
+from scoresense.loader import RESULTS_URL, FIXTURES_URL, refresh
+from scoresense.sources import add_source, load_sources, probe, delete_source, set_enabled, add_alias
+
+OPEN = json.dumps({"name": "Premier League", "matches": [
+    {"round": "Matchday 1", "date": "2099-01-10", "time": "15:00", "team1": "Manchester City FC", "team2": "Arsenal FC"},
+    {"round": "Matchday 1", "date": "2020-01-01", "team1": "Arsenal FC", "team2": "Manchester City FC", "score": {"ft": [1, 0]}},
+    {"round": "Matchday 2", "date": "2099-01-17", "team1": "Brand New FC", "team2": "Arsenal FC"}]})
+
+
+def conn():
+    c = connect(":memory:")
+    init_schema(c)
+    return c
+
+
+def test_builtin_sources_are_seeded_once():
+    c = conn()
+    init_schema(c)
+    names = [s["name"] for s in load_sources(c)]
+    assert len(names) == 3 and all(s["builtin"] for s in load_sources(c))
+    assert {s["kind"] for s in load_sources(c)} == {"results_csv", "fixtures_csv", "openfootball"}
+
+
+def test_add_toggle_delete_custom_source_but_never_delete_builtin():
+    c = conn()
+    sid = add_source(c, "My list", "fixtures_csv", "https://example.com/f.csv")
+    assert [s["name"] for s in load_sources(c) if not s["builtin"]] == ["My list"]
+    set_enabled(c, sid, False)
+    assert not [s for s in load_sources(c) if s["id"] == sid][0]["enabled"]
+    delete_source(c, sid)
+    builtin = load_sources(c)[0]["id"]
+    delete_source(c, builtin)
+    assert len(load_sources(c)) == 3
+
+
+def test_add_source_rejects_bad_kind_and_url():
+    c = conn()
+    for bad in [("x", "weird", "https://a.b/c"), ("x", "fixtures_csv", "ftp://a.b/c"), ("", "fixtures_csv", "https://a.b/c")]:
+        try:
+            add_source(c, *bad)
+            assert False, bad
+        except ValueError:
+            pass
+
+
+def test_openfootball_source_adds_unscored_games_and_maps_known_names():
+    c = conn()
+    c.execute("INSERT INTO matches VALUES ('2025-01-01','E0','2425','Man City','Arsenal',1,0,NULL,NULL,NULL,NULL)")
+    add_alias(c, "Manchester City FC", "Man City")
+    add_alias(c, "Arsenal FC", "Arsenal")
+    srcs = [s for s in load_sources(c) if s["kind"] == "openfootball"]
+    rep = refresh(c, leagues=("E0",), seasons=("2526",), fetch=lambda url: OPEN, sources=srcs)
+    rows = c.execute("SELECT date,home,away,odds_h FROM fixtures ORDER BY date").fetchall()
+    assert [(r["home"], r["away"]) for r in rows] == [("Man City", "Arsenal"), ("Brand New FC", "Arsenal")]   # scored game skipped
+    assert rows[0]["odds_h"] is None and "Brand New FC" in rep.unknown_names
+    assert "2 upcoming" in rep.status[srcs[0]["name"]]
+
+
+def test_status_is_saved_on_the_source_row():
+    c = conn()
+    srcs = [s for s in load_sources(c) if s["kind"] == "openfootball"]
+    refresh(c, leagues=("E0",), seasons=("2526",), fetch=lambda url: OPEN, sources=srcs)
+    saved = [s for s in load_sources(c) if s["id"] == srcs[0]["id"]][0]
+    assert "upcoming" in saved["last_status"] and saved["last_run"]
+
+
+def test_failed_source_reports_error_and_does_not_stop_others():
+    c = conn()
+
+    def fetch(url):
+        if "raw.githubusercontent" in url:
+            raise OSError("no internet")
+        return "Div,Date,Time,HomeTeam,AwayTeam\nE0,10/01/2099,15:00,A,B\n"
+    rep = refresh(c, leagues=("E0",), seasons=("2526",), fetch=fetch,
+                  sources=[s for s in load_sources(c) if s["kind"] != "results_csv"])
+    assert any("no internet" in e for e in rep.errors)
+    assert c.execute("SELECT COUNT(*) FROM fixtures").fetchone()[0] == 1
+
+
+def test_probe_reports_rows_dates_and_upcoming_without_saving():
+    c = conn()
+    src = [s for s in load_sources(c) if s["kind"] == "openfootball"][0]
+    text = probe(src, leagues=("E0",), fetch=lambda url: OPEN)
+    assert "2 matches" in text and "2 upcoming" in text and "2099-01-17" in text
+    assert c.execute("SELECT COUNT(*) FROM fixtures").fetchone()[0] == 0
+    assert "failed" in probe(src, ("E0",), fetch=lambda url: (_ for _ in ()).throw(OSError("offline")))
