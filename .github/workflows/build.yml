@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -r requirements-app.txt
+      - run: pip install -r requirements-app.txt "numpy==1.26.4" "scipy==1.13.1" "pandas==2.2.2"   # these wheels run on macOS 10.13+
       - run: python tools/make_icon.py
       - run: python tools/freeze.py
       - name: Start check
@@ -29,7 +29,7 @@ jobs:
           mkdir stage && cp -R dist/ScoreSense.app stage/ && ln -s /Applications stage/Applications
           hdiutil create -volname ScoreSense -srcfolder stage -ov -format UDZO ScoreSense-Mac-Intel.dmg
       - uses: actions/upload-artifact@v4
-        with: { name: mac-dmg, path: ScoreSense-Mac-Intel.dmg }
+        with: { name: mac-dmg, path: ScoreSense-Mac-Intel.dmg, retention-days: 1 }
   android:
     runs-on: ubuntu-latest
     steps:
@@ -43,7 +43,7 @@ jobs:
       - run: gradle -p android assembleDebug --no-daemon
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk ScoreSense-Android.apk
       - uses: actions/upload-artifact@v4
-        with: { name: android-apk, path: ScoreSense-Android.apk }
+        with: { name: android-apk, path: ScoreSense-Android.apk, retention-days: 1 }
   release:
     needs: [mac, android]
     runs-on: ubuntu-latest
