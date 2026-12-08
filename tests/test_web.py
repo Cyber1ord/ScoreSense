@@ -86,26 +86,25 @@ def test_dashboard_has_menu_stats_and_no_streamlit(served):
     assert "England · Premier League" in body and "past matches" in body
 
 
-def test_fixtures_page_shows_cards_with_percentages_and_all_leagues(served):
+def test_fixtures_page_is_a_dense_list_with_day_tabs_and_predictions(served):
     _, port, _ = served
     body = get(port, "/fixtures")[1]
-    assert "Strong" in body and "%" in body and "Spain · La Liga" in body and "More markets" in body
+    assert "Strong" in body and "%" in body and "Over 2.5" in body or "Under 2.5" in body
+    assert "England · Premier League" in body and "01 Jun" in body and "class='mr'" in body
+    assert "no prediction yet" in body                        # Madrid v Sevilla has no history
 
 
-def test_fixtures_sort_and_league_filter(served):
+def test_fixtures_day_and_league_filters(served):
     _, port, _ = served
-    by_time = get(port, "/fixtures?sort=time")[1]
-    by_top = get(port, "/fixtures?sort=top")[1]
-    assert by_time.index("Newly Promoted") < by_time.index("Strong")   # earlier kick-off first
-    assert by_top.index("Strong") < by_top.index("Newly Promoted")     # bigger top-pick chance first
+    assert "Mid1" in get(port, "/fixtures?d=2025-06-02")[1] and "Strong" not in get(port, "/fixtures?d=2025-06-02")[1]
     only = get(port, "/fixtures?league=SP1")[1]
     assert "Madrid" in only and "Newly Promoted" not in only
-    assert get(port, "/fixtures?sort=nonsense&league=zzz")[0] == 200   # bad values fall back, never crash
+    assert get(port, "/fixtures?d=junk&league=zzz")[0] == 200
 
 
 def test_team_names_are_escaped(served):
     _, port, _ = served
-    body = get(port, "/fixtures")[1]
+    body = get(port, "/fixtures?d=2025-06-03")[1]
     assert "<b>Evil</b>" not in body and "&lt;b&gt;Evil&lt;/b&gt;" in body
 
 

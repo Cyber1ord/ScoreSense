@@ -51,7 +51,7 @@ def add_alias(conn, alias, canonical_name):
     conn.commit()
 
 
-def probe(src, leagues=("E0", "SP1", "D1", "I1"), fetch=None):
+def probe(src, leagues=("E0",), fetch=None):
     """Try one download from this source and say what it contains. Saves nothing."""
     fetch = fetch or _http_get
     today = date.today()

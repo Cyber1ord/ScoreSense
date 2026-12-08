@@ -11,6 +11,14 @@ from datetime import date, datetime
 
 import requests
 
+LEAGUE_NAMES = {
+    "E0": "England · Premier League", "E1": "England · Championship", "E2": "England · League One",
+    "E3": "England · League Two", "EC": "England · National League", "SC0": "Scotland · Premiership",
+    "SC1": "Scotland · Championship", "SP1": "Spain · La Liga", "SP2": "Spain · Segunda", "D1": "Germany · Bundesliga",
+    "D2": "Germany · 2. Bundesliga", "I1": "Italy · Serie A", "I2": "Italy · Serie B", "F1": "France · Ligue 1",
+    "F2": "France · Ligue 2", "N1": "Netherlands · Eredivisie", "B1": "Belgium · Pro League",
+    "P1": "Portugal · Primeira Liga", "T1": "Turkey · Super Lig", "G1": "Greece · Super League"}
+CORE = ("E0", "SP1", "D1", "I1")   # these get five seasons of history, the rest three (faster refresh)
 RESULTS_URL = "https://www.football-data.co.uk/mmz4281/{season}/{league}.csv"
 FIXTURES_URL = "https://www.football-data.co.uk/fixtures.csv"
 
@@ -150,7 +158,7 @@ def _span(dates: list) -> str:
     return f"{min(dates)} to {max(dates)}" if dates else "no dates"
 
 
-def refresh(conn, leagues=("E0", "SP1", "D1", "I1"), seasons=None, fetch=None, sources=None) -> RefreshReport:
+def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources=None) -> RefreshReport:
     """Download from each source, save what it finds, and report what happened per source."""
     fetch = fetch or _http_get
     today = date.today()
@@ -176,7 +184,7 @@ def refresh(conn, leagues=("E0", "SP1", "D1", "I1"), seasons=None, fetch=None, s
             if src["kind"] == "results_csv":
                 parsed = 0
                 for league in leagues:
-                    for season in seasons:
+                    for season in (seasons if league in CORE else seasons[-3:]):
                         url = src["url"].format(season=season, league=league)
                         try:
                             rows = parse_results_csv(fetch(url), league, season)
