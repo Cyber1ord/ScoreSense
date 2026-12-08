@@ -1,6 +1,6 @@
 """ScoreSense screen as plain HTML served from this computer only (no browser engine tricks, no Streamlit)."""
 import threading
-from datetime import date
+from datetime import date, timedelta
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -9,6 +9,7 @@ from scoresense.context import team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import refresh
+from scoresense.slip import build_slip
 
 LEAGUES = {"E0": "England · Premier League", "SP1": "Spain · La Liga",
            "D1": "Germany · Bundesliga", "I1": "Italy · Serie A"}
@@ -17,26 +18,59 @@ COLS = [("1", "h"), ("X", "d"), ("2", "a"), ("1X", "dc_1x"), ("12", "dc_12"), ("
         ("DNB 1", "dnb_h"), ("DNB 2", "dnb_a"), ("O2.5", "over25"), ("BTTS", "btts")]
 SORTS = {"time": "Kick-off time", "top": "Top pick chance", "gap": "Top pick vs market", "h": "Home win",
          "d": "Draw", "a": "Away win", "over25": "Over 2.5 goals", "btts": "Both teams score"}
+PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
+NAV = [("/", "Dashboard", "Explore"), ("/fixtures", "Upcoming fixtures", None), ("/live", "Live matches", None),
+       ("/results", "Results", None), ("/slip", "Build a slip", "Your slips"), ("/team", "Team profile", "Tools")]
 
 CSS = """
-*{box-sizing:border-box}body{margin:0;background:#1c1c1c;color:#eee;font:14px -apple-system,Roboto,Arial,sans-serif}
-main{padding:12px;max-width:1200px;margin:auto}h1{font-size:22px;margin:0}h1 b{color:#ffd400}
-h2{font-size:17px;margin:18px 0 6px}.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.mut{color:#a0a0a0;font-size:12px}.pos{color:#ffd400;font-weight:700}.neg{color:#c8c8c8;font-weight:700}
-button,select{background:#2c2c2c;color:#eee;border:1px solid #444;border-radius:6px;padding:8px 12px;font-size:14px}
-button.go{background:#ffd400;color:#141414;border:0;font-weight:700}
-.msg{background:#2c2c2c;border-left:4px solid #ffd400;padding:8px 12px;margin:10px 0}.err{border-color:#e5534b}
-form.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
-.wrap{overflow-x:auto}.mt{width:100%;border-collapse:collapse;font-size:13px;min-width:820px}
-.mt th{color:#a0a0a0;font-weight:600;text-align:center;padding:4px 6px;border-bottom:1px solid #3a3a3a}
-.mt td{text-align:center;padding:6px;border-bottom:1px solid #2a2a2a;vertical-align:middle}
-.mt td:nth-child(2),.mt th:nth-child(2){text-align:left;position:sticky;left:0;background:#1c1c1c;min-width:130px}
-.mt td.top{background:#ffd400;color:#141414;font-weight:700}
-.chip{display:inline-block;width:22px;height:22px;border-radius:5px;text-align:center;line-height:22px;
-font-weight:700;font-size:11px;margin-right:3px;color:#141414}.W{background:#ffd400}.D{background:#8c8c8c}.L{background:#e5534b}
-.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}
-.kp div{background:#2c2c2c;border-radius:8px;padding:8px}.kp b{display:block;font-size:20px;color:#ffd400}
-table.sp{border-collapse:collapse}.sp th,.sp td{padding:4px 10px;text-align:center;border-bottom:1px solid #2a2a2a}
+*{box-sizing:border-box}body{margin:0;background:#161616;color:#eee;font:15px -apple-system,Roboto,Arial,sans-serif}
+a{color:#ffd400;text-decoration:none}
+.app{display:flex;min-height:100vh}
+nav.side{width:230px;flex:none;background:#1c1c1c;border-right:1px solid #2e2e2e;padding:18px 12px;position:sticky;top:0;height:100vh;overflow:auto}
+.logo{font-size:20px;font-weight:800;padding:0 10px 14px}.logo b{color:#ffd400}
+.grp{color:#8a8a8a;font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:14px 10px 6px}
+nav.side a.item{display:block;padding:10px 12px;border-radius:10px;color:#cfcfcf;margin:2px 0}
+nav.side a.item.on{background:#2b2700;color:#ffd400;border:1px solid #5a4f00}
+.safe{position:absolute;bottom:0}.note{color:#8a8a8a;font-size:12px;padding:16px 10px}
+.main{flex:1;min-width:0}
+header.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 22px;border-bottom:1px solid #2e2e2e;background:#1c1c1c}
+header.topbar h2{margin:0;font-size:18px}header.topbar .dt{color:#8a8a8a;margin-left:10px;font-size:13px}
+.page{padding:22px;max-width:1100px}
+h1{font-size:34px;margin:6px 0 4px}h1 i{color:#ffd400;font-family:Georgia,serif;font-weight:400}
+.sub{color:#a0a0a0;margin:0 0 20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px}
+.card{background:#1f1f1f;border:1px solid #303030;border-radius:16px;padding:16px}
+.card .k{color:#a0a0a0;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.card .v{font-size:32px;font-weight:700;margin:6px 0 2px}.card .v.y{color:#ffd400}
+.two{display:grid;grid-template-columns:3fr 2fr;gap:14px}
+.card h3{margin:0 0 4px;font-size:16px}.mut{color:#a0a0a0;font-size:13px}
+.pos{color:#ffd400;font-weight:700}.neg{color:#c8c8c8;font-weight:700}
+button,select,input{background:#262626;color:#eee;border:1px solid #444;border-radius:10px;padding:10px 12px;font-size:15px;font-family:inherit}
+button.go{background:#ffd400;color:#141414;border:0;font-weight:700;cursor:pointer}
+label.f{display:block;color:#a0a0a0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:12px 0 6px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.msg{background:#262626;border-left:4px solid #ffd400;padding:10px 14px;margin:10px 0;border-radius:6px}.err{border-color:#e5534b}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.chipb{padding:9px 16px;border-radius:12px;background:#222;border:1px solid #3a3a3a;color:#ddd}
+.chipb.on{background:#f2f2f2;color:#141414;font-weight:700}
+.match{background:#1f1f1f;border:1px solid #303030;border-radius:16px;padding:14px 16px;margin:10px 0}
+.match .top{display:flex;justify-content:space-between;color:#a0a0a0;font-size:12px;margin-bottom:8px}
+.match .teams{font-size:16px;line-height:1.5}.match .teams span{color:#8a8a8a;font-size:12px}
+.bar{display:flex;height:26px;border-radius:7px;overflow:hidden;font-size:12px;font-weight:700;margin:10px 0 6px}
+.bar div{display:flex;align-items:center;justify-content:center;color:#141414;min-width:30px}
+.h{background:#ffd400}.d{background:#8c8c8c}.a{background:#e6e6e6}
+details summary{cursor:pointer;color:#ffd400;font-size:13px;margin-top:6px}
+.mk{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px;margin-top:8px}
+.mk div{background:#262626;border-radius:8px;padding:6px;text-align:center;font-size:12px;color:#a0a0a0}.mk b{display:block;color:#eee;font-size:15px}
+.mk div.top{background:#ffd400;color:#141414}.mk div.top b{color:#141414}
+.ticket{border:1px dashed #5a4f00;background:#1f1d0d}
+.pick{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #333}
+.big{font-size:30px;font-weight:800;color:#ffd400;font-family:ui-monospace,Menlo,monospace}
+.chip{display:inline-block;width:22px;height:22px;border-radius:5px;text-align:center;line-height:22px;font-weight:700;font-size:11px;margin-right:3px;color:#141414}
+.W{background:#ffd400}.D{background:#8c8c8c}.L{background:#e5534b}
+table.sp{border-collapse:collapse}.sp th,.sp td{padding:4px 12px;text-align:center;border-bottom:1px solid #2a2a2a}
+@media(max-width:820px){.app{display:block}nav.side{width:auto;height:auto;position:static;display:flex;overflow-x:auto;gap:4px;padding:8px;border-right:0;border-bottom:1px solid #2e2e2e}
+.logo,.grp,.note{display:none}nav.side a.item{white-space:nowrap}.two{grid-template-columns:1fr}.page{padding:14px}h1{font-size:26px}header.topbar{padding:10px 14px}}
 """.strip()
 
 
@@ -51,7 +85,7 @@ def tag(pos, rest):
 
 def gap_text(gap):
     if gap is None:
-        return '<span class="mut">no odds</span>'
+        return '<span class="mut">no market odds</span>'
     return f'<span class="{"pos" if gap >= 0 else "neg"}">{gap:+.0f} pts vs market</span>'
 
 
@@ -59,26 +93,23 @@ def chips(form):
     return "".join(f'<span class="chip {escape(c)}">{escape(c)}</span>' for c in form) or '<span class="mut">no games</span>'
 
 
-def match_row(r):
-    mk = r["markets"]
+def match_card(r):
     warn = " ⚠" if r["unseen"] else ""
-    teams = (f"<b>{escape(r['home'])}</b>{warn} <span class='mut'>{tag(r['pos_h'], r['rest_h'])}</span><br>"
-             f"<b>{escape(r['away'])}</b> <span class='mut'>{tag(r['pos_a'], r['rest_a'])}</span>")
-    cells = f"<td class='mut'>{escape(r['date'][5:])}<br>{escape(r['time'] or '')}<br>{escape(r['league'])}</td><td>{teams}</td>"
+    mk = r["markets"]
+    head = (f"<div class='top'><span>{escape(LEAGUES.get(r['league'], r['league']))}</span>"
+            f"<span>{escape(r['date'])} · {escape(r['time'] or '')}</span></div>"
+            f"<div class='teams'><b>{escape(r['home'])}</b>{warn} <span>{tag(r['pos_h'], r['rest_h'])}</span><br>"
+            f"<b>{escape(r['away'])}</b> <span>{tag(r['pos_a'], r['rest_a'])}</span></div>")
     if mk is None:
-        return f"<tr>{cells}<td colspan='{len(COLS) + 1}' class='mut'>No model data yet. Press Refresh data.</td></tr>"
-    for _, key in COLS:
-        cells += f"<td class='{'top' if key == r['top'] else ''}'>{pct(mk[key])}</td>"
-    return f"<tr>{cells}<td>{gap_text(r['gap_top'])}</td></tr>"
-
-
-def league_table(title, rows):
-    head = "".join(f"<th>{label}</th>" for label, _ in COLS)
-    out = (f"<h2>{escape(title)}</h2><div class='wrap'><table class='mt'><tr><th>When</th><th>Match</th>{head}"
-           f"<th>Top pick vs market</th></tr>" + "".join(match_row(r) for r in rows) + "</table></div>")
-    if any(r["unseen"] for r in rows):
-        out += "<p class='mut'>⚠ No history for a team in that match: starting estimate only. Check the spelling or press Refresh data.</p>"
-    return out
+        return f"<div class='match'>{head}<p class='mut'>No model data yet. Press Refresh data.</p></div>"
+    bar = "".join(f"<div class='{k}' style='width:{mk[k] * 100:.0f}%'>{pct(mk[k])}</div>" for k in "hda")
+    best = r["top"]
+    odds = r.get("odds")
+    pick = (f"<div>Model pick: <b>{PICK_NAME[best]}</b> {pct(mk[best])}"
+            + (f" · odds {odds[best]:.2f}" if odds else "") + f" · {gap_text(r['gap_top'])}</div>")
+    more = "".join(f"<div class='{'top' if key == best else ''}'>{label}<b>{pct(mk[key])}</b></div>" for label, key in COLS)
+    return (f"<div class='match'>{head}<div class='bar'>{bar}</div><div class='mut'>1 home · X draw · 2 away</div>{pick}"
+            f"<details><summary>More markets</summary><div class='mk'>{more}</div></details></div>")
 
 
 def profile_html(p):
@@ -86,21 +117,41 @@ def profile_html(p):
     pts = f"{p['pts']} / {p['played']}" if p["pos"] else "–"
     gd = f"{p['gd']:+d}" if p["gd"] is not None else "–"
     rest = p["rest_days"] if p["rest_days"] is not None else "–"
-    kp = "".join(f"<div>{k}<b>{v}</b></div>" for k, v in
+    kp = "".join(f"<div class='card'><div class='k'>{k}</div><div class='v y'>{v}</div></div>" for k, v in
                  [("League position", pos), ("Points / played", pts), ("Goal difference", gd), ("Days since last game", rest)])
     split = "".join(f"<tr><td>{s.title()}</td><td>{p[s]['w']}</td><td>{p[s]['d']}</td><td>{p[s]['l']}</td>"
                     f"<td>{p[s]['gf']}</td><td>{p[s]['ga']}</td></tr>" for s in ("home", "away"))
     nxt = "".join(f"<div>{escape(g['date'])} {escape(g['time'] or '')} · {'vs' if g['home'] else 'at'} {escape(g['opponent'])}</div>"
-                  for g in p["next"]) or "<p class='mut'>No upcoming games in the data we hold. Injuries, lineups and news arrive in the next step.</p>"
-    return (f"<div class='kp'>{kp}</div><p>Last 5: {chips(p['form'])}</p><table class='sp'><tr><th></th><th>W</th><th>D</th>"
-            f"<th>L</th><th>Goals for</th><th>Goals against</th></tr>{split}</table><p><b>Next games</b></p>{nxt}")
+                  for g in p["next"]) or "<p class='mut'>No upcoming games in the data we hold. Injuries, lineups and news arrive in a later step.</p>"
+    return (f"<div class='cards'>{kp}</div><div class='card'><p>Last 5: {chips(p['form'])}</p><table class='sp'><tr><th></th><th>W</th>"
+            f"<th>D</th><th>L</th><th>Goals for</th><th>Goals against</th></tr>{split}</table><p><b>Next games</b></p>{nxt}</div>")
 
 
-def shell(body, refresh_seconds=None, quit_button=True):
+def stat(k, v, note="", y=True):
+    return f"<div class='card'><div class='k'>{k}</div><div class='v{' y' if y else ''}'>{v}</div><div class='mut'>{note}</div></div>"
+
+
+def shell(title, active, body, show_quit=True, refresh_seconds=None, today=""):
     meta = f'<meta http-equiv="refresh" content="{refresh_seconds}">' if refresh_seconds else ""
+    items = ""
+    for path, name, group in NAV:
+        if group:
+            items += f"<div class='grp'>{group}</div>"
+        items += f"<a class='item{' on' if path == active else ''}' href='{path}'>{name}</a>"
+    try:
+        d = date.fromisoformat(today).strftime("%A %d %B")
+    except ValueError:
+        d = ""
+    quit_btn = ("<form method='post' action='/quit' style='display:inline' onsubmit=\"fetch('/quit',{method:'POST'});"
+                "document.body.innerHTML='<p style=padding:20px>ScoreSense stopped. You can close this window.</p>';return false\">"
+                "<button>Quit</button></form>" if show_quit else "")
     return (f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f"{meta}<title>ScoreSense</title><style>{CSS}</style></head><body><main>{body}"
-            f"<hr style='border-color:#333'><p class='mut'>{escape(DISCLAIMER)}</p></main></body></html>")
+            f"{meta}<title>ScoreSense</title><style>{CSS}</style></head><body><div class='app'>"
+            f"<nav class='side'><div class='logo'>Score<b>Sense</b></div>{items}"
+            f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ScoreSense never places bets or holds money.</div></nav>"
+            f"<div class='main'><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
+            f"<div><form method='post' action='/refresh' style='display:inline'><button class='go'>Refresh data ⟳</button></form> {quit_btn}</div></header>"
+            f"<div class='page'>{body}<hr style='border-color:#2e2e2e;margin-top:28px'><p class='mut'>{escape(DISCLAIMER)}</p></div></div></div></body></html>")
 
 
 class App:
@@ -178,56 +229,133 @@ class App:
             m, self._message = self._message or [], None
         return "".join(f"<div class='msg{' err' if err else ''}'>{escape(t)}</div>" for t, err in m)
 
-    def page(self, query):
+    # ---------- pages ----------
+    def page(self, path, query):
+        """Returns html for a known path, or None."""
+        known = {"/": "Dashboard", "/fixtures": "Upcoming fixtures", "/slip": "Build a slip", "/team": "Team profile",
+                 "/live": "Live matches", "/results": "Results"}
+        if path not in known:
+            return None
         rows, day = self.state()
+        needs_rows = path in ("/", "/fixtures", "/slip")
         if rows is not None and day != self.today_fn():
             self.start_compute()  # the date moved on: rebuild
-        if rows is None:
+        if rows is None and needs_rows:
             self.start_compute()
-            return shell("<h1>Score<b>Sense</b></h1><div class='msg'>Calculating predictions… this page reloads by itself.</div>", 2)
-        sort = query.get("sort", ["time"])[0]
-        sort = sort if sort in SORTS else "time"
-        grouped = query.get("group", ["1"])[0] != "0"
-        opts = "".join(f"<option value='{k}'{' selected' if k == sort else ''}>{v}</option>" for k, v in SORTS.items())
-        gopts = "".join(f"<option value='{v}'{' selected' if (v == '1') == grouped else ''}>{t}</option>"
-                        for v, t in (("1", "Group by league"), ("0", "One list")))
-        body = ["<div class='top'><h1>Score<b>Sense</b> <span class='mut'>working name</span></h1><div>"
-                "<form method='post' action='/refresh' style='display:inline'><button class='go'>Refresh data ⟳</button></form> "
-                + ("<form method='post' action='/quit' style='display:inline' onsubmit=\"fetch('/quit',{method:'POST'});"
-                   "document.body.innerHTML='<p style=padding:20px>ScoreSense stopped. You can close this window.</p>';return false\">"
-                   "<button>Quit</button></form>" if self.show_quit else "") + "</div></div>", self._take_messages()]
-        if not rows:
-            body.append("<div class='msg'>No upcoming fixtures yet. Press Refresh data (needs internet).</div>")
-        body.append(f"<form class='ctl' method='get'><label>Sort (biggest first) <select name='sort' onchange='this.form.submit()'>{opts}</select></label>"
-                    f"<select name='group' onchange='this.form.submit()'>{gopts}</select><noscript><button>Go</button></noscript></form>")
-        if grouped:
-            for code, name in LEAGUES.items():
-                lr = sort_rows([r for r in rows if r["league"] == code], sort)
-                if lr:
-                    body.append(league_table(name, lr))
-        elif rows:
-            body.append(league_table("All leagues", sort_rows(rows, sort)))
-        body.append("<p class='mut'>1 home win · X draw · 2 away win · 1X home or draw · 12 either wins · X2 draw or away · "
-                    "DNB = draw no bet (stake back on a draw) · O2.5 over 2.5 goals · BTTS both teams score. "
-                    "Yellow = the model's top pick of 1 / X / 2. The gap compares that pick with the bookmaker (margin removed); "
-                    "the model never sees the odds.</p><hr style='border-color:#333'><h2>Team profile</h2>")
+            body = "<h1>Getting <i>ready</i></h1><div class='msg'>Calculating predictions… this page reloads by itself.</div>"
+            return shell(known[path], path, body, self.show_quit, 2, self.today_fn())
         c = self.conn()
         try:
-            names = [r[0] for r in c.execute("SELECT DISTINCT home FROM matches ORDER BY home")]
-            if not names:
-                body.append("<div class='msg'>No teams yet. Press Refresh data.</div>")
-            else:
-                team = query.get("team", [""])[0]
-                if team not in names:
-                    team = rows[0]["home"] if rows and rows[0]["home"] in names else names[0]
-                topts = "".join(f"<option value=\"{escape(n)}\"{' selected' if n == team else ''}>{escape(n)}</option>" for n in names)
-                body.append(f"<form class='ctl' method='get'><input type='hidden' name='sort' value='{sort}'>"
-                            f"<input type='hidden' name='group' value='{'1' if grouped else '0'}'>"
-                            f"<select name='team' onchange='this.form.submit()'>{topts}</select><noscript><button>Go</button></noscript></form>")
-                body.append(profile_html(team_profile(c, team, day)))
+            msgs = self._take_messages()
+            body = getattr(self, "_p" + (path.strip("/") or "home"))(c, rows or [], day or self.today_fn(), query)
         finally:
             c.close()
-        return shell("".join(body))
+        return shell(known[path], path, msgs + body, self.show_quit, None, day or self.today_fn())
+
+    def _phome(self, c, rows, day, q):
+        week_end = (date.fromisoformat(day) + timedelta(days=7)).isoformat()
+        priced = [r for r in rows if r["markets"] and r["odds"] and not r["unseen"]]
+        status = "".join(
+            f"<div class='pick'><span>{escape(LEAGUES.get(l, l))}</span><span class='mut'>{n} past matches · to {escape(last)}</span></div>"
+            for l, n, last in c.execute("SELECT league, COUNT(*), MAX(date) FROM matches GROUP BY league ORDER BY league")
+        ) or "<p class='mut'>No past matches yet. Press Refresh data (needs internet).</p>"
+        up = "".join(match_card(r) for r in rows[:5]) or "<div class='msg'>No upcoming fixtures yet. Press Refresh data (needs internet).</div>"
+        return (f"<h1>Hello. <i>Matchday</i></h1><p class='sub'>Your fixtures and predictions at a glance.</p><div class='cards'>"
+                + stat("Fixtures today", sum(r["date"] == day for r in rows), "From downloaded data")
+                + stat("Next 7 days", sum(r["date"] <= week_end for r in rows), "Matches coming up")
+                + stat("With real odds", len(priced), "Usable in a slip")
+                + stat("Live now", 0, "Live mode comes later", False) + "</div>"
+                "<div class='two'><div class='card'><h3>Quick slip</h3><p class='mut'>Pick the odds you want; the rest is in Build a slip.</p>"
+                "<form method='get' action='/slip'><input type='hidden' name='run' value='1'><div class='row'>"
+                "<div><label class='f'>Target odds</label><input name='target' value='5' size='6'></div>"
+                "<div><label class='f'>Style</label><select name='risk'><option>safe</option><option selected>balanced</option>"
+                "<option>adventurous</option></select></div><button class='go'>Build</button></div></form></div>"
+                f"<div class='card'><h3>Data</h3><p class='mut'>What the model learned from.</p>{status}</div></div>"
+                f"<h2>Upcoming fixtures <a href='/fixtures' style='font-size:14px'>All fixtures</a></h2>{up}")
+
+    def _pfixtures(self, c, rows, day, q):
+        sort = q.get("sort", ["time"])[0]
+        sort = sort if sort in SORTS else "time"
+        league = q.get("league", ["all"])[0]
+        league = league if league in LEAGUES else "all"
+        shown = sort_rows([r for r in rows if league == "all" or r["league"] == league], sort)
+        lopts = "".join(f"<option value='{k}'{' selected' if k == league else ''}>{v}</option>"
+                        for k, v in [("all", "All leagues")] + list(LEAGUES.items()))
+        sopts = "".join(f"<option value='{k}'{' selected' if k == sort else ''}>{v}</option>" for k, v in SORTS.items())
+        cards = "".join(match_card(r) for r in shown) or "<div class='msg'>No upcoming fixtures yet. Press Refresh data (needs internet).</div>"
+        warn = ("<p class='mut'>⚠ No history for a team in a match: starting estimate only. Check the spelling or press Refresh data.</p>"
+                if any(r["unseen"] for r in shown) else "")
+        return ("<h1>Upcoming <i>fixtures</i></h1><p class='sub'>Chance of home win, draw and away win for every match. "
+                "Yellow = the model's top pick. The gap compares it with the bookmaker (margin removed); the model never sees the odds.</p>"
+                f"<form class='row' method='get'><div><label class='f'>League</label><select name='league' onchange='this.form.submit()'>{lopts}</select></div>"
+                f"<div><label class='f'>Sort (biggest first)</label><select name='sort' onchange='this.form.submit()'>{sopts}</select></div>"
+                f"<noscript><button>Go</button></noscript></form>{cards}{warn}"
+                "<p class='mut'>1X home or draw · 12 either wins · X2 draw or away · DNB draw no bet (stake back on a draw) · O2.5 over 2.5 goals · BTTS both teams score.</p>")
+
+    def _pslip(self, c, rows, day, q):
+        when = q.get("when", ["week"])[0]
+        when = when if when in ("today", "tomorrow", "week", "all") else "week"
+        risk = q.get("risk", ["balanced"])[0]
+        risk = risk if risk in ("safe", "balanced", "adventurous") else "balanced"
+        try:
+            target = max(1.01, float(q.get("target", ["5"])[0]))
+        except ValueError:
+            target = 5.0
+        try:
+            max_picks = int(q.get("max", [""])[0]) or None
+        except ValueError:
+            max_picks = None
+        d0 = date.fromisoformat(day)
+        span = {"today": (d0, d0), "tomorrow": (d0 + timedelta(1), d0 + timedelta(1)), "week": (d0, d0 + timedelta(6)), "all": (d0, d0 + timedelta(400))}[when]
+        wchips = "".join(f"<label class='chipb{' on' if k == when else ''}'><input type='radio' name='when' value='{k}' "
+                         f"style='display:none'{' checked' if k == when else ''} onchange='this.form.submit()'>{t}</label>"
+                         for k, t in (("today", "Today"), ("tomorrow", "Tomorrow"), ("week", "Next 7 days"), ("all", "Everything loaded")))
+        ropts = "".join(f"<option{' selected' if r == risk else ''}>{r}</option>" for r in ("safe", "balanced", "adventurous"))
+        form = ("<div class='card'><form method='get'><input type='hidden' name='run' value='1'>"
+                f"<label class='f'>When are you playing?</label><div class='chips'>{wchips}</div>"
+                "<label class='f'>Which sport?</label><div class='chips'><span class='chipb on'>Football</span><span class='chipb mut'>Basketball (later)</span></div>"
+                f"<div class='row'><div><label class='f'>How bold?</label><select name='risk'>{ropts}</select></div>"
+                f"<div><label class='f'>Target combined odds</label><input name='target' value='{target:g}' size='6'></div>"
+                f"<div><label class='f'>Max selections</label><input name='max' value='{max_picks or ''}' placeholder='no limit' size='8'></div></div>"
+                "<p class='mut'>Safe: most likely results. Balanced: likely and good value. Adventurous: best value, bigger risk. "
+                "Only matches with real bookmaker odds are used.</p><button class='go'>Build slip →</button></form></div>")
+        out = "<h1>Build a <i>slip</i></h1><p class='sub'>The model picks one result per match until your target odds are reached.</p>" + form
+        if q.get("run"):
+            s = build_slip(rows, target, risk, max_picks, span[0].isoformat(), span[1].isoformat())
+            if not s["picks"]:
+                out += "<div class='msg'>No match with a model and real odds in that period. Press Refresh data, or choose a longer period.</div>"
+            else:
+                lines = "".join(f"<div class='pick'><span><b>{escape(p['home'])}</b> v <b>{escape(p['away'])}</b><br>"
+                                f"<span class='mut'>{escape(p['date'])} {escape(p['time'] or '')} · {escape(LEAGUES.get(p['league'], p['league']))}</span></span>"
+                                f"<span style='text-align:right'><b class='pos'>{p['pick']}</b> @ {p['odds']:.2f}<br>"
+                                f"<span class='mut'>model {pct(p['chance'])}</span></span></div>" for p in s["picks"])
+                note = ("" if s["reached"] else f"<div class='msg err'>Target {target:g} not reached with the matches available. This is the closest slip.</div>")
+                out += (f"<div class='card ticket' style='margin-top:14px'><h3>Your picks</h3>{lines}"
+                        f"<div class='row' style='margin-top:12px;justify-content:space-between'><div><div class='k mut'>Combined odds</div>"
+                        f"<div class='big'>{s['odds']:.2f}</div></div><div><div class='k mut'>Model chance all win</div>"
+                        f"<div class='big'>{s['chance'] * 100:.1f}%</div></div></div></div>{note}"
+                        "<p class='mut'>The chance that every pick wins is low by design: each pick multiplies the risk. Estimates, never guarantees.</p>")
+        return out
+
+    def _pteam(self, c, rows, day, q):
+        names = [r[0] for r in c.execute("SELECT DISTINCT home FROM matches ORDER BY home")]
+        head = "<h1>Team <i>profile</i></h1><p class='sub'>Form, table position, rest and home/away record for any team.</p>"
+        if not names:
+            return head + "<div class='msg'>No teams yet. Press Refresh data.</div>"
+        team = q.get("team", [""])[0]
+        if team not in names:
+            team = rows[0]["home"] if rows and rows[0]["home"] in names else names[0]
+        topts = "".join(f"<option value=\"{escape(n)}\"{' selected' if n == team else ''}>{escape(n)}</option>" for n in names)
+        return (head + f"<form class='row' method='get'><select name='team' onchange='this.form.submit()'>{topts}</select>"
+                "<noscript><button>Go</button></noscript></form>" + profile_html(team_profile(c, team, day)))
+
+    def _plive(self, c, rows, day, q):
+        return ("<h1>Live <i>matches</i></h1><div class='card'><h3>Coming later</h3><p class='mut'>Live predictions need a live data feed, "
+                "which is a paid service. It is planned after the pre-match model is proven.</p></div>")
+
+    def _presults(self, c, rows, day, q):
+        return ("<h1><i>Results</i></h1><div class='card'><h3>Coming later</h3><p class='mut'>This page will show how past predictions did against the "
+                "real scores. Predictions are saved from now on, so the record starts building as matches finish.</p></div>")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -259,8 +387,9 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/health":
             return self._send(200, "text/plain", "ok")
-        if u.path == "/":
-            return self._send(200, "text/html", self.app.page(parse_qs(u.query)))
+        html = self.app.page(u.path, parse_qs(u.query))
+        if html is not None:
+            return self._send(200, "text/html", html)
         self._send(404, "text/plain", "not found")
 
     def do_POST(self):

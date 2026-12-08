@@ -36,7 +36,9 @@ def fixture_rows(conn, today: str) -> list:
         # teams the model has never seen get a starting estimate; a misspelt name looks the same
         row["unseen"] = [t for t in (f["home"], f["away"]) if t not in model.index] if model else []
         row["p_h"], row["p_d"], row["p_a"] = (mk["h"], mk["d"], mk["a"]) if mk else (None, None, None)
-        if all(f[k] is not None for k in ("odds_h", "odds_d", "odds_a")):
+        row["odds"] = ({"h": f["odds_h"], "d": f["odds_d"], "a": f["odds_a"]}
+                       if all(f[k] is not None for k in ("odds_h", "odds_d", "odds_a")) else None)
+        if row["odds"]:
             row["m_h"], row["m_d"], row["m_a"] = remove_margin(f["odds_h"], f["odds_d"], f["odds_a"])
         else:
             row["m_h"] = row["m_d"] = row["m_a"] = None

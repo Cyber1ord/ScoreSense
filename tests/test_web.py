@@ -77,34 +77,56 @@ def test_health(served):
     assert get(port, "/health")[:2] == (200, "ok")
 
 
-def test_home_has_leagues_teams_percentages_and_no_streamlit(served):
+def test_dashboard_has_menu_stats_and_no_streamlit(served):
     _, port, _ = served
     status, body, _ = get(port, "/")
-    assert status == 200 and "England · Premier League" in body and "Spain · La Liga" in body
-    assert "Strong" in body and "%" in body and "viewport" in body and "streamlit" not in body.lower()
-    assert "Predictions are statistical estimates" in body
+    assert status == 200 and "Dashboard" in body and "Build a slip" in body and "Fixtures today" in body
+    assert "viewport" in body and "streamlit" not in body.lower() and "Predictions are statistical estimates" in body
+    assert "England · Premier League" in body and "past matches" in body
 
 
-def test_sort_changes_order_and_group_off_makes_one_list(served):
+def test_fixtures_page_shows_cards_with_percentages_and_all_leagues(served):
     _, port, _ = served
-    by_time = get(port, "/?sort=time&group=0")[1]
-    by_top = get(port, "/?sort=top&group=0")[1]
+    body = get(port, "/fixtures")[1]
+    assert "Strong" in body and "%" in body and "Spain · La Liga" in body and "More markets" in body
+
+
+def test_fixtures_sort_and_league_filter(served):
+    _, port, _ = served
+    by_time = get(port, "/fixtures?sort=time")[1]
+    by_top = get(port, "/fixtures?sort=top")[1]
     assert by_time.index("Newly Promoted") < by_time.index("Strong")   # earlier kick-off first
     assert by_top.index("Strong") < by_top.index("Newly Promoted")     # bigger top-pick chance first
-    assert "All leagues" in by_top and "Spain · La Liga" not in by_top
-    assert get(port, "/?sort=nonsense")[0] == 200                      # bad value falls back, never crashes
+    only = get(port, "/fixtures?league=SP1")[1]
+    assert "Madrid" in only and "Newly Promoted" not in only
+    assert get(port, "/fixtures?sort=nonsense&league=zzz")[0] == 200   # bad values fall back, never crash
 
 
 def test_team_names_are_escaped(served):
     _, port, _ = served
-    body = get(port, "/")[1]
+    body = get(port, "/fixtures")[1]
     assert "<b>Evil</b>" not in body and "&lt;b&gt;Evil&lt;/b&gt;" in body
 
 
 def test_team_profile_follows_query(served):
     _, port, _ = served
-    body = get(port, "/?team=Strong")[1]
-    assert "Team profile" in body and "League position" in body and 'value="Strong" selected' in body
+    body = get(port, "/team?team=Strong")[1]
+    assert "League position" in body and 'value="Strong" selected' in body
+
+
+def test_slip_page_builds_a_ticket_from_real_odds(served):
+    _, port, _ = served
+    form = get(port, "/slip")[1]
+    assert "Build a" in form and "Your picks" not in form
+    body = get(port, "/slip?run=1&when=all&risk=safe&target=2")[1]
+    assert "Your picks" in body and "Combined odds" in body and "Strong" in body
+    assert get(port, "/slip?run=1&target=abc&max=x&risk=weird&when=never")[0] == 200   # junk input never crashes
+
+
+def test_live_and_results_pages_say_coming_later_and_unknown_is_404(served):
+    _, port, _ = served
+    assert "Coming later" in get(port, "/live")[1] and "Coming later" in get(port, "/results")[1]
+    assert get(port, "/nope")[0] == 404
 
 
 def test_refresh_redirects_and_message_shows_once(served):
@@ -153,7 +175,7 @@ def test_empty_database_tells_user_to_refresh(tmp_path):
     try:
         app.start_compute()
         wait_ready(app)
-        assert "Press Refresh data" in get(port, "/")[1]
+        assert "Press Refresh data" in get(port, "/fixtures")[1]
     finally:
         server.shutdown()
 
