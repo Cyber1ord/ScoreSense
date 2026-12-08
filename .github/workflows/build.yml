@@ -1,6 +1,7 @@
 name: Build apps
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
