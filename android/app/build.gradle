@@ -45,3 +45,6 @@ preBuild.dependsOn syncPython
 dependencies {
     implementation "androidx.activity:activity-ktx:1.9.2"
 }
+tasks.configureEach { t ->
+    if (t.name.endsWith("PythonSources")) t.dependsOn syncPython
+}
