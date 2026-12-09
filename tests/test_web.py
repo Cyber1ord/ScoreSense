@@ -78,12 +78,23 @@ def test_health(served):
     assert get(port, "/health")[:2] == (200, "ok")
 
 
-def test_dashboard_has_menu_stats_and_no_streamlit(served):
+def test_home_is_the_match_list_with_the_new_menu_and_no_streamlit(served):
     _, port, _ = served
     status, body, _ = get(port, "/")
-    assert status == 200 and "Dashboard" in body and "Build a slip" in body and "Fixtures today" in body
+    assert status == 200 and "class='mc" in body and "Strong" in body and "MARKET" in body
+    for item in ("Matches", "Top picks", "Slip builder", "Tables", "Results", "How it works", "Settings"):
+        assert item in body
     assert "viewport" in body and "streamlit" not in body.lower() and "Predictions are statistical estimates" in body
-    assert "England · Premier League" in body and "past matches" in body
+
+
+def test_top_picks_tables_and_how_it_works_pages(served):
+    _, port, _ = served
+    top = get(port, "/top")
+    assert top[0] == 200 and "Top" in top[1] and "never guarantees" in top[1].lower() or "not guarantees" in top[1]
+    tables = get(port, "/tables")
+    assert tables[0] == 200 and "Tables" in tables[1] and "Pts" in tables[1]
+    how = get(port, "/how")
+    assert how[0] == 200 and "MARKET" in how[1] and "5,532" in how[1] and "never guarantees" in how[1]
 
 
 def test_fixtures_page_is_a_dense_list_with_day_tabs_and_predictions(served):
@@ -392,3 +403,10 @@ def test_backfill_keeps_followed_line_only(tmp_path):
     track.backfill(c)
     t = track.graded(c)[0]
     assert (t["market_pick"], t["app_pick"], t["slip_pick"]) == ("h", None, "h")
+
+
+def test_match_detail_explains_the_app_line(served):
+    _, port, _ = served
+    body = get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
+    assert "Why the APP says this" in body and "Expected goals" in body and "Most likely scores" in body
+    assert "Injuries and line-ups are not known" in body

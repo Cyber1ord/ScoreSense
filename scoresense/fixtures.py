@@ -3,9 +3,9 @@ from datetime import datetime
 
 import pandas as pd
 
-from scoresense.backtest import remove_margin
+from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense.model import DixonColes, markets
+from scoresense.model import DixonColes, explain, markets
 
 MODEL_VERSION = "dc-v2"   # v2: tuned fade speed, shots-on-target signal, exact-gradient fit
 
@@ -24,6 +24,12 @@ def fixture_rows(conn, today: str) -> list:
         history = _history(conn, league, today)
         models[league] = DixonColes().fit(history, as_of=pd.Timestamp(today)) if len(history) else None
 
+    recent = {}
+    for league in models:
+        h = _history(conn, league, today)
+        cut = pd.Timestamp(today) - pd.Timedelta(days=365)
+        h = h[h["date"] >= cut]
+        recent[league] = pd.concat([h["home"], h["away"]]).value_counts().to_dict()
     tables = {lg: {t["team"]: t["pos"] for t in league_table(conn, lg, today)} for lg in models}
     rows = []
     for f in fixtures:
@@ -31,6 +37,8 @@ def fixture_rows(conn, today: str) -> list:
         model = models[f["league"]]
         mk = markets(model.score_grid(f["home"], f["away"])) if model else None
         row["markets"] = mk
+        row["explain"] = explain(model, f["home"], f["away"]) if model else None
+        row["recent_h"], row["recent_a"] = (recent.get(f["league"], {}).get(t, 0) for t in (f["home"], f["away"]))   # games in the last year
         row["rest_h"], row["rest_a"] = rest_days(conn, f["home"], f["date"]), rest_days(conn, f["away"], f["date"])
         row["pos_h"], row["pos_a"] = tables[f["league"]].get(f["home"]), tables[f["league"]].get(f["away"])
         # teams the model has never seen get a starting estimate; a misspelt name looks the same
@@ -39,7 +47,7 @@ def fixture_rows(conn, today: str) -> list:
         row["odds"] = ({"h": f["odds_h"], "d": f["odds_d"], "a": f["odds_a"]}
                        if all(f[k] is not None for k in ("odds_h", "odds_d", "odds_a")) else None)
         if row["odds"]:
-            row["m_h"], row["m_d"], row["m_a"] = remove_margin(f["odds_h"], f["odds_d"], f["odds_a"])
+            row["m_h"], row["m_d"], row["m_a"] = shin(f["odds_h"], f["odds_d"], f["odds_a"])   # Shin: fairer to long shots than even scaling
         else:
             row["m_h"] = row["m_d"] = row["m_a"] = None
         row["top"] = max("hda", key=lambda k: mk[k]) if mk else None  # the model's most likely of 1 / X / 2

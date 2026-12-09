@@ -113,6 +113,19 @@ class DixonColes:
         return grid / grid.sum()  # scores above max_goals are ignored, so renormalise
 
 
+def explain(model: "DixonColes", home: str, away: str) -> dict:
+    """The numbers behind one prediction, in plain terms (multipliers are against the league average team)."""
+    att_h, dfn_h = model._strength(home)
+    att_a, dfn_a = model._strength(away)
+    xg_h = math.exp(model.base + model.home_adv + att_h + dfn_a)
+    xg_a = math.exp(model.base + att_a + dfn_h)
+    grid = model.score_grid(home, away)
+    flat = sorted(((grid[i, j], i, j) for i in range(grid.shape[0]) for j in range(grid.shape[1])), reverse=True)[:3]
+    return {"xg_h": xg_h, "xg_a": xg_a, "home_boost": math.exp(model.home_adv) - 1,
+            "att_h": math.exp(att_h), "dfn_h": math.exp(dfn_h), "att_a": math.exp(att_a), "dfn_a": math.exp(dfn_a),
+            "scores": [(f"{i}-{j}", float(p)) for p, i, j in flat]}
+
+
 def markets(grid: np.ndarray) -> dict:
     """Every market comes from the same score grid, so they never disagree."""
     h = float(np.tril(grid, -1).sum())   # home goals > away goals

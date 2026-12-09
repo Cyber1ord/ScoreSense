@@ -5,7 +5,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
-from scoresense.context import team_profile
+from scoresense.context import league_table, team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
@@ -26,8 +26,8 @@ def league_name(code):
 PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
 PICK_SHORT = {"h": "Home", "d": "Draw", "a": "Away"}
 SOURCE_NAME = SOURCES
-NAV = [("/", "Dashboard", "Explore"), ("/fixtures", "Matches & predictions", None), ("/live", "Live matches", None),
-       ("/results", "Results", None), ("/slip", "Build a slip", "Your slips"), ("/team", "Team profile", "Tools"), ("/settings", "Settings", None)]
+NAV = [("/", "Matches", "Explore"), ("/top", "Top picks", None), ("/slip", "Slip builder", "Your slips"), ("/tables", "Tables", "Tools"),
+       ("/results", "Results", None), ("/team", "Team profile", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
 
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -325,13 +325,13 @@ class App:
     # ---------- pages ----------
     def page(self, path, query):
         """Returns html for a known path, or None."""
-        known = {"/": "Dashboard", "/fixtures": "Matches", "/slip": "Build a slip", "/team": "Team profile",
-                 "/live": "Live matches", "/results": "Results", "/settings": "Settings"}
+        known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile",
+                 "/live": "Live matches", "/results": "Results", "/how": "How it works", "/settings": "Settings"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
         rows, day = self.state()
-        needs_rows = path in ("/", "/fixtures", "/slip")
+        needs_rows = path in ("/", "/fixtures", "/top", "/slip")
         if rows is not None and day != self.today_fn():
             self.start_compute()  # the date moved on: rebuild
         if rows is None and needs_rows:
@@ -348,6 +348,9 @@ class App:
         return shell(known[path], path, msgs + body, self.show_quit, None, day or self.today_fn(), theme, here)
 
     def _phome(self, c, rows, day, q):
+        return self._pfixtures(c, rows, day, q, home="/")
+
+    def _phome_old(self, c, rows, day, q):
         week_end = (date.fromisoformat(day) + timedelta(days=7)).isoformat()
         priced = [r for r in rows if r["markets"] and r["odds"] and not r["unseen"]]
         status = "".join(
@@ -368,7 +371,7 @@ class App:
                 f"<div class='card'><h3>Data</h3><p class='mut'>What the model learned from.</p>{status}</div></div>"
                 f"<h2>Upcoming fixtures <a href='/fixtures' style='font-size:14px'>All fixtures</a></h2>{up}")
 
-    def _pfixtures(self, c, rows, day, q):
+    def _pfixtures(self, c, rows, day, q, home="/fixtures"):
         dates = sorted({r["date"] for r in rows})[:10]
         pick_day = q.get("d", [""])[0]
         pick_day = pick_day if pick_day in dates else (dates[0] if dates else "")
@@ -377,7 +380,7 @@ class App:
         sel = q.get("sel", [""])[0]
         tab = q.get("tab", ["pred"])[0]
         tab = tab if tab in ("pred", "stats", "slip") else "pred"
-        base = lambda **kw: "/fixtures?" + urlencode({k: v for k, v in {"d": pick_day, "league": league, "agree": "1" if agree_only else "", **kw}.items() if v})
+        base = lambda **kw: home + "?" + urlencode({k: v for k, v in {"d": pick_day, "league": league, "agree": "1" if agree_only else "", **kw}.items() if v})
         tabs = "".join(
             f"<a class='tab{' on' if d == pick_day else ''}' href='{escape(base(d=d))}'>"
             f"{'Today' if d == day else date.fromisoformat(d).strftime('%a %d %b')}</a>" for d in dates)
@@ -440,6 +443,7 @@ class App:
             why.append(f"Rest: {r['rest_h'] if r['rest_h'] is not None else '–'} days vs {r['rest_a'] if r['rest_a'] is not None else '–'} days.")
         if r["unseen"]:
             why.append("⚠ The model has not seen: " + ", ".join(escape(t) for t in r["unseen"]) + ". Fix the name in Settings.")
+        explain_html = self._explain_card(r)
         btns = ""
         if r["odds"]:
             for src, ch, lab in (("app", mk, "App"), ("market", mm, "Market")):
@@ -453,7 +457,35 @@ class App:
         else:
             btns = "<p class='mut'>No bookmaker odds for this game yet, so it cannot go on a slip.</p>"
         return (head + "<div class='card'><table class='pt'><tr><th></th><th>MARKET</th><th>APP</th></tr>" + rows_html + "</table></div>"
-                "<div class='card'><div class='k'>Notes</div><p>" + " ".join(why) + f"</p></div><div class='btns'>{btns}</div>")
+                + explain_html + "<div class='card'><div class='k'>Notes</div><p>" + " ".join(why) + f"</p></div><div class='btns'>{btns}</div>")
+
+    def _explain_card(self, r):
+        """Why the APP line says what it says, in plain words."""
+        ex = r.get("explain")
+        if not ex:
+            return ""
+
+        def strength(x, good_high):   # x = multiplier against the league average team
+            d = (x - 1) * 100
+            if abs(d) < 5:
+                return "about average"
+            better = (d > 0) == good_high
+            return f"{abs(d):.0f}% {'above' if d > 0 else 'below'} average ({'good' if better else 'weak'})"
+        h, a = escape(r["home"]), escape(r["away"])
+
+        def conf(n):
+            return "plenty of recent games" if n >= 25 else "limited recent games, treat with care" if n >= 10 else "very little recent data, low confidence"
+        lines = [
+            f"Expected goals: <b>{h} {ex['xg_h']:.2f}</b> – <b>{a} {ex['xg_a']:.2f}</b>.",
+            f"{h}: attack {strength(ex['att_h'], True)}, defence {strength(ex['dfn_h'], False)} (goals let in).",
+            f"{a}: attack {strength(ex['att_a'], True)}, defence {strength(ex['dfn_a'], False)} (goals let in).",
+            f"Playing at home adds about {ex['home_boost'] * 100:.0f}% to the home team's goals in this league.",
+            "Most likely scores: " + ", ".join(f"{s} ({p * 100:.0f}%)" for s, p in ex["scores"]) + ".",
+            f"Data: {h} has {r.get('recent_h', 0)} league games in the last year ({conf(r.get('recent_h', 0))}); "
+            f"{a} has {r.get('recent_a', 0)} ({conf(r.get('recent_a', 0))}).",
+            "Recent games count more, and shots on target are used as well as goals. Injuries and line-ups are not known to the model.",
+        ]
+        return "<div class='card'><div class='k'>Why the APP says this</div><ul>" + "".join(f"<li>{x}</li>" for x in lines) + "</ul></div>"
 
     def _slip_card(self, c, here="/slip"):
         picks = c.execute("SELECT * FROM slip_picks ORDER BY date, time, home").fetchall()
@@ -664,6 +696,46 @@ class App:
     def _plive(self, c, rows, day, q):
         return ("<h1>Live <i>matches</i></h1><div class='card'><h3>Coming later</h3><p class='mut'>Live predictions need a live data feed, "
                 "which is a paid service. It is planned after the pre-match model is proven.</p></div>")
+
+    def _ptop(self, c, rows, day, q):
+        """The most likely results of the next days: games where the bookmakers and the model both back the same side come first."""
+        horizon = (date.fromisoformat(day) + timedelta(days=3)).isoformat()
+        cand = []
+        for r in rows:
+            mm = mchances(r)
+            if not mm or not r["odds"] or r["date"] > horizon:
+                continue
+            cand.append((agree_state(r) is True, max(mm.values()), r))
+        cand.sort(key=lambda t: (-t[0], -t[1]))
+        body = "".join(match_row(r, "/?" + urlencode({"d": r["date"], "sel": sel_key(r)})) for _, _, r in cand[:12])
+        if not body:
+            body = "<div class='msg'>No priced games in the next 3 days. Press Refresh data first.</div>"
+        return ("<h1>Top <i>picks</i></h1><p class='sub'>The clearest favourites of the next 3 days. Games where MARKET and APP back the same side come first.</p>"
+                + body + "<p class='mut'>A 60% pick still loses 4 times in 10. Clear favourites are not guarantees, and the odds on them are short.</p>")
+
+    def _ptables(self, c, rows, day, q):
+        have = [l for l, in c.execute("SELECT DISTINCT league FROM matches ORDER BY league") if l in LEAGUES]
+        lg = q.get("league", [have[0] if have else ""])[0]
+        lg = lg if lg in have else (have[0] if have else "")
+        opts = "".join(f"<option value=\"{escape(k)}\"{' selected' if k == lg else ''}>{escape(league_name(k))}</option>" for k in have)
+        table = league_table(c, lg, day) if lg else []
+        trs = "".join(f"<tr><td>{t['pos']}</td><td style='text-align:left'>{escape(t['team'])}</td><td>{t['played']}</td><td>{t['gd']:+d}</td><td><b>{t['pts']}</b></td></tr>" for t in table)
+        grid = (f"<div class='card'><table class='pt'><tr><th>#</th><th style='text-align:left'>Team</th><th>P</th><th>GD</th><th>Pts</th></tr>{trs}</table></div>"
+                if table else "<div class='msg'>No table yet. Press Refresh data first.</div>")
+        return ("<h1><i>Tables</i></h1><form class='row' method='get'>"
+                f"<select name='league' onchange='this.form.submit()'>{opts}</select></form>" + grid)
+
+    def _phow(self, c, rows, day, q):
+        return ("<h1>How it <i>works</i></h1>"
+                "<div class='card'><h3>Two opinions on every game</h3><p><b>MARKET</b> is what the bookmakers think, with their profit margin taken out. "
+                "<b>APP</b> is our own model: it learns each team's attack and defence from past results and from shots on target, with recent games counting more.</p></div>"
+                "<div class='card'><h3>What testing showed</h3><p>We replayed 5,532 real games from 7 leagues (2024-25 and 2025-26), predicting each week using only earlier games. "
+                "The model is clearly better than guessing, and it keeps improving, but <b>the bookmakers' final odds were still the more accurate probability</b>. "
+                "Adding our numbers to the odds did not help. So where odds exist, MARKET is the safer line. APP matters most where there are no odds.</p></div>"
+                "<div class='card'><h3>What it does not know</h3><p>Injuries, line-ups, suspensions, weather and motivation. Bookmakers price those in; the model cannot.</p></div>"
+                "<div class='card'><h3>Track record</h3><p>Every match you put on My slip is remembered with both lines and graded on the <a href='/results'>Results</a> page, "
+                "so you can judge APP against MARKET with your own games.</p></div>"
+                "<p class='mut'>Predictions are statistical estimates, never guarantees. Adults 18+. Please gamble responsibly.</p>")
 
     def _presults(self, c, rows, day, q):
         items = track.graded(c)
