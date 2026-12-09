@@ -338,3 +338,31 @@ def test_theme_switch_is_remembered_and_next_cannot_leave_the_app(served):
         assert post_form(port, "/setting", {"theme": "yellow", "next": bad})[2]["Location"] == "/settings"
     post_form(port, "/setting", {"theme": "pink"})
     assert "body class='yellow'" in get(port, "/")[1]
+
+
+def test_pages_still_load_while_refresh_is_saving(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    app, server, port = start(path)
+    try:
+        w = connect(path)
+        w.execute("INSERT OR REPLACE INTO settings VALUES ('x','1')")   # a Refresh is writing and has not committed yet
+        import time as _t
+        t0 = _t.time()
+        status, body, _ = get(port, "/")
+        assert status == 200 and _t.time() - t0 < 3 and ("Getting" in body or "Dashboard" in body)
+        w.rollback(); w.close()
+    finally:
+        server.shutdown()
+
+
+def test_a_crash_in_a_page_gives_an_error_page_not_an_empty_reply(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    app, server, port = start(path)
+    app.page = lambda p, q: 1 / 0
+    try:
+        status, body, _ = get(port, "/")
+        assert status == 500 and "Something went wrong" in body and "ZeroDivisionError" in body
+    finally:
+        server.shutdown()

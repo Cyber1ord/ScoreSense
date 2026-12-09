@@ -34,8 +34,12 @@ CREATE TABLE IF NOT EXISTS predictions (
 
 def connect(path: str = "scoresense.db") -> sqlite3.Connection:
     """Open the database. Rows can be read like dicts: row["home"]."""
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, timeout=30)
     conn.row_factory = sqlite3.Row
+    try:   # readers never wait for a writer: pages keep loading while Refresh saves data
+        conn.execute("PRAGMA journal_mode=WAL")
+    except sqlite3.DatabaseError:
+        pass
     return conn
 
 

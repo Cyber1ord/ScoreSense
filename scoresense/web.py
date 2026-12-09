@@ -242,10 +242,14 @@ class App:
         self._rows_day = None
         self._busy = False
         self._message = None
+        self._ready = False
+        self.conn().close()   # create the tables now, before any request or Refresh can hold the database
 
     def conn(self):
         c = connect(self.db_path)
-        init_schema(c)
+        if not self._ready:   # create tables once; later requests only read, so a running Refresh can never block a page
+            init_schema(c)
+            self._ready = True
         return c
 
     def state(self):
@@ -274,11 +278,14 @@ class App:
             self._rows, self._rows_day, self._busy = rows, day, False
 
     def _theme(self):
-        c = self.conn()
         try:
-            return get_setting(c, "theme", "yellow")
-        finally:
-            c.close()
+            c = self.conn()
+            try:
+                return get_setting(c, "theme", "yellow")
+            finally:
+                c.close()
+        except Exception:
+            return "yellow"
 
     def _set_message(self, text, error=False):
         with self._lock:
@@ -687,7 +694,11 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/health":
             return self._send(200, "text/plain", "ok")
-        html = self.app.page(u.path, parse_qs(u.query))
+        try:
+            html = self.app.page(u.path, parse_qs(u.query))
+        except Exception as e:   # show the problem instead of closing the connection with no reply
+            return self._send(500, "text/html", f"<body style='font-family:sans-serif;padding:20px'><h2>Something went wrong</h2><p>{escape(repr(e))}</p>"
+                                                 "<p><a href='/'>Back to start</a></p></body>")
         if html is not None:
             return self._send(200, "text/html", html)
         self._send(404, "text/plain", "not found")
@@ -699,7 +710,12 @@ class Handler(BaseHTTPRequestHandler):
         self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
         path = urlparse(self.path).path
         if path.startswith(("/sources/", "/slip/")) or path in ("/alias", "/setting"):
-            return self._send(303, "text/plain", "", {"Location": self.app.handle_post(path, parse_qs(self._body))})
+            try:
+                where = self.app.handle_post(path, parse_qs(self._body))
+            except Exception as e:
+                self.app._set_message(f"That did not work: {e}", True)
+                where = "/settings"
+            return self._send(303, "text/plain", "", {"Location": where})
         if path == "/refresh":
             self.app.handle_refresh()
             return self._send(303, "text/plain", "", {"Location": "/"})
