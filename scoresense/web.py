@@ -9,6 +9,7 @@ from scoresense.context import team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
+from scoresense import track
 from scoresense.slip import SOURCES, build_slip
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -643,6 +644,7 @@ class App:
             if r and r["odds"] and ch and k in ("h", "d", "a") and src in ("app", "market"):   # odds and chances come from our own data, never from the form
                 c.execute("INSERT OR REPLACE INTO slip_picks VALUES (?,?,?,?,?,?,?,?,?)",
                           (r["date"], r["time"], r["league"], r["home"], r["away"], k, r["odds"][k], ch[k], src))
+                track.record(c, r, k, src, str(self.today_fn()))
                 self._set_message(f"Added {PICK_SHORT[k]} for {r['home']} v {r['away']} to My slip.")
             else:
                 self._set_message("That game cannot go on a slip (no odds or no prediction yet).", True)
@@ -653,6 +655,9 @@ class App:
             for p in s["picks"]:
                 c.execute("INSERT OR REPLACE INTO slip_picks VALUES (?,?,?,?,?,?,?,?,?)",
                           (p["date"], p["time"], p["league"], p["home"], p["away"], p["key"], p["odds"], p["chance"], source))
+                r = next((x for x in rows if (x["date"], x["home"], x["away"]) == (p["date"], p["home"], p["away"])), None)
+                if r:
+                    track.record(c, r, p["key"], source, str(self.today_fn()))
             self._set_message(f"My slip now has {len(s['picks'])} picks." if s["picks"] else "Nothing to put on the slip for that choice.", not s["picks"])
         c.commit()
 
@@ -661,8 +666,36 @@ class App:
                 "which is a paid service. It is planned after the pre-match model is proven.</p></div>")
 
     def _presults(self, c, rows, day, q):
-        return ("<h1><i>Results</i></h1><div class='card'><h3>Coming later</h3><p class='mut'>This page will show how past predictions did against the "
-                "real scores. Predictions are saved from now on, so the record starts building as matches finish.</p></div>")
+        items = track.graded(c)
+        sm = track.summary(items)
+
+        def tile(label, hits, n):
+            return f"<div class='card'><h3>{label}</h3><b style='font-size:26px'>{hits}/{n}</b><div class='mut'>{(hits * 100 // n) if n else 0}% right</div></div>" if n else \
+                   f"<div class='card'><h3>{label}</h3><div class='mut'>no result yet</div></div>"
+        ah, mh, dn = sm["differ"]
+        head = ("<h1><i>Results</i> &amp; track record</h1><p class='sub'>Every match you put on My slip is remembered with both lines as they were then, "
+                "and graded when the real score arrives (press Refresh data).</p>")
+        if not items:
+            return head + "<div class='card'><p class='mut'>Nothing tracked yet. Put a match on My slip and it will appear here.</p></div>"
+        tiles = "<div class='grid'>" + tile("APP model", *sm["app"]) + tile("MARKET", *sm["market"]) + tile("My slip picks", *sm["slip"]) + "</div>"
+        vs = (f"<div class='card'><h3>When App and Market disagreed</h3><p>{dn} games: App was right in <b>{ah}</b>, Market in <b>{mh}</b>.</p></div>" if dn else "")
+
+        def cell(pick, hit, p=None):
+            if pick is None:
+                return "<span class='mut'>-</span>"
+            mark = "" if hit is None else (" ✓" if hit else " ✗")
+            col = "" if hit is None else ("color:#1fd36e" if hit else "color:#ff6b6b")
+            pct = f" {p * 100:.0f}%" if p else ""
+            return f"<span style='{col}'>{PICK_SHORT[pick]}{pct}{mark}</span>"
+        trs = ""
+        for t in items:
+            res = f"{t['score']} ({PICK_SHORT[t['result']]})" if t["result"] else "<span class='mut'>waiting</span>"
+            trs += (f"<tr><td>{escape(t['date'])}<br><span class='mut'>{escape(t['league'])}</span></td><td>{escape(t['home'])} v {escape(t['away'])}</td>"
+                    f"<td>{cell(t['app_pick'], t['app_hit'], t['app_p'])}</td><td>{cell(t['market_pick'], t['market_hit'], t['market_p'])}</td>"
+                    f"<td>{cell(t['slip_pick'], t['slip_hit'])}<br><span class='mut'>{escape(t['slip_src'] or '')}</span></td><td>{res}</td></tr>")
+        table = ("<div class='card' style='overflow-x:auto'><table><tr><th>Date</th><th>Match</th><th>App</th><th>Market</th><th>My pick</th><th>Result</th></tr>"
+                 + trs + "</table><p class='mut'>Small samples prove little: judge App against Market over many games. A match is graded only when its league's results are downloaded.</p></div>")
+        return head + tiles + vs + table
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -125,7 +125,7 @@ def test_slip_page_builds_a_ticket_from_real_odds(served):
 
 def test_live_and_results_pages_say_coming_later_and_unknown_is_404(served):
     _, port, _ = served
-    assert "Coming later" in get(port, "/live")[1] and "Coming later" in get(port, "/results")[1]
+    assert "Coming later" in get(port, "/live")[1] and "track record" in get(port, "/results")[1]
     assert get(port, "/nope")[0] == 404
 
 
@@ -366,3 +366,29 @@ def test_a_crash_in_a_page_gives_an_error_page_not_an_empty_reply(tmp_path):
         assert status == 500 and "Something went wrong" in body and "ZeroDivisionError" in body
     finally:
         server.shutdown()
+
+
+def test_results_page_tracks_slip_and_grades(tmp_path):
+    from scoresense import track
+    from scoresense.db import connect, init_schema
+    c = connect(str(tmp_path / "t.db")); init_schema(c)
+    r = {"date": "2026-12-09", "time": "20:00", "league": "SP2", "home": "Andorra", "away": "Mallorca", "unseen": False,
+         "markets": {"h": .5, "d": .2, "a": .3}, "m_h": .3, "m_d": .3, "m_a": .4, "odds": {"h": 2.4, "d": 3.2, "a": 3.0}}
+    track.record(c, r, "a", "market")
+    t = track.graded(c)[0]
+    assert (t["app_pick"], t["market_pick"], t["slip_pick"], t["result"]) == ("h", "a", "a", None)
+    c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES ('2026-12-10','SP2','x','Andorra','Mallorca',2,0)")
+    t = track.graded(c)[0]
+    assert (t["result"], t["score"], t["app_hit"], t["market_hit"], t["slip_hit"]) == ("h", "2-0", True, False, False)
+    s = track.summary(track.graded(c))
+    assert s["app"] == (1, 1) and s["market"] == (0, 1) and s["differ"] == (1, 0, 1)
+
+
+def test_backfill_keeps_followed_line_only(tmp_path):
+    from scoresense import track
+    from scoresense.db import connect, init_schema
+    c = connect(str(tmp_path / "t.db")); init_schema(c)
+    c.execute("INSERT INTO slip_picks VALUES ('2026-12-09','20:00','SP2','Andorra','Mallorca','h',2.43,.38,'market')")
+    track.backfill(c)
+    t = track.graded(c)[0]
+    assert (t["market_pick"], t["app_pick"], t["slip_pick"]) == ("h", None, "h")

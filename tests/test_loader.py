@@ -89,3 +89,9 @@ def test_refresh_collects_errors_without_raising():
     report = refresh(conn, leagues=("E0",), seasons=("2526",), fetch=flaky)
     assert len(report.errors) == 1
     assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 29
+
+
+def test_openfootball_file_that_is_a_list_does_not_crash():
+    from scoresense.loader import parse_openfootball
+    assert parse_openfootball("[]", "I1") == []
+    assert parse_openfootball('[{"date":"2026-12-12","team1":"A","team2":"B"}]', "I1")[0]["home"] == "A"

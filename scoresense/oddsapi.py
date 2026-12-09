@@ -25,7 +25,14 @@ ALIASES = {
     "1. FC Heidenheim": "Heidenheim", "1. FC Union Berlin": "Union Berlin", "FSV Mainz 05": "Mainz", "FC St. Pauli": "St Pauli",
     "1. FC Köln": "FC Koln", "Inter Milan": "Inter", "AC Milan": "Milan", "AS Roma": "Roma", "Hellas Verona": "Verona",
     "Paris Saint Germain": "Paris SG", "Paris Saint-Germain": "Paris SG", "Olympique Marseille": "Marseille",
-    "Olympique Lyonnais": "Lyon", "AS Monaco": "Monaco", "OGC Nice": "Nice", "RC Lens": "Lens", "Stade Brestois 29": "Brest"}
+    "Olympique Lyonnais": "Lyon", "AS Monaco": "Monaco", "OGC Nice": "Nice", "RC Lens": "Lens", "Stade Brestois 29": "Brest",
+    # openfootball / Odds API long names for Serie A, and other long club names
+    "AC Monza": "Monza", "ACF Fiorentina": "Fiorentina", "Atalanta BC": "Atalanta", "Bologna FC 1909": "Bologna",
+    "Cagliari Calcio": "Cagliari", "Como 1907": "Como", "FC Internazionale Milano": "Inter", "Genoa CFC": "Genoa",
+    "Juventus FC": "Juventus", "SS Lazio": "Lazio", "US Lecce": "Lecce", "SSC Napoli": "Napoli", "Parma Calcio 1913": "Parma",
+    "Pisa SC": "Pisa", "US Sassuolo Calcio": "Sassuolo", "Torino FC": "Torino", "Udinese Calcio": "Udinese",
+    "Hellas Verona FC": "Verona", "US Cremonese": "Cremonese", "AS Roma": "Roma", "Venezia FC": "Venezia",
+    "Empoli FC": "Empoli", "Brighton & Hove Albion": "Brighton", "Wolverhampton Wanderers FC": "Wolves"}
 
 
 def redact(err, key):

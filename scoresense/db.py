@@ -46,6 +46,10 @@ def connect(path: str = "scoresense.db") -> sqlite3.Connection:
 def init_schema(conn: sqlite3.Connection) -> None:
     """Create the tables if they are missing. Safe to call many times."""
     conn.executescript(SCHEMA)
+    from scoresense.track import SCHEMA as TRACK_SCHEMA
+    conn.executescript(TRACK_SCHEMA)
+    from scoresense.track import backfill
+    backfill(conn)
     # API-Football is gone (its free plan has no current-season data): clear what it left in an older database
     conn.execute("DROP TABLE IF EXISTS api_pred")
     conn.execute("DROP TABLE IF EXISTS api_fixtures")

@@ -146,7 +146,11 @@ def _clean(name: str) -> str:
 def parse_openfootball(text: str, league: str) -> list:
     """Games with no final score yet, as fixtures (this feed has no odds)."""
     out = []
-    for m in json.loads(text).get("matches", []):
+    data = json.loads(text)
+    games = data.get("matches", []) if isinstance(data, dict) else data if isinstance(data, list) else []
+    for m in games:
+        if not isinstance(m, dict):
+            continue
         if (m.get("score") or {}).get("ft") or not (m.get("date") and m.get("team1") and m.get("team2")):
             continue
         out.append(dict(date=m["date"], time=m.get("time") or "", league=league, home=m["team1"].strip(),
@@ -178,6 +182,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
             cur = conn.execute(f"INSERT OR IGNORE INTO {table} ({', '.join(r)}) VALUES ({', '.join('?' for _ in r)})", list(r.values()))
             added += cur.rowcount
         report.rows_added += added
+        conn.commit()   # never hold the database locked while the next download runs (slow phone data)
         return added
 
     fixtures = []
@@ -245,6 +250,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
         if src.get("id"):
             conn.execute("UPDATE sources SET last_status=?, last_run=? WHERE id=?",
                          (report.status[src["name"]], datetime.now().strftime("%Y-%m-%d %H:%M"), src["id"]))
+        conn.commit()
     conn.commit()
 
     seen = {r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")}
