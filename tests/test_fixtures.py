@@ -12,7 +12,7 @@ def conn():
     c = connect(":memory:")
     init_schema(c)
     for r in simulate(rounds=10).itertuples():
-        c.execute("INSERT INTO matches VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag, odds_h, odds_d, odds_a, odds_src) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                   (str(r.date.date()), "E0", "2425", r.home, r.away, r.hg, r.ag,
                    r.odds_h, r.odds_d, r.odds_a, "PSC"))
     c.executemany("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", [

@@ -74,7 +74,7 @@ def test_cli_runs_end_to_end_on_a_database(tmp_path, capsys):
     init_schema(conn)
     df = simulate(rounds=10)
     for r in df.itertuples():
-        conn.execute("INSERT INTO matches VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        conn.execute("INSERT INTO matches (date, league, season, home, away, hg, ag, odds_h, odds_d, odds_a, odds_src) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                      (str(r.date.date()), "E0", "2526", r.home, r.away, r.hg, r.ag,
                       r.odds_h, r.odds_d, r.odds_a, "PSC"))
     conn.commit()
@@ -96,3 +96,26 @@ def test_rest_signal_groups_by_rest_gap_and_averages_model_miss():
     assert (rested["n"], tired["n"], even["n"]) == (1, 1, 0)
     assert rested["miss"] == pytest.approx(0.5)   # home won, model said 0.5
     assert tired["miss"] == pytest.approx(-0.4)   # home lost, model said 0.4
+
+
+def test_shin_sums_to_one_and_trims_longshots_more_than_proportional():
+    from scoresense.backtest import shin
+    odds = (1.5, 4.2, 7.5)
+    s, p = shin(*odds), remove_margin(*odds)
+    assert abs(sum(s) - 1) < 1e-9
+    assert s[2] < p[2] and s[0] > p[0]          # the long shot loses more, the favourite keeps more
+
+
+def test_rps_costs_a_near_miss_half_of_a_far_miss():
+    import numpy as np
+    from scoresense.backtest import rps
+    p = np.array([[1.0, 0, 0], [1.0, 0, 0], [0, 1.0, 0]])
+    assert list(rps(p, np.array([0, 2, 0]))) == [0.0, 1.0, 0.5]
+
+
+def test_paired_bootstrap_excludes_zero_for_a_clear_gap_and_covers_it_for_noise():
+    import numpy as np
+    from scoresense.backtest import paired_bootstrap
+    assert paired_bootstrap(np.full(200, -0.01) + np.random.default_rng(1).normal(0, 0.001, 200))[2] < 0
+    noise = paired_bootstrap(np.random.default_rng(2).normal(0, 0.3, 200))
+    assert noise[1] < 0 < noise[2]

@@ -48,7 +48,7 @@ def test_add_source_rejects_bad_kind_and_url():
 
 def test_openfootball_source_adds_unscored_games_and_maps_known_names():
     c = conn()
-    c.execute("INSERT INTO matches VALUES ('2025-01-01','E0','2425','Man City','Arsenal',1,0,NULL,NULL,NULL,NULL)")
+    c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag, odds_h, odds_d, odds_a, odds_src) VALUES ('2025-01-01','E0','2425','Man City','Arsenal',1,0,NULL,NULL,NULL,NULL)")
     add_alias(c, "Manchester City FC", "Man City")
     add_alias(c, "Arsenal FC", "Arsenal")
     srcs = [s for s in load_sources(c) if s["kind"] == "openfootball"]

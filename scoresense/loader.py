@@ -22,10 +22,16 @@ CORE = ("E0", "SP1", "D1", "I1")   # these get five seasons of history, the rest
 RESULTS_URL = "https://www.football-data.co.uk/mmz4281/{season}/{league}.csv"
 FIXTURES_URL = "https://www.football-data.co.uk/fixtures.csv"
 
-# Closing odds columns, best source first: Pinnacle, then average, then Bet365.
+# CLOSING odds columns (the fair benchmark), best source first: Pinnacle, average, Bet365.
 RESULT_ODDS = [
     ("PSC", ("PSCH", "PSCD", "PSCA")),
     ("AvgC", ("AvgCH", "AvgCD", "AvgCA")),
+    ("B365C", ("B365CH", "B365CD", "B365CA")),
+]
+# OPENING odds (what you could have bet at earlier in the week), kept separately.
+OPEN_ODDS = [
+    ("PS", ("PSH", "PSD", "PSA")),
+    ("Avg", ("AvgH", "AvgD", "AvgA")),
     ("B365", ("B365H", "B365D", "B365A")),
 ]
 FIXTURE_ODDS = [
@@ -70,6 +76,13 @@ def _pick_odds(row: dict, sources):
     return None, None, None, None
 
 
+def _count(text):
+    try:
+        return int(float(text))
+    except (TypeError, ValueError):
+        return None
+
+
 def _rows(text: str):
     # utf-8 files from this site sometimes start with an invisible BOM character
     return csv.DictReader(text.lstrip("﻿").splitlines())
@@ -88,8 +101,12 @@ def parse_results_csv(text: str, league: str, season: str) -> list:
         if not (day and home and away):
             continue
         odds_h, odds_d, odds_a, src = _pick_odds(row, RESULT_ODDS)
+        op_h, op_d, op_a, op_src = _pick_odds(row, OPEN_ODDS)
         out.append(dict(date=day, league=league, season=season, home=home, away=away,
-                        hg=hg, ag=ag, odds_h=odds_h, odds_d=odds_d, odds_a=odds_a, odds_src=src))
+                        hg=hg, ag=ag, odds_h=odds_h, odds_d=odds_d, odds_a=odds_a, odds_src=src,
+                        shots_h=_count(row.get("HS")), shots_a=_count(row.get("AS")),
+                        sot_h=_count(row.get("HST")), sot_a=_count(row.get("AST")),
+                        op_h=op_h, op_d=op_d, op_a=op_a, op_src=op_src))
     return out
 
 
@@ -181,6 +198,11 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
             canon(r)
             cur = conn.execute(f"INSERT OR IGNORE INTO {table} ({', '.join(r)}) VALUES ({', '.join('?' for _ in r)})", list(r.values()))
             added += cur.rowcount
+            if table == "matches" and not cur.rowcount:   # already stored: fill in the extra facts and the closing odds
+                conn.execute("UPDATE matches SET shots_h=?, shots_a=?, sot_h=?, sot_a=?, op_h=?, op_d=?, op_a=?, op_src=?, "
+                             "odds_h=?, odds_d=?, odds_a=?, odds_src=? WHERE date=? AND home=? AND away=?",
+                             (r["shots_h"], r["shots_a"], r["sot_h"], r["sot_a"], r["op_h"], r["op_d"], r["op_a"], r["op_src"],
+                              r["odds_h"], r["odds_d"], r["odds_a"], r["odds_src"], r["date"], r["home"], r["away"]))
         report.rows_added += added
         conn.commit()   # never hold the database locked while the next download runs (slow phone data)
         return added

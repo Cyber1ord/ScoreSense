@@ -24,7 +24,7 @@ def fresh_conn():
 def test_parse_results_skips_blank_and_unscored_rows():
     rows = parse_results_csv(RESULTS, "E0", "2526")
     assert len(rows) == 29  # 30 data rows - 1 postponed (no score); blank line ignored
-    assert sum(r["odds_h"] is None for r in rows) == 1  # the row with no odds is kept
+    assert sum(r["odds_h"] is None for r in rows) == 2  # rows with no CLOSING odds are kept (one has only opening odds)
     assert rows[0]["date"][:4] == "2025" and "-" in rows[0]["date"]  # ISO date
 
 
@@ -33,8 +33,9 @@ def test_parse_results_prefers_PSC_then_AvgC_then_B365_odds():
     srcs = [r["odds_src"] for r in rows]
     assert srcs.count("PSC") == 26
     assert srcs.count("AvgC") == 1
-    assert srcs.count("B365") == 1
-    assert srcs.count(None) == 1
+    assert srcs.count("B365") == 0   # opening Bet365 odds are no longer passed off as closing odds
+    assert [r["op_src"] for r in rows].count("B365") >= 1   # they are kept as opening odds instead
+    assert srcs.count(None) == 2
 
 
 def test_parse_fixtures_reads_teams_and_prefers_ps_odds():

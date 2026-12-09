@@ -43,9 +43,19 @@ def connect(path: str = "scoresense.db") -> sqlite3.Connection:
     return conn
 
 
+# Extra facts kept from each played match: shots, shots on target, and the OPENING odds
+# (odds_h/d/a are the CLOSING odds, the fair benchmark for the model).
+EXTRA_MATCH_COLUMNS = ["shots_h INTEGER", "shots_a INTEGER", "sot_h INTEGER", "sot_a INTEGER",
+                       "op_h REAL", "op_d REAL", "op_a REAL", "op_src TEXT"]
+
+
 def init_schema(conn: sqlite3.Connection) -> None:
     """Create the tables if they are missing. Safe to call many times."""
     conn.executescript(SCHEMA)
+    have = {r[1] for r in conn.execute("PRAGMA table_info(matches)")}
+    for col in EXTRA_MATCH_COLUMNS:
+        if col.split()[0] not in have:
+            conn.execute(f"ALTER TABLE matches ADD COLUMN {col}")
     from scoresense.track import SCHEMA as TRACK_SCHEMA
     conn.executescript(TRACK_SCHEMA)
     from scoresense.track import backfill

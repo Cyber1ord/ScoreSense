@@ -17,7 +17,7 @@ def conn():
         ("2025-01-15", "2425", "B", "C", 0, 3),   # after TODAY: must not count
     ]
     for d, s, h, a, hg, ag in rows:
-        c.execute("INSERT INTO matches VALUES (?,?,?,?,?,?,?,?,?,?,?)", (d, "E0", s, h, a, hg, ag, None, None, None, None))
+        c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag, odds_h, odds_d, odds_a, odds_src) VALUES (?,?,?,?,?,?,?,?,?,?,?)", (d, "E0", s, h, a, hg, ag, None, None, None, None))
     c.executemany("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", [
         ("2025-01-12", "15:00", "E0", "A", "B", None, None, None),
         ("2025-01-19", "15:00", "E0", "C", "A", None, None, None),
