@@ -19,7 +19,7 @@ COLS = [("1", "h"), ("X", "d"), ("2", "a"), ("1X", "dc_1x"), ("12", "dc_12"), ("
 SORTS = {"time": "Kick-off time", "top": "Top pick chance", "gap": "Top pick vs market", "h": "Home win",
          "d": "Draw", "a": "Away win", "over25": "Over 2.5 goals", "btts": "Both teams score"}
 def league_name(code):
-    return LEAGUES.get(code) or (code[3:] if code.startswith("AF:") else code)
+    return LEAGUES.get(code) or (code[3:] if code.startswith("OA:") else code)
 
 
 PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
@@ -129,14 +129,13 @@ def match_row(r):
     mk = r["markets"]
     teams = (f"<span class='tm'>{escape(r['home'])}{' ⚠' if r['unseen'] else ''}</span><span class='dash'>–</span>"
              f"<span class='tm'>{escape(r['away'])}</span>")
-    api = r.get("api")
-    if mk is None and api:
-        top = max(("h", "d", "a"), key=lambda k: api["p_" + k])
-        cell = lambda k, lab: f"<span class='pc{' top' if k == top else ''}'>{lab} <b>{api['p_' + k] * 100:.0f}%</b></span>"
+    if mk is None and r.get("m_h") is not None:   # no model for this competition: show what the bookmakers think
+        mm = {"h": r["m_h"], "d": r["m_d"], "a": r["m_a"]}
+        top = max(mm, key=mm.get)
+        cell = lambda k, lab: f"<span class='pc{' top' if k == top else ''}'>{lab} <b>{mm[k] * 100:.0f}%</b></span>"
         return (f"<div class='mr'><span class='tt'>{escape(r['time'] or '')}</span><span class='tms'>{teams}</span>"
                 f"<span class='pr'>{cell('h', '1')}{cell('d', 'X')}{cell('a', '2')}"
-                f"<span class='pc g'>{'Over 2.5' if api['over25'] else 'Under 2.5'}</span>"
-                f"<span class='pk' title='from API-Football'>{escape(api['advice'] or PICK_NAME[top])}</span></span></div>")
+                f"<span class='pk' title='bookmaker odds with the margin removed; the app has no model for this competition'>Market: {PICK_NAME[top]}</span></span></div>")
     if mk is None:
         return f"<div class='mr'><span class='tt'>{escape(r['time'] or '')}</span><span class='tms'>{teams}</span><span class='mut pr'>no prediction yet</span></div>"
     best = r["top"]
@@ -323,7 +322,7 @@ class App:
             f"<a class='tab{' on' if d == pick_day else ''}' href='?d={d}&league={quote(league)}'>"
             f"{'Today' if d == day else date.fromisoformat(d).strftime('%a %d %b')}</a>" for d in dates)
         extra = sorted({r["league"] for r in rows if r["league"] not in LEAGUES})
-        every = [c for c in extra if c.startswith("AF:UEFA")] + list(LEAGUES) + [c for c in extra if not c.startswith("AF:UEFA")]
+        every = [c for c in extra if c.startswith("OA:UEFA")] + list(LEAGUES) + [c for c in extra if not c.startswith("OA:UEFA")]
         league = league if league in every else "all"
         lopts = "".join(f"<option value=\"{escape(k)}\"{' selected' if k == league else ''}>{escape(league_name(k) if k != 'all' else 'All leagues')}</option>"
                         for k in ["all"] + every)
@@ -412,12 +411,13 @@ class App:
                       + ("" if s["builtin"] else btn("/sources/delete", s["id"], "Delete")) + "</div></div>"
                       f"<div class='mut' style='word-break:break-all;font-family:ui-monospace,Menlo,monospace;margin:6px 0'>{escape(s['url'])}</div>"
                       f"<div class='mut'>Last refresh: {escape(s['last_run'] or 'never')} · {escape(s['last_status'] or 'nothing downloaded yet')}</div></div>")
-        key = get_setting(c, "apifootball_key")
-        used = get_setting(c, f"af_calls_{day}", "0")
-        keycard = ("<div class='card'><h3>API-Football key</h3><p class='mut'>Free key from dashboard.api-football.com (no card needed). "
-                   "It gives all European leagues and cups, plus predictions. Free plan: 100 calls a day.</p>"
-                   + (f"<p>Key saved (ends …{escape(key[-4:])}). Calls used today: {escape(used)} of 100.</p>" if key else "<p class='mut'>No key saved yet.</p>")
-                   + "<form method='post' action='/setting' class='row'><input name='apifootball_key' placeholder='paste key here' style='width:320px'>"
+        key = get_setting(c, "oddsapi_key")
+        used = get_setting(c, f"oa_calls_{day[:7]}", "0")
+        keycard = ("<div class='card'><h3>The Odds API key</h3><p class='mut'>Free key from the-odds-api.com (no card needed). "
+                   "It gives upcoming games and bookmaker odds for the Champions League, Europa League and the five big leagues. "
+                   "Free plan: 500 credits a month; each Refresh uses about 7.</p>"
+                   + (f"<p>Key saved (ends …{escape(key[-4:])}). Credits used this month: {escape(used)} of 500.</p>" if key else "<p class='mut'>No key saved yet.</p>")
+                   + "<form method='post' action='/setting' class='row'><input name='oddsapi_key' placeholder='paste key here' style='width:320px'>"
                    "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         kopts = "".join(f"<option value='{k}'>{escape(v)}</option>" for k, v in KINDS.items())
         add = ("<div class='card'><h3>Add a source</h3><p class='mut'>Paste the web address of a file in the same layout as one of the types below. "
@@ -466,8 +466,8 @@ class App:
                               ("Test: " + text, date.today().isoformat(), sid))
                     c.commit()
             elif path == "/setting":
-                set_setting(c, "apifootball_key", one("apifootball_key").strip())
-                self._set_message("API key saved. Press Refresh data to load European games.")
+                set_setting(c, "oddsapi_key", one("oddsapi_key").strip())
+                self._set_message("API key saved. Press Refresh data to load games and odds.")
             elif path == "/alias":
                 add_alias(c, one("alias"), one("canonical"))
                 self._set_message("Team name fix saved. Press Refresh data to apply it.")

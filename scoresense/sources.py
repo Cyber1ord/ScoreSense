@@ -4,15 +4,18 @@ from datetime import date
 from scoresense.loader import FIXTURES_URL, OPENFOOTBALL_URL, RESULTS_URL, _http_get, long_season, OPENFOOTBALL_CODE, \
     parse_fixtures_csv, parse_openfootball, parse_results_csv
 
-KINDS = {"apifootball": "Matches and predictions (API-Football, needs a free key)", "results_csv": "Past results (football-data CSV)", "fixtures_csv": "Upcoming games (football-data CSV)",
+KINDS = {"oddsapi": "Games and bookmaker odds (The Odds API, needs a free key)", "results_csv": "Past results (football-data CSV)", "fixtures_csv": "Upcoming games (football-data CSV)",
          "openfootball": "Upcoming games (openfootball JSON)"}
 BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("football-data.co.uk fixtures", "fixtures_csv", FIXTURES_URL),
            ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL),
-           ("API-Football (all European games)", "apifootball", "https://v3.football.api-sports.io")]
+           ("The Odds API (games + odds, UEFA cups)", "oddsapi", "https://api.the-odds-api.com/v4")]
 
 
 def seed_builtin(conn):
+    from scoresense.oddsapi import ALIASES
+    for alias, canonical in ALIASES.items():
+        conn.execute("INSERT OR IGNORE INTO aliases (alias, canonical) VALUES (?,?)", (alias, canonical))
     for name, kind, url in BUILTIN:
         conn.execute("INSERT OR IGNORE INTO sources (name, kind, url, enabled, builtin) VALUES (?,?,?,1,1)", (name, kind, url))
 
@@ -67,17 +70,18 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
     fetch = fetch or _http_get
     today = date.today()
     try:
-        if src["kind"] == "apifootball":
+        if src["kind"] == "oddsapi":
             import json
-            from scoresense.apifootball import headers_for
-            h = headers_for(fetch_conn) if fetch_conn is not None else None
-            if not h:
+            key = get_setting(fetch_conn, "oddsapi_key") if fetch_conn is not None else ""
+            if not key:
                 return "failed: no API key saved yet"
-            info = json.loads(fetch(src["url"].rstrip("/") + "/status", headers=h))
-            if info.get("errors"):
-                return f"failed: {info['errors']}"
-            req = (info.get("response") or {}).get("requests") or {}
-            return f"OK: key works, {req.get('current', '?')} of {req.get('limit_day', '?')} calls used today"
+            try:   # the sports list costs no credits
+                info = json.loads(fetch(src["url"].rstrip("/") + f"/sports?apiKey={key}"))
+            except Exception as err:
+                return "failed: " + str(err).replace(key, "…")
+            if isinstance(info, dict):
+                return f"failed: {info.get('message')}"
+            return f"OK: key works, {sum(1 for s in info if str(s.get('key', '')).startswith('soccer'))} soccer competitions listed (this check costs no credits)"
         if src["kind"] == "results_csv":
             start = today.year if today.month >= 7 else today.year - 1
             season = f"{start % 100:02d}{(start + 1) % 100:02d}"

@@ -91,7 +91,7 @@ def test_fixtures_page_is_a_dense_list_with_day_tabs_and_predictions(served):
     body = get(port, "/fixtures")[1]
     assert "Strong" in body and "%" in body and "Over 2.5" in body or "Under 2.5" in body
     assert "England · Premier League" in body and "01 Jun" in body and "class='mr'" in body
-    assert "no prediction yet" in body                        # Madrid v Sevilla has no history
+    assert "Market: Home win" in body                         # Madrid v Sevilla has no history, only odds
 
 
 def test_fixtures_day_and_league_filters(served):
@@ -247,21 +247,21 @@ def test_empty_fixtures_point_to_settings(tmp_path):
         server.shutdown()
 
 
-def test_european_cup_games_show_api_predictions_and_key_card(tmp_path):
+def test_cup_games_without_a_model_show_market_chances_and_key_card(tmp_path):
     path = str(tmp_path / "t.db")
     seed(path)
     c = connect(path)
-    c.execute("INSERT INTO fixtures (date,time,league,home,away) VALUES ('2025-06-01','21:00','AF:UEFA Champions League','Barca','City')")
-    c.execute("INSERT INTO api_pred VALUES (1,'2025-06-01','Barca','City',0.45,0.35,0.20,'Barca or draw',1)")
+    c.execute("INSERT INTO fixtures (date,time,league,home,away,odds_h,odds_d,odds_a) VALUES "
+              "('2025-06-01','21:00','OA:UEFA Champions League','Barca','City',2.0,4.0,4.0)")
     c.commit(); c.close()
     app, server, port = start(path)
     try:
         app.start_compute(); wait_ready(app)
         body = get(port, "/fixtures?d=2025-06-01")[1]
-        assert "UEFA Champions League" in body and "Barca or draw" in body and "45%" in body and "Over 2.5" in body
+        assert "UEFA Champions League" in body and "Market: Home win" in body and "50%" in body
         assert body.index("UEFA Champions League") < body.index("England · Premier League")   # cups first
         assert "No key saved yet" in get(port, "/settings")[1]
-        post_form(port, "/setting", {"apifootball_key": "abcd1234"})
+        post_form(port, "/setting", {"oddsapi_key": "abcd1234"})
         assert "ends …1234" in get(port, "/settings")[1] and "abcd1234" not in get(port, "/settings")[1]
     finally:
         server.shutdown()

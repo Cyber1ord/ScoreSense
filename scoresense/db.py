@@ -21,11 +21,6 @@ CREATE TABLE IF NOT EXISTS sources (
     enabled INTEGER DEFAULT 1, builtin INTEGER DEFAULT 0, last_status TEXT, last_run TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE IF NOT EXISTS api_pred (
-    fixture_id INTEGER PRIMARY KEY, date TEXT, home TEXT, away TEXT,
-    p_h REAL, p_d REAL, p_a REAL, advice TEXT, over25 INTEGER
-);
-CREATE TABLE IF NOT EXISTS api_fixtures (fixture_id INTEGER PRIMARY KEY, date TEXT, time TEXT, home TEXT, away TEXT);
 CREATE TABLE IF NOT EXISTS predictions (
     made_at TEXT, fixture_date TEXT, league TEXT, home TEXT, away TEXT,
     p_h REAL, p_d REAL, p_a REAL, model_version TEXT
@@ -43,6 +38,11 @@ def connect(path: str = "scoresense.db") -> sqlite3.Connection:
 def init_schema(conn: sqlite3.Connection) -> None:
     """Create the tables if they are missing. Safe to call many times."""
     conn.executescript(SCHEMA)
+    # API-Football is gone (its free plan has no current-season data): clear what it left in an older database
+    conn.execute("DROP TABLE IF EXISTS api_pred")
+    conn.execute("DROP TABLE IF EXISTS api_fixtures")
+    conn.execute("DELETE FROM sources WHERE kind='apifootball'")
+    conn.execute("DELETE FROM fixtures WHERE league LIKE 'AF:%'")
     from scoresense.sources import seed_builtin
     seed_builtin(conn)
     conn.commit()

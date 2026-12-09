@@ -1,0 +1,85 @@
+"""The Odds API (free plan, 500 credits a month): upcoming games with bookmaker 1X2 odds.
+One call per competition costs 1 credit (1 market x 1 region), so a refresh uses about 7."""
+import json
+from datetime import datetime
+
+from scoresense.sources import get_setting, set_setting
+
+BASE = "https://api.the-odds-api.com/v4"
+SPORTS = {   # sport key -> our league code, or "OA:<name>" where the app has no past results to model from
+    "soccer_uefa_champs_league": "OA:UEFA Champions League", "soccer_uefa_europa_league": "OA:UEFA Europa League",
+    "soccer_epl": "E0", "soccer_spain_la_liga": "SP1", "soccer_germany_bundesliga": "D1",
+    "soccer_italy_serie_a": "I1", "soccer_france_ligue_one": "F1"}
+MONTH_CAP = 480   # keep a little under the free 500
+
+# The Odds API spells some clubs differently from football-data (the names the model learned). Best effort:
+# a name missing here shows in Settings under "team names to match" so you can fix it by hand.
+ALIASES = {
+    "Manchester United": "Man United", "Manchester City": "Man City", "Nottingham Forest": "Nott'm Forest",
+    "Newcastle United": "Newcastle", "Tottenham Hotspur": "Tottenham", "Wolverhampton Wanderers": "Wolves",
+    "West Ham United": "West Ham", "Brighton and Hove Albion": "Brighton", "Leeds United": "Leeds", "AFC Bournemouth": "Bournemouth",
+    "Leicester City": "Leicester", "Atlético Madrid": "Ath Madrid", "Athletic Bilbao": "Ath Bilbao", "Real Betis": "Betis",
+    "Real Sociedad": "Sociedad", "Rayo Vallecano": "Vallecano", "Celta Vigo": "Celta", "Espanyol": "Espanol",
+    "Deportivo Alavés": "Alaves", "Borussia Dortmund": "Dortmund", "Borussia Monchengladbach": "M'gladbach",
+    "Bayer Leverkusen": "Leverkusen", "Eintracht Frankfurt": "Ein Frankfurt", "Hamburger SV": "Hamburg",
+    "1. FC Heidenheim": "Heidenheim", "1. FC Union Berlin": "Union Berlin", "FSV Mainz 05": "Mainz", "FC St. Pauli": "St Pauli",
+    "1. FC Köln": "FC Koln", "Inter Milan": "Inter", "AC Milan": "Milan", "AS Roma": "Roma", "Hellas Verona": "Verona",
+    "Paris Saint Germain": "Paris SG", "Paris Saint-Germain": "Paris SG", "Olympique Marseille": "Marseille",
+    "Olympique Lyonnais": "Lyon", "AS Monaco": "Monaco", "OGC Nice": "Nice", "RC Lens": "Lens", "Stade Brestois 29": "Brest"}
+
+
+def redact(err, key):
+    """Error texts can contain the web address, and the key is in it."""
+    return str(err).replace(key, "…") if key else str(err)
+
+
+def parse_events(text, league):
+    """Games that have not started, with the average 1X2 odds across bookmakers (None if any side is missing)."""
+    data = json.loads(text)
+    if isinstance(data, dict):
+        raise ValueError(data.get("message") or "unexpected reply")
+    now, out = datetime.now().astimezone(), []
+    for e in data:
+        when = datetime.fromisoformat(e["commence_time"].replace("Z", "+00:00")).astimezone()
+        if when <= now:
+            continue
+        home, away, prices = e["home_team"], e["away_team"], {"h": [], "d": [], "a": []}
+        for b in e.get("bookmakers", []):
+            for m in b.get("markets", []):
+                if m.get("key") != "h2h":
+                    continue
+                for o in m.get("outcomes", []):
+                    k = "h" if o["name"] == home else "a" if o["name"] == away else "d" if o["name"] == "Draw" else None
+                    if k and float(o["price"]) > 1:
+                        prices[k].append(float(o["price"]))
+        avg = [round(sum(v) / len(v), 3) if v else None for v in (prices["h"], prices["d"], prices["a"])]
+        if None in avg:
+            avg = [None] * 3
+        out.append(dict(date=when.date().isoformat(), time=when.strftime("%H:%M"), league=league, home=home, away=away,
+                        odds_h=avg[0], odds_d=avg[1], odds_a=avg[2]))
+    return out
+
+
+def run_oddsapi(conn, fetch, today, url=BASE):
+    """Download upcoming games and odds. Returns (rows, status, errors); the caller saves the rows."""
+    key = get_setting(conn, "oddsapi_key")
+    if not key:
+        return [], "no API key saved yet (Settings, The Odds API key)", []
+    ck = f"oa_calls_{today[:7]}"
+    used = int(get_setting(conn, ck, "0") or 0)
+    rows, errs, calls = [], [], 0
+    for sport, league in SPORTS.items():
+        if used >= MONTH_CAP:
+            errs.append("stopped: monthly credit limit reached")
+            break
+        used, calls = used + 1, calls + 1
+        set_setting(conn, ck, str(used))
+        try:
+            rows += parse_events(fetch(f"{url.rstrip('/')}/sports/{sport}/odds?regions=eu&markets=h2h&oddsFormat=decimal&apiKey={key}"), league)
+        except Exception as err:
+            msg = redact(err, key)
+            errs.append(f"{sport}: {msg}")
+            if "401" in msg or "nauthorized" in msg:
+                break   # a wrong key will fail every call: stop spending credits
+    priced = sum(1 for r in rows if r["odds_h"])
+    return rows, f"{len(rows)} upcoming games, {priced} with odds · {calls} credits used now, {used} of 500 this month (counted by this app)", errs
