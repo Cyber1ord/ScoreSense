@@ -9,7 +9,7 @@ from scoresense.context import league_table, team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import track
+from scoresense import track, vitibet
 from scoresense.slip import SOURCES, build_slip
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -443,7 +443,7 @@ class App:
             why.append(f"Rest: {r['rest_h'] if r['rest_h'] is not None else '–'} days vs {r['rest_a'] if r['rest_a'] is not None else '–'} days.")
         if r["unseen"]:
             why.append("⚠ The model has not seen: " + ", ".join(escape(t) for t in r["unseen"]) + ". Fix the name in Settings.")
-        explain_html = self._explain_card(r)
+        explain_html = self._viti_card(c, r) + self._explain_card(r)
         btns = ""
         if r["odds"]:
             for src, ch, lab in (("app", mk, "App"), ("market", mm, "Market")):
@@ -458,6 +458,35 @@ class App:
             btns = "<p class='mut'>No bookmaker odds for this game yet, so it cannot go on a slip.</p>"
         return (head + "<div class='card'><table class='pt'><tr><th></th><th>MARKET</th><th>APP</th></tr>" + rows_html + "</table></div>"
                 + explain_html + "<div class='card'><div class='k'>Notes</div><p>" + " ".join(why) + f"</p></div><div class='btns'>{btns}</div>")
+
+    def _viti_card(self, c, r):
+        """What Vitibet (a third opinion) says about this game, if it published a tip."""
+        v = vitibet.lookup(c, r["date"], r["home"], r["away"])
+        if not v:
+            return ""
+        top = vitibet.top_pick(v)
+        idx = "-" if v["idx"] is None else format(v["idx"], "+.2f")
+        return ("<div class='card'><div class='k'>Vitibet says (third opinion)</div><table class='pt'><tr><th></th><th>VITIBET</th></tr>"
+                + "".join(f"<tr><td>{PICK_NAME[k]}</td><td class='{'top' if k == top else ''}'>{pct(v[col])}</td></tr>"
+                          for k, col in (("h", "p1"), ("d", "px"), ("a", "p2")))
+                + f"</table><p class='mut'>Its tip: <b>{escape(v['tip'] or '-')}</b> · score tip <b>{escape(v['tip_score'] or '-')}</b> · INDEX "
+                f"{idx}. Source: vitibet.com. Judged on the Results page like the others.</p></div>")
+
+    def _viti_results(self, c):
+        items = vitibet.graded(c)
+        if not items:
+            return ""
+        sm = vitibet.summary(items)
+        cmp_ = vitibet.compare(c)
+
+        def tile(label, hits, n):
+            return (f"<div class='card'><h3>{label}</h3><b style='font-size:26px'>{hits}/{n}</b><div class='mut'>{(hits * 100 // n) if n else 0}% right</div></div>"
+                    if n else f"<div class='card'><h3>{label}</h3><div class='mut'>no result yet</div></div>")
+        duel = (f"<div class='card'><h3>App v Vitibet</h3><p>{cmp_['n']} finished games both predicted: App right in <b>{cmp_['app']}</b>, "
+                f"Vitibet in <b>{cmp_['viti']}</b>.</p></div>" if cmp_["n"] else "")
+        return ("<h2>Vitibet <i>record</i></h2><p class='sub'>Every Vitibet tip the app has downloaded, graded when the real score arrives. "
+                "Its tip (1X or X2) covers two outcomes, so it is easier to hit than a single pick.</p><div class='grid'>"
+                + tile("Top chance", *sm["pick"]) + tile("Its tip (1 / 1X / X2 / 2)", *sm["tip"]) + tile("Score tip's winner", *sm["score"]) + "</div>" + duel)
 
     def _explain_card(self, r):
         """Why the APP line says what it says, in plain words."""
@@ -748,7 +777,7 @@ class App:
         head = ("<h1><i>Results</i> &amp; track record</h1><p class='sub'>Every match you put on My slip is remembered with both lines as they were then, "
                 "and graded when the real score arrives (press Refresh data).</p>")
         if not items:
-            return head + "<div class='card'><p class='mut'>Nothing tracked yet. Put a match on My slip and it will appear here.</p></div>"
+            return head + "<div class='card'><p class='mut'>Nothing tracked yet. Put a match on My slip and it will appear here.</p></div>" + self._viti_results(c)
         tiles = "<div class='grid'>" + tile("APP model", *sm["app"]) + tile("MARKET", *sm["market"]) + tile("My slip picks", *sm["slip"]) + "</div>"
         vs = (f"<div class='card'><h3>When App and Market disagreed</h3><p>{dn} games: App was right in <b>{ah}</b>, Market in <b>{mh}</b>.</p></div>" if dn else "")
 
@@ -767,7 +796,7 @@ class App:
                     f"<td>{cell(t['slip_pick'], t['slip_hit'])}<br><span class='mut'>{escape(t['slip_src'] or '')}</span></td><td>{res}</td></tr>")
         table = ("<div class='card' style='overflow-x:auto'><table><tr><th>Date</th><th>Match</th><th>App</th><th>Market</th><th>My pick</th><th>Result</th></tr>"
                  + trs + "</table><p class='mut'>Small samples prove little: judge App against Market over many games. A match is graded only when its league's results are downloaded.</p></div>")
-        return head + tiles + vs + table
+        return head + tiles + vs + table + self._viti_results(c)
 
 
 class Handler(BaseHTTPRequestHandler):

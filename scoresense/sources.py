@@ -5,11 +5,12 @@ from scoresense.loader import FIXTURES_URL, OPENFOOTBALL_URL, RESULTS_URL, _http
     parse_fixtures_csv, parse_openfootball, parse_results_csv
 
 KINDS = {"oddsapi": "Games and bookmaker odds (The Odds API, needs a free key)", "results_csv": "Past results (football-data CSV)", "fixtures_csv": "Upcoming games (football-data CSV)",
-         "openfootball": "Upcoming games (openfootball JSON)"}
+         "openfootball": "Upcoming games (openfootball JSON)", "vitibet": "Vitibet quick tips (its own chances and picks)"}
 BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("football-data.co.uk fixtures", "fixtures_csv", FIXTURES_URL),
            ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL),
-           ("The Odds API (games + odds, UEFA cups)", "oddsapi", "https://api.the-odds-api.com/v4")]
+           ("The Odds API (games + odds, UEFA cups)", "oddsapi", "https://api.the-odds-api.com/v4"),
+           ("Vitibet tips (third opinion)", "vitibet", "https://www.vitibet.com/index.php?clanek=quicktips&sekce=fotbal&lang=en")]
 
 
 def seed_builtin(conn):

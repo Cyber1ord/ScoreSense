@@ -410,3 +410,17 @@ def test_match_detail_explains_the_app_line(served):
     body = get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
     assert "Why the APP says this" in body and "Expected goals" in body and "Most likely scores" in body
     assert "Injuries and line-ups are not known" in body
+
+
+def test_match_detail_shows_vitibet_opinion_and_results_shows_its_record(served):
+    from scoresense import vitibet
+    from scoresense.db import connect
+    app, port, _ = served
+    c = connect(app.db_path)
+    vitibet.save(c, [{"date": "2025-06-01", "time": "18:30", "league": "England: Premier League", "home": "Strong", "away": "Weak", "fid": "1",
+                      "idx": 1.5, "p1": .7, "px": .2, "p2": .1, "tip": "1", "tip_score": "2-0"}])
+    c.close()
+    body = get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
+    assert "Vitibet" in body and "70%" in body and "2-0" in body and "+1.5" in body
+    res = get(port, "/results")[1]
+    assert "Vitibet" in res
