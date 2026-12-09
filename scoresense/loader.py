@@ -145,7 +145,7 @@ OPENFOOTBALL_URL = "https://raw.githubusercontent.com/openfootball/football.json
 OPENFOOTBALL_CODE = {"E0": "en.1", "SP1": "es.1", "D1": "de.1", "I1": "it.1"}
 LEGACY_SOURCES = [{"name": "football-data results", "kind": "results_csv", "url": RESULTS_URL},
                   {"name": "football-data fixtures", "kind": "fixtures_csv", "url": FIXTURES_URL}]
-KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "vitibet": 4}   # results first: they teach us the team names
+KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "vitibet": 4, "basketball": 5}   # results first: they teach us the team names
 
 
 def long_season(today: date) -> str:
@@ -262,6 +262,10 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                     elif not same:
                         added += save("fixtures", [r])
                 fixtures += rows
+            elif src["kind"] == "basketball":
+                from scoresense import bloader
+                rows, status, errs = bloader.run_bball(conn, fetch, today.isoformat(), seasons=2 if conn.execute("SELECT COUNT(*) FROM bb_games").fetchone()[0] else 3)
+                bloader.save(conn, rows)
             elif src["kind"] == "vitibet":
                 from scoresense import vitibet
                 rows, status, errs = vitibet.run_vitibet(conn, fetch)

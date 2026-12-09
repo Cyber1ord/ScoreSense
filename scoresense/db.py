@@ -60,6 +60,10 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(TRACK_SCHEMA)
     from scoresense.vitibet import SCHEMA as VITI_SCHEMA
     conn.executescript(VITI_SCHEMA)
+    from scoresense.bloader import SCHEMA as BB_SCHEMA
+    conn.executescript(BB_SCHEMA)
+    from scoresense.bball import SCHEMA as BBP_SCHEMA
+    conn.executescript(BBP_SCHEMA)
     from scoresense.vitibet import BASKET_SCHEMA
     conn.executescript(BASKET_SCHEMA)
     from scoresense.track import backfill

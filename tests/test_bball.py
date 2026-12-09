@@ -54,3 +54,43 @@ def test_walk_forward_beats_coin_flip_with_sane_scores():
     res = backtest(g, start="2026-02-01", step_days=14)
     assert res["n"] > 100 and res["logloss"] < 0.66 and res["acc"] > 0.6
     assert res["margin_mae"] < 14
+
+
+def test_find_team_matches_site_spellings():
+    from scoresense.bball import find_team
+    teams = {"FC Bayern Munich", "Hapoel IBI Tel Aviv", "LDLC ASVEL Villeurbanne", "Armani Olimpia Milan", "Valencia Basket", "Real Madrid", "Paris Basketball"}
+    assert find_team("Bayern", teams) == "FC Bayern Munich"
+    assert find_team("Hapoel Tel Aviv", teams) == "Hapoel IBI Tel Aviv"
+    assert find_team("Lyon-Villeurbanne", teams) == "LDLC ASVEL Villeurbanne"        # via alias
+    assert find_team("Olimpia Milano", teams) == "Armani Olimpia Milan"              # via alias
+    assert find_team("Valencia", teams) == "Valencia Basket" and find_team("Paris", teams) == "Paris Basketball"
+    assert find_team("Real", teams) == "Real Madrid"
+    assert find_team("Nobody FC", teams) is None
+
+
+def test_old_sponsor_names_are_folded_into_the_current_club_name():
+    from scoresense import bloader
+    data = [{"played": True, "utcDate": "2025-01-01T19:00:00Z", "local": {"club": {"name": "EA7 Emporio Armani Milan"}, "score": 80},
+             "road": {"club": {"name": "Maccabi Playtika Tel Aviv"}, "score": 70}}]
+    r = bloader.parse_euro(data, "EuroLeague")[0]
+    assert (r["home"], r["away"]) == ("Armani Olimpia Milan", "Maccabi Rapyd Tel Aviv")
+
+
+def test_predict_upcoming_saves_once_and_grades_model_against_vitibet(tmp_path):
+    from scoresense import bball, bloader, vitibet
+    from scoresense.db import connect, init_schema
+    c = connect(str(tmp_path / "t.db")); init_schema(c)
+    g, *_ = make_games(n_days=120)
+    bloader.save(c, [{"date": str(r.date.date()), "league": "NBA", "home": f"City {r.home}", "away": f"City {r.away}", "hp": r.hp, "ap": r.ap}
+                     for r in g.itertuples()])
+    vitibet.save_basket(c, [{"date": "2026-03-01", "time": "20:00", "league": "United States: NBA", "home": "City T7", "away": "City T0", "fid": "1",
+                             "idx": 5.0, "p1": .4, "px": .03, "p2": .57, "tip": "2", "pts": (100, 105), "final": None}])
+    out = bball.predict_upcoming(c, "2026-02-20")
+    p = out[("2026-03-01", "City T7", "City T0")]
+    assert p["family"] == "NBA" and p["p_home"] > 0.6          # the strong team is at home, Vitibet picked the other side
+    bball.predict_upcoming(c, "2026-02-20")
+    assert c.execute("SELECT COUNT(*) FROM bb_pred").fetchone()[0] == 1
+    vitibet.save_basket(c, [{"date": "2026-03-01", "time": "20:00", "league": "x", "home": "City T7", "away": "City T0", "fid": "1", "idx": 5.0,
+                             "p1": .4, "px": .03, "p2": .57, "tip": "2", "pts": (100, 105), "final": (110, 99)}])
+    d = bball.duel(c)
+    assert d == {"n": 1, "model": 1, "vitibet": 0}

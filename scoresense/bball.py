@@ -1,6 +1,9 @@
 """Basketball model: every team gets an attack and a defence rating in points, there is a home edge and a back-to-back penalty.
 Fitted by weighted ridge regression on both teams' points (recent games count more). Gives the predicted score, margin, total
 and the chance of a home win. Tested on past games with a walk-forward backtest, like the football model."""
+import re
+import unicodedata
+from datetime import date as _date, timedelta
 from math import erf, sqrt
 
 import numpy as np
@@ -55,6 +58,7 @@ class BasketModel:
         X[r, 3 + k + ai], X[n + r, 3 + k + hi] = -1, -1              # defence of the team conceding (+ = leaks points)
         W = np.concatenate([w, w])
         pen = np.zeros(3 + 2 * k)
+        pen[:3] = (1e-6, 1e-6, 5.0)   # a tiny anchor keeps the fit solvable; the back-to-back effect is shrunk towards 0
         pen[3:] = self.ridge
         A = X.T @ (X * W[:, None]) + np.diag(pen)
         beta = np.linalg.solve(A, X.T @ (W * y))
@@ -118,3 +122,86 @@ def backtest(games, start, step_days=14, min_games=60, **kw):
     n = len(ll)
     return {"n": n, "logloss": float(np.mean(ll)) if n else None, "brier": float(np.mean(br)) if n else None,
             "acc": float(np.mean(hit)) if n else None, "margin_mae": float(np.mean(mae)) if n else None}
+
+
+# ---------------- using the model on the games Vitibet lists ----------------
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS bb_pred (
+    date TEXT, home TEXT, away TEXT, family TEXT, canon_h TEXT, canon_a TEXT,
+    p_home REAL, pts_h REAL, pts_a REAL, made_at TEXT,
+    UNIQUE(date, home, away)
+);
+"""
+# (half-life in days, ridge) tuned per competition on past seasons, see "How it works"
+FAMILY_PARAMS = {"NBA": (60.0, 2.0), "WNBA": (90.0, 0.3), "EuroLeague": (600.0, 8.0), "EuroCup": (600.0, 8.0)}
+SITE_ALIASES = {"lyon villeurbanne": "LDLC ASVEL Villeurbanne", "olimpia milano": "Armani Olimpia Milan"}
+
+
+def _tokens(name):
+    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return [t for t in re.split(r"[^a-z0-9]+", text) if t]
+
+
+def find_team(name, teams):
+    """Match a team name as another site spells it to the names we hold. None if there is no single clear match."""
+    teams = set(teams)
+    tok = _tokens(name)
+    if not tok:
+        return None
+    for t in teams:
+        if _tokens(t) == tok:
+            return t
+    alias = SITE_ALIASES.get(" ".join(tok))
+    if alias in teams:
+        return alias
+    hit = [t for t in teams if set(tok) <= set(_tokens(t))]
+    return hit[0] if len(hit) == 1 else None
+
+
+def predict_upcoming(conn, today):
+    """The model's line for every game Vitibet lists that is still to be played. The first line made for a game is kept for grading."""
+    games = pd.read_sql_query("SELECT date, league, home, away, hp, ap FROM bb_games", conn, parse_dates=["date"])
+    up = conn.execute("SELECT date, home, away FROM viti_bb WHERE final_h IS NULL AND date >= ?", (today,)).fetchall()
+    if games.empty or not up:
+        return {}
+    fams = {}
+    for fam, params in FAMILY_PARAMS.items():
+        g = games[games["league"] == fam]
+        if len(g) >= 60:
+            m = BasketModel(*params).fit(g, as_of=pd.Timestamp(today))
+            fams[fam] = (m, set(g["home"]) | set(g["away"]), g)
+    out = {}
+    for d, h, a in up:
+        for fam, (m, teams, g) in fams.items():
+            ch, ca = find_team(h, teams), find_team(a, teams)
+            if not (ch and ca):
+                continue
+            day = pd.Timestamp(d)
+            rest = []
+            for t in (ch, ca):
+                prev = g[((g["home"] == t) | (g["away"] == t)) & (g["date"] < day)]["date"]
+                rest.append(None if prev.empty else (day - prev.max()).days)
+            p = m.predict(ch, ca, rest[0], rest[1])
+            p.update(family=fam, canon_h=ch, canon_a=ca, rest_h=rest[0], rest_a=rest[1])
+            out[(d, h, a)] = p
+            if not conn.execute("SELECT 1 FROM bb_pred WHERE date=? AND home=? AND away=?", (d, h, a)).fetchone():
+                conn.execute("INSERT INTO bb_pred VALUES (?,?,?,?,?,?,?,?,?,?)",
+                             (d, h, a, fam, ch, ca, p["p_home"], p["pts_h"], p["pts_a"], str(today)))
+            break
+    conn.commit()
+    return out
+
+
+def duel(conn):
+    """Games that finished where both the model (line saved before the game) and Vitibet gave a view: who picked the winner more often."""
+    n = model = viti = 0
+    rows = conn.execute("SELECT v.*, p.p_home AS mp FROM viti_bb v JOIN bb_pred p ON p.date=v.date AND p.home=v.home AND p.away=v.away "
+                        "WHERE v.final_h IS NOT NULL").fetchall()
+    for r in rows:
+        if r["final_h"] == r["final_a"]:
+            continue
+        home_won = r["final_h"] > r["final_a"]
+        n += 1
+        model += (r["mp"] > 0.5) == home_won
+        viti += ((r["p1"] > r["p2"]) == home_won)
+    return {"n": n, "model": int(model), "vitibet": int(viti)}

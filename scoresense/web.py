@@ -9,7 +9,7 @@ from scoresense.context import league_table, team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import track, vitibet
+from scoresense import bball, track, vitibet
 from scoresense.slip import SOURCES, build_slip
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -743,33 +743,57 @@ class App:
                 + body + "<p class='mut'>A 60% pick still loses 4 times in 10. Clear favourites are not guarantees, and the odds on them are short.</p>")
 
     def _pbasketball(self, c, rows, day, q):
-        """Vitibet's basketball tips: chances, predicted points and INDEX, plus how its tips have done. No App model or odds for basketball yet."""
+        """Basketball: the app's own points model (where it has past scores for both teams) beside Vitibet's tips, and how each has done."""
         games = [g for g in vitibet.graded_basket(c) if g["final"] is None and g["date"] >= day]
         games.sort(key=lambda g: (g["date"], g["time"] or "", g["league"]))
+        try:
+            mine = bball.predict_upcoming(c, day)
+        except Exception:
+            mine = {}
         leagues = sorted({g["league"] for g in games})
         lg = q.get("league", [""])[0]
         lg = lg if lg in leagues else ""
+        only = q.get("model", [""])[0] == "1"
         opts = "<option value=''>All leagues</option>" + "".join(f"<option value=\"{escape(k)}\"{' selected' if k == lg else ''}>{escape(k)}</option>" for k in leagues)
         cards = ""
         for g in games:
-            if lg and g["league"] != lg:
+            m = mine.get((g["date"], g["home"], g["away"]))
+            if (lg and g["league"] != lg) or (only and not m):
                 continue
-            top = vitibet.top_pick(g)
-            cells = "".join(f"<td class='{'top' if k == top else ''}'>{k_lab} {pct(g[col])}</td>" for k, k_lab, col in (("h", "1", "p1"), ("d", "X", "px"), ("a", "2", "p2")))
-            score = f"{g['pts_h']}–{g['pts_a']}" if g["pts_h"] is not None else "-"
-            idx = "-" if g["idx"] is None else format(g["idx"], "+.2f")
+            vtop = vitibet.top_pick(g)
+            v_row = (f"<tr><td>VITIBET</td><td class='{'top' if vtop == 'h' else ''}'>{pct(g['p1'])}</td><td class='{'top' if vtop == 'a' else ''}'>{pct(g['p2'])}</td>"
+                     f"<td>{g['pts_h']}–{g['pts_a']}</td></tr>" if g["pts_h"] is not None else
+                     f"<tr><td>VITIBET</td><td>{pct(g['p1'])}</td><td>{pct(g['p2'])}</td><td>-</td></tr>")
+            m_row = ""
+            extra = ""
+            if m:
+                mtop = "h" if m["p_home"] >= 0.5 else "a"
+                m_row = (f"<tr><td>APP</td><td class='{'top' if mtop == 'h' else ''}'>{pct(m['p_home'])}</td><td class='{'top' if mtop == 'a' else ''}'>{pct(m['p_away'])}</td>"
+                         f"<td>{m['pts_h']:.0f}–{m['pts_a']:.0f}</td></tr>")
+                fav, sp = (g["home"], m["margin"]) if m["margin"] >= 0 else (g["away"], -m["margin"])
+                tired = [n for n, r in ((g["home"], m["rest_h"]), (g["away"], m["rest_a"])) if r is not None and r <= 1]
+                extra = (f"<div class='mut'>APP expects <b>{m['total']:.0f}</b> total points (±{m['sd_total']:.0f}) and {escape(fav)} by about <b>{sp:.0f}</b> (±{m['sd_margin']:.0f}). "
+                         + (f"Back-to-back: {escape(', '.join(tired))}. " if tired else "")
+                         + (f"⚠ Little data on {escape(', '.join(m['unseen']))}." if m["unseen"] else "") + "</div>")
             cards += (f"<div class='card'><b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b><div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>"
-                      f"<table class='pt'><tr>{cells}</tr></table><div class='mut'>Tip <b>{escape(g['tip'] or '-')}</b> · predicted score <b>{score}</b> · INDEX {idx}</div></div>")
+                      f"<table class='pt'><tr><th></th><th>Home</th><th>Away</th><th>Score</th></tr>{m_row}{v_row}</table>{extra}"
+                      f"<div class='mut'>Vitibet tip <b>{escape(g['tip'] or '-')}</b> · INDEX {'-' if g['idx'] is None else format(g['idx'], '+.2f')}</div></div>")
         if not cards:
-            cards = "<div class='msg'>No basketball tips saved yet. Press Refresh data (internet needed).</div>"
+            cards = "<div class='msg'>No basketball games to show. Press Refresh data (internet needed).</div>"
         sm = vitibet.summary_basket(vitibet.graded_basket(c))
         hits, n = sm["pick"]
-        rec = (f"<div class='card'><h3>Vitibet basketball record</h3><b style='font-size:26px'>{hits}/{n}</b><div class='mut'>{(hits * 100 // n) if n else 0}% right"
-               + (f" · predicted margin off by {sm['margin']:.1f} points on average" if sm["margin"] is not None else "") + "</div></div>") if n else \
-              "<div class='card'><h3>Vitibet basketball record</h3><div class='mut'>no finished games graded yet. A tip counts only if it was saved before the game.</div></div>"
-        return ("<h1><i>Basketball</i> tips</h1><p class='sub'>Vitibet's opinion only (vitibet.com): the app has no basketball model or bookmaker odds yet. "
-                "1 = home win, 2 = away win, X = a tie after normal time.</p>"
-                f"<form class='row' method='get'><select name='league' onchange='this.form.submit()'>{opts}</select></form>" + rec + cards)
+        duel = bball.duel(c)
+
+        def tile(label, h, k, extra=""):
+            return (f"<div class='card'><h3>{label}</h3><b style='font-size:26px'>{h}/{k}</b><div class='mut'>{(h * 100 // k) if k else 0}% right{extra}</div></div>" if k else
+                    f"<div class='card'><h3>{label}</h3><div class='mut'>no finished games graded yet</div></div>")
+        rec = ("<div class='grid'>" + tile("Vitibet picks", hits, n, f" · margin off by {sm['margin']:.1f} pts" if sm["margin"] is not None else "")
+               + tile("APP v Vitibet (same games)", duel["model"], duel["n"], f" · Vitibet {duel['vitibet']}/{duel['n']}") + "</div>")
+        flt = ("<form class='row' method='get'><select name='league' onchange='this.form.submit()'>" + opts + "</select> "
+               f"<label class='mut'><input type='checkbox' name='model' value='1' onchange='this.form.submit()'{' checked' if only else ''}> only games with an APP line</label></form>")
+        return ("<h1><i>Basketball</i></h1><p class='sub'>APP = our points model, built from past scores (NBA, WNBA, EuroLeague, EuroCup). VITIBET = vitibet.com's tips. "
+                "Other leagues show Vitibet only. No bookmaker odds for basketball yet.</p>" + flt + rec + cards
+                + "<p class='mut'>A tip counts in the record only if it was saved before the game. Estimates, not guarantees.</p>")
 
     def _ptables(self, c, rows, day, q):
         have = [l for l, in c.execute("SELECT DISTINCT league FROM matches ORDER BY league") if l in LEAGUES]

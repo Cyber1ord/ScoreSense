@@ -439,3 +439,19 @@ def test_basketball_page_lists_vitibet_tips_and_record(served):
     assert "Basketball" in body and "Baskonia" in body and "80%" in body and "90–80" in body and "+12.50" in body
     assert "<b>Real</b>" not in body and "&lt;b&gt;Real" in body       # names are escaped
     assert "Spain: ACB" in get(port, "/basketball?league=Spain:+ACB")[1]
+
+
+def test_basketball_page_shows_app_line_beside_vitibet(served):
+    from scoresense import bloader, vitibet
+    from scoresense.db import connect
+    from tests.test_bball import make_games
+    app, port, _ = served
+    c = connect(app.db_path)
+    g, *_ = make_games(n_days=120)
+    bloader.save(c, [{"date": str(r.date.date()), "league": "NBA", "home": f"City {r.home}", "away": f"City {r.away}", "hp": r.hp, "ap": r.ap} for r in g.itertuples()])
+    vitibet.save_basket(c, [{"date": "2025-06-01", "time": "20:00", "league": "United States: NBA", "home": "City T7", "away": "City T0", "fid": "1",
+                             "idx": 5.0, "p1": .4, "px": .03, "p2": .57, "tip": "2", "pts": (100, 105), "final": None}])
+    c.close()
+    body = get(port, "/basketball")[1]
+    assert "APP" in body and "VITIBET" in body and "total points" in body
+    assert "City T7" in get(port, "/basketball?model=1")[1]
