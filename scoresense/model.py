@@ -29,8 +29,15 @@ def _tau(hg, ag, lam, mu, rho):
 
 
 class DixonColes:
-    def fit(self, matches: pd.DataFrame, as_of: pd.Timestamp, half_life_days: float = 180.0):
-        """Learn team strengths from matches played strictly before `as_of`."""
+    def fit(self, matches: pd.DataFrame, as_of: pd.Timestamp, half_life_days: float = 240.0,
+            ridge: float = 1e-3, sot_weight: float = 0.6):   # defaults chosen on 2023-24, confirmed on 2024-26
+        """Learn team strengths from matches played strictly before `as_of`.
+
+        half_life_days: how fast old matches fade (after this many days a match counts half).
+        ridge: pulls every team towards average; bigger = more caution with teams that have few games.
+        sot_weight: 0 uses goals only; 0.4 means 40% of the 'goals' a team gets credit for come from its
+        shots on target (scaled to goals), which is a steadier signal of quality than lucky goals.
+        """
         df = matches[matches["date"] < as_of]
         if df.empty:
             raise ValueError("no matches before as_of")
@@ -43,24 +50,46 @@ class DixonColes:
         ag = df["ag"].to_numpy()
         age = (as_of - df["date"]).dt.days.to_numpy()
         w = np.exp(-math.log(2) * age / half_life_days)  # recent = bigger weight
+        # what the Poisson part is trained on: goals, optionally blended with scaled shots on target
+        th, ta = hg.astype(float), ag.astype(float)
+        if sot_weight > 0 and "sot_h" in df and df["sot_h"].notna().any():
+            sh, sa = df["sot_h"].to_numpy(dtype=float), df["sot_a"].to_numpy(dtype=float)
+            ok = ~(np.isnan(sh) | np.isnan(sa))
+            conv = (hg[ok].sum() + ag[ok].sum()) / max(sh[ok].sum() + sa[ok].sum(), 1.0)   # goals per shot on target
+            th = np.where(ok, (1 - sot_weight) * hg + sot_weight * conv * np.nan_to_num(sh), th)
+            ta = np.where(ok, (1 - sot_weight) * ag + sot_weight * conv * np.nan_to_num(sa), ta)
 
         def unpack(x):
             # centre attack and defence on 0 so the numbers have one meaning
             return x[:n] - x[:n].mean(), x[n:2 * n] - x[n:2 * n].mean(), x[2 * n], x[2 * n + 1], x[2 * n + 2]
 
-        def neg_log_likelihood(x):
+        def objective(x):
             att, dfn, base, home_adv, rho = unpack(x)
             lam = np.exp(base + home_adv + att[h] + dfn[a])
             mu = np.exp(base + att[a] + dfn[h])
-            tau = np.clip(_tau(hg, ag, lam, mu, rho), 1e-10, None)
-            ll = hg * np.log(lam) - lam + ag * np.log(mu) - mu + np.log(tau)
-            ridge = 1e-3 * (att @ att + dfn @ dfn)  # keeps teams with few games sane
-            return -(w * ll).sum() + ridge
+            tau_raw = _tau(hg, ag, lam, mu, rho)
+            tau = np.clip(tau_raw, 1e-10, None)
+            ll = th * np.log(lam) - lam + ta * np.log(mu) - mu + np.log(tau)
+            value = -(w * ll).sum() + ridge * (att @ att + dfn @ dfn)
+            # exact gradient (same maths as the formula above, written out by hand)
+            live = tau_raw > 1e-10
+            c00, c01, c10, c11 = ((hg == 0) & (ag == 0)) & live, ((hg == 0) & (ag == 1)) & live, ((hg == 1) & (ag == 0)) & live, ((hg == 1) & (ag == 1)) & live
+            t_lam = np.where(c00, -lam * mu * rho / tau, 0.0) + np.where(c01, lam * rho / tau, 0.0)
+            t_mu = np.where(c00, -lam * mu * rho / tau, 0.0) + np.where(c10, mu * rho / tau, 0.0)
+            t_rho = np.where(c00, -lam * mu / tau, 0.0) + np.where(c01, lam / tau, 0.0) + np.where(c10, mu / tau, 0.0) + np.where(c11, -1.0 / tau, 0.0)
+            g_lam, g_mu = w * (th - lam + t_lam), w * (ta - mu + t_mu)
+            g_att = np.bincount(h, g_lam, n) + np.bincount(a, g_mu, n)
+            g_dfn = np.bincount(a, g_lam, n) + np.bincount(h, g_mu, n)
+            g_att = -g_att + 2 * ridge * att
+            g_dfn = -g_dfn + 2 * ridge * dfn
+            grad = np.concatenate([g_att - g_att.mean(), g_dfn - g_dfn.mean(),
+                                   [-(g_lam + g_mu).sum(), -g_lam.sum(), -(w * t_rho).sum()]])
+            return value, grad
 
-        # shortcut: numeric gradients (slow-ish for huge leagues), upgrade if backtests feel slow
         x0 = np.concatenate([np.zeros(2 * n), [0.2, 0.25, -0.05]])
         bounds = [(None, None)] * (2 * n + 2) + [(-0.3, 0.3)]
-        result = minimize(neg_log_likelihood, x0, method="L-BFGS-B", bounds=bounds)
+        result = minimize(objective, x0, jac=True, method="L-BFGS-B", bounds=bounds)
+        self.converged = bool(result.success)
         self.att, self.dfn, self.base, self.home_adv, self.rho = unpack(result.x)
         self.index = index
         return self

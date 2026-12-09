@@ -7,12 +7,12 @@ from scoresense.backtest import remove_margin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
 from scoresense.model import DixonColes, markets
 
-MODEL_VERSION = "dc-v1"
+MODEL_VERSION = "dc-v2"   # v2: tuned fade speed, shots-on-target signal, exact-gradient fit
 
 
 def _history(conn, league: str, today: str) -> pd.DataFrame:
     return pd.read_sql_query(
-        "SELECT date, home, away, hg, ag FROM matches WHERE league = ? AND date < ?",
+        "SELECT date, home, away, hg, ag, sot_h, sot_a FROM matches WHERE league = ? AND date < ?",
         conn, params=(league, today), parse_dates=["date"])
 
 

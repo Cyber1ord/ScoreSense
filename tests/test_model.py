@@ -51,3 +51,33 @@ def test_fit_with_no_earlier_matches_raises():
     df = simulate(rounds=1)
     with pytest.raises(ValueError):
         DixonColes().fit(df, as_of=df["date"].min())
+
+
+def test_exact_gradient_matches_numeric_gradient():
+    """The hand-written gradient is what makes backtests fast: it must agree with finite differences."""
+    import numpy as np
+    import pandas as pd
+    from scipy.optimize import approx_fprime
+    import scoresense.model as m
+    captured = {}
+    real_minimize = m.minimize
+
+    def spy(fun, x0, **kw):
+        captured["fun"], captured["x0"] = fun, x0
+        return real_minimize(fun, x0, **kw)
+    m.minimize = spy
+    try:
+        rng = np.random.default_rng(0)
+        teams = list("ABCDEF")
+        rows = [(pd.Timestamp("2025-01-01") + pd.Timedelta(days=int(i)), teams[i % 6], teams[(i * 5 + 1) % 6],
+                 int(rng.poisson(1.5)), int(rng.poisson(1.1)), int(rng.integers(2, 9)), int(rng.integers(1, 7))) for i in range(150)]
+        rows = [r for r in rows if r[1] != r[2]]
+        df = pd.DataFrame(rows, columns=["date", "home", "away", "hg", "ag", "sot_h", "sot_a"])
+        m.DixonColes().fit(df, as_of=pd.Timestamp("2026-01-01"), ridge=0.05, sot_weight=0.4)
+    finally:
+        m.minimize = real_minimize
+    x = np.random.default_rng(1).normal(0, 0.1, len(captured["x0"]))
+    x[-1] = 0.05
+    exact = captured["fun"](x)[1]
+    numeric = approx_fprime(x, lambda v: captured["fun"](v)[0], 1e-6)
+    assert np.allclose(exact, numeric, atol=1e-4, rtol=1e-4)

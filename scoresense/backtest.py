@@ -69,16 +69,16 @@ def paired_bootstrap(diff: np.ndarray, n_boot: int = 2000, seed: int = 0) -> tup
     return float(diff.mean()), float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
 
 
-def walk_forward(matches: pd.DataFrame, start: str, step_days: int = 7, min_train: int = 300) -> pd.DataFrame:
+def walk_forward(matches: pd.DataFrame, start: str, step_days: int = 7, min_train: int = 300, end: str = None, **fit_kw) -> pd.DataFrame:
     """One row per match played on/after `start`. Needs columns date, home, away, hg, ag, odds_h/d/a."""
     matches = matches.sort_values("date").reset_index(drop=True)
     step = pd.Timedelta(days=step_days)
-    day, last = pd.Timestamp(start), matches["date"].max()
+    day, last = pd.Timestamp(start), (pd.Timestamp(end) if end else matches["date"].max())
     rows = []
     while day <= last:
         window = matches[(matches["date"] >= day) & (matches["date"] < day + step)]
         if len(window) and (matches["date"] < day).sum() >= min_train:
-            model = DixonColes().fit(matches, as_of=day)  # sees only matches before `day`
+            model = DixonColes().fit(matches, as_of=day, **fit_kw)  # sees only matches before `day`
             for r in window.itertuples():
                 m = markets(model.score_grid(r.home, r.away))
                 if pd.notna(r.odds_h) and pd.notna(r.odds_d) and pd.notna(r.odds_a):
