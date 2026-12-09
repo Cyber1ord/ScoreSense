@@ -26,7 +26,7 @@ def league_name(code):
 PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
 PICK_SHORT = {"h": "Home", "d": "Draw", "a": "Away"}
 SOURCE_NAME = SOURCES
-NAV = [("/", "Matches", "Explore"), ("/top", "Top picks", None), ("/slip", "Slip builder", "Your slips"), ("/tables", "Tables", "Tools"),
+NAV = [("/", "Matches", "Explore"), ("/top", "Top picks", None), ("/slip", "Slip builder", "Your slips"), ("/basketball", "Basketball", None), ("/tables", "Tables", "Tools"),
        ("/results", "Results", None), ("/team", "Team profile", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
 
 CSS = """
@@ -325,7 +325,7 @@ class App:
     # ---------- pages ----------
     def page(self, path, query):
         """Returns html for a known path, or None."""
-        known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile",
+        known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile",
                  "/live": "Live matches", "/results": "Results", "/how": "How it works", "/settings": "Settings"}
         if path not in known:
             return None
@@ -741,6 +741,35 @@ class App:
             body = "<div class='msg'>No priced games in the next 3 days. Press Refresh data first.</div>"
         return ("<h1>Top <i>picks</i></h1><p class='sub'>The clearest favourites of the next 3 days. Games where MARKET and APP back the same side come first.</p>"
                 + body + "<p class='mut'>A 60% pick still loses 4 times in 10. Clear favourites are not guarantees, and the odds on them are short.</p>")
+
+    def _pbasketball(self, c, rows, day, q):
+        """Vitibet's basketball tips: chances, predicted points and INDEX, plus how its tips have done. No App model or odds for basketball yet."""
+        games = [g for g in vitibet.graded_basket(c) if g["final"] is None and g["date"] >= day]
+        games.sort(key=lambda g: (g["date"], g["time"] or "", g["league"]))
+        leagues = sorted({g["league"] for g in games})
+        lg = q.get("league", [""])[0]
+        lg = lg if lg in leagues else ""
+        opts = "<option value=''>All leagues</option>" + "".join(f"<option value=\"{escape(k)}\"{' selected' if k == lg else ''}>{escape(k)}</option>" for k in leagues)
+        cards = ""
+        for g in games:
+            if lg and g["league"] != lg:
+                continue
+            top = vitibet.top_pick(g)
+            cells = "".join(f"<td class='{'top' if k == top else ''}'>{k_lab} {pct(g[col])}</td>" for k, k_lab, col in (("h", "1", "p1"), ("d", "X", "px"), ("a", "2", "p2")))
+            score = f"{g['pts_h']}–{g['pts_a']}" if g["pts_h"] is not None else "-"
+            idx = "-" if g["idx"] is None else format(g["idx"], "+.2f")
+            cards += (f"<div class='card'><b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b><div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>"
+                      f"<table class='pt'><tr>{cells}</tr></table><div class='mut'>Tip <b>{escape(g['tip'] or '-')}</b> · predicted score <b>{score}</b> · INDEX {idx}</div></div>")
+        if not cards:
+            cards = "<div class='msg'>No basketball tips saved yet. Press Refresh data (internet needed).</div>"
+        sm = vitibet.summary_basket(vitibet.graded_basket(c))
+        hits, n = sm["pick"]
+        rec = (f"<div class='card'><h3>Vitibet basketball record</h3><b style='font-size:26px'>{hits}/{n}</b><div class='mut'>{(hits * 100 // n) if n else 0}% right"
+               + (f" · predicted margin off by {sm['margin']:.1f} points on average" if sm["margin"] is not None else "") + "</div></div>") if n else \
+              "<div class='card'><h3>Vitibet basketball record</h3><div class='mut'>no finished games graded yet. A tip counts only if it was saved before the game.</div></div>"
+        return ("<h1><i>Basketball</i> tips</h1><p class='sub'>Vitibet's opinion only (vitibet.com): the app has no basketball model or bookmaker odds yet. "
+                "1 = home win, 2 = away win, X = a tie after normal time.</p>"
+                f"<form class='row' method='get'><select name='league' onchange='this.form.submit()'>{opts}</select></form>" + rec + cards)
 
     def _ptables(self, c, rows, day, q):
         have = [l for l, in c.execute("SELECT DISTINCT league FROM matches ORDER BY league") if l in LEAGUES]

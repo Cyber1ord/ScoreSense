@@ -268,6 +268,13 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 for r in rows:
                     canon(r)
                 vitibet.save(conn, rows, datetime.now().isoformat(timespec="seconds"))
+                try:   # basketball tips ride along with the same source; a failure here must not hide the football result
+                    brows, bstatus, berrs = vitibet.run_basket(conn, fetch)
+                    vitibet.save_basket(conn, brows, datetime.now().isoformat(timespec="seconds"))
+                    status += " · " + bstatus
+                    errs += berrs
+                except Exception as err:
+                    errs.append(f"basketball: {err}")
             else:
                 status = f"unknown source type {src['kind']}"
         except Exception as err:

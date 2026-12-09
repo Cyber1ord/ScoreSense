@@ -64,10 +64,11 @@ def save(conn, rows, now=""):
     """Newest pre-match tip wins (they can shift a little before kick-off). Returns how many rows were written."""
     n = 0
     for r in rows:
-        conn.execute("INSERT INTO viti (date,time,league,home,away,fid,idx,p1,px,p2,tip,tip_score,saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) "
-                     "ON CONFLICT(date,home,away) DO UPDATE SET time=excluded.time, idx=excluded.idx, p1=excluded.p1, px=excluded.px, "
-                     "p2=excluded.p2, tip=excluded.tip, tip_score=excluded.tip_score, saved_at=excluded.saved_at",
-                     (r["date"], r["time"], r["league"], r["home"], r["away"], r["fid"], r["idx"], r["p1"], r["px"], r["p2"], r["tip"], r["tip_score"], now))
+        vals = (r["time"], r["idx"], r["p1"], r["px"], r["p2"], r["tip"], r["tip_score"], now, r["date"], r["home"], r["away"])
+        cur = conn.execute("UPDATE viti SET time=?, idx=?, p1=?, px=?, p2=?, tip=?, tip_score=?, saved_at=? WHERE date=? AND home=? AND away=?", vals)
+        if not cur.rowcount:   # (no ON CONFLICT upsert: older SQLite versions on phones do not know it)
+            conn.execute("INSERT INTO viti (date,time,league,home,away,fid,idx,p1,px,p2,tip,tip_score,saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                         (r["date"], r["time"], r["league"], r["home"], r["away"], r["fid"], r["idx"], r["p1"], r["px"], r["p2"], r["tip"], r["tip_score"], now))
         n += 1
     conn.commit()
     return n
@@ -129,3 +130,91 @@ def compare(conn):
         viti += bool(t["pick_hit"])
         app += max(zip("hda", (p["p_h"], p["p_d"], p["p_a"])), key=lambda kv: kv[1])[0] == t["result"]
     return {"n": n, "app": app, "viti": viti}
+
+
+# ---- basketball: the same site, its own table. There is no App model or bookmaker line for basketball yet,
+# so this is Vitibet's opinion alone, graded against the final scores the site itself shows. ----
+BASKET_URL = "https://www.vitibet.com/index.php?clanek=quicktips&sekce=basket&lang=en"
+BASKET_SCHEMA = """
+CREATE TABLE IF NOT EXISTS viti_bb (
+    date TEXT, time TEXT, league TEXT, home TEXT, away TEXT, fid TEXT,
+    idx REAL, p1 REAL, px REAL, p2 REAL, tip TEXT, pts_h INTEGER, pts_a INTEGER,
+    final_h INTEGER, final_a INTEGER, saved_at TEXT,
+    UNIQUE(date, home, away)
+);
+"""
+
+
+def parse_basket(html):
+    """Basketball games that are still to be played (with a tip) or just finished (with the final score). Live games are skipped."""
+    out, league = [], ""
+    for m in re.finditer(r"class='league-title'>([^<]*)<|class='livescore-match-row'(.*?)</a>", html, re.S):
+        if m.group(1) is not None:
+            league = _text(m.group(1))
+            continue
+        b = m.group(2)
+        status = re.search(r"data-status='(\w+)'", b)
+        if not status or status.group(1) not in ("scheduled", "finished") or "idx-val" not in b:
+            continue
+        names = re.findall(r"class='livescore-team-name'>([^<]*)<", b)
+        when = re.search(r"data-time='(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)", b)
+        idx = re.search(r"idx-val'>([+-]?[\d.]+)<", b)
+        pct = re.findall(r"<div class='prob-val'>(\d+)%</div>", b)
+        circle = re.search(r"tip-indicator-circle'[^>]*>([^<]+)<", b)
+        pts = re.findall(r"livescore-score-line'[^>]*>(\d+)<", b)
+        fin = re.findall(r"act-score-line text-ft'>(\d+)<", b) if status.group(1) == "finished" else []
+        fid = re.search(r"data-fid='(\d+)'", b)
+        if len(names) != 2 or not when or len(pct) != 3:
+            continue
+        out.append({"date": when.group(1), "time": when.group(2), "league": league, "home": _text(names[0]), "away": _text(names[1]),
+                    "fid": fid.group(1) if fid else "", "idx": float(idx.group(1)) if idx else None,
+                    "p1": int(pct[0]) / 100, "px": int(pct[1]) / 100, "p2": int(pct[2]) / 100,
+                    "tip": circle.group(1).strip() if circle else None,
+                    "pts": (int(pts[0]), int(pts[1])) if len(pts) >= 2 else None,
+                    "final": (int(fin[0]), int(fin[1])) if len(fin) == 2 else None})
+    return out
+
+
+def run_basket(conn, fetch):
+    try:
+        html = fetch(BASKET_URL, headers={"User-Agent": "ScoreSense (personal use; fetched only when the user presses Refresh)"})
+    except Exception as err:
+        return [], "failed", [f"{BASKET_URL}: {err}"]
+    rows = parse_basket(html)
+    return rows, f"{sum(1 for r in rows if r['final'] is None)} basketball tips, {sum(1 for r in rows if r['final'] is not None)} finished games", []
+
+
+def save_basket(conn, rows, now=""):
+    """A tip is saved only while the game is still to be played. A finished row only adds the final score to a tip we already hold,
+    so a tip first seen after the game is never counted."""
+    for r in rows:
+        if r["final"] is None:
+            pts = r["pts"] or (None, None)
+            cur = conn.execute("UPDATE viti_bb SET time=?, idx=?, p1=?, px=?, p2=?, tip=?, pts_h=?, pts_a=?, saved_at=? "
+                               "WHERE date=? AND home=? AND away=? AND final_h IS NULL",
+                               (r["time"], r["idx"], r["p1"], r["px"], r["p2"], r["tip"], pts[0], pts[1], now, r["date"], r["home"], r["away"]))
+            if not cur.rowcount:
+                conn.execute("INSERT OR IGNORE INTO viti_bb (date,time,league,home,away,fid,idx,p1,px,p2,tip,pts_h,pts_a,saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                             (r["date"], r["time"], r["league"], r["home"], r["away"], r["fid"], r["idx"], r["p1"], r["px"], r["p2"], r["tip"], pts[0], pts[1], now))
+        else:
+            conn.execute("UPDATE viti_bb SET final_h=?, final_a=? WHERE date=? AND home=? AND away=?",
+                         (r["final"][0], r["final"][1], r["date"], r["home"], r["away"]))
+    conn.commit()
+
+
+def graded_basket(conn):
+    out = []
+    for t in conn.execute("SELECT * FROM viti_bb ORDER BY date DESC, time DESC, home").fetchall():
+        t = dict(t)
+        t["final"] = (t["final_h"], t["final_a"]) if t["final_h"] is not None else None
+        t["result"] = None if t["final"] is None else ("h" if t["final_h"] > t["final_a"] else "a" if t["final_h"] < t["final_a"] else "d")
+        t["pick_hit"] = None if t["result"] is None else top_pick(t) == t["result"]
+        t["margin_err"] = None if t["final"] is None or t["pts_h"] is None else abs((t["pts_h"] - t["pts_a"]) - (t["final_h"] - t["final_a"]))
+        out.append(t)
+    return out
+
+
+def summary_basket(items):
+    done = [t for t in items if t["pick_hit"] is not None]
+    errs = [t["margin_err"] for t in items if t["margin_err"] is not None]
+    return {"pick": (sum(t["pick_hit"] for t in done), len(done)), "margin": (sum(errs) / len(errs)) if errs else None}

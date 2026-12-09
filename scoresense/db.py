@@ -60,6 +60,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(TRACK_SCHEMA)
     from scoresense.vitibet import SCHEMA as VITI_SCHEMA
     conn.executescript(VITI_SCHEMA)
+    from scoresense.vitibet import BASKET_SCHEMA
+    conn.executescript(BASKET_SCHEMA)
     from scoresense.track import backfill
     backfill(conn)
     # API-Football is gone (its free plan has no current-season data): clear what it left in an older database

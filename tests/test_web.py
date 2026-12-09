@@ -424,3 +424,18 @@ def test_match_detail_shows_vitibet_opinion_and_results_shows_its_record(served)
     assert "Vitibet" in body and "70%" in body and "2-0" in body and "+1.5" in body
     res = get(port, "/results")[1]
     assert "Vitibet" in res
+
+
+def test_basketball_page_lists_vitibet_tips_and_record(served):
+    from scoresense import vitibet
+    from scoresense.db import connect
+    app, port, _ = served
+    c = connect(app.db_path)
+    g = {"date": "2025-06-01", "time": "20:00", "league": "Spain: ACB", "home": "<b>Real</b>", "away": "Baskonia", "fid": "9", "idx": 12.5,
+         "p1": .8, "px": .03, "p2": .17, "tip": "1", "pts": (90, 80), "final": None}
+    vitibet.save_basket(c, [g])
+    c.close()
+    body = get(port, "/basketball")[1]
+    assert "Basketball" in body and "Baskonia" in body and "80%" in body and "90–80" in body and "+12.50" in body
+    assert "<b>Real</b>" not in body and "&lt;b&gt;Real" in body       # names are escaped
+    assert "Spain: ACB" in get(port, "/basketball?league=Spain:+ACB")[1]

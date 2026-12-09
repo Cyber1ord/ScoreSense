@@ -63,3 +63,44 @@ def test_compare_counts_only_games_where_app_and_vitibet_both_spoke(tmp_path):
     c.execute("INSERT INTO matches (date,league,season,home,away,hg,ag) VALUES ('2026-12-10','X','2627','Ararat-Armenia','NEC Nijmegen',0,2)")
     c.execute("INSERT INTO predictions VALUES ('t','2026-12-10','X','Anderlecht','1899 Hoffenheim',0.2,0.3,0.5,'dc-v2')")
     assert vitibet.compare(c) == {"n": 1, "app": 1, "viti": 0}   # app said away (right), Vitibet said home (wrong)
+
+
+BASKET = open(os.path.join(os.path.dirname(__file__), "data", "vitibet_basket_sample.html"), encoding="utf-8").read()
+
+
+def test_basket_parse_reads_tips_points_and_final_scores():
+    rows = vitibet.parse_basket(BASKET)
+    todo = [r for r in rows if r["final"] is None]
+    done = [r for r in rows if r["final"] is not None]
+    assert len(todo) == 2 and len(done) == 1                      # the live game is skipped
+    f = todo[0]
+    assert (f["home"], f["away"], f["league"]) == ("Fenerbahce", "Anadolu Efes", "EUROLEAGUE: Euroleague")
+    assert (f["date"], f["time"]) == ("2026-12-10", "18:45")
+    assert (f["p1"], f["px"], f["p2"]) == (0.82, 0.03, 0.15) and f["tip"] == "1" and f["pts"] == (94, 80)
+    assert done[0]["final"] == (94, 49)
+
+
+def test_basket_save_grades_only_tips_saved_before_the_game(tmp_path):
+    c = connect(str(tmp_path / "t.db")); init_schema(c)
+    rows = vitibet.parse_basket(BASKET)
+    todo = [r for r in rows if r["final"] is None]
+    done = [r for r in rows if r["final"] is not None]
+    vitibet.save_basket(c, done)                               # first seen already finished: not a pre-game tip
+    assert c.execute("SELECT COUNT(*) FROM viti_bb").fetchone()[0] == 0
+    vitibet.save_basket(c, todo)
+    fake = dict(todo[0]); fake["final"] = (70, 90)             # the game ends 70-90: away win
+    vitibet.save_basket(c, [fake])
+    g = vitibet.graded_basket(c)
+    one = next(x for x in g if x["home"] == "Fenerbahce")
+    assert one["final"] == (70, 90) and one["result"] == "a" and one["pick_hit"] is False
+    assert vitibet.summary_basket(g)["pick"] == (0, 1)
+
+
+def test_refresh_saves_football_and_basketball_tips(tmp_path):
+    from scoresense.loader import refresh
+    c = connect(str(tmp_path / "t.db")); init_schema(c)
+    fake = lambda url, headers=None: BASKET if "basket" in url else SAMPLE
+    rep = refresh(c, leagues=("E0",), sources=[{"name": "V", "kind": "vitibet", "url": "x"}], fetch=fake)
+    assert not rep.errors and "basketball" in rep.status["V"]
+    assert c.execute("SELECT COUNT(*) FROM viti").fetchone()[0] == 2
+    assert c.execute("SELECT COUNT(*) FROM viti_bb").fetchone()[0] == 2
