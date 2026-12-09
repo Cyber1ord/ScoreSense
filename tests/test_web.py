@@ -90,8 +90,8 @@ def test_fixtures_page_is_a_dense_list_with_day_tabs_and_predictions(served):
     _, port, _ = served
     body = get(port, "/fixtures")[1]
     assert "Strong" in body and "%" in body and "Over 2.5" in body or "Under 2.5" in body
-    assert "England · Premier League" in body and "01 Jun" in body and "class='mr'" in body
-    assert "Market: Home win" in body                         # Madrid v Sevilla has no history, only odds
+    assert "England · Premier League" in body and "01 Jun" in body and "class='mc" in body and "MARKET" in body and "APP" in body
+    assert "no model for this competition" in body            # Madrid v Sevilla has no history, only odds
 
 
 def test_fixtures_day_and_league_filters(served):
@@ -117,9 +117,9 @@ def test_team_profile_follows_query(served):
 def test_slip_page_builds_a_ticket_from_real_odds(served):
     _, port, _ = served
     form = get(port, "/slip")[1]
-    assert "Build a" in form and "Your picks" not in form
+    assert "My" in form and "Suggested picks" not in form and "Empty." in form
     body = get(port, "/slip?run=1&when=all&risk=safe&target=2")[1]
-    assert "Your picks" in body and "Combined odds" in body and "Strong" in body
+    assert "Suggested picks" in body and "Combined odds" in body and "Strong" in body
     assert get(port, "/slip?run=1&target=abc&max=x&risk=weird&when=never")[0] == 200   # junk input never crashes
 
 
@@ -258,10 +258,83 @@ def test_cup_games_without_a_model_show_market_chances_and_key_card(tmp_path):
     try:
         app.start_compute(); wait_ready(app)
         body = get(port, "/fixtures?d=2025-06-01")[1]
-        assert "UEFA Champions League" in body and "Market: Home win" in body and "50%" in body
+        assert "UEFA Champions League" in body and "no model for this competition" in body and "1 50%" in body
         assert body.index("UEFA Champions League") < body.index("England · Premier League")   # cups first
         assert "No key saved yet" in get(port, "/settings")[1]
         post_form(port, "/setting", {"oddsapi_key": "abcd1234"})
         assert "ends …1234" in get(port, "/settings")[1] and "abcd1234" not in get(port, "/settings")[1]
     finally:
         server.shutdown()
+
+
+SEL = "2025-06-01%7CStrong%7CWeak"
+
+
+def test_cards_show_market_and_app_lines_with_an_agree_tag(served):
+    _, port, _ = served
+    body = get(port, "/fixtures?d=2025-06-01")[1]
+    assert "MARKET" in body and "APP" in body and ("ALL AGREE" in body or "APP DIFFERS" in body)
+    assert "no model for this competition" in body            # Madrid v Sevilla: odds only
+    assert "agree=1" in body
+
+
+def test_agree_only_filter_hides_games_where_they_differ(served):
+    _, port, _ = served
+    allg = get(port, "/fixtures?d=2025-06-01")[1]
+    only = get(port, "/fixtures?d=2025-06-01&agree=1")[1]
+    assert only.count("class='mc") <= allg.count("class='mc") and "Madrid" not in only   # Madrid has no APP line
+
+
+def test_match_details_tabs(served):
+    _, port, _ = served
+    pred = get(port, f"/fixtures?d=2025-06-01&sel={SEL}")[1]
+    assert "Double chance 1X" in pred and "Both teams score" in pred and "has-sel" in pred and "/slip/add" in pred
+    assert "Add Home @ 1.50 (App)" in pred and "Add Home @ 1.50 (Market)" in pred
+    assert "League position" in get(port, f"/fixtures?d=2025-06-01&sel={SEL}&tab=stats")[1]
+    assert "My slip" in get(port, f"/fixtures?d=2025-06-01&sel={SEL}&tab=slip")[1]
+    assert get(port, "/fixtures?sel=junk%7Cx%7Cy&tab=zzz")[0] == 200
+
+
+def test_add_remove_and_clear_slip_picks(served):
+    _, port, _ = served
+    status, _, h = post_form(port, "/slip/add", {"d": "2025-06-01", "h": "Strong", "a": "Weak", "pick": "h", "src": "app", "next": "/slip"})
+    assert status == 303 and h["Location"] == "/slip"
+    body = get(port, "/slip")[1]
+    assert "My slip (1)" in body and "Home</b> @ 1.50" in body and "following App model" in body
+    post_form(port, "/slip/add", {"d": "2025-06-01", "h": "Strong", "a": "Weak", "pick": "a", "src": "market", "next": "/slip"})   # same game: replaces
+    body = get(port, "/slip")[1]
+    assert "My slip (1)" in body and "Away</b> @ 7.00" in body and "following Market" in body
+    post_form(port, "/slip/remove", {"d": "2025-06-01", "h": "Strong", "a": "Weak"})
+    assert "Empty." in get(port, "/slip")[1]
+
+
+def test_slip_add_trusts_our_data_not_the_form(served):
+    _, port, _ = served
+    post_form(port, "/slip/add", {"d": "2025-06-01", "h": "Strong", "a": "Weak", "pick": "h", "src": "app", "odds": "99", "chance": "1"})
+    assert "@ 1.50" in get(port, "/slip")[1] and "@ 99" not in get(port, "/slip")[1]
+    post_form(port, "/slip/add", {"d": "2025-06-01", "h": "Madrid", "a": "Sevilla", "pick": "h", "src": "app"})   # no model: refused
+    assert "My slip (1)" in get(port, "/slip")[1]
+    post_form(port, "/slip/add", {"d": "2025-06-01", "h": "Madrid", "a": "Sevilla", "pick": "h", "src": "market"})
+    assert "My slip (2)" in get(port, "/slip")[1]
+    post_form(port, "/slip/clear", {})
+    assert "Empty." in get(port, "/slip")[1]
+
+
+def test_builder_can_fill_my_slip_following_market(served):
+    _, port, _ = served
+    post_form(port, "/slip/fill", {"when": "all", "risk": "safe", "target": "2", "source": "market"})
+    body = get(port, "/slip")[1]
+    assert "My slip (" in body and "following Market" in body and "Combined odds" in body
+    assert "Market (bookmaker odds)" in get(port, "/slip?run=1&when=all&source=market&target=2")[1]
+
+
+def test_theme_switch_is_remembered_and_next_cannot_leave_the_app(served):
+    _, port, _ = served
+    assert "body class='yellow'" in get(port, "/")[1]
+    status, _, h = post_form(port, "/setting", {"theme": "green", "next": "/fixtures?d=2025-06-01"})
+    assert status == 303 and h["Location"] == "/fixtures?d=2025-06-01"
+    assert "body class='green'" in get(port, "/fixtures")[1] and "Yellow theme" in get(port, "/fixtures")[1]
+    for bad in ("//evil.com", "http://evil.com", "/\\evil.com"):
+        assert post_form(port, "/setting", {"theme": "yellow", "next": bad})[2]["Location"] == "/settings"
+    post_form(port, "/setting", {"theme": "pink"})
+    assert "body class='yellow'" in get(port, "/")[1]

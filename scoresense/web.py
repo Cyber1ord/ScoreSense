@@ -3,13 +3,13 @@ import threading
 from datetime import date, timedelta
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 from scoresense.context import team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense.slip import build_slip
+from scoresense.slip import SOURCES, build_slip
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -23,65 +23,83 @@ def league_name(code):
 
 
 PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
+PICK_SHORT = {"h": "Home", "d": "Draw", "a": "Away"}
+SOURCE_NAME = SOURCES
 NAV = [("/", "Dashboard", "Explore"), ("/fixtures", "Matches & predictions", None), ("/live", "Live matches", None),
        ("/results", "Results", None), ("/slip", "Build a slip", "Your slips"), ("/team", "Team profile", "Tools"), ("/settings", "Settings", None)]
 
 CSS = """
-*{box-sizing:border-box}body{margin:0;background:#161616;color:#eee;font:15px -apple-system,Roboto,Arial,sans-serif}
-a{color:#ffd400;text-decoration:none}
+:root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
+body.green{--bg:#0e1a13;--panel:#12221a;--card:#16261c;--chip:#20352a;--line:#254032;--acc:#1fd36e;--on:#07140c;--mut:#9db3a5;--accbg:#12382a;--accbd:#1c6b44;--ok:#5eead4;--okbg:#12383a;--no:#fb923c;--nobg:#3a2a18}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:15px -apple-system,Roboto,Arial,sans-serif}
+a{color:var(--acc);text-decoration:none}
 .app{display:flex;min-height:100vh}
-nav.side{width:230px;flex:none;background:#1c1c1c;border-right:1px solid #2e2e2e;padding:18px 12px;position:sticky;top:0;height:100vh;overflow:auto}
-.logo{font-size:20px;font-weight:800;padding:0 10px 14px}.logo b{color:#ffd400}
-.grp{color:#8a8a8a;font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:14px 10px 6px}
+nav.side{width:230px;flex:none;background:var(--panel);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;overflow:auto}
+.logo{font-size:20px;font-weight:800;padding:0 10px 14px}.logo b{color:var(--acc)}
+.grp{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:14px 10px 6px}
 nav.side a.item{display:block;padding:10px 12px;border-radius:10px;color:#cfcfcf;margin:2px 0}
-nav.side a.item.on{background:#2b2700;color:#ffd400;border:1px solid #5a4f00}
-.safe{position:absolute;bottom:0}.note{color:#8a8a8a;font-size:12px;padding:16px 10px}
+nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var(--accbd)}
+.safe{position:absolute;bottom:0}.note{color:var(--mut);font-size:12px;padding:16px 10px}
 .main{flex:1;min-width:0}
-header.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 22px;border-bottom:1px solid #2e2e2e;background:#1c1c1c}
-header.topbar h2{margin:0;font-size:18px}header.topbar .dt{color:#8a8a8a;margin-left:10px;font-size:13px}
+header.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+header.topbar h2{margin:0;font-size:18px}header.topbar .dt{color:var(--mut);margin-left:10px;font-size:13px}
 .page{padding:22px;max-width:1100px}
-h1{font-size:34px;margin:6px 0 4px}h1 i{color:#ffd400;font-family:Georgia,serif;font-weight:400}
-.sub{color:#a0a0a0;margin:0 0 20px}
+h1{font-size:34px;margin:6px 0 4px}h1 i{color:var(--acc);font-family:Georgia,serif;font-weight:400}
+.sub{color:var(--mut);margin:0 0 20px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px}
-.card{background:#1f1f1f;border:1px solid #303030;border-radius:16px;padding:16px}
-.card .k{color:#a0a0a0;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
-.card .v{font-size:32px;font-weight:700;margin:6px 0 2px}.card .v.y{color:#ffd400}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card .k{color:var(--mut);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.card .v{font-size:32px;font-weight:700;margin:6px 0 2px}.card .v.y{color:var(--acc)}
 .two{display:grid;grid-template-columns:3fr 2fr;gap:14px}
-.card h3{margin:0 0 4px;font-size:16px}.mut{color:#a0a0a0;font-size:13px}
-.pos{color:#ffd400;font-weight:700}.neg{color:#c8c8c8;font-weight:700}
-button,select,input{background:#262626;color:#eee;border:1px solid #444;border-radius:10px;padding:10px 12px;font-size:15px;font-family:inherit}
-button.go{background:#ffd400;color:#141414;border:0;font-weight:700;cursor:pointer}
-label.f{display:block;color:#a0a0a0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:12px 0 6px}
+.card h3{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:13px}
+.pos{color:var(--acc);font-weight:700}.neg{color:#c8c8c8;font-weight:700}
+button,select,input{background:var(--chip);color:#eee;border:1px solid #444;border-radius:10px;padding:10px 12px;font-size:15px;font-family:inherit}
+button.go{background:var(--acc);color:var(--on);border:0;font-weight:700;cursor:pointer}
+label.f{display:block;color:var(--mut);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:12px 0 6px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
-.msg{background:#262626;border-left:4px solid #ffd400;padding:10px 14px;margin:10px 0;border-radius:6px}.err{border-color:#e5534b}
+.msg{background:var(--chip);border-left:4px solid var(--acc);padding:10px 14px;margin:10px 0;border-radius:6px}.err{border-color:#e5534b}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-.chipb{padding:9px 16px;border-radius:12px;background:#222;border:1px solid #3a3a3a;color:#ddd}
-.chipb.on{background:#f2f2f2;color:#141414;font-weight:700}
-.match{background:#1f1f1f;border:1px solid #303030;border-radius:16px;padding:14px 16px;margin:10px 0}
-.match .top{display:flex;justify-content:space-between;color:#a0a0a0;font-size:12px;margin-bottom:8px}
-.match .teams{font-size:16px;line-height:1.5}.match .teams span{color:#8a8a8a;font-size:12px}
+.chipb{padding:9px 16px;border-radius:12px;background:var(--chip);border:1px solid var(--line);color:#ddd}
+.chipb.on{background:#f2f2f2;color:var(--on);font-weight:700}
+.match{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0}
+.match .top{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;margin-bottom:8px}
+.match .teams{font-size:16px;line-height:1.5}.match .teams span{color:var(--mut);font-size:12px}
 .bar{display:flex;height:26px;border-radius:7px;overflow:hidden;font-size:12px;font-weight:700;margin:10px 0 6px}
-.bar div{display:flex;align-items:center;justify-content:center;color:#141414;min-width:30px}
-.h{background:#ffd400}.d{background:#8c8c8c}.a{background:#e6e6e6}
-details summary{cursor:pointer;color:#ffd400;font-size:13px;margin-top:6px}
+.bar div{display:flex;align-items:center;justify-content:center;color:var(--on);min-width:30px}
+.h{background:var(--acc)}.d{background:#8c8c8c}.a{background:#e6e6e6}
+details summary{cursor:pointer;color:var(--acc);font-size:13px;margin-top:6px}
 .mk{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px;margin-top:8px}
-.mk div{background:#262626;border-radius:8px;padding:6px;text-align:center;font-size:12px;color:#a0a0a0}.mk b{display:block;color:#eee;font-size:15px}
-.mk div.top{background:#ffd400;color:#141414}.mk div.top b{color:#141414}
+.mk div{background:var(--chip);border-radius:8px;padding:6px;text-align:center;font-size:12px;color:var(--mut)}.mk b{display:block;color:#eee;font-size:15px}
+.mk div.top{background:var(--acc);color:var(--on)}.mk div.top b{color:var(--on)}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin:10px 0}
-.tab{white-space:nowrap;padding:9px 14px;border-radius:10px;background:#222;border:1px solid #3a3a3a;color:#ddd}.tab.on{background:#ffd400;color:#141414;font-weight:700}
-.lg{background:#262626;padding:8px 12px;font-weight:700;border-radius:8px 8px 0 0;margin-top:14px;color:#ffd400}
-.mr{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:11px 12px;border-bottom:1px solid #2a2a2a;background:#1c1c1c}
-.tt{color:#a0a0a0;width:46px;flex:none}.tms{flex:1 1 260px;min-width:200px}.tm{font-weight:600}.dash{color:#777;margin:0 8px}
-.pr{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.pc{background:#262626;border-radius:8px;padding:5px 9px;font-size:13px;color:#a0a0a0;white-space:nowrap}
-.pc b{color:#eee}.pc.top{background:#ffd400;color:#141414}.pc.top b{color:#141414}.pc.g{background:#202020;border:1px solid #333}
-.pk{font-size:12px;color:#ffd400;font-weight:700;margin-left:4px;white-space:nowrap}
-.ticket{border:1px dashed #5a4f00;background:#1f1d0d}
-.pick{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #333}
-.big{font-size:30px;font-weight:800;color:#ffd400;font-family:ui-monospace,Menlo,monospace}
-.chip{display:inline-block;width:22px;height:22px;border-radius:5px;text-align:center;line-height:22px;font-weight:700;font-size:11px;margin-right:3px;color:#141414}
-.W{background:#ffd400}.D{background:#8c8c8c}.L{background:#e5534b}
-table.sp{border-collapse:collapse}.sp th,.sp td{padding:4px 12px;text-align:center;border-bottom:1px solid #2a2a2a}
-@media(max-width:820px){.app{display:block}nav.side{width:auto;height:auto;position:static;display:flex;overflow-x:auto;gap:4px;padding:8px;border-right:0;border-bottom:1px solid #2e2e2e}
+.tab{white-space:nowrap;padding:9px 14px;border-radius:10px;background:var(--chip);border:1px solid var(--line);color:#ddd}.tab.on{background:var(--acc);color:var(--on);font-weight:700}
+.lg{background:var(--chip);padding:8px 12px;font-weight:700;border-radius:8px 8px 0 0;margin-top:14px;color:var(--acc)}
+.mr{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:11px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.tt{color:var(--mut);width:46px;flex:none}.tms{flex:1 1 260px;min-width:200px}.tm{font-weight:600}.dash{color:#777;margin:0 8px}
+.pr{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.pc{background:var(--chip);border-radius:8px;padding:5px 9px;font-size:13px;color:var(--mut);white-space:nowrap}
+.pc b{color:#eee}.pc.top{background:var(--acc);color:var(--on)}.pc.top b{color:var(--on)}.pc.g{background:var(--chip);border:1px solid var(--line)}
+.pk{font-size:12px;color:var(--acc);font-weight:700;margin-left:4px;white-space:nowrap}
+.ticket{border:1px dashed var(--accbd);background:var(--accbg)}
+.pick{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.big{font-size:30px;font-weight:800;color:var(--acc);font-family:ui-monospace,Menlo,monospace}
+.chip{display:inline-block;width:22px;height:22px;border-radius:5px;text-align:center;line-height:22px;font-weight:700;font-size:11px;margin-right:3px;color:var(--on)}
+.W{background:var(--acc)}.D{background:#8c8c8c}.L{background:#e5534b}
+table.sp{border-collapse:collapse}.sp th,.sp td{padding:4px 12px;text-align:center;border-bottom:1px solid var(--line)}
+.mc{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;color:inherit}
+.mc.sel{outline:2px solid var(--acc)}.mh{display:flex;justify-content:space-between;align-items:center;gap:8px}.mh b{font-size:15px}
+.mh .t{color:var(--mut);font-weight:500;margin-right:8px}.ln{display:flex;align-items:center;gap:6px;margin-top:6px}
+.ln .lb{width:62px;flex:none;font-size:10px;letter-spacing:.06em;color:var(--mut);font-weight:700}
+.ln .c{flex:1;text-align:center;padding:6px 0;border-radius:6px;background:var(--chip);font-size:12px;color:#ddd}
+.ln .c.top{background:var(--acc);color:var(--on);font-weight:700}.ln .p{width:56px;text-align:right;font-size:11px;font-weight:600}
+.pill{font-size:10px;font-weight:700;letter-spacing:.05em;padding:3px 8px;border-radius:99px;white-space:nowrap}
+.ok{background:var(--okbg);color:var(--ok)}.no{background:var(--nobg);color:var(--no)}.gl{margin-top:8px;font-size:11px;color:var(--mut)}
+.split{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.back{display:inline-block;margin-bottom:8px}
+@media(min-width:1100px){.split.has-sel{grid-template-columns:minmax(0,440px) minmax(0,1fr)}.back{display:none}.page{max-width:1500px}}
+@media(max-width:1099px){.has-sel .listcol{display:none}}
+table.pt{width:100%;border-collapse:collapse}.pt th{font-size:11px;letter-spacing:.06em;color:var(--mut);padding:6px}.pt td{padding:10px 6px;text-align:center;border-top:1px solid var(--line)}
+.pt td:first-child{text-align:left;color:var(--mut);font-size:13px}.pt td.top{color:var(--acc);font-weight:800}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.btns form{flex:1 1 180px}.btns button{width:100%;padding:13px 8px;font-weight:700;cursor:pointer}
+@media(max-width:820px){.app{display:block;padding-bottom:64px}nav.side{width:auto;height:auto;position:fixed;top:auto;left:0;right:0;bottom:0;z-index:5;background:var(--panel);display:flex;overflow-x:auto;gap:4px;padding:8px;border-right:0;border-top:1px solid var(--line)}
 .logo,.grp,.note{display:none}nav.side a.item{white-space:nowrap}.two{grid-template-columns:1fr}.page{padding:14px}h1{font-size:26px}header.topbar{padding:10px 14px}}
 """.strip()
 
@@ -124,29 +142,46 @@ def match_card(r):
             f"<details><summary>More markets</summary><div class='mk'>{more}</div></details></div>")
 
 
-def match_row(r):
-    """One LiveScore-style line: time, teams, 1/X/2 chances, goals, both teams score, pick."""
+def mchances(r):
+    """What the bookmakers think (margin removed), or None without odds."""
+    return None if r.get("m_h") is None else {"h": r["m_h"], "d": r["m_d"], "a": r["m_a"]}
+
+
+def agree_state(r):
+    """True: Market and App pick the same result. False: they differ. None: one of them is missing."""
+    mk, mm = r["markets"], mchances(r)
+    if mk is None or mm is None:
+        return None
+    return max("hda", key=mk.get) == max("hda", key=mm.get)
+
+
+def _line(label, ch, note):
+    if ch is None:
+        return f"<div class='ln'><span class='lb'>{label}</span><span class='mut' style='font-size:12px'>{note}</span></div>"
+    top = max("hda", key=ch.get)
+    cells = "".join(f"<span class='c{' top' if k == top else ''}'>{lab} {ch[k] * 100:.0f}%</span>" for k, lab in (("h", "1"), ("d", "X"), ("a", "2")))
+    return f"<div class='ln'><span class='lb'>{label}</span>{cells}<span class='p'>{PICK_SHORT[top]}</span></div>"
+
+
+def sel_key(r):
+    return f"{r['date']}|{r['home']}|{r['away']}"
+
+
+def match_row(r, href="#", selected=False):
+    """One match card: the bookmakers' chances (MARKET) and the app's own (APP), whether they agree, and the goals line."""
     mk = r["markets"]
-    teams = (f"<span class='tm'>{escape(r['home'])}{' ⚠' if r['unseen'] else ''}</span><span class='dash'>–</span>"
-             f"<span class='tm'>{escape(r['away'])}</span>")
-    if mk is None and r.get("m_h") is not None:   # no model for this competition: show what the bookmakers think
-        mm = {"h": r["m_h"], "d": r["m_d"], "a": r["m_a"]}
-        top = max(mm, key=mm.get)
-        cell = lambda k, lab: f"<span class='pc{' top' if k == top else ''}'>{lab} <b>{mm[k] * 100:.0f}%</b></span>"
-        return (f"<div class='mr'><span class='tt'>{escape(r['time'] or '')}</span><span class='tms'>{teams}</span>"
-                f"<span class='pr'>{cell('h', '1')}{cell('d', 'X')}{cell('a', '2')}"
-                f"<span class='pk' title='bookmaker odds with the margin removed; the app has no model for this competition'>Market: {PICK_NAME[top]}</span></span></div>")
-    if mk is None:
-        return f"<div class='mr'><span class='tt'>{escape(r['time'] or '')}</span><span class='tms'>{teams}</span><span class='mut pr'>no prediction yet</span></div>"
-    best = r["top"]
-    cell = lambda k, lab: f"<span class='pc{' top' if k == best else ''}'>{lab} <b>{pct(mk[k])}</b></span>"
-    goals = ("Over 2.5" if mk["over25"] >= 0.5 else "Under 2.5", mk["over25"] if mk["over25"] >= 0.5 else 1 - mk["over25"])
-    btts = ("BTTS yes", mk["btts"]) if mk["btts"] >= 0.5 else ("BTTS no", 1 - mk["btts"])
-    pick = {"h": "Home win", "d": "Draw", "a": "Away win"}[best]
-    return (f"<div class='mr'><span class='tt'>{escape(r['time'] or '')}</span><span class='tms'>{teams}</span>"
-            f"<span class='pr'>{cell('h', '1')}{cell('d', 'X')}{cell('a', '2')}"
-            f"<span class='pc g'>{goals[0]} <b>{pct(goals[1])}</b></span><span class='pc g'>{btts[0]} <b>{pct(btts[1])}</b></span>"
-            f"<span class='pk'>{pick}</span></span></div>")
+    ag = agree_state(r)
+    tagh = "" if ag is None else ("<span class='pill ok'>ALL AGREE</span>" if ag else "<span class='pill no'>APP DIFFERS</span>")
+    goals = ""
+    if mk:
+        over = ("Over 2.5", mk["over25"]) if mk["over25"] >= 0.5 else ("Under 2.5", 1 - mk["over25"])
+        btts = ("Both score", mk["btts"]) if mk["btts"] >= 0.5 else ("Both score: no", 1 - mk["btts"])
+        goals = f"<div class='gl'>Goals: {over[0]} {pct(over[1])} · {btts[0]} {pct(btts[1])}</div>"
+    return (f"<a class='mc{' sel' if selected else ''}' href='{escape(href)}'><div class='mh'><span><span class='t'>{escape(r['time'] or '')}</span>"
+            f"<b>{escape(r['home'])}{' ⚠' if r['unseen'] else ''} – {escape(r['away'])}</b></span>{tagh}</div>"
+            + _line("MARKET", mchances(r), "no odds yet")
+            + _line("APP", mk, "no model for this competition")
+            + goals + "</a>")
 
 
 def profile_html(p):
@@ -168,7 +203,7 @@ def stat(k, v, note="", y=True):
     return f"<div class='card'><div class='k'>{k}</div><div class='v{' y' if y else ''}'>{v}</div><div class='mut'>{note}</div></div>"
 
 
-def shell(title, active, body, show_quit=True, refresh_seconds=None, today=""):
+def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", theme="yellow", here="/"):
     meta = f'<meta http-equiv="refresh" content="{refresh_seconds}">' if refresh_seconds else ""
     items = ""
     for path, name, group in NAV:
@@ -179,15 +214,18 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today=""):
         d = date.fromisoformat(today).strftime("%A %d %B")
     except ValueError:
         d = ""
+    other = "green" if theme != "green" else "yellow"
+    theme_btn = (f"<form method='post' action='/setting' style='display:inline'><input type='hidden' name='theme' value='{other}'>"
+                 f"<input type='hidden' name='next' value=\"{escape(here)}\"><button>{other.title()} theme</button></form> ")
     quit_btn = ("<form method='post' action='/quit' style='display:inline' onsubmit=\"fetch('/quit',{method:'POST'});"
                 "document.body.innerHTML='<p style=padding:20px>ScoreSense stopped. You can close this window.</p>';return false\">"
                 "<button>Quit</button></form>" if show_quit else "")
     return (f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f"{meta}<title>ScoreSense</title><style>{CSS}</style></head><body><div class='app'>"
+            f"{meta}<title>ScoreSense</title><style>{CSS}</style></head><body class='{'green' if theme == 'green' else 'yellow'}'><div class='app'>"
             f"<nav class='side'><div class='logo'>Score<b>Sense</b></div>{items}"
             f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ScoreSense never places bets or holds money.</div></nav>"
             f"<div class='main'><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
-            f"<div><form method='post' action='/refresh' style='display:inline'><button class='go'>Refresh data ⟳</button></form> {quit_btn}</div></header>"
+            f"<div>{theme_btn}<form method='post' action='/refresh' style='display:inline'><button class='go'>Refresh data ⟳</button></form> {quit_btn}</div></header>"
             f"<div class='page'>{body}<hr style='border-color:#2e2e2e;margin-top:28px'><p class='mut'>{escape(DISCLAIMER)}</p></div></div></div></body></html>")
 
 
@@ -235,6 +273,13 @@ class App:
         with self._lock:
             self._rows, self._rows_day, self._busy = rows, day, False
 
+    def _theme(self):
+        c = self.conn()
+        try:
+            return get_setting(c, "theme", "yellow")
+        finally:
+            c.close()
+
     def _set_message(self, text, error=False):
         with self._lock:
             self._message = (self._message or []) + [(text, error)]
@@ -276,6 +321,7 @@ class App:
                  "/live": "Live matches", "/results": "Results", "/settings": "Settings"}
         if path not in known:
             return None
+        here = path + ("?" + urlencode(query, doseq=True) if query else "")
         rows, day = self.state()
         needs_rows = path in ("/", "/fixtures", "/slip")
         if rows is not None and day != self.today_fn():
@@ -283,14 +329,15 @@ class App:
         if rows is None and needs_rows:
             self.start_compute()
             body = "<h1>Getting <i>ready</i></h1><div class='msg'>Calculating predictions… this page reloads by itself.</div>"
-            return shell(known[path], path, body, self.show_quit, 2, self.today_fn())
+            return shell(known[path], path, body, self.show_quit, 2, self.today_fn(), self._theme(), here)
         c = self.conn()
         try:
             msgs = self._take_messages()
+            theme = get_setting(c, "theme", "yellow")
             body = getattr(self, "_p" + (path.strip("/") or "home"))(c, rows or [], day or self.today_fn(), query)
         finally:
             c.close()
-        return shell(known[path], path, msgs + body, self.show_quit, None, day or self.today_fn())
+        return shell(known[path], path, msgs + body, self.show_quit, None, day or self.today_fn(), theme, here)
 
     def _phome(self, c, rows, day, q):
         week_end = (date.fromisoformat(day) + timedelta(days=7)).isoformat()
@@ -318,70 +365,160 @@ class App:
         pick_day = q.get("d", [""])[0]
         pick_day = pick_day if pick_day in dates else (dates[0] if dates else "")
         league = q.get("league", ["all"])[0]
+        agree_only = q.get("agree", [""])[0] == "1"
+        sel = q.get("sel", [""])[0]
+        tab = q.get("tab", ["pred"])[0]
+        tab = tab if tab in ("pred", "stats", "slip") else "pred"
+        base = lambda **kw: "/fixtures?" + urlencode({k: v for k, v in {"d": pick_day, "league": league, "agree": "1" if agree_only else "", **kw}.items() if v})
         tabs = "".join(
-            f"<a class='tab{' on' if d == pick_day else ''}' href='?d={d}&league={quote(league)}'>"
+            f"<a class='tab{' on' if d == pick_day else ''}' href='{escape(base(d=d))}'>"
             f"{'Today' if d == day else date.fromisoformat(d).strftime('%a %d %b')}</a>" for d in dates)
         extra = sorted({r["league"] for r in rows if r["league"] not in LEAGUES})
-        every = [c for c in extra if c.startswith("OA:UEFA")] + list(LEAGUES) + [c for c in extra if not c.startswith("OA:UEFA")]
+        every = [c_ for c_ in extra if c_.startswith("OA:UEFA")] + list(LEAGUES) + [c_ for c_ in extra if not c_.startswith("OA:UEFA")]
         league = league if league in every else "all"
         lopts = "".join(f"<option value=\"{escape(k)}\"{' selected' if k == league else ''}>{escape(league_name(k) if k != 'all' else 'All leagues')}</option>"
                         for k in ["all"] + every)
-        shown = [r for r in rows if r["date"] == pick_day and league in ("all", r["league"])]
+        shown = [r for r in rows if r["date"] == pick_day and league in ("all", r["league"]) and (not agree_only or agree_state(r))]
+        picked = next((r for r in rows if sel_key(r) == sel), None)
         body = ""
         for code in every:
             lr = sorted([r for r in shown if r["league"] == code], key=lambda r: r["time"] or "")
             if lr:
-                body += f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(match_row(r) for r in lr)
+                body += f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(
+                    match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked)) for r in lr)
         if not body:
             body = "<div class='msg'>No matches for this day. Press Refresh data, then check <a href='/settings'>Settings</a> to see what each source found.</div>"
+        here = base(sel=sel_key(picked)) if picked else base()
+        chips = (f"<a class='tab{'' if agree_only else ' on'}' href='{escape(base(agree=''))}'>All</a>"
+                 f"<a class='tab{' on' if agree_only else ''}' href='{escape(base(agree='1'))}'>Agree only</a>")
+        pane = f"<div class='pane'>{self._detail(c, picked, day, tab, base, here)}</div>" if picked else ""
         return ("<h1>Matches &amp; <i>predictions</i></h1>"
-                "<p class='sub'>1 = home win, X = draw, 2 = away win. Yellow = the model's top pick. Goals and both-teams-score show the likelier side.</p>"
-                f"<div class='tabs'>{tabs}</div><form class='row' method='get'><input type='hidden' name='d' value='{pick_day}'>"
-                f"<select name='league' onchange='this.form.submit()'>{lopts}</select></form>{body}"
-                "<p class='mut'>Estimates from past results, never guarantees. Only leagues with downloaded history have predictions.</p>")
+                "<p class='sub'>MARKET = what the bookmakers think (margin removed). APP = our own model. Highlighted = the top pick of each line.</p>"
+                f"<div class='split{' has-sel' if picked else ''}'><div class='listcol'><div class='tabs'>{tabs}</div>"
+                f"<form class='row' method='get'><input type='hidden' name='d' value='{pick_day}'>"
+                f"<input type='hidden' name='agree' value='{'1' if agree_only else ''}'>"
+                f"<select name='league' onchange='this.form.submit()'>{lopts}</select> {chips}</form>{body}</div>{pane}</div>"
+                "<p class='mut'>Estimates from past results and bookmaker odds, never guarantees. Only leagues with downloaded history have an APP line.</p>")
 
-    def _pslip(self, c, rows, day, q):
-        when = q.get("when", ["week"])[0]
-        when = when if when in ("today", "tomorrow", "week", "all") else "week"
-        risk = q.get("risk", ["balanced"])[0]
-        risk = risk if risk in ("safe", "balanced", "adventurous") else "balanced"
+    def _detail(self, c, r, day, tab, base, here):
+        """The match pane: predictions, stats or slip tabs."""
+        key = sel_key(r)
+        tabs = "".join(f"<a class='tab{' on' if t == tab else ''}' href='{escape(base(sel=key, tab=t))}'>{name}</a>"
+                       for t, name in (("pred", "Predictions"), ("stats", "Stats"), ("slip", "Slip")))
+        head = (f"<a class='back' href='{escape(base())}'>‹ Back to matches</a><h2 style='margin:0'>{escape(r['home'])} – {escape(r['away'])}</h2>"
+                f"<div class='mut'>{escape(league_name(r['league']))} · {escape(r['date'])} {escape(r['time'] or '')}</div><div class='tabs'>{tabs}</div>")
+        if tab == "stats":
+            return head + "".join(f"<h3>{escape(t)}</h3>" + profile_html(team_profile(c, t, day)) for t in (r["home"], r["away"]))
+        if tab == "slip":
+            return head + self._slip_card(c, here)
+        mk, mm = r["markets"], mchances(r)
+        cell = lambda v, top: f"<td class='{'top' if top else ''}'>{pct(v)}</td>"
+        topm = max("hda", key=mm.get) if mm else None
+        topa = max("hda", key=mk.get) if mk else None
+        rows_html = "".join(f"<tr><td>{PICK_NAME[k]}</td>{cell(mm[k] if mm else None, k == topm)}{cell(mk[k] if mk else None, k == topa)}</tr>" for k in "hda")
+        rows_html += (f"<tr><td>Over 2.5 goals</td>{cell(None, 0)}{cell(mk['over25'] if mk else None, 0)}</tr>"
+                      f"<tr><td>Both teams score</td>{cell(None, 0)}{cell(mk['btts'] if mk else None, 0)}</tr>"
+                      f"<tr><td>Double chance 1X</td>{cell(mm['h'] + mm['d'] if mm else None, 0)}{cell(mk['dc_1x'] if mk else None, 0)}</tr>")
+        why = []
+        if mk and mm:
+            why.append(f"APP leans {PICK_SHORT[topa]} ({pct(mk[topa])}); MARKET leans {PICK_SHORT[topm]} ({pct(mm[topm])}).")
+        elif mm:
+            why.append(f"No model for this competition: only the MARKET line is shown ({PICK_SHORT[topm]} {pct(mm[topm])}).")
+        elif mk:
+            why.append("No bookmaker odds yet for this game: only the APP line is shown.")
+        if r["pos_h"] or r["pos_a"]:
+            why.append(f"Table: {escape(r['home'])} #{r['pos_h'] or '–'}, {escape(r['away'])} #{r['pos_a'] or '–'}.")
+        if r["rest_h"] is not None or r["rest_a"] is not None:
+            why.append(f"Rest: {r['rest_h'] if r['rest_h'] is not None else '–'} days vs {r['rest_a'] if r['rest_a'] is not None else '–'} days.")
+        if r["unseen"]:
+            why.append("⚠ The model has not seen: " + ", ".join(escape(t) for t in r["unseen"]) + ". Fix the name in Settings.")
+        btns = ""
+        if r["odds"]:
+            for src, ch, lab in (("app", mk, "App"), ("market", mm, "Market")):
+                if ch and not (src == "app" and r["unseen"]):
+                    k = max("hda", key=ch.get)
+                    btns += (f"<form method='post' action='/slip/add'><input type='hidden' name='d' value=\"{escape(r['date'])}\">"
+                             f"<input type='hidden' name='h' value=\"{escape(r['home'])}\"><input type='hidden' name='a' value=\"{escape(r['away'])}\">"
+                             f"<input type='hidden' name='pick' value='{k}'><input type='hidden' name='src' value='{src}'>"
+                             f"<input type='hidden' name='next' value=\"{escape(here)}\">"
+                             f"<button class='{'go' if src == 'app' else ''}'>Add {PICK_SHORT[k]} @ {r['odds'][k]:.2f} ({lab})</button></form>")
+        else:
+            btns = "<p class='mut'>No bookmaker odds for this game yet, so it cannot go on a slip.</p>"
+        return (head + "<div class='card'><table class='pt'><tr><th></th><th>MARKET</th><th>APP</th></tr>" + rows_html + "</table></div>"
+                "<div class='card'><div class='k'>Notes</div><p>" + " ".join(why) + f"</p></div><div class='btns'>{btns}</div>")
+
+    def _slip_card(self, c, here="/slip"):
+        picks = c.execute("SELECT * FROM slip_picks ORDER BY date, time, home").fetchall()
+        if not picks:
+            return "<div class='card'><h3>My slip</h3><p class='mut'>Empty. Open a match and tap Add, or fill it automatically from Build a slip.</p></div>"
+        odds = chance = 1.0
+        lines = ""
+        for p in picks:
+            odds *= p["odds"]; chance *= p["chance"]
+            lines += (f"<div class='pick'><span><b>{escape(p['home'])}</b> v <b>{escape(p['away'])}</b><br><span class='mut'>{escape(p['date'])} "
+                      f"{escape(p['time'] or '')} · {escape(league_name(p['league']))} · following {escape(SOURCE_NAME.get(p['source'], p['source']))}</span></span>"
+                      f"<span style='text-align:right'><b class='pos'>{PICK_SHORT[p['pick']]}</b> @ {p['odds']:.2f}<br><span class='mut'>{pct(p['chance'])}</span>"
+                      f"<form method='post' action='/slip/remove' style='margin-top:4px'><input type='hidden' name='d' value=\"{escape(p['date'])}\">"
+                      f"<input type='hidden' name='h' value=\"{escape(p['home'])}\"><input type='hidden' name='a' value=\"{escape(p['away'])}\">"
+                      f"<input type='hidden' name='next' value=\"{escape(here)}\"><button style='padding:4px 10px;font-size:12px'>Remove</button></form></span></div>")
+        return (f"<div class='card ticket'><h3>My slip ({len(picks)})</h3>{lines}<div class='row' style='margin-top:12px;justify-content:space-between'>"
+                f"<div><div class='k mut'>Combined odds</div><div class='big'>{odds:.2f}</div></div>"
+                f"<div><div class='k mut'>Chance all win</div><div class='big'>{chance * 100:.1f}%</div></div>"
+                f"<form method='post' action='/slip/clear'><input type='hidden' name='next' value=\"{escape(here)}\"><button>Clear slip</button></form></div>"
+                "<p class='mut'>Chance all win multiplies each pick's chance, using the line you followed (App or Market). Estimates, never guarantees.</p></div>")
+
+    def _slip_params(self, q, day):
+        """Reads the builder settings from a web query or a posted form; junk falls back to safe defaults."""
+        g = lambda k, d="": q.get(k, [d])[0]
+        when = g("when", "week") if g("when", "week") in ("today", "tomorrow", "week", "all") else "week"
+        risk = g("risk", "balanced") if g("risk", "balanced") in ("safe", "balanced", "adventurous") else "balanced"
+        source = g("source", "app") if g("source", "app") in SOURCES else "app"
         try:
-            target = max(1.01, float(q.get("target", ["5"])[0]))
+            target = max(1.01, float(g("target", "5")))
         except ValueError:
             target = 5.0
         try:
-            max_picks = int(q.get("max", [""])[0]) or None
+            max_picks = int(g("max")) or None
         except ValueError:
             max_picks = None
         d0 = date.fromisoformat(day)
         span = {"today": (d0, d0), "tomorrow": (d0 + timedelta(1), d0 + timedelta(1)), "week": (d0, d0 + timedelta(6)), "all": (d0, d0 + timedelta(400))}[when]
+        return when, risk, source, target, max_picks, span
+
+    def _pslip(self, c, rows, day, q):
+        when, risk, source, target, max_picks, span = self._slip_params(q, day)
         wchips = "".join(f"<label class='chipb{' on' if k == when else ''}'><input type='radio' name='when' value='{k}' "
                          f"style='display:none'{' checked' if k == when else ''} onchange='this.form.submit()'>{t}</label>"
                          for k, t in (("today", "Today"), ("tomorrow", "Tomorrow"), ("week", "Next 7 days"), ("all", "Everything loaded")))
         ropts = "".join(f"<option{' selected' if r == risk else ''}>{r}</option>" for r in ("safe", "balanced", "adventurous"))
+        sopts = "".join(f"<option value='{k}'{' selected' if k == source else ''}>{escape(v)}</option>" for k, v in SOURCES.items())
+        hidden = "".join(f"<input type='hidden' name='{k}' value='{escape(str(v))}'>" for k, v in
+                         (("when", when), ("risk", risk), ("source", source), ("target", f"{target:g}"), ("max", max_picks or "")))
         form = ("<div class='card'><form method='get'><input type='hidden' name='run' value='1'>"
                 f"<label class='f'>When are you playing?</label><div class='chips'>{wchips}</div>"
                 "<label class='f'>Which sport?</label><div class='chips'><span class='chipb on'>Football</span><span class='chipb mut'>Basketball (later)</span></div>"
-                f"<div class='row'><div><label class='f'>How bold?</label><select name='risk'>{ropts}</select></div>"
+                f"<div class='row'><div><label class='f'>Follow</label><select name='source'>{sopts}</select></div>"
+                f"<div><label class='f'>How bold?</label><select name='risk'>{ropts}</select></div>"
                 f"<div><label class='f'>Target combined odds</label><input name='target' value='{target:g}' size='6'></div>"
                 f"<div><label class='f'>Max selections</label><input name='max' value='{max_picks or ''}' placeholder='no limit' size='8'></div></div>"
                 "<p class='mut'>Safe: most likely results. Balanced: likely and good value. Adventurous: best value, bigger risk. "
-                "Only matches with real bookmaker odds are used.</p><button class='go'>Build slip →</button></form></div>")
-        out = "<h1>Build a <i>slip</i></h1><p class='sub'>The model picks one result per match until your target odds are reached.</p>" + form
+                "Agree only: games where Market and App pick the same result. Only matches with real bookmaker odds are used.</p><button class='go'>Build slip →</button></form></div>")
+        out = "<h1>My <i>slip</i></h1><p class='sub'>Collect picks yourself from a match, or let the app fill the slip until your target odds are reached.</p>" + self._slip_card(c, "/slip") + "<div style='height:14px'></div>" + form
         if q.get("run"):
-            s = build_slip(rows, target, risk, max_picks, span[0].isoformat(), span[1].isoformat())
+            s = build_slip(rows, target, risk, max_picks, span[0].isoformat(), span[1].isoformat(), source)
             if not s["picks"]:
-                out += "<div class='msg'>No match with a model and real odds in that period. Press Refresh data, or choose a longer period.</div>"
+                out += "<div class='msg'>No match with real odds for that choice in that period. Press Refresh data, choose a longer period, or follow another line.</div>"
             else:
                 lines = "".join(f"<div class='pick'><span><b>{escape(p['home'])}</b> v <b>{escape(p['away'])}</b><br>"
                                 f"<span class='mut'>{escape(p['date'])} {escape(p['time'] or '')} · {escape(league_name(p['league']))}</span></span>"
                                 f"<span style='text-align:right'><b class='pos'>{p['pick']}</b> @ {p['odds']:.2f}<br>"
-                                f"<span class='mut'>model {pct(p['chance'])}</span></span></div>" for p in s["picks"])
+                                f"<span class='mut'>{'market' if source == 'market' else 'model'} {pct(p['chance'])}</span></span></div>" for p in s["picks"])
                 note = ("" if s["reached"] else f"<div class='msg err'>Target {target:g} not reached with the matches available. This is the closest slip.</div>")
-                out += (f"<div class='card ticket' style='margin-top:14px'><h3>Your picks</h3>{lines}"
+                out += (f"<div class='card ticket' style='margin-top:14px'><h3>Suggested picks</h3>{lines}"
                         f"<div class='row' style='margin-top:12px;justify-content:space-between'><div><div class='k mut'>Combined odds</div>"
-                        f"<div class='big'>{s['odds']:.2f}</div></div><div><div class='k mut'>Model chance all win</div>"
-                        f"<div class='big'>{s['chance'] * 100:.1f}%</div></div></div></div>{note}"
+                        f"<div class='big'>{s['odds']:.2f}</div></div><div><div class='k mut'>Chance all win</div>"
+                        f"<div class='big'>{s['chance'] * 100:.1f}%</div></div></div>"
+                        f"<form method='post' action='/slip/fill' style='margin-top:10px'>{hidden}<button class='go'>Put these on My slip</button></form></div>{note}"
                         "<p class='mut'>The chance that every pick wins is low by design: each pick multiplies the risk. Estimates, never guarantees.</p>")
         return out
 
@@ -466,8 +603,13 @@ class App:
                               ("Test: " + text, date.today().isoformat(), sid))
                     c.commit()
             elif path == "/setting":
-                set_setting(c, "oddsapi_key", one("oddsapi_key").strip())
-                self._set_message("API key saved. Press Refresh data to load games and odds.")
+                if "oddsapi_key" in form:
+                    set_setting(c, "oddsapi_key", one("oddsapi_key").strip())
+                    self._set_message("API key saved. Press Refresh data to load games and odds.")
+                if one("theme") in ("yellow", "green"):
+                    set_setting(c, "theme", one("theme"))
+            elif path in ("/slip/add", "/slip/remove", "/slip/clear", "/slip/fill"):
+                self._slip_post(c, path, form, one)
             elif path == "/alias":
                 add_alias(c, one("alias"), one("canonical"))
                 self._set_message("Team name fix saved. Press Refresh data to apply it.")
@@ -475,7 +617,37 @@ class App:
             self._set_message(str(e), True)
         finally:
             c.close()
-        return "/settings"
+        nxt = one("next")
+        if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt and "\n" not in nxt and "\r" not in nxt:
+            return nxt   # back to the page the person was on
+        return "/slip" if path.startswith("/slip") else "/settings"
+
+    def _slip_post(self, c, path, form, one):
+        rows, day = self.state()
+        rows = rows or []
+        if path == "/slip/clear":
+            c.execute("DELETE FROM slip_picks")
+        elif path == "/slip/remove":
+            c.execute("DELETE FROM slip_picks WHERE date=? AND home=? AND away=?", (one("d"), one("h"), one("a")))
+        elif path == "/slip/add":
+            r = next((x for x in rows if (x["date"], x["home"], x["away"]) == (one("d"), one("h"), one("a"))), None)
+            k, src = one("pick"), one("src")
+            ch = None if r is None else (r["markets"] if src == "app" and not r["unseen"] else mchances(r) if src == "market" else None)
+            if r and r["odds"] and ch and k in ("h", "d", "a") and src in ("app", "market"):   # odds and chances come from our own data, never from the form
+                c.execute("INSERT OR REPLACE INTO slip_picks VALUES (?,?,?,?,?,?,?,?,?)",
+                          (r["date"], r["time"], r["league"], r["home"], r["away"], k, r["odds"][k], ch[k], src))
+                self._set_message(f"Added {PICK_SHORT[k]} for {r['home']} v {r['away']} to My slip.")
+            else:
+                self._set_message("That game cannot go on a slip (no odds or no prediction yet).", True)
+        elif path == "/slip/fill":
+            when, risk, source, target, max_picks, span = self._slip_params(form, day or self.today_fn())
+            s = build_slip(rows, target, risk, max_picks, span[0].isoformat(), span[1].isoformat(), source)
+            c.execute("DELETE FROM slip_picks")
+            for p in s["picks"]:
+                c.execute("INSERT OR REPLACE INTO slip_picks VALUES (?,?,?,?,?,?,?,?,?)",
+                          (p["date"], p["time"], p["league"], p["home"], p["away"], p["key"], p["odds"], p["chance"], source))
+            self._set_message(f"My slip now has {len(s['picks'])} picks." if s["picks"] else "Nothing to put on the slip for that choice.", not s["picks"])
+        c.commit()
 
     def _plive(self, c, rows, day, q):
         return ("<h1>Live <i>matches</i></h1><div class='card'><h3>Coming later</h3><p class='mut'>Live predictions need a live data feed, "
@@ -526,7 +698,7 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
         path = urlparse(self.path).path
-        if path.startswith("/sources/") or path in ("/alias", "/setting"):
+        if path.startswith(("/sources/", "/slip/")) or path in ("/alias", "/setting"):
             return self._send(303, "text/plain", "", {"Location": self.app.handle_post(path, parse_qs(self._body))})
         if path == "/refresh":
             self.app.handle_refresh()

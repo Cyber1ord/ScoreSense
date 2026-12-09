@@ -40,3 +40,24 @@ def test_date_window_and_empty_input():
     rows = ROWS + [row("F", (0.9, 0.05, 0.05), (1.1, 8, 15), date="2025-06-09")]
     assert "F" not in [p["home"] for p in build_slip(rows, 100, "safe", last_date="2025-06-03")["picks"]]
     assert build_slip([], 5, "balanced") == {"picks": [], "odds": 1.0, "chance": 1.0, "reached": False}
+
+
+def mrow(home, app, market, odds):
+    r = row(home, app, odds)
+    r["m_h"], r["m_d"], r["m_a"] = market
+    return r
+
+
+def test_follow_market_uses_market_chances_even_without_a_model():
+    nomodel = {"date": "2025-06-01", "time": "20:00", "league": "OA:UEFA Champions League", "home": "X", "away": "Y", "unseen": [],
+               "markets": None, "odds": {"h": 1.5, "d": 4.0, "a": 6.0}, "m_h": 0.62, "m_d": 0.22, "m_a": 0.16}
+    s = build_slip([nomodel], 1.2, "safe", source="market")
+    assert [(p["key"], p["source"], round(p["chance"], 2)) for p in s["picks"]] == [("h", "market", 0.62)]
+    assert build_slip([nomodel], 1.2, "safe", source="app")["picks"] == []
+
+
+def test_agree_only_keeps_games_where_both_pick_the_same_result():
+    same = mrow("A", (0.60, 0.25, 0.15), (0.55, 0.25, 0.20), (1.6, 4.0, 6.0))
+    differ = mrow("B", (0.20, 0.30, 0.50), (0.55, 0.25, 0.20), (1.7, 4.0, 5.0))
+    s = build_slip([same, differ], 1.2, "adventurous", source="agree")
+    assert [p["home"] for p in s["picks"]] == ["A"] and s["picks"][0]["key"] == "h"   # adventurous style is ignored: the agreed result only
