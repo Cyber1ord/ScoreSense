@@ -4,6 +4,7 @@ The network is only touched inside refresh(), which the Refresh button calls.
 """
 import csv
 import json
+from concurrent.futures import ThreadPoolExecutor
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -192,12 +193,21 @@ def _span(dates: list) -> str:
     return f"{min(dates)} to {max(dates)}" if dates else "no dates"
 
 
-def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources=None) -> RefreshReport:
-    """Download from each source, save what it finds, and report what happened per source."""
+FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "vitibet", "cups", "espnleagues", "fpl"}
+BASKETBALL_KINDS = {"basketball", "oddsapi", "vitibet"}
+
+
+def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources=None, scope="all") -> RefreshReport:
+    """Download from each source, save what it finds, and report what happened per source.
+    scope: "football" or "basketball" refreshes only that sport; "all" does both; "full" is "all" and also re-downloads every old season.
+    Without a "full" scope, a league that already has older seasons stored downloads only its newest season."""
     fetch = fetch or _http_get
     today = date.today()
+    explicit_seasons = bool(seasons)
     seasons = seasons or default_seasons(today)
+    football, basketball = scope != "basketball", scope != "football"
     sources = sorted(sources if sources is not None else LEGACY_SOURCES, key=lambda s: KIND_ORDER.get(s["kind"], 9))
+    sources = [s for s in sources if (football and s["kind"] in FOOTBALL_KINDS) or (basketball and s["kind"] in BASKETBALL_KINDS) or s["kind"] not in FOOTBALL_KINDS | BASKETBALL_KINDS]
     report = RefreshReport()
     known, alias_clean = {}, {}
 
@@ -245,15 +255,31 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
         try:
             if src["kind"] == "results_csv":
                 parsed = 0
+                jobs = []
                 for league in leagues:
-                    for season in (seasons if league in CORE else seasons[-3:]):
-                        url = src["url"].format(season=season, league=league)
-                        try:
-                            rows = parse_results_csv(fetch(url), league, season)
-                            parsed += len(rows)
-                            save("matches", rows)
-                        except Exception as err:  # one bad download must not stop the rest
-                            errs.append(f"{url}: {err}")
+                    wanted = seasons if league in CORE else seasons[-3:]
+                    stored_older = conn.execute("SELECT COUNT(*) FROM matches WHERE league=? AND season<?", (league, wanted[-1])).fetchone()[0]
+                    if not explicit_seasons and scope != "full" and stored_older >= 50:
+                        wanted = wanted[-1:]          # old seasons are already here and rarely change: fetch only the newest
+                    jobs += [(league, season, src["url"].format(season=season, league=league)) for season in wanted]
+
+                def get_one(job):
+                    try:
+                        return job, fetch(job[2]), None
+                    except Exception as err:   # one bad download must not stop the rest
+                        return job, None, f"{job[2]}: {err}"
+                with ThreadPoolExecutor(8) as pool:
+                    downloaded = list(pool.map(get_one, jobs))
+                for (league, season, url), text, err in downloaded:
+                    if err:
+                        errs.append(err)
+                        continue
+                    try:
+                        rows = parse_results_csv(text, league, season)
+                        parsed += len(rows)
+                        save("matches", rows)
+                    except Exception as e:
+                        errs.append(f"{url}: {e}")
                 status = f"{parsed} played matches read"
             elif src["kind"] == "fixtures_csv":
                 rows = parse_fixtures_csv(fetch(src["url"]))
@@ -302,8 +328,8 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 report.rows_added += n_res
             elif src["kind"] == "oddsapi":
                 from scoresense.oddsapi import run_oddsapi
-                rows, status, errs = run_oddsapi(conn, fetch, today.isoformat(), url=src["url"])
-                if "no API key" not in status:
+                rows, status, errs = run_oddsapi(conn, fetch, today.isoformat(), url=src["url"]) if football else ([], "football odds skipped (basketball refresh)", [])
+                if "no API key" not in status and basketball:
                     from scoresense.oddsapi import run_oddsapi_basketball
                     nb, eb = run_oddsapi_basketball(conn, fetch, today.isoformat(), url=src["url"])
                     status += f" · basketball odds for {nb} games"
@@ -332,17 +358,18 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 bloader.save(conn, rows)
             elif src["kind"] == "vitibet":
                 from scoresense import vitibet
-                rows, status, errs = vitibet.run_vitibet(conn, fetch)
+                rows, status, errs = vitibet.run_vitibet(conn, fetch) if football else ([], "football tips skipped (basketball refresh)", [])
                 for r in rows:
                     canon(r)
                 vitibet.save(conn, rows, datetime.now().isoformat(timespec="seconds"))
-                try:   # basketball tips ride along with the same source; a failure here must not hide the football result
-                    brows, bstatus, berrs = vitibet.run_basket(conn, fetch)
-                    vitibet.save_basket(conn, brows, datetime.now().isoformat(timespec="seconds"))
-                    status += " · " + bstatus
-                    errs += berrs
-                except Exception as err:
-                    errs.append(f"basketball: {err}")
+                if basketball:
+                    try:   # basketball tips ride along with the same source; a failure here must not hide the football result
+                        brows, bstatus, berrs = vitibet.run_basket(conn, fetch)
+                        vitibet.save_basket(conn, brows, datetime.now().isoformat(timespec="seconds"))
+                        status += " · " + bstatus
+                        errs += berrs
+                    except Exception as err:
+                        errs.append(f"basketball: {err}")
             else:
                 status = f"unknown source type {src['kind']}"
         except Exception as err:

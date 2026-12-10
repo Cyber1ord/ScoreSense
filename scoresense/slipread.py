@@ -44,8 +44,39 @@ def read_slip(data_b64, media_type, key, post=None):
     except Exception as e:
         msg = str(e).replace(key.strip(), "***")
         raise ValueError(f"Could not read the screenshot ({msg[:120]}). Check your key and your internet.") from None
-    text = "".join(b.get("text", "") for b in reply.get("content", []) if b.get("type") == "text")
+    return _finish("".join(b.get("text", "") for b in reply.get("content", []) if b.get("type") == "text"))
+
+
+def _finish(text):
     text = "\n".join(l for l in text.splitlines() if not l.strip().startswith("```"))
     legs, bad = mypicks.parse_lines(text)
     good = [l for l in text.splitlines() if l.strip() and l.strip() not in bad]
     return "\n".join(good), bad
+
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_MODELS = ("gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash")   # the next one is tried only when Google says a name does not exist
+
+
+def read_slip_gemini(data_b64, media_type, key, post=None, models=GEMINI_MODELS):
+    """Same job as read_slip, with Google's Gemini (free tier) and the user's own Gemini key."""
+    if not (key or "").strip():
+        raise ValueError("Add your Gemini key in Settings first.")
+    if media_type not in TYPES or not data_b64:
+        raise ValueError("That is not a picture I can read (use a JPEG, PNG or WebP image).")
+    body = json.dumps({"contents": [{"parts": [{"text": PROMPT}, {"inline_data": {"mime_type": media_type, "data": data_b64}}]}]}).encode()
+    headers = {"x-goog-api-key": key.strip(), "content-type": "application/json"}
+    last = None
+    for model in models:
+        try:
+            reply = json.loads((post or _default_post)(GEMINI_URL.format(model=model), headers, body))
+        except Exception as e:
+            last = str(e).replace(key.strip(), "***")
+            if "404" in last or "NOT_FOUND" in last:
+                continue
+            break
+        parts = [p.get("text", "") for c in (reply.get("candidates") or [])[:1] for p in (c.get("content") or {}).get("parts", [])]
+        if not parts:
+            raise ValueError("Gemini returned no text for that picture. Try another picture.")
+        return _finish("".join(parts))
+    raise ValueError(f"Could not read the screenshot ({(last or 'no answer')[:120]}). Check your Gemini key and your internet.")

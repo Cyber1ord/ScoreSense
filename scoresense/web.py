@@ -1,4 +1,5 @@
 """ScoreSense screen as plain HTML served from this computer only (no browser engine tricks, no Streamlit)."""
+import inspect
 import json
 import threading
 from datetime import date, timedelta
@@ -242,6 +243,18 @@ def period_chips(code, custom, name="when"):
     return f"<div class='chips'>{chips}{box}</div>"
 
 
+def refresh_scope(here):
+    """Which data the Refresh button of this page updates, and its label: each tab refreshes only its own sport."""
+    path = (here or "/").split("?")[0]
+    if path in ("/", "/mymodel"):
+        return "football", "Refresh My model ⟳"
+    if path.startswith("/basketball"):
+        return "basketball", "Refresh basketball ⟳"
+    if path in ("/fixtures", "/top", "/tables", "/team", "/slip", "/live"):
+        return "football", "Refresh football ⟳"
+    return "all", "Refresh data ⟳"
+
+
 def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", theme="yellow", here="/"):
     meta = f'<meta http-equiv="refresh" content="{refresh_seconds}">' if refresh_seconds else ""
     items = ""
@@ -260,22 +273,26 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", t
     quit_btn = ("<form method='post' action='/quit' style='display:inline' onsubmit=\"fetch('/quit',{method:'POST'});"
                 "document.body.innerHTML='<p style=padding:20px>ScoreSense stopped. You can close this window.</p>';return false\">"
                 "<button>Quit</button></form>" if show_quit else "")
+    scope, label = refresh_scope(here)
+    refresh_btn = (f"<form method='post' action='/refresh' style='display:inline'><input type='hidden' name='scope' value='{scope}'>"
+                   f"<input type='hidden' name='next' value=\"{escape(here)}\"><button class='go'>{label}</button></form>")
     return (f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"{meta}<title>ScoreSense</title><style>{CSS}</style></head><body class='{'green' if theme == 'green' else 'yellow'}'><div class='app'>"
             f"<nav class='side'><div class='logo'>Score<b>Sense</b></div>{items}"
             f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ScoreSense never places bets or holds money.</div></nav>"
             f"<nav class='tabs'>{tabs}</nav>"
             f"<div class='main'><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
-            f"<div>{theme_btn}<form method='post' action='/refresh' style='display:inline'><button class='go'>Refresh data ⟳</button></form> {quit_btn}</div></header>"
+            f"<div>{theme_btn}{refresh_btn} {quit_btn}</div></header>"
             f"<div class='page'>{body}<hr style='border-color:#2e2e2e;margin-top:28px'><p class='mut'>{escape(DISCLAIMER)}</p></div></div></div></body></html>")
 
 
 class App:
     def __init__(self, db_path, refresh_fn=None, on_quit=None, today_fn=None, show_quit=True, fetch_fn=None):
         self.db_path = db_path
-        self.refresh_fn = refresh_fn or (lambda c: refresh(c, sources=load_sources(c, enabled_only=True)))
+        self.refresh_fn = refresh_fn or (lambda c, scope="all": refresh(c, sources=load_sources(c, enabled_only=True), scope=scope))
         self.fetch_fn = fetch_fn
         self.claude_post = None   # tests replace this; None means the real Claude API
+        self.gemini_post = None   # same for Gemini
         self.on_quit = on_quit
         self.show_quit = show_quit
         self.today_fn = today_fn or (lambda: date.today().isoformat())
@@ -361,18 +378,23 @@ class App:
                        + [t["risk_level"] or "", "HDA"[t["res"]]])
         return buf.getvalue()
 
-    def handle_refresh(self):
+    def handle_refresh(self, scope="all"):
+        scope = scope if scope in ("football", "basketball", "all", "full") else "all"
         with self._lock:
             if self._busy:
                 return
             self._rows, self._busy = None, True
-        threading.Thread(target=self._refresh_then_compute, daemon=True).start()
+        threading.Thread(target=self._refresh_then_compute, args=(scope,), daemon=True).start()
 
-    def _refresh_then_compute(self):
+    def _refresh_then_compute(self, scope="all"):
         try:
             c = self.conn()
             try:
-                rep = self.refresh_fn(c)
+                try:
+                    takes_scope = len(inspect.signature(self.refresh_fn).parameters) >= 2
+                except (TypeError, ValueError):
+                    takes_scope = False
+                rep = self.refresh_fn(c, scope) if takes_scope else self.refresh_fn(c)
             finally:
                 c.close()
             self._set_message(f"Refresh done. {rep.rows_added} new rows.")
@@ -778,10 +800,16 @@ class App:
                    "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         ck = get_setting(c, "claude_key")
         rd = get_setting(c, "slip_reader", "auto")
-        ropts = "".join(f"<option value='{v}'{' selected' if v == rd else ''}>{t}</option>" for v, t in (("auto", "Automatic (phone reader if this phone has one, else Claude)"), ("phone", "Phone reader only (free, offline)"), ("claude", "Claude only (needs the key below)")))
+        ropts = "".join(f"<option value='{v}'{' selected' if v == rd else ''}>{t}</option>" for v, t in (("auto", "Automatic (phone reader first; if it finds nothing, a key reader below)"), ("phone", "Phone reader only (free, offline)"), ("gemini", "Gemini only (free key, needs internet)"), ("claude", "Claude only (paid key, needs internet)")))
         readercard = ("<div class='card'><h3>Slip screenshot reader</h3><p class='mut'>The phone reader runs on this phone and costs nothing, but it can misread, so check every line. "
                       "Claude reads more accurately.</p><form method='post' action='/setting' class='row'>"
                       f"<select name='slip_reader'>{ropts}</select><button class='go'>Save</button></form></div><div style='height:14px'></div>")
+        gk = get_setting(c, "gemini_key")
+        geminicard = ("<div class='card'><h3>Gemini key (free reader for slip screenshots)</h3><p class='mut'>Free. Sign in at aistudio.google.com with a Google account, press Get API key, copy it here. "
+                      "Google's free plan may use what you send to improve its products, and it has daily limits. The picture is sent only when you press the button, and you check every line before it is saved.</p>"
+                      + (f"<p>Key saved (ends …{escape(gk[-4:])}).</p>" if gk else "<p class='mut'>No key saved yet.</p>")
+                      + "<form method='post' action='/setting' class='row'><input name='gemini_key' placeholder='paste key here' style='width:320px'>"
+                      "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         claudecard = ("<div class='card'><h3>Claude key (reads slip screenshots)</h3><p class='mut'>Optional. With your own key from console.anthropic.com the app can read a "
                       "screenshot of a slip into picks, which you check before they are saved. It costs a little per picture and needs internet. The picture is sent only when you press the button.</p>"
                       + (f"<p>Key saved (ends …{escape(ck[-4:])}).</p>" if ck else "<p class='mut'>No key saved yet.</p>")
@@ -808,8 +836,14 @@ class App:
         menu = ("<div class='card' style='margin:10px 0 14px'><div class='k mut'>Pages</div><div class='chips'>"
                 "<a class='chipb' href='/mypicks'>My picks · Upload slip screenshots</a>"
                 + "".join(f"<a class='chipb' href='{pth}'>{n}</a>" for pth, n in self.MORE_LINKS if pth != "/mypicks") + "</div></div>")
+        every = ("<div class='card' style='margin:10px 0'><h3>Refresh everything</h3><p class='mut'>Each tab's Refresh button updates only its own sport, and downloads only the newest season. "
+                 "Use the second button now and then: it downloads every old season again (slow).</p>"
+                 "<form method='post' action='/refresh' class='row'><input type='hidden' name='scope' value='all'><input type='hidden' name='next' value='/settings'>"
+                 "<button class='go'>Refresh football and basketball</button></form> "
+                 "<form method='post' action='/refresh' class='row' style='margin-top:8px'><input type='hidden' name='scope' value='full'><input type='hidden' name='next' value='/settings'>"
+                 "<button>Re-download all seasons</button></form></div>")
         return ("<h1><i>Settings</i></h1><p class='sub'>Where the data comes from. Nothing is downloaded until you press Refresh data.</p>"
-                f"{menu}{keycard}{readercard}{claudecard}{cards}{add}<div style='height:14px'></div>{fix}")
+                f"{menu}{every}{keycard}{readercard}{geminicard}{claudecard}{cards}{add}<div style='height:14px'></div>{fix}")
 
     def handle_post(self, path, form):
         """Settings actions. Returns where to go next. Problems are shown as a message, never raised."""
@@ -840,8 +874,11 @@ class App:
                 if "oddsapi_key" in form:
                     set_setting(c, "oddsapi_key", one("oddsapi_key").strip())
                     self._set_message("API key saved. Press Refresh data to load games and odds.")
-                if one("slip_reader") in ("auto", "phone", "claude"):
+                if one("slip_reader") in ("auto", "phone", "gemini", "claude"):
                     set_setting(c, "slip_reader", one("slip_reader"))
+                if "gemini_key" in form:
+                    set_setting(c, "gemini_key", one("gemini_key").strip())
+                    self._set_message("Gemini key saved. You can now read slip screenshots in My picks.")
                 if "claude_key" in form:
                     set_setting(c, "claude_key", one("claude_key").strip())
                     self._set_message("Claude key saved. You can now read slip screenshots in My picks.")
@@ -875,17 +912,21 @@ class App:
         return 200, {"lines": lines, "bad": bad}
 
     def handle_read(self, form):
-        """Reads one screenshot with Claude. Returns (http status, dict). The key never leaves this machine except to the Claude API."""
+        """Reads one screenshot with the user's own Claude or Gemini key. Returns (http status, dict). The key never leaves this machine except to that API."""
         c = self.conn()
         try:
-            key = get_setting(c, "claude_key")
+            ck, gk, reader = get_setting(c, "claude_key"), get_setting(c, "gemini_key"), get_setting(c, "slip_reader", "auto")
         finally:
             c.close()
+        use_gemini = reader == "gemini" or (reader != "claude" and not ck and bool(gk))
         try:
             media, data = slipread.split_data_url((form.get("img") or [""])[0])
-            lines, bad = slipread.read_slip(data, media, key, post=self.claude_post)
+            if use_gemini:
+                lines, bad = slipread.read_slip_gemini(data, media, gk, post=self.gemini_post)
+            else:
+                lines, bad = slipread.read_slip(data, media, ck, post=self.claude_post)
         except ValueError as e:
-            return 400, {"error": str(e)}
+            return 400, {"error": str(e).replace("Add your Claude API key in Settings first.", "Add a Gemini key (free) or a Claude key in Settings first.")}
         return 200, {"lines": lines, "bad": bad}
 
     def _slip_post(self, c, path, form, one):
@@ -1061,15 +1102,16 @@ class App:
         reader = ("<div class='card' style='margin-top:14px'><h3>Read from a screenshot</h3><p class='mut'>Choose pictures of a slip. The app reads the legs into the box below "
                   "and you check them before pressing Add slip. Pick the reader in Settings.</p>"
                   "<input type='file' id='shots' accept='image/*' multiple> <span id='shotmsg' class='mut'></span></div>"
-                  "<script>(function(){var READER='" + get_setting(c, "slip_reader", "auto") + "';var f=document.getElementById('shots'),m=document.getElementById('shotmsg');if(!f)return;"
+                  "<script>(function(){var READER='" + get_setting(c, "slip_reader", "auto") + "';var HASKEY=" + ("true" if (get_setting(c, "claude_key") or get_setting(c, "gemini_key")) else "false") + ";var f=document.getElementById('shots'),m=document.getElementById('shotmsg');if(!f)return;"
                   "var pend={};window.__ocrDone=function(id,text,err){var p=pend[id];if(p){delete pend[id];err?p.no(new Error(err)):p.ok(text);}};"
                   "function post(path,body){return fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error);return j;});});}"
                   "function small(file){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){var i=new Image();i.onload=function(){"
                   "var k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;"
                   "c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',0.85));};i.onerror=no;i.src=r.result;};r.onerror=no;r.readAsDataURL(file);});}"
                   "function phone(d){return new Promise(function(ok,no){var id=String(Date.now()+Math.random());pend[id]={ok:ok,no:no};window.AndroidOCR.read(id,d);});}"
-                  "function readOne(d){var usePhone=window.AndroidOCR&&READER!=='claude';if(!usePhone&&READER==='phone')throw new Error('The phone reader is only in the Android app. Pick Claude in Settings.');"
-                  "if(usePhone)return phone(d).then(function(t){return post('/mypicks/parse','text='+encodeURIComponent(t));});return post('/mypicks/read','img='+encodeURIComponent(d));}"
+                  "function viaKey(d){return post('/mypicks/read','img='+encodeURIComponent(d));}"
+                  "function readOne(d){var usePhone=window.AndroidOCR&&(READER==='auto'||READER==='phone');if(!usePhone&&READER==='phone')throw new Error('The phone reader is only in the Android app. Pick Gemini or Claude in Settings.');"
+                  "if(usePhone)return phone(d).then(function(t){return post('/mypicks/parse','text='+encodeURIComponent(t));}).then(function(j){return(!j.lines&&READER==='auto'&&HASKEY)?viaKey(d):j;});return viaKey(d);}"
                   "f.onchange=async function(){var box=document.querySelector('textarea[name=picks]'),note='';for(var n=0;n<f.files.length;n++){m.textContent='Reading '+(n+1)+' of '+f.files.length+'...';"
                   "try{var d=await small(f.files[n]);var j=await readOne(d);if(j.lines)box.value=(box.value?box.value+'\\n':'')+j.lines;"
                   "if(!j.lines)note+=' Nothing readable in picture '+(n+1)+'; type its legs instead.';if(j.bad&&j.bad.length)note+=' Could not use: '+j.bad.join('; ')+'.';}"
@@ -1408,8 +1450,10 @@ class Handler(BaseHTTPRequestHandler):
                 where = "/settings"
             return self._send(303, "text/plain", "", {"Location": where})
         if path == "/refresh":
-            self.app.handle_refresh()
-            return self._send(303, "text/plain", "", {"Location": "/"})
+            form = parse_qs(self._body)
+            self.app.handle_refresh((form.get("scope") or ["all"])[0])
+            back = (form.get("next") or ["/"])[0]
+            return self._send(303, "text/plain", "", {"Location": back if back.startswith("/") and not back.startswith("//") else "/"})
         if path == "/quit":
             self._send(200, "text/plain", "bye")
             if self.app.on_quit:

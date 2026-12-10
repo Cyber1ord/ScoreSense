@@ -160,3 +160,44 @@ def test_parse_fixtures_reads_over_under_odds_and_refresh_keeps_them():
     got = conn.execute("SELECT home, over_odds, under_odds FROM fixture_ou ORDER BY home").fetchall()
     assert [tuple(r) for r in got] == [("Arsenal", 1.70, 2.10), ("Man City", 1.60, 2.30)]
     assert conn.execute("SELECT COUNT(*) FROM fixtures").fetchone()[0] == 3     # the fixtures table itself is unchanged
+
+
+def _recording_fetch(seen):
+    def fetch(url, headers=None):
+        seen.append(url)
+        return FIXTURES if url.endswith("fixtures.csv") else RESULTS if "football-data" in url else "{}"
+    return fetch
+
+
+def _src(kind, url):
+    return {"name": kind, "kind": kind, "url": url}
+
+
+SRC_RESULTS = _src("results_csv", "https://www.football-data.co.uk/mmz4281/{season}/{league}.csv")
+SRC_BASKET = _src("basketball", "https://site.api.espn.com/apis/site/v2/sports/basketball")
+
+
+def test_scope_football_skips_basketball_and_scope_basketball_skips_football():
+    seen = []
+    refresh(fresh_conn(), leagues=("E0",), seasons=("2526",), fetch=_recording_fetch(seen), sources=[SRC_RESULTS, SRC_BASKET], scope="football")
+    assert any("football-data" in u for u in seen) and not any("basketball" in u for u in seen)
+    seen.clear()
+    refresh(fresh_conn(), leagues=("E0",), seasons=("2526",), fetch=_recording_fetch(seen), sources=[SRC_RESULTS, SRC_BASKET], scope="basketball")
+    assert any("basketball" in u for u in seen) and not any("football-data" in u for u in seen)
+
+
+def test_quick_refresh_downloads_only_the_current_season_once_history_is_stored():
+    seen = []
+    conn = fresh_conn()
+    refresh(conn, leagues=("E0",), fetch=_recording_fetch(seen), sources=[SRC_RESULTS])
+    first = [u for u in seen if "football-data" in u]
+    assert len(first) == 5                                            # an empty database needs the history (five seasons for a main league)
+    for i in range(60):                                               # pretend an older season is already stored
+        conn.execute("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES (?,?,?,?,?,?,?)", (f"2024-0{1 + i % 9}-{10 + i // 9:02d}", "E0", "2425", f"H{i}", f"A{i}", 1, 0))
+    conn.commit()
+    seen.clear()
+    refresh(conn, leagues=("E0",), fetch=_recording_fetch(seen), sources=[SRC_RESULTS])
+    assert len([u for u in seen if "football-data" in u]) == 1
+    seen.clear()
+    refresh(conn, leagues=("E0",), fetch=_recording_fetch(seen), sources=[SRC_RESULTS], scope="full")
+    assert len([u for u in seen if "football-data" in u]) == 5        # "full" re-downloads every season

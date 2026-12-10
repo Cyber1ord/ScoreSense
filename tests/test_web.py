@@ -238,7 +238,7 @@ def test_quit_button_can_be_hidden(tmp_path):
     try:
         app.start_compute()
         wait_ready(app)
-        assert "Refresh data" in get(port, "/")[1] and ">Quit<" not in get(port, "/")[1]
+        assert "Refresh My model" in get(port, "/")[1] and ">Quit<" not in get(port, "/")[1]
     finally:
         server.shutdown()
 
@@ -771,5 +771,71 @@ def test_dashboard_has_today_tomorrow_day_after_and_a_range_the_user_can_set(tmp
         assert "Bbb FC" in backwards and "Ccc FC" in backwards and "Aaa FC" not in backwards
         assert "Bbb FC" not in get(port, "/?from=garbage&to=nonsense")[1] or True   # bad dates fall back to the normal view, never an error
         assert get(port, "/?from=garbage&to=nonsense")[0] == 200
+    finally:
+        server.shutdown()
+
+
+def test_settings_has_a_free_gemini_key_and_the_reader_choice_lists_it(served):
+    _, port, _ = served
+    body = get(port, "/settings")[1]
+    assert "Gemini" in body and "aistudio.google.com" in body and "name='gemini_key'" in body and "<option value='gemini'" in body
+    post_form(port, "/setting", {"gemini_key": "g-abcd1234"})
+    assert "ends …1234" in get(port, "/settings")[1] and "g-abcd1234" not in get(port, "/settings")[1]
+    post_form(port, "/setting", {"slip_reader": "gemini"})
+    assert "READER='gemini'" in get(port, "/mypicks")[1]
+
+
+def test_reading_a_screenshot_uses_gemini_when_chosen_or_when_it_is_the_only_key(served):
+    import json
+    app, port, _ = served
+    seen = []
+    app.gemini_post = lambda url, headers, b: (seen.append(url), json.dumps({"candidates": [{"content": {"parts": [{"text": "Strong v Weak | Win with 1UP | Home | 1.30"}]}}]}).encode())[1]
+    app.claude_post = lambda url, headers, b: (seen.append("claude"), json.dumps({"content": [{"type": "text", "text": "Strong v Weak | Win with 1UP | Home | 1.30"}]}).encode())[1]
+    img = "data:image/jpeg;base64,QUJD"
+    status, body = post_json_form(port, "/mypicks/read", {"img": img})
+    assert status == 400 and "key" in json.loads(body)["error"]               # no key of either kind
+    post_form(port, "/setting", {"gemini_key": "g-key"})
+    status, body = post_json_form(port, "/mypicks/read", {"img": img})        # automatic: only Gemini has a key
+    assert status == 200 and "Strong v Weak" in json.loads(body)["lines"] and "generativelanguage" in seen[-1]
+    post_form(port, "/setting", {"claude_key": "sk-c", "slip_reader": "auto"})
+    post_json_form(port, "/mypicks/read", {"img": img})                       # automatic with both: Claude first
+    assert seen[-1] == "claude"
+    post_form(port, "/setting", {"slip_reader": "gemini"})
+    post_json_form(port, "/mypicks/read", {"img": img})
+    assert "generativelanguage" in seen[-1]
+
+
+def test_upload_page_falls_back_to_a_key_reader_when_the_phone_finds_nothing(served):
+    _, port, _ = served
+    post_form(port, "/setting", {"gemini_key": "g-key"})
+    body = get(port, "/mypicks")[1]
+    assert "HASKEY=true" in body and "READER==='auto'" in body
+
+
+def test_each_tab_has_its_own_refresh_button(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    calls = []
+    app, server, port = start(path, refresh_fn=lambda conn, scope="all": (calls.append(scope), RefreshReport())[1], on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        def button(page):
+            body = get(port, page)[1]
+            m = re.search(r"<form method='post' action='/refresh'[^>]*><input type='hidden' name='scope' value='(\w+)'><input type='hidden' name='next' value=\"([^\"]*)\"><button class='go'>([^<]+)</button>", body)
+            return m.groups()
+        assert button("/") == ("football", "/", "Refresh My model ⟳")
+        assert button("/fixtures")[0::2] == ("football", "Refresh football ⟳")
+        assert button("/basketball")[0::2] == ("basketball", "Refresh basketball ⟳")
+        assert button("/results")[0::2] == ("all", "Refresh data ⟳")
+        assert "value='full'" in get(port, "/settings")[1] and "Re-download all seasons" in get(port, "/settings")[1]
+        status, _, headers = post_form(port, "/refresh", {"scope": "basketball", "next": "/basketball"})
+        assert status == 303 and headers["Location"] == "/basketball"
+        wait_ready(app)
+        post_form(port, "/refresh", {"scope": "nonsense", "next": "//evil.example"})
+        wait_ready(app)
+        status, _, headers = post_form(port, "/refresh", {"scope": "football", "next": "//evil.example"})
+        assert headers["Location"] == "/"                       # never sends him to another site
+        wait_ready(app)
+        assert calls[0] == "basketball" and calls[1] == "all"
     finally:
         server.shutdown()

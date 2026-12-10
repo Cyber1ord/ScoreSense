@@ -52,3 +52,71 @@ def test_noise_and_unknown_markets_give_nothing_rather_than_guesses():
 def test_a_market_with_no_price_is_reported_not_made_up():
     lines, bad = slipocr.parse("Benfica\nFamalicao\nWin with 1UP\nHome\n")
     assert lines == "" and bad and "Win with 1UP" in bad[0]
+
+
+# What a text reader finds on SportyBet's "Ticket Details" page (taken from a real screenshot; two team lines were garbled by the reader)
+TICKET = """Ticket ID: 626899 10/12 20:55
+Multiple Won
+Total Stake 1,000.00
+Game ID: 46544 | 10/12 20:00
+MC Alger vs ES Setif
+FT Score 1:1 | Match Tracker
+Pick Over 0.5 @1.37
+Market MC Alger Over/Under
+Outcome Over 0.5
+Game ID: 29159 | 10/12 21:00
+Benfica vs OFI Crete
+FT Score 6:1 | Match Tracker
+Pick Home @1.03
+Market 1X2 - 1UP
+Outcome Home
+1UP achieved! Enjoy your early success!
+Game ID: 28207 | 10/12 21:00
+Bayer Leverkusen vs Besiktas Istanbul
+FT Score 4:0 | Match Tracker
+Pick Home @1.19
+Market 1X2- 1UP
+Outcome Home
+Game ID: 28920 | 10/12 21:00
+PEC i Sofi A SI
+FT Score 3:3 | Match Tracker
+Pick Home or Draw @1.14
+Market Double Chance - 1UP
+Outcome Home or Draw
+Game ID: 45398 | 10/12 21:00
+Leicester vs Sheffield Wednesday
+FT Score 2:0 | Match Tracker
+Pick Over 0.5 @1.08
+Market Leicester Over/Under
+Outcome Over 0.5
+"""
+
+
+def test_reads_the_real_ticket_details_page():
+    lines, bad = slipocr.parse(TICKET)
+    assert lines.splitlines() == [
+        "MC Alger v ES Setif | Team over 0.5 | MC Alger O0.5 | 1.37",
+        "Benfica v OFI Crete | Win with 1UP | Home | 1.03",
+        "Bayer Leverkusen v Besiktas Istanbul | Win with 1UP | Home | 1.19",
+        "Leicester v Sheffield Wednesday | Team over 0.5 | Leicester O0.5 | 1.08"]
+    assert len(bad) == 1 and "teams" in bad[0]          # the garbled one is reported, not guessed
+
+
+def test_reads_the_ticket_when_the_reader_lists_labels_and_values_in_separate_blocks():
+    text = ("Game ID: 29159 | 10/12 21:00\nBenfica vs OFI Crete\nFT Score 6:1\nPick\nMarket\nOutcome\nHome @1.03\n1X2 - 1UP\nHome\n"
+            "Game ID: 28920 | 10/12 21:00\nLevski Sofia vs Lillestrom SK\nPick\nMarket\nOutcome\nHome or Draw @1,14\nDouble Chance - 1UP\nHome or Draw\n")
+    lines, bad = slipocr.parse(text)
+    assert lines.splitlines() == ["Benfica v OFI Crete | Win with 1UP | Home | 1.03",
+                                  "Levski Sofia v Lillestrom SK | Double chance 1UP | Home or Draw | 1.14"]
+    assert not bad
+
+
+def test_plain_markets_and_totals_on_the_ticket_page():
+    text = ("Game ID: 1\nA vs B\nPick Home or Away @1.20\nMarket Double Chance\nOutcome Home or Away\n"
+            "Game ID: 2\nC vs D\nPick Over 1.5 @1.30\nMarket Over/Under\nOutcome Over 1.5\n"
+            "Game ID: 3\nE vs F\nPick Over 1.5 @1.40\nMarket E Over/Under\nOutcome Over 1.5\n"
+            "Game ID: 4\nG vs H\nPick Something @1.40\nMarket Corners Handicap\nOutcome x\n")
+    lines, bad = slipocr.parse(text)
+    assert lines.splitlines() == ["A v B | Double chance | Home or Away | 1.20", "C v D | Over 1.5 | Over 1.5 | 1.30",
+                                  "E v F | Team over 1.5 | E Over 1.5 | 1.40"]
+    assert len(bad) == 1 and "Corners Handicap" in bad[0]
