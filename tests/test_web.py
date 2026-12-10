@@ -554,3 +554,46 @@ def test_day_tabs_go_beyond_ten_days(served):
     app.start_compute(); wait_ready(app)
     body = get(port, "/fixtures?d=2025-06-01")[1]
     assert "d=2025-06-16" in body            # the 16th day tab exists (was cut at 10)
+
+
+def post_form(port, path, data):
+    from urllib.parse import urlencode
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    c.request("POST", path, body=urlencode(data).encode(), headers={"Content-Type": "application/x-www-form-urlencoded"})
+    r = c.getresponse()
+    return r.status, r.read().decode(), dict(r.getheaders())
+
+
+def test_my_picks_page_shows_real_hit_rates_ticket_lengths_and_is_in_the_menu(served):
+    _, port, _ = served
+    status, body, _ = get(port, "/mypicks")
+    assert status == 200 and "My picks" in body
+    assert "Result (1X2 / double chance)" in body and "Team to score (over 0.5)" in body and "what the odds say" in body.lower()
+    assert "1-4 picks" in body and "5-6 picks" in body
+    assert "/mypicks" in get(port, "/")[1] and "/mypicks" in get(port, "/more")[1]
+
+
+def test_my_picks_calculator_gives_chance_all_win(served):
+    _, port, _ = served
+    body = get(port, "/mypicks?legs=6&rate=80")[1]
+    assert "26.2%" in body                      # 0.8 ** 6
+    assert get(port, "/mypicks?legs=junk&rate=999")[0] == 200
+
+
+def test_my_picks_add_slip_then_mark_result(served):
+    _, port, _ = served
+    status, _, hdr = post_form(port, "/mypicks/add", {"ticket": "T-NEW", "placed": "10/12", "next": "/mypicks",
+                                                      "picks": "<b>Evil</b> v Good | Win with 1UP | Home | 1.40\nnot a pick"})
+    assert status == 303 and hdr["Location"] == "/mypicks"
+    body = get(port, "/mypicks")[1]
+    assert "&lt;b&gt;Evil&lt;/b&gt;" in body and "<b>Evil</b>" not in body and "T-NEW" in body
+    import sqlite3
+    db = app_db(served)
+    pid = db.execute("SELECT rowid FROM my_picks WHERE ticket='T-NEW'").fetchone()[0]
+    assert post_form(port, "/mypicks/result", {"id": str(pid), "result": "Won", "next": "/mypicks"})[0] == 303
+    assert db.execute("SELECT result FROM my_picks WHERE rowid=?", (pid,)).fetchone()[0] == "Won"
+    db.close()
+
+
+def app_db(served):
+    return connect(served[0].db_path)

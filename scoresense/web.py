@@ -9,7 +9,7 @@ from scoresense.context import league_table, team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import bball, feedback, fpl, outlook, track, vitibet
+from scoresense import bball, feedback, fpl, mypicks, outlook, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -33,10 +33,10 @@ SOURCE_NAME = SOURCES
 NAV = [("/", "Matches", "Football"), ("/top", "Top picks", None), ("/tables", "Tables", None), ("/team", "Team profile", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
-       ("/report", "Report", "App"), ("/how", "How it works", None), ("/settings", "Settings", None)]
+       ("/report", "Report", "App"), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
 # Phone bottom bar: five big targets. Everything else is under More.
 TABS = [("/", "⚽", "Football", ("/", "/fixtures", "/top", "/tables", "/team")), ("/basketball", "🏀", "Basketball", ("/basketball",)),
-        ("/slip", "🧾", "Slip", ("/slip",)), ("/results", "📊", "Results", ("/results",)), ("/more", "☰", "More", ("/more", "/how", "/settings", "/live", "/report"))]
+        ("/slip", "🧾", "Slip", ("/slip",)), ("/results", "📊", "Results", ("/results",)), ("/more", "☰", "More", ("/more", "/how", "/settings", "/live", "/report", "/mypicks"))]
 
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -386,7 +386,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile",
-                 "/live": "Live matches", "/more": "More", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/report": "Report"}
+                 "/live": "Live matches", "/more": "More", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/report": "Report", "/mypicks": "My picks"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -816,6 +816,12 @@ class App:
                     self._set_message("API key saved. Press Refresh data to load games and odds.")
                 if one("theme") in ("yellow", "green"):
                     set_setting(c, "theme", one("theme"))
+            elif path == "/mypicks/add":
+                n, bad = mypicks.add_slip(c, one("ticket").strip() or "my-slip", one("placed").strip(), one("picks"))
+                self._set_message(f"Added {n} pick(s)." + (f" Could not read {len(bad)} line(s): {'; '.join(bad)}" if bad else ""), bool(bad) and not n)
+            elif path == "/mypicks/result":
+                if not mypicks.set_result(c, sid, one("result")):
+                    self._set_message("That result is not one I know.", True)
             elif path in ("/slip/add", "/slip/remove", "/slip/clear", "/slip/fill"):
                 self._slip_post(c, path, form, one)
             elif path == "/alias":
@@ -828,7 +834,7 @@ class App:
         nxt = one("next")
         if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt and "\n" not in nxt and "\r" not in nxt:
             return nxt   # back to the page the person was on
-        return "/slip" if path.startswith("/slip") else "/settings"
+        return "/slip" if path.startswith("/slip") else "/mypicks" if path.startswith("/mypicks") else "/settings"
 
     def _slip_post(self, c, path, form, one):
         rows, day = self.state()
@@ -956,10 +962,60 @@ class App:
                 "MARKET = bookmaker odds with the margin removed (needs the Odds API key; costs 4 credits a Refresh). Other leagues show Vitibet only.</p>" + flt + rec + cards
                 + "<p class='mut'>A tip counts in the record only if it was saved before the game. Estimates, not guarantees.</p>")
 
+    def _pmypicks(self, c, rows, day, q):
+        """The user's own slips: real hit rate per kind of pick, ticket lengths, and a chance-all-win calculator."""
+        one = lambda k, d="": (q.get(k) or [d])[0]
+        stats, lens = mypicks.market_stats(c), mypicks.length_table(c)
+        overall = mypicks.overall_rate(c)
+        n_all = sum(r["picks"] for r in stats)
+        out = ("<h1>My <i>picks</i></h1><p class='sub'>Your own slips: what really won, compared with what the odds say. "
+               "Only slips you logged are here, so the numbers lean good if you skipped logging a bad one.</p>")
+        if not n_all:
+            return out + "<div class='card'><p class='mut'>No settled picks yet. Add a slip below.</p></div>" + self._mypicks_forms(c)
+        mrows = "".join(f"<tr><td>{escape(r['family'])}</td><td>{r['picks']}</td><td><b>{pct(r['rate'])}</b></td><td>{pct(r['implied'])}</td></tr>" for r in stats)
+        out += (f"<div class='cards'><div class='card'><div class='k mut'>Picks that came in</div><div class='big'>{pct(overall)}</div>"
+                f"<div class='mut'>{n_all} settled picks</div></div></div>"
+                "<div class='card'><h3>By kind of pick</h3><table class='pt'><tr><th></th><th>Picks</th><th>Won</th><th>What the odds say</th></tr>"
+                f"{mrows}</table><p class='mut'>\"What the odds say\" is the average of 1 divided by the odds. It includes the bookmaker's margin, so the fair figure is a little lower.</p></div>")
+        lrows = "".join(f"<tr><td>{escape(r['label'])}</td><td>{r['tickets']}</td><td>{r['won']}</td><td>{pct(r['leg_rate'])}</td></tr>" for r in lens if r["tickets"])
+        out += ("<div class='card' style='margin-top:14px'><h3>Ticket length</h3><table class='pt'><tr><th></th><th>Tickets</th><th>Whole ticket won</th><th>Single picks won</th></tr>"
+                f"{lrows}</table><p class='mut'>Counted: full tickets only. One lost pick loses the ticket, so longer tickets win much less often even when every pick is good.</p></div>")
+        try:
+            legs = max(1, min(40, int(one("legs", "6"))))
+        except ValueError:
+            legs = 6
+        try:
+            rate = max(1.0, min(99.0, float(one("rate", f"{(overall or 0.8) * 100:.0f}"))))
+        except ValueError:
+            rate = (overall or 0.8) * 100
+        steps = "".join(f"<tr><td>{n} picks</td><td>{mypicks.chance_all_win(rate / 100, n) * 100:.1f}%</td></tr>" for n in (3, 4, 6, 8, 10, 12))
+        out += ("<div class='card' style='margin-top:14px'><h3>Chance a ticket wins</h3><form method='get'><div class='row'>"
+                f"<div><label class='f'>Picks on the ticket</label><input name='legs' value='{legs}' size='4'></div>"
+                f"<div><label class='f'>Each pick wins (%)</label><input name='rate' value='{rate:g}' size='4'></div></div>"
+                f"<button class='go'>Work it out</button></form><div class='big' style='margin-top:10px'>{mypicks.chance_all_win(rate / 100, legs) * 100:.1f}%</div>"
+                f"<div class='mut'>chance all {legs} picks win at {rate:g}% each</div><table class='pt' style='margin-top:10px'>{steps}</table></div>")
+        return out + self._mypicks_forms(c)
+
+    def _mypicks_forms(self, c):
+        pend = c.execute("SELECT rowid, ticket, home, away, market, pick, odds FROM my_picks WHERE result='Pending' ORDER BY rowid").fetchall()
+        lines = ""
+        for r in pend:
+            btns = "".join(f"<form method='post' action='/mypicks/result' style='display:inline'><input type='hidden' name='id' value='{r['rowid']}'>"
+                           f"<input type='hidden' name='result' value='{v}'><input type='hidden' name='next' value='/mypicks'><button>{v}</button></form> " for v in ("Won", "Lost", "Void"))
+            lines += (f"<div class='pick'><span><b>{escape(r['home'])}</b> v <b>{escape(r['away'])}</b><br><span class='mut'>{escape(r['ticket'])} · {escape(r['market'])} · "
+                      f"{escape(r['pick'])} @ {r['odds']:.2f}</span></span><span>{btns}</span></div>")
+        waiting = f"<div class='card' style='margin-top:14px'><h3>Waiting for a result</h3>{lines}</div>" if lines else ""
+        return (waiting + "<div class='card' style='margin-top:14px'><h3>Add a slip</h3><form method='post' action='/mypicks/add'>"
+                "<input type='hidden' name='next' value='/mypicks'><div class='row'><div><label class='f'>Ticket number</label><input name='ticket' size='10'></div>"
+                "<div><label class='f'>Date (dd/mm)</label><input name='placed' size='6'></div></div>"
+                "<label class='f'>One pick per line: Home v Away | Market | Pick | Odds</label>"
+                "<textarea name='picks' rows='5' style='width:100%' placeholder='Chelsea v Arsenal | Win with 1UP | Home | 1.35'></textarea>"
+                "<button class='go'>Add slip</button></form></div>")
+
     def _pmore(self, c, rows, day, q):
         """The rest of the menu, grouped, for the phone."""
         info = {"/top": "Clearest favourites of the next 3 days", "/tables": "League tables", "/team": "Form and numbers for one team",
-                "/how": "How the App and Market lines are made", "/settings": "Sources, odds key, team names, theme"}
+                "/mypicks": "Your own slips: what really wins, and a ticket's real chance", "/how": "How the App and Market lines are made", "/settings": "Sources, odds key, team names, theme"}
         out = "<h1><i>More</i></h1>"
         group, cards = None, ""
         for path, name, g in NAV + [("", "", "END")]:
@@ -1165,7 +1221,7 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
         path = urlparse(self.path).path
-        if path.startswith(("/sources/", "/slip/")) or path in ("/alias", "/setting"):
+        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting"):
             try:
                 where = self.app.handle_post(path, parse_qs(self._body))
             except Exception as e:

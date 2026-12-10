@@ -76,6 +76,9 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(BBO_SCHEMA)
     from scoresense.vitibet import BASKET_SCHEMA
     conn.executescript(BASKET_SCHEMA)
+    from scoresense.mypicks import SCHEMA as MP_SCHEMA, seed as mp_seed
+    conn.executescript(MP_SCHEMA)
+    mp_seed(conn)
     from scoresense.track import backfill
     backfill(conn)
     # API-Football is gone (its free plan has no current-season data): clear what it left in an older database
