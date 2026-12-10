@@ -1,4 +1,5 @@
 """ScoreSense screen as plain HTML served from this computer only (no browser engine tricks, no Streamlit)."""
+import json
 import threading
 from datetime import date, timedelta
 from html import escape
@@ -9,7 +10,7 @@ from scoresense.context import league_table, team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import bball, feedback, fpl, mymodel, mypicks, outlook, track, vitibet
+from scoresense import bball, feedback, fpl, learn, mymodel, mypicks, outlook, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -271,6 +272,7 @@ class App:
         self.db_path = db_path
         self.refresh_fn = refresh_fn or (lambda c: refresh(c, sources=load_sources(c, enabled_only=True)))
         self.fetch_fn = fetch_fn
+        self.claude_post = None   # tests replace this; None means the real Claude API
         self.on_quit = on_quit
         self.show_quit = show_quit
         self.today_fn = today_fn or (lambda: date.today().isoformat())
@@ -771,6 +773,12 @@ class App:
                    + (f"<p>Key saved (ends …{escape(key[-4:])}). Credits used this month: {escape(used)} of 500.</p>" if key else "<p class='mut'>No key saved yet.</p>")
                    + "<form method='post' action='/setting' class='row'><input name='oddsapi_key' placeholder='paste key here' style='width:320px'>"
                    "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
+        ck = get_setting(c, "claude_key")
+        claudecard = ("<div class='card'><h3>Claude key (reads slip screenshots)</h3><p class='mut'>Optional. With your own key from console.anthropic.com the app can read a "
+                      "screenshot of a slip into picks, which you check before they are saved. It costs a little per picture and needs internet. The picture is sent only when you press the button.</p>"
+                      + (f"<p>Key saved (ends …{escape(ck[-4:])}).</p>" if ck else "<p class='mut'>No key saved yet.</p>")
+                      + "<form method='post' action='/setting' class='row'><input name='claude_key' placeholder='paste key here' style='width:320px'>"
+                      "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         kopts = "".join(f"<option value='{k}'>{escape(v)}</option>" for k, v in KINDS.items())
         add = ("<div class='card'><h3>Add a source</h3><p class='mut'>Paste the web address of a file in the same layout as one of the types below. "
                "Past results: put {season} (like 2526) and {league} (like E0) in the address. openfootball: {season} (like 2026-27) and {code} (like en.1). "
@@ -790,7 +798,7 @@ class App:
                + "".join(f"<div class='pick'><span>{escape(a['alias'])}</span><span class='mut'>→ {escape(a['canonical'])}</span></div>" for a in aliases)
                + "</div>")
         return ("<h1><i>Settings</i></h1><p class='sub'>Where the data comes from. Nothing is downloaded until you press Refresh data.</p>"
-                f"{keycard}{cards}{add}<div style='height:14px'></div>{fix}")
+                f"{keycard}{claudecard}{cards}{add}<div style='height:14px'></div>{fix}")
 
     def handle_post(self, path, form):
         """Settings actions. Returns where to go next. Problems are shown as a message, never raised."""
@@ -821,10 +829,15 @@ class App:
                 if "oddsapi_key" in form:
                     set_setting(c, "oddsapi_key", one("oddsapi_key").strip())
                     self._set_message("API key saved. Press Refresh data to load games and odds.")
+                if "claude_key" in form:
+                    set_setting(c, "claude_key", one("claude_key").strip())
+                    self._set_message("Claude key saved. You can now read slip screenshots in My picks.")
                 if one("theme") in ("yellow", "green"):
                     set_setting(c, "theme", one("theme"))
             elif path == "/mypicks/add":
-                n, bad = mypicks.add_slip(c, one("ticket").strip() or "my-slip", one("placed").strip(), one("picks"))
+                rows_now = self.state()[0] or []
+                n, bad = mypicks.add_slip(c, one("ticket").strip() or "my-slip", one("placed").strip(), one("picks"),
+                                          chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p))
                 self._set_message(f"Added {n} pick(s)." + (f" Could not read {len(bad)} line(s): {'; '.join(bad)}" if bad else ""), bool(bad) and not n)
             elif path == "/mypicks/result":
                 if not mypicks.set_result(c, sid, one("result")):
@@ -842,6 +855,20 @@ class App:
         if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt and "\n" not in nxt and "\r" not in nxt:
             return nxt   # back to the page the person was on
         return "/slip" if path.startswith("/slip") else "/mypicks" if path.startswith("/mypicks") else "/settings"
+
+    def handle_read(self, form):
+        """Reads one screenshot with Claude. Returns (http status, dict). The key never leaves this machine except to the Claude API."""
+        c = self.conn()
+        try:
+            key = get_setting(c, "claude_key")
+        finally:
+            c.close()
+        try:
+            media, data = slipread.split_data_url((form.get("img") or [""])[0])
+            lines, bad = slipread.read_slip(data, media, key, post=self.claude_post)
+        except ValueError as e:
+            return 400, {"error": str(e)}
+        return 200, {"lines": lines, "bad": bad}
 
     def _slip_post(self, c, path, form, one):
         rows, day = self.state()
@@ -1012,12 +1039,38 @@ class App:
             lines += (f"<div class='pick'><span><b>{escape(r['home'])}</b> v <b>{escape(r['away'])}</b><br><span class='mut'>{escape(r['ticket'])} · {escape(r['market'])} · "
                       f"{escape(r['pick'])} @ {r['odds']:.2f}</span></span><span>{btns}</span></div>")
         waiting = f"<div class='card' style='margin-top:14px'><h3>Waiting for a result</h3>{lines}</div>" if lines else ""
-        return (waiting + "<div class='card' style='margin-top:14px'><h3>Add a slip</h3><form method='post' action='/mypicks/add'>"
+        learning = self._learning_card(c)
+        reader = ("<div class='card' style='margin-top:14px'><h3>Read from a screenshot</h3><p class='mut'>Choose pictures of a slip. Claude reads the legs into the box below "
+                  "and you check them before pressing Add slip. Needs your Claude key (Settings).</p>"
+                  "<input type='file' id='shots' accept='image/*' multiple> <span id='shotmsg' class='mut'></span></div>"
+                  "<script>(function(){var f=document.getElementById('shots'),m=document.getElementById('shotmsg');if(!f)return;"
+                  "function small(file){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){var i=new Image();i.onload=function(){"
+                  "var k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;"
+                  "c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',0.85));};i.onerror=no;i.src=r.result;};r.onerror=no;r.readAsDataURL(file);});}"
+                  "f.onchange=async function(){var box=document.querySelector('textarea[name=picks]');for(var n=0;n<f.files.length;n++){m.textContent='Reading '+(n+1)+' of '+f.files.length+'...';"
+                  "try{var d=await small(f.files[n]);var r=await fetch('/mypicks/read',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'img='+encodeURIComponent(d)});"
+                  "var j=await r.json();if(!r.ok){m.textContent=j.error;return;}box.value=(box.value?box.value+'\\n':'')+j.lines;"
+                  "if(j.bad&&j.bad.length){m.textContent='Could not use: '+j.bad.join('; ');}}catch(e){m.textContent='Could not read that picture.';return;}}"
+                  "if(!m.textContent.startsWith('Could'))m.textContent='Done. Check the lines, then press Add slip.';};})();</script>")
+        return (learning + waiting + reader + "<div class='card' style='margin-top:14px'><h3>Add a slip</h3><form method='post' action='/mypicks/add'>"
                 "<input type='hidden' name='next' value='/mypicks'><div class='row'><div><label class='f'>Ticket number</label><input name='ticket' size='10'></div>"
                 "<div><label class='f'>Date (dd/mm)</label><input name='placed' size='6'></div></div>"
                 "<label class='f'>One pick per line: Home v Away | Market | Pick | Odds</label>"
                 "<textarea name='picks' rows='5' style='width:100%' placeholder='Chelsea v Arsenal | Win with 1UP | Home | 1.35'></textarea>"
                 "<button class='go'>Add slip</button></form></div>")
+
+    def _learning_card(self, c):
+        rep = learn.report(c)
+        rows = ""
+        for r in rep:
+            if r["n"]:
+                note = (f"moved {r['shift'] * 100:+.0f} points" if r["shift"] else f"needs {learn.MIN_PICKS - r['n']} more graded picks" if r["n"] < learn.MIN_PICKS else "no change needed")
+                rows += (f"<tr><td>{escape(r['kind'])}</td><td>{r['n']}</td><td>{pct(r['model'])}</td><td>{pct(r['rate'])}</td><td>{note}</td></tr>")
+        body = (f"<table class='sp'><tr><th>Kind</th><th>Graded</th><th>My model said</th><th>You won</th><th>Effect</th></tr>{rows}</table>" if rows
+                else "<p class='mut'>Nothing yet. Add slips here (not only from the first import); once their games are graded Won or Lost, this fills in.</p>")
+        return ("<div class='card' style='margin-top:14px'><h3>What My model is learning</h3><p class='mut'>Each new leg is saved with the chance My model gave it. "
+                f"After {learn.MIN_PICKS} graded legs of one kind, that kind's chances move toward what really happened, by at most {learn.MAX_SHIFT * 100:.0f} points. "
+                "Your earlier slips had no chance saved, so they are not used for this.</p>" + body + "</div>")
 
     MORE_LINKS = (("/top", "Top picks"), ("/tables", "Tables"), ("/team", "Team profile"), ("/slip", "Slip builder"), ("/report", "Report"),
                   ("/mypicks", "My picks"), ("/how", "How it works"))
@@ -1042,6 +1095,7 @@ class App:
         if "days" not in q:      # no choice made: show the next three days that have games, even across a break
             upcoming = sorted({r["date"] for r in rows if r["date"] >= day})
             last = max(last, upcoming[2] if len(upcoming) > 2 else (upcoming[-1] if upcoming else last))
+        adj = learn.adjustments(c)
         own = {r["family"]: r for r in mypicks.market_stats(c)}
         fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
         chip = lambda label, d, m: f"<a class='chipb{' on' if (d, m) == (days, int(bar * 100)) else ''}' href='/?days={d}&min={m}'>{label}</a>"
@@ -1053,7 +1107,7 @@ class App:
         for r in rows:
             if not (day <= r["date"] <= last):
                 continue
-            groups = r.get("breakdown") or []
+            groups = [dict(g, rows=[dict(x, p=learn.apply(x["p"], learn.kind_of(x["label"]), adj)) for x in g["rows"]]) for g in (r.get("breakdown") or [])] if adj else (r.get("breakdown") or [])
             if bar and not any(x["p"] >= bar for g in groups for x in g["rows"] if x["label"] not in ("Home win", "Away win")):
                 continue
             hda = ([r["m_h"], r["m_d"], r["m_a"]] if r.get("m_h") is not None else [r["p_h"], r["p_d"], r["p_a"]] if r.get("p_h") is not None
@@ -1292,6 +1346,9 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
         path = urlparse(self.path).path
+        if path == "/mypicks/read":
+            status, payload = self.app.handle_read(parse_qs(self._body))
+            return self._send(status, "application/json", json.dumps(payload))
         if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting"):
             try:
                 where = self.app.handle_post(path, parse_qs(self._body))

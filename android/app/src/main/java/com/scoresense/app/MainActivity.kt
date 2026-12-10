@@ -4,11 +4,15 @@ import android.annotation.SuppressLint
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
+import android.net.Uri
 import android.os.Looper
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 
@@ -17,6 +21,11 @@ class MainActivity : ComponentActivity() {
     private var leaving = false
     private var historyCleared = false
     private val startedAt = System.currentTimeMillis()
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private val picker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        fileCallback?.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())   // pictures chosen in a page's file box (slip screenshots)
+        fileCallback = null
+    }
 
     private fun leave() {   // closing screen, then close
         if (leaving) return
@@ -40,6 +49,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         web.settings.domStorageEnabled = true
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = callback
+                picker.launch("image/*")
+                return true
+            }
+        }
         web.loadUrl("file:///android_asset/splash.html")   // startup screen
         setContentView(web)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

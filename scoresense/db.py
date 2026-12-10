@@ -82,6 +82,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(BASKET_SCHEMA)
     from scoresense.mypicks import SCHEMA as MP_SCHEMA, seed as mp_seed
     conn.executescript(MP_SCHEMA)
+    from scoresense.mypicks import migrate as mp_migrate
+    mp_migrate(conn)
     mp_seed(conn)
     from scoresense.track import backfill
     backfill(conn)

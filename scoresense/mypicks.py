@@ -2,7 +2,7 @@
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS my_picks (
     ticket TEXT, placed TEXT, kick TEXT, home TEXT, away TEXT, market TEXT, pick TEXT,
-    odds REAL, score TEXT, result TEXT DEFAULT 'Pending', partial INTEGER DEFAULT 0
+    odds REAL, score TEXT, result TEXT DEFAULT 'Pending', partial INTEGER DEFAULT 0, model_p REAL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS my_picks_uq ON my_picks(ticket, home, away, market, pick);
 """
@@ -13,6 +13,12 @@ FAMILY = {"Win/Draw/Win": F_RESULT, "Win with 1UP": F_RESULT, "Win with 2UP": F_
           "Double chance 1UP": F_RESULT, "Team over 0.5": F_TEAM, "Over 1.5": F_O15, "Over 1.5 early goals": F_O15,
           "Both halves under 1.5": F_BH}
 BUCKETS = [("1-4 picks", 1, 4), ("5-6 picks", 5, 6), ("7-9 picks", 7, 9), ("10+ picks", 10, 99)]
+
+
+def migrate(conn):
+    """Older databases get the column that holds the chance My model gave a leg when it was added."""
+    if "model_p" not in [r[1] for r in conn.execute("PRAGMA table_info(my_picks)")]:
+        conn.execute("ALTER TABLE my_picks ADD COLUMN model_p REAL")
 
 
 def family(market):
@@ -75,9 +81,9 @@ def chance_all_win(rate, legs):
     return rate ** legs
 
 
-def add_slip(conn, ticket, placed, text):
-    """One pick per line: Home v Away | Market | Pick | Odds. Returns (picks added, lines that could not be read)."""
-    added, bad = 0, []
+def parse_lines(text):
+    """One pick per line: Home v Away | Market | Pick | Odds. Returns (legs as (home, away, market, pick, odds), lines that could not be read)."""
+    legs, bad = [], []
     for line in (text or "").splitlines():
         if not line.strip():
             continue
@@ -92,8 +98,19 @@ def add_slip(conn, ticket, placed, text):
         except (IndexError, ValueError):
             bad.append(line.strip())
             continue
-        cur = conn.execute("INSERT OR IGNORE INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial) VALUES (?,?,?,?,?,?,?,?,?,?,0)",
-                           (ticket, placed, placed, home, away, market, pick, odds, "", "Pending"))
+        legs.append((home, away, market, pick, odds))
+    return legs, bad
+
+
+def add_slip(conn, ticket, placed, text, chance_fn=None):
+    """Adds the legs. chance_fn(home, away, market, pick) gives the chance My model had for a leg, kept so the app can learn from the result.
+    Returns (picks added, lines that could not be read)."""
+    legs, bad = parse_lines(text)
+    added = 0
+    for home, away, market, pick, odds in legs:
+        mp = chance_fn(home, away, market, pick) if chance_fn else None
+        cur = conn.execute("INSERT OR IGNORE INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES (?,?,?,?,?,?,?,?,?,?,0,?)",
+                           (ticket, placed, placed, home, away, market, pick, odds, "", "Pending", mp))
         added += cur.rowcount
     conn.commit()
     return added, bad

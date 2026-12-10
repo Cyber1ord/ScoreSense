@@ -647,3 +647,52 @@ def test_my_model_page_lists_his_kinds_of_pick_with_chances(served):
     hi = get(port, "/mymodel?days=60&min=95")[1]
     assert get(port, "/mymodel?days=junk&min=junk")[0] == 200
     assert hi.count("class='pick'") < body.count("class='pick'") or "No match has a pick" in hi
+
+
+def post_json_form(port, path, data):
+    from urllib.parse import urlencode
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    c.request("POST", path, body=urlencode(data).encode(), headers={"Content-Type": "application/x-www-form-urlencoded"})
+    r = c.getresponse()
+    return r.status, r.read().decode()
+
+
+def test_reading_a_screenshot_needs_a_key_then_fills_in_the_legs(served):
+    import json
+    app, port, _ = served
+    status, body = post_json_form(port, "/mypicks/read", {"img": "data:image/jpeg;base64,QUJD"})
+    assert status == 400 and "key" in json.loads(body)["error"].lower()
+    calls = []
+    app.claude_post = lambda url, headers, b: (calls.append(1), json.dumps({"content": [{"type": "text", "text": "Strong v Weak | Win with 1UP | Home | 1.30"}]}).encode())[1]
+    post_form(port, "/setting", {"claude_key": "sk-abc1234"})
+    status, body = post_json_form(port, "/mypicks/read", {"img": "data:image/jpeg;base64,QUJD"})
+    assert status == 200 and json.loads(body)["lines"] == "Strong v Weak | Win with 1UP | Home | 1.30" and calls
+    assert post_json_form(port, "/mypicks/read", {"img": "junk"})[0] == 400
+    assert "sk-abc1234" not in get(port, "/settings")[1] and "1234" in get(port, "/settings")[1]
+
+
+def test_a_slip_added_after_a_look_at_my_model_remembers_the_model_chance(served):
+    app, port, _ = served
+    post_form(port, "/mypicks/add", {"ticket": "Z1", "placed": "01/06", "picks": "Strong v Weak | Win/Draw/Win | Home | 1.30", "next": "/mypicks"})
+    c = app.conn()
+    mp = c.execute("SELECT model_p FROM my_picks WHERE ticket='Z1'").fetchone()["model_p"]
+    c.close()
+    assert mp is not None and 0.3 < mp < 1
+
+
+def test_my_picks_shows_what_is_being_learned_and_has_the_screenshot_reader(served):
+    _, port, _ = served
+    body = get(port, "/mypicks")[1]
+    assert "Read from a screenshot" in body and "type='file'" in body and "/mypicks/read" in body
+    assert "What My model is learning" in body and "30" in body
+
+
+def test_learning_table_shows_percentages_once_legs_are_graded(served):
+    app, port, _ = served
+    c = app.conn()
+    for i in range(30):
+        c.execute("INSERT INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES ('L','d','d',?,?,'Over 1.5','Over 1.5',1.2,'',?,0,0.80)",
+                  (f"H{i}", "A", "Won" if i < 27 else "Lost"))
+    c.commit(); c.close()
+    body = get(port, "/mypicks")[1]
+    assert "<td>Match goals</td><td>30</td><td>80%</td><td>90%</td><td>moved +5 points</td>" in body
