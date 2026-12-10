@@ -455,3 +455,12 @@ def test_basketball_page_shows_app_line_beside_vitibet(served):
     body = get(port, "/basketball")[1]
     assert "APP" in body and "VITIBET" in body and "total points" in body
     assert "City T7" in get(port, "/basketball?model=1")[1]
+
+
+def test_phone_tab_bar_has_five_tabs_and_more_page_groups_the_rest(served):
+    _, port, _ = served
+    body = get(port, "/more")[1]
+    assert body.count("class='tab") >= 5 and "Football" in body and "Basketball" in body
+    for name in ("Top picks", "Tables", "Team profile", "How it works", "Settings"):
+        assert name in body
+    assert "class='tab on'" in get(port, "/basketball")[1]

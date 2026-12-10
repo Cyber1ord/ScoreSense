@@ -168,7 +168,9 @@ def parse_openfootball(text: str, league: str) -> list:
     for m in games:
         if not isinstance(m, dict):
             continue
-        if (m.get("score") or {}).get("ft") or not (m.get("date") and m.get("team1") and m.get("team2")):
+        score = m.get("score")
+        played = bool(score.get("ft")) if isinstance(score, dict) else bool(score)   # some games hold the score as a plain list
+        if played or not (m.get("date") and m.get("team1") and m.get("team2")):
             continue
         out.append(dict(date=m["date"], time=m.get("time") or "", league=league, home=m["team1"].strip(),
                         away=m["team2"].strip(), odds_h=None, odds_d=None, odds_a=None))

@@ -87,3 +87,13 @@ def test_probe_reports_rows_dates_and_upcoming_without_saving():
     assert "2 matches" in text and "2 upcoming" in text and "2099-01-17" in text
     assert c.execute("SELECT COUNT(*) FROM fixtures").fetchone()[0] == 0
     assert "failed" in probe(src, ("E0",), fetch=lambda url: (_ for _ in ()).throw(OSError("offline")))
+
+
+def test_probe_knows_vitibet_and_basketball_sources():
+    import json
+    from scoresense.sources import probe
+    from tests.test_vitibet import SAMPLE, BASKET
+    assert probe({"kind": "vitibet", "url": "u"}, fetch=lambda u, headers=None: SAMPLE).startswith("OK: 2")
+    espn = {"sports": [{"leagues": [{"teams": [{"team": {"id": "1"}}]}]}]}
+    assert probe({"kind": "basketball", "url": "u"}, fetch=lambda u, headers=None: json.dumps(espn)).startswith("OK")
+    assert "failed" not in probe({"kind": "vitibet", "url": "u"}, fetch=lambda u, headers=None: BASKET)

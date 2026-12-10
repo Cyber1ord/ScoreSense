@@ -96,3 +96,13 @@ def test_openfootball_file_that_is_a_list_does_not_crash():
     from scoresense.loader import parse_openfootball
     assert parse_openfootball("[]", "I1") == []
     assert parse_openfootball('[{"date":"2026-12-12","team1":"A","team2":"B"}]', "I1")[0]["home"] == "A"
+
+
+def test_openfootball_score_given_as_a_list_counts_as_played():
+    import json
+    from scoresense.loader import parse_openfootball
+    data = {"matches": [{"date": "2026-09-05", "team1": "A", "team2": "B", "score": [0, 0]},
+                        {"date": "2026-09-06", "team1": "C", "team2": "D", "score": {"ft": [1, 0]}},
+                        {"date": "2026-12-20", "team1": "E", "team2": "F"}]}
+    out = parse_openfootball(json.dumps(data), "E0")
+    assert [r["home"] for r in out] == ["E"]

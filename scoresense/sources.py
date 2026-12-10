@@ -85,6 +85,15 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
             if isinstance(info, dict):
                 return f"failed: {info.get('message')}"
             return f"OK: key works, {sum(1 for s in info if str(s.get('key', '')).startswith('soccer'))} soccer competitions listed (this check costs no credits)"
+        if src["kind"] == "vitibet":
+            from scoresense import vitibet
+            rows = vitibet.parse_tips(fetch(src["url"], headers={"User-Agent": "ScoreSense (personal use; fetched only when the user presses Refresh)"}))
+            return f"OK: {len(rows)} football tips for games still to be played" if rows else "OK but no tips on the page right now"
+        if src["kind"] == "basketball":
+            import json
+            from scoresense import bloader
+            teams = json.loads(fetch(f"{bloader.ESPN}/nba/teams?limit=50", headers=bloader.UA))["sports"][0]["leagues"][0]["teams"]
+            return f"OK: ESPN answers ({len(teams)} NBA teams listed). Scores are downloaded when you press Refresh"
         if src["kind"] == "results_csv":
             start = today.year if today.month >= 7 else today.year - 1
             season = f"{start % 100:02d}{(start + 1) % 100:02d}"

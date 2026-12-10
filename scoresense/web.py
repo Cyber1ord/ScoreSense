@@ -26,8 +26,14 @@ def league_name(code):
 PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
 PICK_SHORT = {"h": "Home", "d": "Draw", "a": "Away"}
 SOURCE_NAME = SOURCES
-NAV = [("/", "Matches", "Explore"), ("/top", "Top picks", None), ("/slip", "Slip builder", "Your slips"), ("/basketball", "Basketball", None), ("/tables", "Tables", "Tools"),
-       ("/results", "Results", None), ("/team", "Team profile", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
+# Full menu (desktop side bar and the More page), grouped.
+NAV = [("/", "Matches", "Football"), ("/top", "Top picks", None), ("/tables", "Tables", None), ("/team", "Team profile", None),
+       ("/basketball", "Basketball", "Basketball"),
+       ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
+       ("/how", "How it works", "App"), ("/settings", "Settings", None)]
+# Phone bottom bar: five big targets. Everything else is under More.
+TABS = [("/", "⚽", "Football", ("/", "/fixtures", "/top", "/tables", "/team")), ("/basketball", "🏀", "Basketball", ("/basketball",)),
+        ("/slip", "🧾", "Slip", ("/slip",)), ("/results", "📊", "Results", ("/results",)), ("/more", "☰", "More", ("/more", "/how", "/settings", "/live"))]
 
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -100,8 +106,11 @@ table.sp{border-collapse:collapse}.sp th,.sp td{padding:4px 12px;text-align:cent
 table.pt{width:100%;border-collapse:collapse}.pt th{font-size:11px;letter-spacing:.06em;color:var(--mut);padding:6px}.pt td{padding:10px 6px;text-align:center;border-top:1px solid var(--line)}
 .pt td:first-child{text-align:left;color:var(--mut);font-size:13px}.pt td.top{color:var(--acc);font-weight:800}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.btns form{flex:1 1 180px}.btns button{width:100%;padding:13px 8px;font-weight:700;cursor:pointer}
-@media(max-width:820px){.app{display:block;padding-bottom:64px}nav.side{width:auto;height:auto;position:fixed;top:auto;left:0;right:0;bottom:0;z-index:5;background:var(--panel);display:flex;overflow-x:auto;gap:4px;padding:8px;border-right:0;border-top:1px solid var(--line)}
-.logo,.grp,.note{display:none}nav.side a.item{white-space:nowrap}.two{grid-template-columns:1fr}.page{padding:14px}h1{font-size:26px}header.topbar{padding:10px 14px}}
+nav.tabs{display:none}
+@media(max-width:820px){.app{display:block;padding-bottom:58px}nav.side{display:none}
+nav.tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);padding:4px 2px}
+nav.tabs a.tab{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;color:#bdbdbd;padding:4px 0;border-radius:8px}
+nav.tabs a.tab span{font-size:18px;line-height:1.1}nav.tabs a.tab.on{color:var(--acc);background:var(--accbg)}.two{grid-template-columns:1fr}.page{padding:14px}h1{font-size:26px}header.topbar{padding:10px 14px}}
 """.strip()
 
 
@@ -211,6 +220,7 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", t
         if group:
             items += f"<div class='grp'>{group}</div>"
         items += f"<a class='item{' on' if path == active else ''}' href='{path}'>{name}</a>"
+    tabs = "".join(f"<a class='tab{' on' if active in group else ''}' href='{path}'><span>{icon}</span>{name}</a>" for path, icon, name, group in TABS)
     try:
         d = date.fromisoformat(today).strftime("%A %d %B")
     except ValueError:
@@ -225,6 +235,7 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", t
             f"{meta}<title>ScoreSense</title><style>{CSS}</style></head><body class='{'green' if theme == 'green' else 'yellow'}'><div class='app'>"
             f"<nav class='side'><div class='logo'>Score<b>Sense</b></div>{items}"
             f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ScoreSense never places bets or holds money.</div></nav>"
+            f"<nav class='tabs'>{tabs}</nav>"
             f"<div class='main'><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
             f"<div>{theme_btn}<form method='post' action='/refresh' style='display:inline'><button class='go'>Refresh data ⟳</button></form> {quit_btn}</div></header>"
             f"<div class='page'>{body}<hr style='border-color:#2e2e2e;margin-top:28px'><p class='mut'>{escape(DISCLAIMER)}</p></div></div></div></body></html>")
@@ -326,7 +337,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile",
-                 "/live": "Live matches", "/results": "Results", "/how": "How it works", "/settings": "Settings"}
+                 "/live": "Live matches", "/more": "More", "/results": "Results", "/how": "How it works", "/settings": "Settings"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -794,6 +805,21 @@ class App:
         return ("<h1><i>Basketball</i></h1><p class='sub'>APP = our points model, built from past scores (NBA, WNBA, EuroLeague, EuroCup). VITIBET = vitibet.com's tips. "
                 "Other leagues show Vitibet only. No bookmaker odds for basketball yet.</p>" + flt + rec + cards
                 + "<p class='mut'>A tip counts in the record only if it was saved before the game. Estimates, not guarantees.</p>")
+
+    def _pmore(self, c, rows, day, q):
+        """The rest of the menu, grouped, for the phone."""
+        info = {"/top": "Clearest favourites of the next 3 days", "/tables": "League tables", "/team": "Form and numbers for one team",
+                "/how": "How the App and Market lines are made", "/settings": "Sources, odds key, team names, theme"}
+        out = "<h1><i>More</i></h1>"
+        group, cards = None, ""
+        for path, name, g in NAV + [("", "", "END")]:
+            if g:
+                if cards and group in ("Football", "App"):
+                    out += f"<h3>{group}</h3>{cards}"
+                group, cards = g, ""
+            if path in info:
+                cards += f"<a class='card' style='display:block' href='{path}'><b>{name}</b><div class='mut'>{info[path]}</div></a>"
+        return out
 
     def _ptables(self, c, rows, day, q):
         have = [l for l, in c.execute("SELECT DISTINCT league FROM matches ORDER BY league") if l in LEAGUES]
