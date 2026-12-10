@@ -72,6 +72,7 @@ def fixture_rows(conn, today: str) -> list:
         ou = conn.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
         row["over25_mkt"] = mymodel.over_chance(ou["over_odds"], ou["under_odds"]) if ou else None
         row["mine"] = mymodel.options(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, row["over25_mkt"])   # his kinds of pick, with chances
+        row["breakdown"] = mymodel.breakdown(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, row["over25_mkt"])   # the expanded My model view
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None
         # The headline pick is the MARKET's most likely result when there are odds (it beat the model in every test:

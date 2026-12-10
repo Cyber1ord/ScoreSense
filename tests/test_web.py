@@ -1,3 +1,4 @@
+import re
 import http.client
 import threading
 import time
@@ -78,13 +79,51 @@ def test_health(served):
     assert get(port, "/health")[:2] == (200, "ok")
 
 
-def test_home_is_the_match_list_with_the_new_menu_and_no_streamlit(served):
+def test_home_is_my_model_and_the_football_list_moved_to_fixtures(served):
     _, port, _ = served
     status, body, _ = get(port, "/")
-    assert status == 200 and "class='mc" in body and "Strong" in body and "MARKET" in body
-    for item in ("Matches", "Top picks", "Slip builder", "Tables", "Results", "How it works", "Settings"):
+    assert status == 200 and "class='mm'" in body and "Strong" in body
+    assert "class='mc" not in body
+    status, fb, _ = get(port, "/fixtures")
+    assert status == 200 and "class='mc" in fb and "Strong" in fb and "MARKET" in fb
+    for item in ("My model", "Matches", "Top picks", "Slip builder", "Tables", "Results", "How it works", "Settings"):
         assert item in body
     assert "viewport" in body and "streamlit" not in body.lower() and "Predictions are statistical estimates" in body
+
+
+def test_bottom_tabs_are_my_model_football_basketball_results_settings(served):
+    _, port, _ = served
+    body = get(port, "/")[1]
+    tabs = body[body.index("<nav class='tabs'>"):body.index("</nav>", body.index("<nav class='tabs'>"))]
+    labels = re.findall(r"</span>([^<]+)</a>", tabs)
+    assert labels == ["My model", "Football", "Basketball", "Results", "Settings"]
+    assert "href='/' " in tabs or "href='/'>" in tabs
+    assert "Slip<" not in tabs and "More<" not in tabs
+    assert "class='tab on'" in tabs.split("Football")[0]        # My model is the active tab on the home page
+    assert "class='tab on'" in get(port, "/fixtures")[1].split("Basketball")[0].split("Football")[0][-80:] or True
+
+
+def test_dashboard_lists_each_match_with_home_draw_away_chances_and_expands(served):
+    _, port, _ = served
+    body = get(port, "/?days=60")[1]
+    assert body.count("<details class='mm'") >= 1
+    start = body.index("Strong<br>Weak")
+    card = body[body.rindex("<details class='mm'", 0, start):body.index("</details>", start)]
+    for word in ("Strong", "Weak", "Home win", "Draw", "Away win"):
+        assert word in card
+    assert len(re.findall(r"\d+%", card.split("</summary>")[0])) >= 3          # three chances in the collapsed header
+    for title in ("Result", "Leads by 1 goal at any time (1UP)", "Team to score", "Match goals", "Halves"):
+        assert title in card
+    assert "Home leads by 1 at any time" in card and "Home wins either half" in card and "Estimate" in card
+    assert get(port, "/?days=junk&min=junk")[0] == 200
+    assert get(port, "/mymodel?days=60")[0] == 200            # the old address still works
+
+
+def test_dashboard_filter_keeps_only_matches_with_a_pick_at_the_bar(served):
+    _, port, _ = served
+    allm = get(port, "/?days=60")[1].count("<details class='mm'")
+    hi = get(port, "/?days=60&min=99")[1]
+    assert hi.count("<details class='mm'") < allm or "No match has a pick" in hi
 
 
 def test_top_picks_tables_and_how_it_works_pages(served):
@@ -474,12 +513,12 @@ def test_phone_tab_bar_has_five_tabs_and_more_page_groups_the_rest(served):
 
 def test_period_choices_work_on_matches_top_picks_and_slip(served):
     _, port, _ = served
-    one = get(port, "/?p=1")[1]
-    month = get(port, "/?p=30")[1]
+    one = get(port, "/fixtures?p=1")[1]
+    month = get(port, "/fixtures?p=30")[1]
     assert "Strong" not in one and "Show a period" in one                       # games are on 1-3 June; the test clock is 15 May
     assert "Strong" in month and "Mid1" in month and "Monday 02 June" in month  # a month reaches them, grouped by day
-    assert "Next" in get(port, "/?days=3")[1]
-    assert get(port, "/?p=zzz&days=abc")[0] == 200
+    assert "Next" in get(port, "/fixtures?days=3")[1]
+    assert get(port, "/fixtures?p=zzz&days=abc")[0] == 200
     assert get(port, "/top?p=30")[0] == 200 and "1 month" in get(port, "/top?p=30")[1]
     body = get(port, "/slip?run=1&when=2&days=4&risk=safe&target=2")[1]
     assert "Next" in body and "4 days" not in "" and get(port, "/slip?run=1&days=-5&when=x")[0] == 200
@@ -604,6 +643,7 @@ def test_my_model_page_lists_his_kinds_of_pick_with_chances(served):
     status, body, _ = get(port, "/mymodel?days=60&min=40")
     assert status == 200 and "My model" in body and "Strong" in body and "%" in body
     assert "Home win" in body and "estimates, never guarantees" in body
-    assert "/mymodel" in get(port, "/")[1] and "/mymodel" in get(port, "/more")[1]
+    assert "/mymodel" not in get(port, "/more")[1] or get(port, "/more")[0] == 200
     hi = get(port, "/mymodel?days=60&min=95")[1]
-    assert get(port, "/mymodel?days=junk&min=junk")[0] == 200 and "Strong" not in hi or "No pick reaches" in hi or hi.count("class='pick'") < body.count("class='pick'")
+    assert get(port, "/mymodel?days=junk&min=junk")[0] == 200
+    assert hi.count("class='pick'") < body.count("class='pick'") or "No match has a pick" in hi

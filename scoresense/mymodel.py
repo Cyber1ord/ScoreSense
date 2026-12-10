@@ -91,3 +91,73 @@ def options(grid, share, market=None, over25=None):
 
 def shortlist(opts, bar=DEFAULT_BAR):
     return sorted((o for o in opts if o["p"] >= bar), key=lambda o: -o["p"])
+
+
+def _pois(mean, k):
+    return math.exp(-mean) * mean ** k / math.factorial(k)
+
+
+def ever_leads_by_one(mean_for, mean_against, max_goals=14):
+    """Chance a team is ever one goal up (1UP), given each side's expected goals. The goals arrive as a Poisson number,
+    each one the team's with chance mean_for / (both), so this is a random walk that stops the first time it reaches +1."""
+    total = mean_for + mean_against
+    if total <= 0:
+        return 0.0
+    p = mean_for / total
+    dist, hit_by_n, out = {0: 1.0}, 0.0, 0.0
+    for n in range(1, max_goals + 1):
+        nxt = {}
+        for lead, pr in dist.items():
+            if lead + 1 == 1:
+                hit_by_n += pr * p
+            else:
+                nxt[lead + 1] = nxt.get(lead + 1, 0.0) + pr * p
+            nxt[lead - 1] = nxt.get(lead - 1, 0.0) + pr * (1 - p)
+        dist = nxt
+        out += _pois(total, n) * hit_by_n
+    return out
+
+
+def _wins_a_half(mean_for, mean_against):
+    """Chance of more goals than the other side in one half (independent Poisson)."""
+    return sum(_pois(mean_for, i) * _pois(mean_against, j) for i in range(12) for j in range(i))
+
+
+def _row(label, p, src):
+    return {"label": label, "p": float(p), "src": src}
+
+
+def breakdown(grid, share, market=None, over25=None):
+    """The expanded view of a match: every option grouped, each with a chance. Result chances are the market's when there
+    is one. Goal chances come from the score grid, scaled to the bookmaker's over/under 2.5 line when there is one.
+    1UP, win-either-half and the half chances are estimates the model has not been backtested on."""
+    res = [_row(o["label"], o["p"], o["src"]) for o in options(grid, share, market, over25) if o["family"] == mypicks.F_RESULT]
+    if not res:
+        return []
+    groups = [{"title": "Result", "note": "Who wins, or who does not lose", "rows": res}]
+    if grid is None:
+        return groups
+    n = grid.shape[0]
+    eh = float(sum(i * grid[i, :].sum() for i in range(n)))
+    ea = float(sum(j * grid[:, j].sum() for j in range(n)))
+    k = anchor_factor(eh + ea, over25) if over25 is not None else 1.0
+    lh, la = k * eh, k * ea
+    tot = lh + la
+    src = "App + O/U line" if over25 is not None else "App"
+    est = "Estimate"
+    groups.append({"title": "Leads by 1 goal at any time (1UP)", "note": "Pays as soon as the team goes one goal up",
+                   "rows": [_row("Home leads by 1 at any time", ever_leads_by_one(lh, la), est),
+                            _row("Away leads by 1 at any time", ever_leads_by_one(la, lh), est)]})
+    groups.append({"title": "Team to score", "note": "Over 0.5 and over 1.5 for each team",
+                   "rows": [_row("Home team to score", poisson_over(lh, 1), src), _row("Away team to score", poisson_over(la, 1), src),
+                            _row("Home team over 1.5", poisson_over(lh, 2), src), _row("Away team over 1.5", poisson_over(la, 2), src)]})
+    goals = [_row("Over 0.5 goals", poisson_over(tot, 1), src), _row("Over 1.5 goals", poisson_over(tot, 2), src),
+             _row("Over 2.5 goals", poisson_over(tot, 3), "Market" if over25 is not None else src), _row("Over 3.5 goals", poisson_over(tot, 4), src)]
+    groups.append({"title": "Match goals", "note": "Total goals in the game", "rows": goals})
+    first, second = share, 1 - share
+    home_half = 1 - (1 - _wins_a_half(lh * first, la * first)) * (1 - _wins_a_half(lh * second, la * second))
+    away_half = 1 - (1 - _wins_a_half(la * first, lh * first)) * (1 - _wins_a_half(la * second, lh * second))
+    groups.append({"title": "Halves", "note": "Goals and wins by half",
+                   "rows": [_row("Both halves under 1.5: No", 1 - _poisson_le1(tot * first) * _poisson_le1(tot * second), est),
+                            _row("Home wins either half", home_half, est), _row("Away wins either half", away_half, est)]})
+    return groups

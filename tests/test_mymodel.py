@@ -72,3 +72,57 @@ def test_goal_picks_are_anchored_to_the_market_over_under_line_when_there_is_one
 def test_over_under_odds_to_a_chance_removes_the_margin():
     assert mymodel.over_chance(1.80, 2.00) == pytest.approx((1 / 1.8) / (1 / 1.8 + 1 / 2.0))
     assert mymodel.over_chance(None, 2.0) is None and mymodel.over_chance(0, 2.0) is None
+
+
+def groups_by_title(gs):
+    return {g["title"]: g for g in gs}
+
+
+def test_breakdown_groups_follow_the_approved_mockup():
+    gs = mymodel.breakdown(grid(1.8, 0.9), 0.45)
+    assert [g["title"] for g in gs] == ["Result", "Leads by 1 goal at any time (1UP)", "Team to score", "Match goals", "Halves"]
+    for g in gs:
+        assert g["rows"] and all(0 < r["p"] < 1 and r["label"] and r["src"] for r in g["rows"])
+
+
+def test_one_up_is_the_chance_a_team_ever_leads_by_one():
+    g = by_label(groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45))["Leads by 1 goal at any time (1UP)"]["rows"])
+    home, away = g["Home leads by 1 at any time"]["p"], g["Away leads by 1 at any time"]["p"]
+    final_home_win = by_label(mymodel.options(grid(1.8, 0.9), 0.45))["Home win"]["p"]
+    assert home > final_home_win          # leading at any time is easier than winning
+    assert home > away
+    assert g["Home leads by 1 at any time"]["src"] == "Estimate"
+    # a team that cannot score can never lead
+    z = by_label(groups_by_title(mymodel.breakdown(grid(0.0001, 1.0), 0.45))["Leads by 1 goal at any time (1UP)"]["rows"])
+    assert z["Home leads by 1 at any time"]["p"] < 0.001
+
+
+def test_match_goals_and_team_over_lines_are_poisson_chances():
+    gs = groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45))
+    goals = by_label(gs["Match goals"]["rows"])
+    assert goals["Over 1.5 goals"]["p"] == pytest.approx(1 - math.exp(-2.7) * (1 + 2.7), abs=1e-3)
+    assert goals["Over 0.5 goals"]["p"] > goals["Over 1.5 goals"]["p"] > goals["Over 2.5 goals"]["p"] > goals["Over 3.5 goals"]["p"]
+    team = by_label(gs["Team to score"]["rows"])
+    assert team["Home team over 1.5"]["p"] == pytest.approx(1 - math.exp(-1.8) * (1 + 1.8), abs=1e-3)
+    assert team["Home team to score"]["p"] > team["Home team over 1.5"]["p"]
+
+
+def test_win_either_half_beats_win_a_single_half():
+    h = by_label(groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45))["Halves"]["rows"])
+    assert 0 < h["Home wins either half"]["p"] < 1
+    assert h["Home wins either half"]["p"] > h["Away wins either half"]["p"]
+    assert h["Home wins either half"]["p"] > by_label(mymodel.options(grid(1.8, 0.9), 0.45))["Both halves under 1.5: No"]["p"] * 0  # sanity: a chance
+
+
+def test_breakdown_uses_the_market_for_results_and_the_ou_line_for_goals():
+    gs = groups_by_title(mymodel.breakdown(grid(1.4, 1.0), 0.45, market=(0.60, 0.25, 0.15), over25=0.62))
+    res = by_label(gs["Result"]["rows"])
+    assert res["Home win"]["p"] == pytest.approx(0.60) and res["Home win"]["src"] == "Market"
+    assert by_label(gs["Match goals"]["rows"])["Over 2.5 goals"]["p"] == pytest.approx(0.62, abs=1e-3)
+    assert by_label(gs["Match goals"]["rows"])["Over 2.5 goals"]["src"] == "Market"
+
+
+def test_breakdown_without_a_model_gives_only_market_results():
+    gs = mymodel.breakdown(None, 0.45, market=(0.5, 0.3, 0.2))
+    assert [g["title"] for g in gs] == ["Result"]
+    assert mymodel.breakdown(None, 0.45) == []

@@ -30,13 +30,14 @@ PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
 PICK_SHORT = {"h": "Home", "d": "Draw", "a": "Away"}
 SOURCE_NAME = SOURCES
 # Full menu (desktop side bar and the More page), grouped.
-NAV = [("/", "Matches", "Football"), ("/top", "Top picks", None), ("/mymodel", "My model", None), ("/tables", "Tables", None), ("/team", "Team profile", None),
+NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/top", "Top picks", None), ("/tables", "Tables", None), ("/team", "Team profile", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
        ("/report", "Report", "App"), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
-# Phone bottom bar: five big targets. Everything else is under More.
-TABS = [("/", "⚽", "Football", ("/", "/fixtures", "/top", "/tables", "/team", "/mymodel")), ("/basketball", "🏀", "Basketball", ("/basketball",)),
-        ("/slip", "🧾", "Slip", ("/slip",)), ("/results", "📊", "Results", ("/results",)), ("/more", "☰", "More", ("/more", "/how", "/settings", "/live", "/report", "/mypicks"))]
+# Phone bottom bar: five big targets. Everything else is under More (linked from My model and Settings).
+TABS = [("/", "🎯", "My model", ("/", "/mymodel")), ("/fixtures", "⚽", "Football", ("/fixtures", "/top", "/tables", "/team")),
+        ("/basketball", "🏀", "Basketball", ("/basketball",)), ("/results", "📊", "Results", ("/results",)),
+        ("/settings", "⚙", "Settings", ("/settings", "/more", "/how", "/live", "/report", "/mypicks", "/slip"))]
 
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -49,6 +50,8 @@ nav.side{width:230px;flex:none;background:var(--panel);border-right:1px solid va
 .grp{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:14px 10px 6px}
 nav.side a.item{display:block;padding:10px 12px;border-radius:10px;color:#cfcfcf;margin:2px 0}
 nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var(--accbd)}
+.mm{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}.mm summary{list-style:none;cursor:pointer}.mm summary::-webkit-details-marker{display:none}
+.hdarow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.hda{border-radius:12px;padding:10px;text-align:center;background:var(--chip)}.hda span{display:block;font-size:12px;opacity:.8}.hda b{font-size:20px}.hda.top{background:#f3f7f4;color:#111}
 .safe{position:absolute;bottom:0}.note{color:var(--mut);font-size:12px;padding:16px 10px}
 .main{flex:1;min-width:0}
 header.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
@@ -412,7 +415,7 @@ class App:
         return shell(known[path], path, msgs + body, self.show_quit, None, day or self.today_fn(), theme, here)
 
     def _phome(self, c, rows, day, q):
-        return self._pfixtures(c, rows, day, q, home="/")
+        return self._pmymodel(c, rows, day, q)
 
     def _phome_old(self, c, rows, day, q):
         week_end = (date.fromisoformat(day) + timedelta(days=7)).isoformat()
@@ -1016,50 +1019,73 @@ class App:
                 "<textarea name='picks' rows='5' style='width:100%' placeholder='Chelsea v Arsenal | Win with 1UP | Home | 1.35'></textarea>"
                 "<button class='go'>Add slip</button></form></div>")
 
+    MORE_LINKS = (("/top", "Top picks"), ("/tables", "Tables"), ("/team", "Team profile"), ("/slip", "Slip builder"), ("/report", "Report"),
+                  ("/mypicks", "My picks"), ("/how", "How it works"))
+
+    def _more_links(self):
+        return ("<div class='card' style='margin-top:14px'><div class='k mut'>More</div><div class='chips'>"
+                + "".join(f"<a class='chipb' href='{p}'>{n}</a>" for p, n in self.MORE_LINKS) + "</div></div>")
+
     def _pmymodel(self, c, rows, day, q):
-        """Picks of the kinds he makes, for the coming days, each with a chance and how his own picks of that kind did."""
+        """The home screen: every match with the chance of a home win, a draw and an away win. Tap one to open all the picks of
+        his kinds with a chance for each."""
         one = lambda k, d="": (q.get(k) or [d])[0]
         try:
-            bar = max(40, min(95, int(one("min", "70")))) / 100
+            bar = max(0, min(95, int(one("min", "0")))) / 100
         except ValueError:
-            bar = 0.70
+            bar = 0.0
         try:
             days = max(1, min(60, int(one("days", "3"))))
         except ValueError:
             days = 3
         last = (date.fromisoformat(day) + timedelta(days=days - 1)).isoformat()
+        if "days" not in q:      # no choice made: show the next three days that have games, even across a break
+            upcoming = sorted({r["date"] for r in rows if r["date"] >= day})
+            last = max(last, upcoming[2] if len(upcoming) > 2 else (upcoming[-1] if upcoming else last))
         own = {r["family"]: r for r in mypicks.market_stats(c)}
-        chips = lambda name, vals, cur, suffix: "".join(
-            f"<a class='chipb{' on' if str(v) == str(cur) else ''}' href='/mymodel?{name}={v}&{'days' if name == 'min' else 'min'}={days if name == 'min' else int(bar * 100)}'>{v}{suffix}</a>" for v in vals)
-        out = ("<h1>My <i>model</i></h1><p class='sub'>The kinds of pick you make, each with a chance. Result and double-chance chances are the market's (it beat the app model in every test). "
-               "Goal chances come from the app's score grid, tied to the bookmaker's over/under 2.5 line when there is one. It cannot see line-ups, injuries or odds moves, which is where your own edge probably is: check those yourself.</p>"
-               f"<div class='card'><div class='k mut'>Show picks with at least</div><div class='chips'>{chips('min', (60, 70, 80, 90), int(bar * 100), '%')}</div>"
-               f"<div class='k mut' style='margin-top:8px'>For the next</div><div class='chips'>{chips('days', (1, 3, 7, 14), days, ' days')}</div></div>")
+        fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
+        chip = lambda label, d, m: f"<a class='chipb{' on' if (d, m) == (days, int(bar * 100)) else ''}' href='/?days={d}&min={m}'>{label}</a>"
+        out = ("<h1>My <i>model</i></h1><p class='sub'>Each game with the chance of a home win, a draw and an away win. Tap a game to see every kind of pick, each with its chance. "
+               "Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, tied to the bookmaker's over/under 2.5 line when there is one. "
+               "It cannot see line-ups, injuries or odds moves, which is where your own edge probably is: check those yourself.</p>"
+               f"<div class='chips'>{chip('Today', 1, 0)}{chip('3 days', 3, 0)}{chip('7 days', 7, 0)}{chip('Picks of 80%+', days, 80)}</div>")
         shown = 0
         for r in rows:
             if not (day <= r["date"] <= last):
                 continue
-            short = mymodel.shortlist(r.get("mine") or [], bar)
-            if not short:
+            groups = r.get("breakdown") or []
+            if bar and not any(x["p"] >= bar for g in groups for x in g["rows"] if x["label"] not in ("Home win", "Away win")):
                 continue
-            shown += 1
-            lines = ""
-            for o in short:
-                h = own.get(o["family"])
-                hist = f" · your {o['family'].split(' (')[0].lower()} picks won {pct(h['rate'])}" if h else ""
-                lines += (f"<div class='pick'><span><b>{escape(o['label'])}</b><br><span class='mut'>{escape(o['src'])}{escape(hist)}</span></span>"
-                          f"<span style='text-align:right'><b class='pos'>{o['p'] * 100:.0f}%</b></span></div>")
+            hda = ([r["m_h"], r["m_d"], r["m_a"]] if r.get("m_h") is not None else [r["p_h"], r["p_d"], r["p_a"]] if r.get("p_h") is not None
+                   else [r["elo"]["h"], r["elo"]["d"], r["elo"]["a"]] if r.get("elo") else [None, None, None])
+            top = max(range(3), key=lambda i: hda[i]) if hda[0] is not None else -1
+            boxes = "".join(f"<div class='hda{' top' if i == top else ''}'><span>{n}</span><b>{'-' if hda[i] is None else f'{hda[i] * 100:.0f}%'}</b></div>"
+                            for i, n in enumerate(("Home win", "Draw", "Away win")))
+            best = sorted((x for g in groups for x in g["rows"] if x["p"] >= 0.8 and x["label"] not in ("Home win", "Away win", "Draw")), key=lambda x: -x["p"])[:2]
+            best_line = ("Best picks: " + " &nbsp;·&nbsp; ".join(f"{escape(x['label'])} {x['p'] * 100:.0f}%" for x in best)) if best else "No pick reaches 80% here"
+            body = ""
+            for g in groups:
+                h = own.get(fam.get(g["title"], ""))
+                hist = f"your picks of this kind won {pct(h['rate'])}" if h else ""
+                lines = "".join(f"<div class='pick'><span><b>{escape(x['label'])}</b><br><span class='mut'>{escape(x['src'])}</span></span>"
+                                f"<span style='text-align:right'><b class='{'pos' if x['p'] >= 0.8 else ''}'>{x['p'] * 100:.0f}%</b></span></div>" for x in g["rows"])
+                body += (f"<div style='margin-top:12px'><b>{escape(g['title'])}</b> <span class='mut' style='float:right'>{escape(hist)}</span>"
+                         f"<div class='mut' style='font-size:12px'>{escape(g['note'])}</div>{lines}</div>")
+            if not groups:
+                body = "<div class='mut' style='padding-top:10px'>No model or odds for this game yet.</div>"
             lvl = (r.get("risk") or {}).get("level")
-            out += (f"<div class='card' style='margin-top:14px'><b>{escape(r['home'])}</b> v <b>{escape(r['away'])}</b><br>"
-                    f"<span class='mut'>{escape(r['date'])} {escape(r['time'] or '')} · {escape(league_name(r['league']))}"
-                    f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span>{lines}</div>")
+            shown += 1
+            out += (f"<details class='mm'><summary><div class='mut' style='display:flex;justify-content:space-between;font-size:12px'><span>{escape(league_name(r['league']))}"
+                    f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span><span>{escape(r['date'])} {escape(r['time'] or '')}</span></div>"
+                    f"<div style='font-size:16px;font-weight:700;margin:6px 0 10px'>{escape(r['home'])}<br>{escape(r['away'])}</div>"
+                    f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:8px;font-size:13px'>{best_line}</div></summary>{body}</details>")
         if not shown:
-            out += "<div class='msg'>No pick reaches that chance in this period. Lower the bar, look further ahead, or press Refresh data.</div>"
-        return out + "<p class='mut'>Chances are estimates, never guarantees. A ticket with several picks wins only when every pick wins: see My picks for the real chance.</p>"
+            out += "<div class='msg'>No match has a pick that reaches that chance in this period. Lower the bar, look further ahead, or press Refresh data.</div>"
+        return out + "<p class='mut'>Chances are estimates, never guarantees. 1UP, win-either-half and both-halves chances are new estimates not yet backtested. A ticket with several picks wins only when every pick wins: see My picks for the real chance.</p>" + self._more_links()
 
     def _pmore(self, c, rows, day, q):
         """The rest of the menu, grouped, for the phone."""
-        info = {"/top": "Clearest favourites of the next 3 days", "/mymodel": "Picks of the kinds you make, with a chance for each", "/tables": "League tables", "/team": "Form and numbers for one team",
+        info = {"/top": "Clearest favourites of the next 3 days", "/tables": "League tables", "/team": "Form and numbers for one team",
                 "/mypicks": "Your own slips: what really wins, and a ticket's real chance", "/how": "How the App and Market lines are made", "/settings": "Sources, odds key, team names, theme"}
         out = "<h1><i>More</i></h1>"
         group, cards = None, ""
