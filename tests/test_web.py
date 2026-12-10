@@ -489,3 +489,14 @@ def test_outlook_tab_lists_ranked_outcomes(served):
     _, port, _ = served
     body = get(port, "/fixtures?d=2025-06-01&sel="+SEL+"&tab=outlook")[1]
     assert "Most likely" in body and "Second" in body and "Goals 1.5" in body and "In each market" in body
+
+
+def test_basketball_page_shows_market_line_from_odds(served, tmp_path):
+    app, port, _ = served
+    from scoresense.db import connect
+    c = connect(app.db_path)
+    c.execute("INSERT OR REPLACE INTO bb_odds VALUES ('2099-01-01','NBA','Boston Celtics','Miami Heat',1.50,2.60,'x')")
+    c.execute("INSERT OR IGNORE INTO viti_bb(date,time,league,home,away,fid,idx,p1,px,p2,tip,pts_h,pts_a,saved_at) VALUES ('2099-01-01','20:00','USA: NBA','Boston Celtics','Miami Heat','1',0.1,60,0,40,'1',110,100,'x')")
+    c.commit(); c.close()
+    body = get(port, "/basketball")[1]
+    assert "MARKET" in body and "@1.50" in body

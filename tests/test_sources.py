@@ -97,3 +97,28 @@ def test_probe_knows_vitibet_and_basketball_sources():
     espn = {"sports": [{"leagues": [{"teams": [{"team": {"id": "1"}}]}]}]}
     assert probe({"kind": "basketball", "url": "u"}, fetch=lambda u, headers=None: json.dumps(espn)).startswith("OK")
     assert "failed" not in probe({"kind": "vitibet", "url": "u"}, fetch=lambda u, headers=None: BASKET)
+
+
+def test_basketball_odds_parse_and_save(tmp_path):
+    import json
+    from datetime import datetime, timedelta, timezone
+    from scoresense import oddsapi
+    from scoresense.db import connect, init_schema
+    soon = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ev = [{"commence_time": soon, "home_team": "Boston Celtics", "away_team": "Miami Heat", "bookmakers": [
+        {"markets": [{"key": "h2h", "outcomes": [{"name": "Boston Celtics", "price": 1.4}, {"name": "Miami Heat", "price": 3.0}]}]},
+        {"markets": [{"key": "h2h", "outcomes": [{"name": "Boston Celtics", "price": 1.6}, {"name": "Miami Heat", "price": 2.8}]}]}]}]
+    got = oddsapi.parse_bb_events(json.dumps(ev), "NBA")
+    assert got[0]["odds_h"] == 1.5 and got[0]["odds_a"] == 2.9
+    c = connect(str(tmp_path / "b.db")); init_schema(c)
+    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('oddsapi_key','K')"); c.commit()
+    urls = []
+    def fetch(url, headers=None):
+        urls.append(url)
+        if "euroleague" in url:
+            raise RuntimeError("HTTP Error 404")
+        return json.dumps(ev if "sports/basketball_nba/" in url else [])
+    n, errs = oddsapi.run_oddsapi_basketball(c, fetch, "2026-12-10")
+    assert n == 1 and errs == [] and len(urls) == 4
+    assert c.execute("SELECT odds_h FROM bb_odds").fetchone()[0] == 1.5
+    assert "K" not in " ".join(errs)

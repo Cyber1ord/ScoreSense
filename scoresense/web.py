@@ -817,6 +817,23 @@ class App:
                 f"<form method='get'>{period_chips(pp, pdays, name='p')}</form>"
                 + body + "<p class='mut'>A 60% pick still loses 4 times in 10. Clear favourites are not guarantees, and the odds on them are short.</p>")
 
+    def _bb_market_row(self, c, g, m):
+        """MARKET line for a basketball game: bookmaker odds with the margin removed, when The Odds API has the game."""
+        try:
+            odds = c.execute("SELECT home, away, odds_h, odds_a FROM bb_odds WHERE date=?", (g["date"],)).fetchall()
+        except Exception:
+            return ""
+        teams = {x for r in odds for x in (r["home"], r["away"])}
+        h, a = bball.find_team(g["home"], teams), bball.find_team(g["away"], teams)
+        r = next((r for r in odds if r["home"] == h and r["away"] == a), None) if h and a else None
+        if not r:
+            return ""
+        ih, ia = 1 / r["odds_h"], 1 / r["odds_a"]
+        ph, pa = ih / (ih + ia), ia / (ih + ia)
+        top = "h" if ph >= pa else "a"
+        return (f"<tr><td>MARKET</td><td class='{'top' if top == 'h' else ''}'>{pct(ph)} <span class='mut'>@{r['odds_h']:.2f}</span></td>"
+                f"<td class='{'top' if top == 'a' else ''}'>{pct(pa)} <span class='mut'>@{r['odds_a']:.2f}</span></td><td>-</td></tr>")
+
     def _pbasketball(self, c, rows, day, q):
         """Basketball: the app's own points model (where it has past scores for both teams) beside Vitibet's tips, and how each has done."""
         games = [g for g in vitibet.graded_basket(c) if g["final"] is None and g["date"] >= day]
@@ -841,6 +858,7 @@ class App:
                      f"<tr><td>VITIBET</td><td>{pct(g['p1'])}</td><td>{pct(g['p2'])}</td><td>-</td></tr>")
             m_row = ""
             extra = ""
+            mk_row = self._bb_market_row(c, g, m)
             if m:
                 mtop = "h" if m["p_home"] >= 0.5 else "a"
                 m_row = (f"<tr><td>APP</td><td class='{'top' if mtop == 'h' else ''}'>{pct(m['p_home'])}</td><td class='{'top' if mtop == 'a' else ''}'>{pct(m['p_away'])}</td>"
@@ -851,7 +869,7 @@ class App:
                          + (f"Back-to-back: {escape(', '.join(tired))}. " if tired else "")
                          + (f"⚠ Little data on {escape(', '.join(m['unseen']))}." if m["unseen"] else "") + "</div>")
             cards += (f"<div class='card'><b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b><div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>"
-                      f"<table class='pt'><tr><th></th><th>Home</th><th>Away</th><th>Score</th></tr>{m_row}{v_row}</table>{extra}"
+                      f"<table class='pt'><tr><th></th><th>Home</th><th>Away</th><th>Score</th></tr>{mk_row}{m_row}{v_row}</table>{extra}"
                       f"<div class='mut'>Vitibet tip <b>{escape(g['tip'] or '-')}</b> · INDEX {'-' if g['idx'] is None else format(g['idx'], '+.2f')}</div></div>")
         if not cards:
             cards = "<div class='msg'>No basketball games to show. Press Refresh data (internet needed).</div>"
@@ -867,7 +885,7 @@ class App:
         flt = ("<form class='row' method='get'><select name='league' onchange='this.form.submit()'>" + opts + "</select> "
                f"<label class='mut'><input type='checkbox' name='model' value='1' onchange='this.form.submit()'{' checked' if only else ''}> only games with an APP line</label></form>")
         return ("<h1><i>Basketball</i></h1><p class='sub'>APP = our points model, built from past scores (NBA, WNBA, NCAA, EuroLeague, EuroCup). VITIBET = vitibet.com's tips. "
-                "Other leagues show Vitibet only. No bookmaker odds for basketball yet.</p>" + flt + rec + cards
+                "MARKET = bookmaker odds with the margin removed (needs the Odds API key; costs 4 credits a Refresh). Other leagues show Vitibet only.</p>" + flt + rec + cards
                 + "<p class='mut'>A tip counts in the record only if it was saved before the game. Estimates, not guarantees.</p>")
 
     def _pmore(self, c, rows, day, q):

@@ -64,6 +64,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(BB_SCHEMA)
     from scoresense.bball import SCHEMA as BBP_SCHEMA
     conn.executescript(BBP_SCHEMA)
+    from scoresense.oddsapi import BB_SCHEMA as BBO_SCHEMA
+    conn.executescript(BBO_SCHEMA)
     from scoresense.vitibet import BASKET_SCHEMA
     conn.executescript(BASKET_SCHEMA)
     from scoresense.track import backfill

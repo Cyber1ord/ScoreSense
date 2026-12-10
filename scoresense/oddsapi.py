@@ -67,6 +67,72 @@ def parse_events(text, league):
     return out
 
 
+BB_SPORTS = {"basketball_nba": "NBA", "basketball_euroleague": "EuroLeague", "basketball_ncaab": "NCAA", "basketball_wnba": "WNBA"}
+BB_SCHEMA = """
+CREATE TABLE IF NOT EXISTS bb_odds (
+    date TEXT, league TEXT, home TEXT, away TEXT, odds_h REAL, odds_a REAL, saved_at TEXT,
+    UNIQUE(date, home, away)
+);
+"""
+
+
+def parse_bb_events(text, league):
+    """Basketball games not yet started, with the average two-way (winner) odds across bookmakers."""
+    data = json.loads(text)
+    if isinstance(data, dict):
+        raise ValueError(data.get("message") or "unexpected reply")
+    now, out = datetime.now().astimezone(), []
+    for e in data:
+        when = datetime.fromisoformat(e["commence_time"].replace("Z", "+00:00")).astimezone()
+        if when <= now:
+            continue
+        home, away, prices = e["home_team"], e["away_team"], {"h": [], "a": []}
+        for b in e.get("bookmakers", []):
+            for m in b.get("markets", []):
+                if m.get("key") != "h2h":
+                    continue
+                for o in m.get("outcomes", []):
+                    k = "h" if o["name"] == home else "a" if o["name"] == away else None
+                    if k and float(o["price"]) > 1:
+                        prices[k].append(float(o["price"]))
+        if prices["h"] and prices["a"]:
+            out.append(dict(date=when.date().isoformat(), league=league, home=home, away=away,
+                            odds_h=round(sum(prices["h"]) / len(prices["h"]), 3), odds_a=round(sum(prices["a"]) / len(prices["a"]), 3)))
+    return out
+
+
+def run_oddsapi_basketball(conn, fetch, today, url=BASE):
+    """Basketball odds: one credit per league. Saved in bb_odds. Returns (games saved, errors)."""
+    key = get_setting(conn, "oddsapi_key")
+    if not key:
+        return 0, []
+    conn.executescript(BB_SCHEMA)
+    ck = f"oa_calls_{today[:7]}"
+    used = int(get_setting(conn, ck, "0") or 0)
+    saved, errs = 0, []
+    for sport, league in BB_SPORTS.items():
+        if used >= MONTH_CAP:
+            errs.append("basketball odds: monthly credit limit reached")
+            break
+        used += 1
+        set_setting(conn, ck, str(used))
+        try:
+            for r in parse_bb_events(fetch(f"{url.rstrip('/')}/sports/{sport}/odds?regions=eu&markets=h2h&oddsFormat=decimal&apiKey={key}"), league):
+                if conn.execute("UPDATE bb_odds SET odds_h=?, odds_a=?, saved_at=? WHERE date=? AND home=? AND away=?",
+                                (r["odds_h"], r["odds_a"], today, r["date"], r["home"], r["away"])).rowcount == 0:
+                    conn.execute("INSERT OR IGNORE INTO bb_odds VALUES (?,?,?,?,?,?,?)",
+                                 (r["date"], r["league"], r["home"], r["away"], r["odds_h"], r["odds_a"], today))
+                saved += 1
+        except Exception as err:
+            msg = redact(err, key)
+            if "404" not in msg and "422" not in msg:     # a league out of season is not an error
+                errs.append(f"{sport}: {msg}")
+            if "401" in msg or "nauthorized" in msg:
+                break
+    conn.commit()
+    return saved, errs
+
+
 def run_oddsapi(conn, fetch, today, url=BASE):
     """Download upcoming games and odds. Returns (rows, status, errors); the caller saves the rows."""
     key = get_setting(conn, "oddsapi_key")

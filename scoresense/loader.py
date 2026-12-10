@@ -272,6 +272,11 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
             elif src["kind"] == "oddsapi":
                 from scoresense.oddsapi import run_oddsapi
                 rows, status, errs = run_oddsapi(conn, fetch, today.isoformat(), url=src["url"])
+                if "no API key" not in status:
+                    from scoresense.oddsapi import run_oddsapi_basketball
+                    nb, eb = run_oddsapi_basketball(conn, fetch, today.isoformat(), url=src["url"])
+                    status += f" · basketball odds for {nb} games"
+                    errs = list(errs) + eb
                 added = 0
                 for r in rows:
                     canon(r)
