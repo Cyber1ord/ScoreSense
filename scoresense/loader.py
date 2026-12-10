@@ -148,7 +148,7 @@ def default_seasons(today: date) -> tuple:
 
 
 def _http_get(url: str, headers=None) -> str:
-    response = requests.get(url, headers=headers, timeout=30)
+    response = requests.get(url, headers=headers, timeout=8 if "vitibet.com" in url else 30)   # a site that is down should not hold up the whole refresh
     response.raise_for_status()
     return response.content.decode("utf-8-sig", errors="replace")
 
@@ -362,7 +362,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 for r in rows:
                     canon(r)
                 vitibet.save(conn, rows, datetime.now().isoformat(timespec="seconds"))
-                if basketball:
+                if basketball and not (football and status == "failed"):   # football tips just timed out: the same host will not answer for basketball either
                     try:   # basketball tips ride along with the same source; a failure here must not hide the football result
                         brows, bstatus, berrs = vitibet.run_basket(conn, fetch)
                         vitibet.save_basket(conn, brows, datetime.now().isoformat(timespec="seconds"))

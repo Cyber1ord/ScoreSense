@@ -162,7 +162,11 @@ def find_team(name, teams):
 def predict_upcoming(conn, today):
     """The model's line for every game Vitibet lists that is still to be played. The first line made for a game is kept for grading."""
     games = pd.read_sql_query("SELECT date, league, home, away, hp, ap FROM bb_games", conn, parse_dates=["date"])
-    up = conn.execute("SELECT date, home, away FROM viti_bb WHERE final_h IS NULL AND date >= ?", (today,)).fetchall()
+    up = [tuple(r) for r in conn.execute("SELECT date, home, away FROM viti_bb WHERE final_h IS NULL AND date >= ?", (today,)).fetchall()]
+    try:      # games that only the bookmaker odds list (Vitibet may be down) get a line too
+        up += [tuple(r) for r in conn.execute("SELECT date, home, away FROM bb_odds WHERE date >= ?", (today,)).fetchall() if tuple(r) not in up]
+    except Exception:
+        pass
     if games.empty or not up:
         return {}
     fams = {}

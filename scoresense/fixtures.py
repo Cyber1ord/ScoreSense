@@ -18,6 +18,12 @@ def _history(conn, league: str, today: str) -> pd.DataFrame:
         conn, params=(league, today), parse_dates=["date"])
 
 
+def ridge_for(n_matches):
+    """How hard to pull team strengths towards average. Thin leagues (the extra ESPN ones: a few hundred games) did clearly better with a strong pull
+    (walk-forward on 2,382 games: log loss 1.0409 -> 1.0330); leagues with years of results keep the small value tuned on them."""
+    return 3.0 if n_matches < 1000 else 1e-3
+
+
 def fixture_rows(conn, today: str) -> list:
     """Upcoming fixtures (today or later), soonest first. Also saves each prediction once."""
     fixtures = conn.execute("SELECT * FROM fixtures WHERE date >= ? ORDER BY date, time, league", (today,)).fetchall()
@@ -25,7 +31,7 @@ def fixture_rows(conn, today: str) -> list:
     hl = feedback.half_life(conn)
     for league in {f["league"] for f in fixtures}:
         history = _history(conn, league, today)
-        models[league] = DixonColes().fit(history, as_of=pd.Timestamp(today), half_life_days=hl) if len(history) else None
+        models[league] = DixonColes().fit(history, as_of=pd.Timestamp(today), half_life_days=hl, ridge=ridge_for(len(history))) if len(history) else None
 
     recent = {}
     for league in models:
@@ -73,6 +79,7 @@ def fixture_rows(conn, today: str) -> list:
         row["over25_mkt"] = mymodel.over_chance(ou["over_odds"], ou["under_odds"]) if ou else None
         row["mine"] = mymodel.options(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, row["over25_mkt"])   # his kinds of pick, with chances
         row["breakdown"] = mymodel.breakdown(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, row["over25_mkt"])   # the expanded My model view
+        _rating_only_breakdown(row, share)
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None
         # The headline pick is the MARKET's most likely result when there are odds (it beat the model in every test:
@@ -90,6 +97,18 @@ def fixture_rows(conn, today: str) -> list:
         rows.append(row)
     conn.commit()
     return rows
+
+
+def _rating_only_breakdown(row, share):
+    """No model, no bookmaker price, but a club rating (cup games): still give the result chances, clearly marked weak."""
+    if row.get("breakdown") or not row.get("elo"):
+        return
+    e = row["elo"]
+    groups = mymodel.breakdown(None, share, (e["h"], e["d"], e["a"]), None)
+    for g in groups:
+        for x in g["rows"]:
+            x["src"] = "Rating only (weak)"
+    row["breakdown"] = groups
 
 
 def _save_prediction_once(conn, row: dict) -> None:

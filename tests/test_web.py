@@ -725,7 +725,7 @@ def test_settings_opens_with_the_menu_of_pages_including_my_picks(served):
     assert "Upload slip screenshots" in menu
 
 
-def test_more_leagues_show_on_the_dashboard_with_their_name_and_a_note_when_no_price(tmp_path):
+def test_more_leagues_show_on_the_dashboard_when_there_is_enough_data_and_thin_games_are_left_out(tmp_path):
     path = str(tmp_path / "t.db")
     seed(path)
     c = connect(path)
@@ -737,12 +737,10 @@ def test_more_leagues_show_on_the_dashboard_with_their_name_and_a_note_when_no_p
     app.start_compute(); wait_ready(app)
     try:
         body = get(port, f"/?from={day}&to={day}")[1]
-        assert "Australia · A-League" in body and "Denmark · Superliga" in body
-        assert body.count("No bookmaker price yet") >= 1
-        sydney = body[body.index("Sydney"):body.index("Sydney") + 900]
-        assert "No bookmaker price yet" in sydney
-        midt = body[body.index("Midtjylland"):body.index("Midtjylland") + 900]
-        assert "No bookmaker price yet" not in midt
+        assert "Denmark · Superliga" in body and "Midtjylland" in body
+        assert "Sydney" not in body                    # no price and no model: not enough to decide on, so My model leaves it out
+        assert "1 more upcoming game without enough data" in body
+        assert "No bookmaker price yet" not in body[body.index("Midtjylland"):body.index("Midtjylland") + 900]
     finally:
         server.shutdown()
 
@@ -837,5 +835,84 @@ def test_each_tab_has_its_own_refresh_button(tmp_path):
         assert headers["Location"] == "/"                       # never sends him to another site
         wait_ready(app)
         assert calls[0] == "basketball" and calls[1] == "all"
+    finally:
+        server.shutdown()
+
+
+def test_upload_script_does_not_shrink_tall_screenshots_and_the_parse_reply_keeps_the_raw_text(served):
+    import json
+    _, port, _ = served
+    page = get(port, "/mypicks")[1]
+    assert "1600" not in page and "1400" in page and "shotrawbox" in page
+    status, body = post_json_form(port, "/mypicks/parse", {"text": "nothing useful here"})
+    assert status == 200 and json.loads(body)["raw"] == "nothing useful here"
+
+
+def test_country_of_names_the_country_for_every_kind_of_league_code():
+    from scoresense.web import country_of
+    assert country_of("E0") == "England" and country_of("SC1") == "Scotland" and country_of("EX:aus.1") == "Australia"
+    assert country_of("EX:usa.usl.1") == "USA" and country_of("OA:UEFA Champions League") == "Europe"
+    assert country_of("EX:zzz.9") == "Other" and country_of("NBA") == "USA" and country_of("EuroLeague") == "Europe"
+
+
+def _games_on(path, spec):
+    c = connect(path)
+    for day, league, home, away in spec:
+        c.execute("INSERT INTO fixtures (date,time,league,home,away,odds_h,odds_d,odds_a) VALUES (?,?,?,?,?,?,?,?)", (day, "10:00", league, home, away, 2.0, 3.3, 3.8))
+    c.commit(); c.close()
+
+
+def test_dashboard_shows_every_upcoming_game_with_a_counter_and_collapsible_country_groups(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    d = lambda n: (date.fromisoformat(TODAY) + timedelta(days=n)).isoformat()
+    _games_on(path, [(d(1), "EX:aus.1", "Sydney", "Perth"), (d(40), "EX:aus.1", "Far Away FC", "Later Town"),
+                     (d(2), "EX:den.1", "Midtjylland", "Odense"), (d(3), "EX:den.2", "Kolding", "Vejle")])
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        home = get(port, "/")[1]
+        assert "Far Away FC" in home                                  # 40 days ahead: nothing is cut off by default
+        assert "games predicted" in home
+        assert home.count("<details class='cg'") >= 2
+        assert "Australia" in home and "Denmark" in home
+        aus = home[home.index("Australia"):]
+        assert "3 games" in home[home.index("<details class='cg'"):] or "2 games" in aus[:200]
+        assert "Collapse all" in home and "Expand all" in home
+        assert "All games" in home
+    finally:
+        server.shutdown()
+
+
+def test_football_page_has_a_counter_and_country_groups(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    _games_on(path, [(TODAY, "EX:aus.1", "Sydney", "Perth"), (TODAY, "EX:den.1", "Midtjylland", "Odense")])
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        page = get(port, "/fixtures")[1]
+        assert "games predicted" in page and page.count("<details class='cg'") >= 2 and "All upcoming" in page
+    finally:
+        server.shutdown()
+
+
+def test_basketball_lists_games_that_only_have_bookmaker_odds_when_vitibet_is_down(tmp_path):
+    from scoresense import oddsapi
+    path = str(tmp_path / "t.db")
+    seed(path)
+    c = connect(path)
+    c.executescript(oddsapi.BB_SCHEMA)
+    d = (date.fromisoformat(TODAY) + timedelta(days=1)).isoformat()
+    c.execute("INSERT INTO bb_odds VALUES (?,?,?,?,?,?,?)", (d, "NBA", "Boston Celtics", "Miami Heat", 1.5, 2.6, TODAY))
+    c.execute("INSERT INTO bb_odds VALUES (?,?,?,?,?,?,?)", (d, "EuroLeague", "Real Madrid", "Olympiacos", 1.7, 2.2, TODAY))
+    c.commit(); c.close()
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        page = get(port, "/basketball")[1]
+        assert "Boston Celtics" in page and "Real Madrid" in page and ">2</b> <b>games predicted" in page
+        assert "<details class='cg'" in page and "USA" in page and "Europe" in page
+        assert "MARKET" in page and "VITIBET" not in page.split("Boston Celtics")[1].split("</table>")[0]   # no empty Vitibet line for a game it does not list
     finally:
         server.shutdown()

@@ -201,3 +201,28 @@ def test_quick_refresh_downloads_only_the_current_season_once_history_is_stored(
     seen.clear()
     refresh(conn, leagues=("E0",), fetch=_recording_fetch(seen), sources=[SRC_RESULTS], scope="full")
     assert len([u for u in seen if "football-data" in u]) == 5        # "full" re-downloads every season
+
+
+def test_when_vitibet_cannot_be_reached_the_basketball_tips_are_not_tried_too():
+    calls = []
+
+    def down(url, headers=None):
+        calls.append(url)
+        raise OSError("connect timeout")
+    refresh(fresh_conn(), leagues=("E0",), seasons=("2526",), fetch=down,
+            sources=[_src("vitibet", "https://www.vitibet.com/")], scope="all")
+    assert len(calls) == 1          # one 30-second wait is enough; the second would fail the same way
+
+
+def test_vitibet_requests_give_up_after_eight_seconds(monkeypatch):
+    from scoresense import loader
+    seen = {}
+
+    class R:
+        content = b""
+        def raise_for_status(self): pass
+    monkeypatch.setattr(loader.requests, "get", lambda url, headers=None, timeout=None: seen.update(t=timeout) or R())
+    loader._http_get("https://www.vitibet.com/index.php")
+    assert seen["t"] == 8
+    loader._http_get("https://example.com/x.csv")
+    assert seen["t"] == 30

@@ -126,3 +126,18 @@ def test_breakdown_without_a_model_gives_only_market_results():
     gs = mymodel.breakdown(None, 0.45, market=(0.5, 0.3, 0.2))
     assert [g["title"] for g in gs] == ["Result"]
     assert mymodel.breakdown(None, 0.45) == []
+
+
+def test_a_game_with_only_bookmaker_prices_still_gets_goal_picks_from_the_ou_line():
+    gs = groups_by_title(mymodel.breakdown(None, 0.45, market=(0.55, 0.25, 0.20), over25=0.60))
+    assert set(gs) == {"Result", "Team to score", "Match goals"}          # no 1UP / halves: those need the score grid
+    goals = by_label(gs["Match goals"]["rows"])
+    assert goals["Over 2.5 goals"]["p"] == pytest.approx(0.60, abs=1e-3)
+    assert goals["Over 0.5 goals"]["p"] > goals["Over 1.5 goals"]["p"] > goals["Over 2.5 goals"]["p"] > goals["Over 3.5 goals"]["p"]
+    assert all(r["src"].startswith("Market") for g in gs.values() for r in g["rows"])
+    team = by_label(gs["Team to score"]["rows"])
+    assert team["Home team to score"]["p"] > team["Away team to score"]["p"]       # the favourite is expected to score more
+
+
+def test_prices_without_an_ou_line_give_results_only():
+    assert [g["title"] for g in mymodel.breakdown(None, 0.45, market=(0.5, 0.3, 0.2), over25=None)] == ["Result"]

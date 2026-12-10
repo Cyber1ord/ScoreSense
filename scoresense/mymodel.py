@@ -127,6 +127,27 @@ def _row(label, p, src):
     return {"label": label, "p": float(p), "src": src}
 
 
+def _groups_from_line_only(market, over25):
+    """A game with bookmaker prices but no score grid (no past results for the teams): the Over/Under 2.5 line still tells how many goals
+    to expect, and the win prices tell roughly who scores them. Rougher than the grid, so it is labelled, and 1UP and halves are skipped."""
+    if market is None or over25 is None:
+        return []
+    try:
+        tot = brentq(lambda m: poisson_over(m, 3) - over25, 0.2, 9.0)
+    except ValueError:
+        return []
+    mh, _, ma = market
+    lh = tot * min(0.8, max(0.2, 0.5 + 0.35 * (mh - ma)))
+    la = tot - lh
+    src = "Market line only (rough)"
+    return [{"title": "Team to score", "note": "Over 0.5 and over 1.5 for each team",
+             "rows": [_row("Home team to score", poisson_over(lh, 1), src), _row("Away team to score", poisson_over(la, 1), src),
+                      _row("Home team over 1.5", poisson_over(lh, 2), src), _row("Away team over 1.5", poisson_over(la, 2), src)]},
+            {"title": "Match goals", "note": "Total goals in the game",
+             "rows": [_row("Over 0.5 goals", poisson_over(tot, 1), src), _row("Over 1.5 goals", poisson_over(tot, 2), src),
+                      _row("Over 2.5 goals", poisson_over(tot, 3), "Market"), _row("Over 3.5 goals", poisson_over(tot, 4), src)]}]
+
+
 def breakdown(grid, share, market=None, over25=None):
     """The expanded view of a match: every option grouped, each with a chance. Result chances are the market's when there
     is one. Goal chances come from the score grid, scaled to the bookmaker's over/under 2.5 line when there is one.
@@ -136,7 +157,7 @@ def breakdown(grid, share, market=None, over25=None):
         return []
     groups = [{"title": "Result", "note": "Who wins, or who does not lose", "rows": res}]
     if grid is None:
-        return groups
+        return groups + _groups_from_line_only(market, over25)
     n = grid.shape[0]
     eh = float(sum(i * grid[i, :].sum() for i in range(n)))
     ea = float(sum(j * grid[:, j].sum() for j in range(n)))

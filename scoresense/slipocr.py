@@ -41,25 +41,21 @@ def _teams(lines, i):
 
 _GAME = re.compile(r"^game\s*id", re.I)
 _VS = re.compile(r"^(.+?)\s+vs?\.?\s+(.+)$", re.I)
-_AT = re.compile(r"@\s*(\d{1,3}[.,]\d{1,3})")
+_AT = re.compile(r"@\s*(\d{1,3}[.,]\d{1,3}|\d{3})")
 _LABELS = {"pick", "market", "outcome"}
 
 
 def _ticket_market(market, pick, odds_pick):
     """SportyBet's own market name on the ticket page -> (our market name, our pick text), or None."""
     m = re.sub(r"\s+", " ", market).strip()
-    low = m.lower().replace(" -", "-").replace("- ", "-")
-    if low == "1x2-1up":
-        return "Win with 1UP", pick
-    if low == "1x2-2up":
-        return "Win with 2UP", pick
-    if low == "1x2":
-        return "Win/Draw/Win", pick
-    if low == "double chance-1up":
-        return "Double chance 1UP", pick
-    if low == "double chance":
-        return "Double chance", pick
-    if low == "over/under":
+    key = re.sub(r"[^a-z0-9/%]+", "", m.lower())          # drop dashes, '=', '~', spaces: readers garble them
+    up = "1up" if key.endswith("1up") else "2up" if key.endswith("2up") else ""
+    body = key[:-3] if up else key
+    if re.fullmatch(r"1[x%*k]2", body):                   # 'x' is often read as % or *
+        return {"1up": "Win with 1UP", "2up": "Win with 2UP", "": "Win/Draw/Win"}[up], pick
+    if body in ("doublechance", "doublechanc"):
+        return ("Double chance 1UP" if up == "1up" else "Double chance"), pick
+    if key == "over/under":
         return {"0.5": "Match over 0.5", "1.5": "Over 1.5", "3.5": "Over 3.5"}.get(pick.replace("Over ", "").strip()), pick
     t = re.match(r"^(.+?)\s+over/under$", m, re.I)
     if t:
@@ -71,47 +67,60 @@ def _ticket_market(market, pick, odds_pick):
     return None
 
 
+_PRICE = re.compile(r"(?<![\d.,])(\d{1,3}[.,]\d{2})(?![\d])")
+_NOT_TEAMS = ("pick", "market", "outcome", "ft score", "game id", "ticket", "total")
+
+
 def parse_ticket(text):
-    """SportyBet's Ticket Details page: each leg starts at 'Game ID', then 'Home vs Away', then Pick ... @odds, Market ..., Outcome ...
-    Works whether the reader gives 'Pick Home @1.03' on one line or the labels and values in separate blocks."""
+    """SportyBet's Ticket Details page: each leg is 'Home vs Away', then Pick ... @odds, Market ..., Outcome ...
+    Works whether the reader gives 'Pick Home @1.03' on one line or the labels and values in separate blocks, and when it garbles the @ sign."""
     lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
-    chunks, cur = [], None
-    for l in lines:
-        if _GAME.match(l):
-            cur = []
-            chunks.append(cur)
-        elif cur is not None:
-            cur.append(l)
+    starts = [i for i, l in enumerate(lines) if _VS.match(l) and not l.lower().lstrip("©®@ ").startswith(_NOT_TEAMS)]
     out, bad = [], []
-    for ch in chunks:
-        teams = next((_VS.match(l) for l in ch if _VS.match(l) and not l.lower().startswith(("pick", "market", "outcome", "ft score"))), None)
-        at = next((l for l in ch if _AT.search(l)), None)
+    for n, i in enumerate(starts):
+        ch = lines[i + 1:(starts[n + 1] if n + 1 < len(starts) else len(lines))]
+        teams = _VS.match(lines[i])
+        at = (next((l for l in ch if _AT.search(l)), None)
+              or next((l for l in ch if re.search(r"\bpick\b", l, re.I) and _PRICE.search(l)), None)
+              or next((l for l in ch if _PRICE.search(l) and not re.match(r"^\W{0,3}\s*(?:market|outcome|ft score)", l, re.I)), None))
         if not at:
-            bad.append("a game with no readable pick and price")
-            continue
-        hit = _AT.search(at)
-        odds = hit.group(1).replace(",", ".")
-        before = at[:hit.start()]                                   # a stray icon in front of the line can be read as "@" or letters
+            continue            # not a leg (a heading, or text the reader invented)
+        hit = _AT.search(at) or list(_PRICE.finditer(at))[-1]
+        odds = (hit.group(1)).replace(",", ".")
+        if re.fullmatch(r"\d{3}", odds):            # a reader that lost the decimal point: 137 -> 1.37
+            odds = f"{odds[0]}.{odds[1:]}"
+        before = at[:hit.start()]
         found = re.search(r"\bpick\b\s*(.*)$", before, re.I)
-        pick = (found.group(1) if found else before).strip()
+        pick = re.sub(r"[@©®\s]+$", "", (found.group(1) if found else before)).strip()
+        oline = next((l for l in ch if re.match(r"^\W{0,3}\s*outcome\b", l, re.I)), None)
+        outcome = re.sub(r"^\W{0,3}\s*outcome\s*", "", oline, flags=re.I).strip() if oline else ""
+        if outcome:                                   # the Outcome line repeats the pick and is usually cleaner
+            pick = outcome
+            pick = re.sub(r"(?i)^(over|under)\s*0?5$", r"\1 0.5", pick)
+            pick = re.sub(r"(?i)^(over|under)\s*15$", r"\1 1.5", pick)
+        known = re.search(r"(?i)\b(home or draw|draw or away|home or away|home|draw|away)\b\s*$", pick)
+        if known and re.match(r"^\W*\w{0,4}\W*\w{0,5}\s+(home|draw|away)", pick, re.I):
+            pick = known.group(0).strip() if known.group(0).lower() in ("home", "draw", "away") else pick[known.start():]
         rest = [l for l in ch[ch.index(at) + 1:] if l.lower() not in _LABELS]
         mline = next((l for l in ch if re.match(r"^\W{0,3}\s*market\b", l, re.I)), None)
         market = re.sub(r"^\W{0,3}\s*market\s*", "", mline, flags=re.I).strip() if mline and mline.lower() != "market" else (rest[0] if rest else "")
-        if not teams:
-            bad.append(f"{market or 'a game'}: could not read the teams")
-            continue
+        home, away = teams.group(1).strip(), teams.group(2).strip()
         mapped = _ticket_market(market, pick, pick) if market else None
         if not mapped or not mapped[0]:
-            bad.append(f"{teams.group(1).strip()} v {teams.group(2).strip()}: market '{market or '?'}' is one I cannot enter, type it yourself")
+            bad.append(f"{home} v {away}: market '{market or '?'}' is one I cannot enter, type it yourself")
             continue
-        out.append(f"{teams.group(1).strip()} v {teams.group(2).strip()} | {mapped[0]} | {mapped[1]} | {odds}")
+        out.append(f"{home} v {away} | {mapped[0]} | {mapped[1]} | {odds}")
+    # a "Market ..." line whose teams the reader garbled: say so instead of silently dropping the leg
+    seen = sum(1 for l in lines if re.match(r"^\W{0,3}\s*market\b", l, re.I))
+    if seen > len(out) + len(bad):
+        bad.append(f"{seen - len(out) - len(bad)} leg(s): could not read the teams")
     return "\n".join(out), bad
 
 
 def parse(text):
     """Returns (lines text, notes about legs that could not be read)."""
     ticket, tbad = parse_ticket(text)
-    if ticket or tbad:
+    if ticket:
         return ticket, tbad
     lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
     out, bad, used = [], [], set()
@@ -128,4 +137,4 @@ def parse(text):
             bad.append(f"{market}: could not read the teams, pick or price")
             continue
         out.append(f"{teams[0]} v {teams[1]} | {market} | {pick} | {odds.replace(',', '.')}")
-    return "\n".join(out), bad
+    return "\n".join(out), (bad if out or not tbad else tbad)

@@ -21,7 +21,7 @@ COLS = [("1", "h"), ("X", "d"), ("2", "a"), ("1X", "dc_1x"), ("12", "dc_12"), ("
         ("DNB 1", "dnb_h"), ("DNB 2", "dnb_a"), ("O2.5", "over25"), ("BTTS", "btts")]
 SORTS = {"time": "Kick-off time", "top": "Top pick chance", "gap": "Top pick vs market", "h": "Home win",
          "d": "Draw", "a": "Away win", "over25": "Over 2.5 goals", "btts": "Both teams score"}
-MAX_DAY_TABS = 60
+MAX_DAY_TABS = 400
 
 
 def league_name(code):
@@ -29,6 +29,54 @@ def league_name(code):
         from scoresense.espnleagues import league_label
         return league_label(code)
     return LEAGUES.get(code) or (code[3:] if code.startswith("OA:") else code)
+
+
+BB_COUNTRY = {"NBA": "USA", "WNBA": "USA", "NCAA": "USA", "EuroLeague": "Europe", "EuroCup": "Europe"}
+
+
+def country_of(code):
+    """The country a league code belongs to, for grouping games. European cups are 'Europe'."""
+    if code in BB_COUNTRY:
+        return BB_COUNTRY[code]
+    if code.startswith("OA:"):
+        return "Europe" if "UEFA" in code else code[3:]
+    name = league_name(code)
+    return name.split(" · ")[0] if " · " in name else "Other"
+
+
+def bb_country(league):
+    if league in BB_COUNTRY:
+        return BB_COUNTRY[league]
+    for sep in (" · ", ": ", " - "):
+        if sep in (league or ""):
+            return league.split(sep)[0]
+    return league or "Other"
+
+
+def country_groups(items, inner_of, opened=lambda c, group: False):
+    """items = [(country, anything)], inner_of(group) -> html. One collapsible block per country, with its game count, alphabetical.
+    Also the Expand all / Collapse all buttons."""
+    by = {}
+    for ctry, it in items:
+        by.setdefault(ctry, []).append(it)
+    if not by:
+        return ""
+    ctl = ("<div class='row' style='gap:8px;margin:6px 0'>"
+           "<button type='button' onclick=\"document.querySelectorAll('details.cg').forEach(function(d){d.open=true})\">Expand all</button>"
+           "<button type='button' onclick=\"document.querySelectorAll('details.cg').forEach(function(d){d.open=false})\">Collapse all</button></div>")
+    html = "".join(f"<details class='cg'{' open' if opened(c_, g) else ''}><summary><b>{escape(c_)}</b><span class='mut'> · {len(g)} game{'s' if len(g) != 1 else ''}</span></summary>{inner_of(g)}</details>"
+                   for c_, g in sorted(by.items(), key=lambda kv: (kv[0] == "Other", kv[0])))
+    return ctl + html
+
+
+def enough_data(r):
+    """Enough to decide on: a bookmaker price, or the app's own model knowing both teams."""
+    return r.get("m_h") is not None or bool(r.get("markets") and not r.get("unseen"))
+
+
+def counter_card(n, groups, extra=""):
+    return (f"<div class='card' style='margin:12px 0'><b style='font-size:30px'>{n}</b> <b>game{'s' if n != 1 else ''} predicted</b>"
+            f"<div class='mut'>in {groups} {'country' if groups == 1 else 'countries'}{extra}</div></div>")
 
 
 PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
@@ -55,6 +103,7 @@ nav.side{width:230px;flex:none;background:var(--panel);border-right:1px solid va
 .grp{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:14px 10px 6px}
 nav.side a.item{display:block;padding:10px 12px;border-radius:10px;color:#cfcfcf;margin:2px 0}
 nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var(--accbd)}
+.cg{margin-top:10px;border:1px solid var(--line);border-radius:14px;padding:4px 12px;background:var(--card)}.cg>summary{cursor:pointer;padding:10px 0;font-size:16px}.cg[open]>summary{border-bottom:1px solid var(--line);margin-bottom:6px}
 .mm{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}.mm summary{list-style:none;cursor:pointer}.mm summary::-webkit-details-marker{display:none}
 .hdarow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.hda{border-radius:12px;padding:10px;text-align:center;background:var(--chip)}.hda span{display:block;font-size:12px;opacity:.8}.hda b{font-size:20px}.hda.top{background:#f3f7f4;color:#111}
 .safe{position:absolute;bottom:0}.note{color:var(--mut);font-size:12px;padding:16px 10px}
@@ -286,6 +335,30 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", t
             f"<div class='page'>{body}<hr style='border-color:#2e2e2e;margin-top:28px'><p class='mut'>{escape(DISCLAIMER)}</p></div></div></div></body></html>")
 
 
+# Reads slip screenshots in the page. Tall screenshots are NOT shrunk to a small width (text turned unreadable): the phone reader gets the whole picture at up to 1400 px wide;
+# the key readers (Claude, Gemini) get it in overlapping slices, each about as tall as 1.5 times its width, and the answers are merged.
+READER_JS = r"""<script>(function(){var READER='__READER__';var HASKEY=__HASKEY__;var f=document.getElementById('shots'),m=document.getElementById('shotmsg'),raw=document.getElementById('shotraw'),box=document.getElementById('shotrawbox');if(!f)return;
+var pend={};window.__ocrDone=function(id,text,err){var p=pend[id];if(p){delete pend[id];err?p.no(new Error(err)):p.ok(text);}};
+function post(path,body){return fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error);return j;});});}
+function loadImg(file){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){var i=new Image();i.onload=function(){ok(i);};i.onerror=no;i.src=r.result;};r.onerror=no;r.readAsDataURL(file);});}
+function crop(img,sy,sh){var k=Math.min(1,1400/img.width,7000/sh),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(sh*k);c.getContext('2d').drawImage(img,0,sy,img.width,sh,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.9);}
+function tiles(img){var th=Math.round(img.width*1.5),out=[],y=0;while(true){var h=Math.min(th,img.height-y);out.push(crop(img,y,h));if(y+h>=img.height)break;y+=th-Math.round(img.width*0.1);}return out;}
+function phone(d){return new Promise(function(ok,no){var id=String(Date.now()+Math.random());pend[id]={ok:ok,no:no};window.AndroidOCR.read(id,d);});}
+function viaKey(img){var all=[],bad=[];return tiles(img).reduce(function(p,d){return p.then(function(){return post('/mypicks/read','img='+encodeURIComponent(d)).then(function(j){
+if(j.lines)j.lines.split('\n').forEach(function(l){if(all.indexOf(l)<0)all.push(l);});(j.bad||[]).forEach(function(b){if(bad.indexOf(b)<0)bad.push(b);});});});},Promise.resolve()).then(function(){return{lines:all.join('\n'),bad:bad};});}
+function readOne(img){var usePhone=window.AndroidOCR&&(READER==='auto'||READER==='phone');
+if(!usePhone&&READER==='phone')throw new Error('The phone reader is only in the Android app. Pick Gemini or Claude in Settings.');
+if(!usePhone)return viaKey(img);
+return phone(crop(img,0,img.height)).then(function(t){raw.textContent=t;return post('/mypicks/parse','text='+encodeURIComponent(t));}).then(function(j){return(!j.lines&&READER==='auto'&&HASKEY)?viaKey(img):j;});}
+f.onchange=async function(){var ta=document.querySelector('textarea[name=picks]'),note='';box.style.display='none';
+for(var n=0;n<f.files.length;n++){m.textContent='Reading '+(n+1)+' of '+f.files.length+'...';
+try{var img=await loadImg(f.files[n]);var j=await readOne(img);if(j.lines)ta.value=(ta.value?ta.value+'\n':'')+j.lines;
+if(!j.lines){note+=' Nothing readable in picture '+(n+1)+'; type its legs instead.';if(raw.textContent)box.style.display='block';}
+if(j.bad&&j.bad.length)note+=' Could not use: '+j.bad.join('; ')+'.';}
+catch(e){m.textContent=e.message||'Could not read that picture.';return;}}
+m.textContent='Done. Check the lines, then press Add slip.'+note;};})();</script>"""
+
+
 class App:
     def __init__(self, db_path, refresh_fn=None, on_quit=None, today_fn=None, show_quit=True, fetch_fn=None):
         self.db_path = db_path
@@ -479,7 +552,7 @@ class App:
         range_mode = bool(pp or pdays)
         base = lambda **kw: home + "?" + urlencode({k: v for k, v in {"d": pick_day, "league": league, "agree": "1" if agree_only else "",
                                                                       "p": pp, "days": pdays, **kw}.items() if v})
-        tabs = "".join(
+        tabs = (f"<a class='tab{' on' if pdays == '400' else ''}' href='{escape(base(p='', days='400'))}'>All upcoming</a>") + "".join(
             f"<a class='tab{' on' if d == pick_day and not range_mode else ''}' href='{escape(base(d=d, p='', days=''))}'>"
             f"{'Today' if d == day else date.fromisoformat(d).strftime('%a %d %b')}</a>" for d in dates)
         extra = sorted({r["league"] for r in rows if r["league"] not in LEAGUES})
@@ -495,17 +568,24 @@ class App:
         for d_ in (sorted({r["date"] for r in shown}) if range_mode else [pick_day]):
             if range_mode:
                 body += f"<div class='lg' style='background:var(--accbg)'>{date.fromisoformat(d_).strftime('%A %d %B')}</div>"
+            parts = []
             for code in every:
                 lr = sorted([r for r in shown if r["league"] == code and r["date"] == d_], key=lambda r: r["time"] or "")
                 if lr:
-                    body += f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(
-                        match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked)) for r in lr)
+                    parts.append((country_of(code), (code, lr)))
+            body += country_groups(
+                parts,
+                lambda g: "".join(f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(
+                    match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked)) for r in lr) for code, lr in g),
+                lambda c_, g: picked is not None and any(r is picked for _, lr in g for r in lr))
         if not body:
             body = "<div class='msg'>No matches for this day. Press Refresh data, then check <a href='/settings'>Settings</a> to see what each source found.</div>"
         here = base(sel=sel_key(picked)) if picked else base()
         chips = (f"<a class='tab{'' if agree_only else ' on'}' href='{escape(base(agree=''))}'>All</a>"
                  f"<a class='tab{' on' if agree_only else ''}' href='{escape(base(agree='1'))}'>Agree only</a>")
         pane = f"<div class='pane'>{self._detail(c, picked, day, tab, base, here)}</div>" if picked else ""
+        npred = sum(1 for r in shown if r["markets"] or r["odds"] or r.get("elo"))
+        count = counter_card(npred, len({country_of(r["league"]) for r in shown}), (f" · {len(shown) - npred} more with no data yet" if len(shown) > npred else "")) if shown else ""
         prange = (f"<form method='get' action='{home}'><input type='hidden' name='league' value=\"{escape(league)}\">"
                   f"<input type='hidden' name='agree' value='{'1' if agree_only else ''}'>{period_chips(pp or '1', pdays, name='p')}</form>")
         return ("<h1>Matches &amp; <i>predictions</i></h1>"
@@ -514,7 +594,7 @@ class App:
                 f"<div class='split{' has-sel' if picked else ''}'><div class='listcol'><div class='tabs'>{tabs}</div>"
                 f"<form class='row' method='get'><input type='hidden' name='d' value='{pick_day}'>"
                 f"<input type='hidden' name='agree' value='{'1' if agree_only else ''}'>"
-                f"<select name='league' onchange='this.form.submit()'>{lopts}</select> {chips}</form>{body}</div>{pane}</div>"
+                f"<select name='league' onchange='this.form.submit()'>{lopts}</select> {chips}</form>{count}{body}</div>{pane}</div>"
                 "<p class='mut'>Estimates from past results and bookmaker odds, never guarantees. Only leagues with downloaded history have an APP line.</p>")
 
     def _detail(self, c, r, day, tab, base, here):
@@ -909,7 +989,7 @@ class App:
     def handle_parse(self, form):
         """Turns text found by the phone's own reader into pick lines."""
         lines, bad = slipocr.parse((form.get("text") or [""])[0][:20000])
-        return 200, {"lines": lines, "bad": bad}
+        return 200, {"lines": lines, "bad": bad, "raw": (form.get("text") or [""])[0][:3000]}
 
     def handle_read(self, form):
         """Reads one screenshot with the user's own Claude or Gemini key. Returns (http status, dict). The key never leaves this machine except to that API."""
@@ -1004,6 +1084,13 @@ class App:
     def _pbasketball(self, c, rows, day, q):
         """Basketball: the app's own points model (where it has past scores for both teams) beside Vitibet's tips, and how each has done."""
         games = [g for g in vitibet.graded_basket(c) if g["final"] is None and g["date"] >= day]
+        try:      # games only the bookmaker lists (Vitibet down or silent about them) still get a card
+            for o in c.execute("SELECT date, league, home, away FROM bb_odds WHERE date >= ?", (day,)).fetchall():
+                if not any(g["date"] == o["date"] and bball.find_team(g["home"], {o["home"]}) and bball.find_team(g["away"], {o["away"]}) for g in games):
+                    games.append({"date": o["date"], "time": "", "league": o["league"], "home": o["home"], "away": o["away"], "p1": None, "px": None, "p2": None,
+                                  "tip": None, "idx": None, "pts_h": None, "pts_a": None, "final": None, "odds_only": True})
+        except Exception:
+            pass
         games.sort(key=lambda g: (g["date"], g["time"] or "", g["league"]))
         try:
             mine = bball.predict_upcoming(c, day)
@@ -1014,13 +1101,13 @@ class App:
         lg = lg if lg in leagues else ""
         only = q.get("model", [""])[0] == "1"
         opts = "<option value=''>All leagues</option>" + "".join(f"<option value=\"{escape(k)}\"{' selected' if k == lg else ''}>{escape(k)}</option>" for k in leagues)
-        cards = ""
+        cards, nothing = [], 0
         for g in games:
             m = mine.get((g["date"], g["home"], g["away"]))
             if (lg and g["league"] != lg) or (only and not m):
                 continue
-            vtop = vitibet.top_pick(g)
-            v_row = (f"<tr><td>VITIBET</td><td class='{'top' if vtop == 'h' else ''}'>{pct(g['p1'])}</td><td class='{'top' if vtop == 'a' else ''}'>{pct(g['p2'])}</td>"
+            vtop = None if g.get("odds_only") else vitibet.top_pick(g)
+            v_row = "" if g.get("odds_only") else (f"<tr><td>VITIBET</td><td class='{'top' if vtop == 'h' else ''}'>{pct(g['p1'])}</td><td class='{'top' if vtop == 'a' else ''}'>{pct(g['p2'])}</td>"
                      f"<td>{g['pts_h']}–{g['pts_a']}</td></tr>" if g["pts_h"] is not None else
                      f"<tr><td>VITIBET</td><td>{pct(g['p1'])}</td><td>{pct(g['p2'])}</td><td>-</td></tr>")
             m_row = ""
@@ -1035,10 +1122,14 @@ class App:
                 extra = (f"<div class='mut'>APP expects <b>{m['total']:.0f}</b> total points (±{m['sd_total']:.0f}) and {escape(fav)} by about <b>{sp:.0f}</b> (±{m['sd_margin']:.0f}). "
                          + (f"Back-to-back: {escape(', '.join(tired))}. " if tired else "")
                          + (f"⚠ Little data on {escape(', '.join(m['unseen']))}." if m["unseen"] else "") + "</div>")
-            cards += (f"<div class='card'><b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b><div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>"
-                      f"<table class='pt'><tr><th></th><th>Home</th><th>Away</th><th>Score</th></tr>{mk_row}{m_row}{v_row}</table>{extra}"
-                      f"<div class='mut'>Vitibet tip <b>{escape(g['tip'] or '-')}</b> · INDEX {'-' if g['idx'] is None else format(g['idx'], '+.2f')}</div></div>")
-        if not cards:
+            nothing += not (m or mk_row or not g.get("odds_only"))
+            vline = "" if g.get("odds_only") else f"<div class='mut'>Vitibet tip <b>{escape(g['tip'] or '-')}</b> · INDEX {'-' if g['idx'] is None else format(g['idx'], '+.2f')}</div>"
+            cards.append((bb_country(g["league"]), f"<div class='card'><b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b><div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>"
+                      f"<table class='pt'><tr><th></th><th>Home</th><th>Away</th><th>Score</th></tr>{mk_row}{m_row}{v_row}</table>{extra}{vline}</div>"))
+        if cards:
+            counter = counter_card(len(cards), len({c_ for c_, _ in cards}))
+            cards = counter + country_groups(cards, lambda g: "".join(g))
+        else:
             cards = "<div class='msg'>No basketball games to show. Press Refresh data (internet needed).</div>"
         sm = vitibet.summary_basket(vitibet.graded_basket(c))
         hits, n = sm["pick"]
@@ -1101,21 +1192,10 @@ class App:
         learning = self._learning_card(c)
         reader = ("<div class='card' style='margin-top:14px'><h3>Read from a screenshot</h3><p class='mut'>Choose pictures of a slip. The app reads the legs into the box below "
                   "and you check them before pressing Add slip. Pick the reader in Settings.</p>"
-                  "<input type='file' id='shots' accept='image/*' multiple> <span id='shotmsg' class='mut'></span></div>"
-                  "<script>(function(){var READER='" + get_setting(c, "slip_reader", "auto") + "';var HASKEY=" + ("true" if (get_setting(c, "claude_key") or get_setting(c, "gemini_key")) else "false") + ";var f=document.getElementById('shots'),m=document.getElementById('shotmsg');if(!f)return;"
-                  "var pend={};window.__ocrDone=function(id,text,err){var p=pend[id];if(p){delete pend[id];err?p.no(new Error(err)):p.ok(text);}};"
-                  "function post(path,body){return fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error);return j;});});}"
-                  "function small(file){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){var i=new Image();i.onload=function(){"
-                  "var k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;"
-                  "c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',0.85));};i.onerror=no;i.src=r.result;};r.onerror=no;r.readAsDataURL(file);});}"
-                  "function phone(d){return new Promise(function(ok,no){var id=String(Date.now()+Math.random());pend[id]={ok:ok,no:no};window.AndroidOCR.read(id,d);});}"
-                  "function viaKey(d){return post('/mypicks/read','img='+encodeURIComponent(d));}"
-                  "function readOne(d){var usePhone=window.AndroidOCR&&(READER==='auto'||READER==='phone');if(!usePhone&&READER==='phone')throw new Error('The phone reader is only in the Android app. Pick Gemini or Claude in Settings.');"
-                  "if(usePhone)return phone(d).then(function(t){return post('/mypicks/parse','text='+encodeURIComponent(t));}).then(function(j){return(!j.lines&&READER==='auto'&&HASKEY)?viaKey(d):j;});return viaKey(d);}"
-                  "f.onchange=async function(){var box=document.querySelector('textarea[name=picks]'),note='';for(var n=0;n<f.files.length;n++){m.textContent='Reading '+(n+1)+' of '+f.files.length+'...';"
-                  "try{var d=await small(f.files[n]);var j=await readOne(d);if(j.lines)box.value=(box.value?box.value+'\\n':'')+j.lines;"
-                  "if(!j.lines)note+=' Nothing readable in picture '+(n+1)+'; type its legs instead.';if(j.bad&&j.bad.length)note+=' Could not use: '+j.bad.join('; ')+'.';}"
-                  "catch(e){m.textContent=e.message||'Could not read that picture.';return;}}m.textContent='Done. Check the lines, then press Add slip.'+note;};})();</script>")
+                  "<input type='file' id='shots' accept='image/*' multiple> <span id='shotmsg' class='mut'></span>"
+                  "<details id='shotrawbox' style='display:none;margin-top:10px'><summary class='mut'>What the phone read (screenshot this if legs are missed)</summary>"
+                  "<pre id='shotraw' style='white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto'></pre></details></div>"
+                  + READER_JS.replace("__READER__", get_setting(c, "slip_reader", "auto")).replace("__HASKEY__", "true" if (get_setting(c, "claude_key") or get_setting(c, "gemini_key")) else "false"))
         return (learning + waiting + reader + "<div class='card' style='margin-top:14px'><h3>Add a slip</h3><form method='post' action='/mypicks/add'>"
                 "<input type='hidden' name='next' value='/mypicks'><div class='row'><div><label class='f'>Ticket number</label><input name='ticket' size='10'></div>"
                 "<div><label class='f'>Date (dd/mm)</label><input name='placed' size='6'></div></div>"
@@ -1152,7 +1232,7 @@ class App:
         except ValueError:
             bar = 0.0
         try:
-            days = max(1, min(60, int(one("days", "3"))))
+            days = max(1, min(400, int(one("days", "3"))))
         except ValueError:
             days = 3
         first = day
@@ -1162,26 +1242,27 @@ class App:
             f_, t_ = date.fromisoformat(one("from")), date.fromisoformat(one("to") or one("from"))
             if t_ < f_:
                 f_, t_ = t_, f_
-            first, last, picked = f_.isoformat(), min(t_, f_ + timedelta(days=60)).isoformat(), (f_.isoformat(), t_.isoformat())
+            first, last, picked = f_.isoformat(), t_.isoformat(), (f_.isoformat(), t_.isoformat())
         except ValueError:
-            if "days" not in q:      # no choice made: show the next three days that have games, even across a break
+            if "days" not in q:      # no choice made: every upcoming game, nothing cut off
                 upcoming = sorted({r["date"] for r in rows if r["date"] >= day})
-                last = max(last, upcoming[2] if len(upcoming) > 2 else (upcoming[-1] if upcoming else last))
+                last = upcoming[-1] if upcoming else last
         adj = learn.adjustments(c)
         own = {r["family"]: r for r in mypicks.market_stats(c)}
         fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
         d0 = date.fromisoformat(day)
         minq = f"&min={int(bar * 100)}" if bar else ""
         one_day = lambda off: (d0 + timedelta(days=off)).isoformat()
-        chips = ""
+        every = picked is None and "days" not in q
+        chips = f"<a class='chipb{' on' if every and not bar else ''}' href='/{('?min=' + str(int(bar * 100))) if bar else ''}'>All games</a>"
         for label, off in (("Today", 0), ("Tomorrow", 1), ((d0 + timedelta(days=2)).strftime("%a %d %b"), 2)):
             on = picked == (one_day(off), one_day(off))
             chips += f"<a class='chipb{' on' if on else ''}' href='/?from={one_day(off)}&to={one_day(off)}{minq}'>{label}</a>"
         for label, d in (("3 days", 3), ("7 days", 7)):
             on = picked is None and days == d and not bar and "days" in q
             chips += f"<a class='chipb{' on' if on else ''}' href='/?days={d}{minq}'>{label}</a>"
-        rng = f"from={first}&to={last}" if picked else f"days={days}"
-        chips += f"<a class='chipb{' on' if bar else ''}' href='/?{rng}&min=80'>Picks of 80%+</a>"
+        rng = f"from={first}&to={last}&" if picked else f"days={days}&" if "days" in q else ""
+        chips += f"<a class='chipb{' on' if bar else ''}' href='/?{rng}min=80'>Picks of 80%+</a>"
         rangeform = ("<form method='get' action='/' class='row' style='margin:10px 0;gap:8px;align-items:end'>"
                      f"<div><label class='f'>From</label><input type='date' name='from' value='{first}'></div>"
                      f"<div><label class='f'>To</label><input type='date' name='to' value='{last}'></div>"
@@ -1191,9 +1272,12 @@ class App:
                "Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, tied to the bookmaker's over/under 2.5 line when there is one. "
                "It cannot see line-ups, injuries or odds moves, which is where your own edge probably is: check those yourself.</p>"
                f"<div class='chips'>{chips}</div>{rangeform}")
-        shown = 0
+        cards, nopred, thin = [], 0, 0
         for r in rows:
             if not (first <= r["date"] <= last):
+                continue
+            if not enough_data(r):      # My model is for deciding: games with no price and no trustworthy model stay on the Football page only
+                thin += 1
                 continue
             groups = [dict(g, rows=[dict(x, p=learn.apply(x["p"], learn.kind_of(x["label"]), adj)) for x in g["rows"]]) for g in (r.get("breakdown") or [])] if adj else (r.get("breakdown") or [])
             if bar and not any(x["p"] >= bar for g in groups for x in g["rows"] if x["label"] not in ("Home win", "Away win")):
@@ -1218,11 +1302,15 @@ class App:
             lvl = (r.get("risk") or {}).get("level")
             if r.get("m_h") is None:
                 best_line += "<br><span style='color:var(--no);font-size:12px'>No bookmaker price yet: app estimate only, treat it as weaker</span>"
-            shown += 1
-            out += (f"<details class='mm'><summary><div class='mut' style='display:flex;justify-content:space-between;font-size:12px'><span>{escape(league_name(r['league']))}"
+            nopred += not groups
+            cards.append((country_of(r["league"]), f"<details class='mm'><summary><div class='mut' style='display:flex;justify-content:space-between;font-size:12px'><span>{escape(league_name(r['league']))}"
                     f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span><span>{escape(r['date'])} {escape(r['time'] or '')}</span></div>"
                     f"<div style='font-size:16px;font-weight:700;margin:6px 0 10px'>{escape(r['home'])}<br>{escape(r['away'])}</div>"
-                    f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:8px;font-size:13px'>{best_line}</div></summary>{body}</details>")
+                    f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:8px;font-size:13px'>{best_line}</div></summary>{body}</details>"))
+        shown = len(cards)
+        if shown:
+            out += counter_card(shown, len({c_ for c_, _ in cards}), (f" · {thin} more upcoming game{'s' if thin != 1 else ''} without enough data are on the Football page" if thin else ""))
+            out += country_groups(cards, lambda g: "".join(g))
         if not shown:
             out += "<div class='msg'>No match has a pick that reaches that chance in this period. Lower the bar, look further ahead, or press Refresh data.</div>"
         return out + "<p class='mut'>Chances are estimates, never guarantees. 1UP, win-either-half and both-halves chances are new estimates not yet backtested. A ticket with several picks wins only when every pick wins: see My picks for the real chance.</p>" + self._more_links()

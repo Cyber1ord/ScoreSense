@@ -137,3 +137,18 @@ def test_rows_use_the_over_under_line_for_goal_picks(conn):
     row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
     o15 = {o["label"]: o for o in row["mine"]}["Over 1.5 goals"]
     assert o15["src"] == "App + O/U line"
+
+
+def test_a_game_with_only_a_rating_still_gets_a_weak_result_line():
+    from scoresense import fixtures as fx
+    row = {"elo": {"h": 0.5, "d": 0.3, "a": 0.2}, "breakdown": []}
+    fx._rating_only_breakdown(row, 0.45)
+    res = row["breakdown"][0]["rows"]
+    assert row["breakdown"][0]["title"] == "Result" and res[0]["src"] == "Rating only (weak)"
+    assert {r["label"]: round(r["p"], 2) for r in res}["Home win"] == 0.5
+
+
+def test_thin_leagues_get_a_stronger_pull_towards_average_than_deep_ones():
+    from scoresense.fixtures import ridge_for
+    assert ridge_for(300) == 3.0 and ridge_for(999) == 3.0      # tuned on 2,382 real games from the extra leagues: log loss 1.0409 -> 1.0330
+    assert ridge_for(1000) == 1e-3 and ridge_for(5000) == 1e-3  # leagues with years of results keep the setting tuned on them
