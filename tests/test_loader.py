@@ -106,3 +106,41 @@ def test_openfootball_score_given_as_a_list_counts_as_played():
                         {"date": "2026-12-20", "team1": "E", "team2": "F"}]}
     out = parse_openfootball(json.dumps(data), "E0")
     assert [r["home"] for r in out] == ["E"]
+
+
+def test_long_site_names_match_the_short_names_learned_from_results_in_the_same_refresh():
+    """The first Refresh starts with an empty database: names must be matched against results saved moments earlier."""
+    import json
+    conn = fresh_conn()
+    teams = sorted({r["home"] for r in parse_results_csv(RESULTS, "E0", "2526")})
+    short = next(t for t in teams if t == "Man City") if "Man City" in teams else None
+    assert short, teams
+    of = {"matches": [{"date": "2099-01-10", "team1": "Manchester City FC", "team2": "Tottenham Hotspur FC"}]}
+
+    def fetch(url, headers=None):
+        return json.dumps(of) if "openfootball" in url or url.endswith(".json") else RESULTS
+    rep = refresh(conn, leagues=("E0",), seasons=("2526",), fetch=fetch,
+                  sources=[{"name": "o", "kind": "openfootball", "url": "https://x/openfootball/{season}/{code}.json"},
+                           {"name": "r", "kind": "results_csv", "url": "https://x/{season}/{league}.csv"}])
+    f = conn.execute("SELECT home, away FROM fixtures WHERE date='2099-01-10'").fetchone()
+    assert f["home"] == "Man City" and f["away"] == "Tottenham"
+    assert not rep.unknown_names
+
+
+def test_cup_teams_without_history_are_not_reported_as_unmatched():
+    import json
+    conn = fresh_conn()
+    rows = [{"date": "2099-01-10", "time": "18:45", "league": "OA:UEFA Europa League", "home": "Sturm Graz", "away": "Celje",
+             "odds_h": 2.0, "odds_d": 3.0, "odds_a": 3.5}]
+    from scoresense import loader
+    loader_run = loader.refresh  # the Odds API source is simulated through its module function
+    import scoresense.oddsapi as oa
+    orig = oa.run_oddsapi
+    oa.run_oddsapi = lambda conn_, fetch, today, url=None: (rows, "ok", [])
+    try:
+        rep = loader_run(conn, leagues=("E0",), seasons=("2526",), fetch=lambda u, headers=None: RESULTS,
+                         sources=[{"name": "r", "kind": "results_csv", "url": "https://x/{season}/{league}.csv"},
+                                  {"name": "a", "kind": "oddsapi", "url": "https://x"}])
+    finally:
+        oa.run_oddsapi = orig
+    assert "Sturm Graz" not in rep.unknown_names and "Celje" not in rep.unknown_names

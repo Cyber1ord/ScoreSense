@@ -188,11 +188,28 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     seasons = seasons or default_seasons(today)
     sources = sorted(sources if sources is not None else LEGACY_SOURCES, key=lambda s: KIND_ORDER.get(s["kind"], 9))
     report = RefreshReport()
-    known = {_clean(r[0]): r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")}
+    known, alias_clean = {}, {}
+
+    def reload_names():
+        """Names we hold from past results. Looked up again before every source: the first Refresh starts with none,
+        and the results downloaded a moment ago must already count for the fixtures that follow."""
+        known.clear(); alias_clean.clear()
+        known.update({_clean(r[0]): r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")})
+        alias_clean.update({_clean(r[0]): r[1] for r in conn.execute("SELECT alias, canonical FROM aliases")})
+
+    def canon_name(name):
+        n = canonical(conn, name)
+        c = _clean(n)
+        if c in known:
+            return known[c]
+        if c in alias_clean:                      # the alias list spells it without "FC", "&" and so on
+            return known.get(_clean(alias_clean[c]), alias_clean[c])
+        toks = set(c.split())
+        hits = [v for k, v in known.items() if k and set(k.split()) <= toks]   # "Brighton" inside "Brighton Hove Albion"
+        return hits[0] if len(hits) == 1 else n
 
     def canon(r):
-        r["home"], r["away"] = canonical(conn, r["home"]), canonical(conn, r["away"])
-        r["home"], r["away"] = known.get(_clean(r["home"]), r["home"]), known.get(_clean(r["away"]), r["away"])
+        r["home"], r["away"] = canon_name(r["home"]), canon_name(r["away"])
 
     def save(table: str, rows: list) -> int:
         added = 0
@@ -212,6 +229,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     fixtures = []
     for src in sources:
         errs = []
+        reload_names()
         try:
             if src["kind"] == "results_csv":
                 parsed = 0
@@ -295,6 +313,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     conn.commit()
 
     seen = {r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")}
-    names = {f["home"] for f in fixtures} | {f["away"] for f in fixtures}
+    modelled = [f for f in fixtures if not str(f["league"]).startswith("OA:")]   # cup games have no past results to match: expected
+    names = {f["home"] for f in modelled} | {f["away"] for f in modelled}
     report.unknown_names = sorted(names - seen)  # shown to the user to match by hand
     return report

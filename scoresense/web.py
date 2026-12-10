@@ -322,7 +322,10 @@ class App:
             for name, text in getattr(rep, "status", {}).items():
                 self._set_message(f"{name}: {text}")
             if rep.unknown_names:
-                self._set_message("Team names not matched with any past match: " + ", ".join(rep.unknown_names), True)
+                names = rep.unknown_names
+                more = f" and {len(names) - 8} more" if len(names) > 8 else ""
+                self._set_message(f"{len(names)} team name(s) could not be matched with past results (those games get no APP line): "
+                                  + ", ".join(names[:8]) + more + ". Fix them in Settings, team names to match.", True)
             for err in rep.errors:
                 self._set_message(err, True)
         except Exception as e:
