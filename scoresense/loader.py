@@ -106,7 +106,8 @@ def parse_results_csv(text: str, league: str, season: str) -> list:
                         hg=hg, ag=ag, odds_h=odds_h, odds_d=odds_d, odds_a=odds_a, odds_src=src,
                         shots_h=_count(row.get("HS")), shots_a=_count(row.get("AS")),
                         sot_h=_count(row.get("HST")), sot_a=_count(row.get("AST")),
-                        op_h=op_h, op_d=op_d, op_a=op_a, op_src=op_src))
+                        op_h=op_h, op_d=op_d, op_a=op_a, op_src=op_src,
+                        hthg=_count(row.get("HTHG")), htag=_count(row.get("HTAG"))))   # half-time goals
     return out
 
 
@@ -219,9 +220,9 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
             added += cur.rowcount
             if table == "matches" and not cur.rowcount:   # already stored: fill in the extra facts and the closing odds
                 conn.execute("UPDATE matches SET shots_h=?, shots_a=?, sot_h=?, sot_a=?, op_h=?, op_d=?, op_a=?, op_src=?, "
-                             "odds_h=?, odds_d=?, odds_a=?, odds_src=? WHERE date=? AND home=? AND away=?",
+                             "odds_h=?, odds_d=?, odds_a=?, odds_src=?, hthg=COALESCE(?, hthg), htag=COALESCE(?, htag) WHERE date=? AND home=? AND away=?",
                              (r["shots_h"], r["shots_a"], r["sot_h"], r["sot_a"], r["op_h"], r["op_d"], r["op_a"], r["op_src"],
-                              r["odds_h"], r["odds_d"], r["odds_a"], r["odds_src"], r["date"], r["home"], r["away"]))
+                              r["odds_h"], r["odds_d"], r["odds_a"], r["odds_src"], r.get("hthg"), r.get("htag"), r["date"], r["home"], r["away"]))
         report.rows_added += added
         conn.commit()   # never hold the database locked while the next download runs (slow phone data)
         return added

@@ -7,6 +7,7 @@ from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
 from scoresense import vitibet
 from scoresense.model import DixonColes, explain, markets
+from scoresense.outlook import half_share, ranked
 
 MODEL_VERSION = "dc-v2"   # v2: tuned fade speed, shots-on-target signal, exact-gradient fit
 
@@ -33,11 +34,14 @@ def fixture_rows(conn, today: str) -> list:
         recent[league] = pd.concat([h["home"], h["away"]]).value_counts().to_dict()
     tables = {lg: {t["team"]: t["pos"] for t in league_table(conn, lg, today)} for lg in models}
     rows = []
+    share = half_share(conn)
     for f in fixtures:
         row = {k: f[k] for k in ("date", "time", "league", "home", "away")}
         model = models[f["league"]]
-        mk = markets(model.score_grid(f["home"], f["away"])) if model else None
+        grid = model.score_grid(f["home"], f["away"]) if model else None
+        mk = markets(grid) if model else None
         row["markets"] = mk
+        row["outlook"] = ranked(grid, share) if model else None
         row["explain"] = explain(model, f["home"], f["away"]) if model else None
         row["recent_h"], row["recent_a"] = (recent.get(f["league"], {}).get(t, 0) for t in (f["home"], f["away"]))   # games in the last year
         row["rest_h"], row["rest_a"] = rest_days(conn, f["home"], f["date"]), rest_days(conn, f["away"], f["date"])

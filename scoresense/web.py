@@ -9,7 +9,7 @@ from scoresense.context import league_table, team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import bball, track, vitibet
+from scoresense import bball, outlook, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -297,6 +297,7 @@ class App:
         except Exception as e:  # show the problem on screen instead of dying silently
             rows = []
             self._set_message(f"Could not calculate predictions: {e}", True)
+        threading.Thread(target=self._measure_outlook, args=(day,), daemon=True).start()
         with self._lock:
             self._rows, self._rows_day, self._busy = rows, day, False
 
@@ -313,6 +314,17 @@ class App:
     def _set_message(self, text, error=False):
         with self._lock:
             self._message = (self._message or []) + [(text, error)]
+
+    def _measure_outlook(self, day):
+        """Check in the background how often past picks of each size came true (kept two weeks)."""
+        try:
+            c = self.conn()
+            try:
+                outlook.refresh_measure(c, day)
+            finally:
+                c.close()
+        except Exception:
+            pass
 
     def handle_refresh(self):
         with self._lock:
@@ -404,7 +416,7 @@ class App:
         agree_only = q.get("agree", [""])[0] == "1"
         sel = q.get("sel", [""])[0]
         tab = q.get("tab", ["pred"])[0]
-        tab = tab if tab in ("pred", "stats", "slip") else "pred"
+        tab = tab if tab in ("pred", "outlook", "stats", "slip") else "pred"
         pp, pdays = q.get("p", [""])[0], q.get("days", [""])[0].strip()
         pdays = pdays if pdays.isdigit() else ""
         range_mode = bool(pp or pdays)
@@ -452,13 +464,15 @@ class App:
         """The match pane: predictions, stats or slip tabs."""
         key = sel_key(r)
         tabs = "".join(f"<a class='tab{' on' if t == tab else ''}' href='{escape(base(sel=key, tab=t))}'>{name}</a>"
-                       for t, name in (("pred", "Predictions"), ("stats", "Stats"), ("slip", "Slip")))
+                       for t, name in (("pred", "Predictions"), ("outlook", "Outlook"), ("stats", "Stats"), ("slip", "Slip")))
         head = (f"<a class='back' href='{escape(base())}'>‹ Back to matches</a><h2 style='margin:0'>{escape(r['home'])} – {escape(r['away'])}</h2>"
                 f"<div class='mut'>{escape(league_name(r['league']))} · {escape(r['date'])} {escape(r['time'] or '')}</div><div class='tabs'>{tabs}</div>")
         if tab == "stats":
             return head + "".join(f"<h3>{escape(t)}</h3>" + profile_html(team_profile(c, t, day)) for t in (r["home"], r["away"]))
         if tab == "slip":
             return head + self._slip_card(c, here)
+        if tab == "outlook":
+            return head + self._outlook_card(c, r)
         mk, mm = r["markets"], mchances(r)
         cell = lambda v, top: f"<td class='{'top' if top else ''}'>{pct(v)}</td>"
         topm = max("hda", key=mm.get) if mm else None
@@ -495,6 +509,27 @@ class App:
             btns = "<p class='mut'>No bookmaker odds for this game yet, so it cannot go on a slip.</p>"
         return (head + "<div class='card'><table class='pt'><tr><th></th><th>MARKET</th><th>APP</th></tr>" + rows_html + "</table></div>"
                 + explain_html + "<div class='card'><div class='k'>Notes</div><p>" + " ".join(why) + f"</p></div><div class='btns'>{btns}</div>")
+
+    def _outlook_card(self, c, r):
+        """Most likely, second and third outcome in every market, with how often picks that size came true."""
+        if not r.get("outlook"):
+            return "<div class='msg'>No model for this competition, so there is no ranked outlook. Only the MARKET line is available.</div>"
+        measured = outlook.load_measure(c)
+        out = ["<p class='sub'>In each market: the most likely outcome, then the second and third. The label says how big the chance is; "
+               "the figure under it is how often picks that size really came true on past games.</p>"]
+        if r["unseen"]:
+            out.append("<div class='msg'>⚠ The model has not seen " + ", ".join(escape(t) for t in r["unseen"]) + ": treat these as rough.</div>")
+        for _, title, opts in r["outlook"]:
+            rows = ""
+            for i, (name, p) in enumerate(opts):
+                tag = outlook.band(p)
+                hr = outlook.hit_rate(measured, tag)
+                rows += (f"<tr><td>{('Most likely', 'Second', 'Third')[i]}</td><td class='{'top' if i == 0 else ''}'>{escape(name)}</td>"
+                         f"<td>{pct(p)}</td><td class='mut'>{tag}{(' · ' + hr) if hr else ''}</td></tr>")
+            out.append(f"<div class='card'><div class='k'>{escape(title)}</div><table class='pt'>{rows}</table></div>")
+        if not measured:
+            out.append("<p class='mut'>Hit-rate figures appear once the app has checked itself on past games (runs in the background after loading data).</p>")
+        return "".join(out)
 
     def _viti_card(self, c, r):
         """What Vitibet (a third opinion) says about this game, if it published a tip."""

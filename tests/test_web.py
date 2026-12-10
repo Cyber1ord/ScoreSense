@@ -483,3 +483,9 @@ def test_period_choices_work_on_matches_top_picks_and_slip(served):
     assert get(port, "/top?p=30")[0] == 200 and "1 month" in get(port, "/top?p=30")[1]
     body = get(port, "/slip?run=1&when=2&days=4&risk=safe&target=2")[1]
     assert "Next" in body and "4 days" not in "" and get(port, "/slip?run=1&days=-5&when=x")[0] == 200
+
+
+def test_outlook_tab_lists_ranked_outcomes(served):
+    _, port, _ = served
+    body = get(port, "/fixtures?d=2025-06-01&sel="+SEL+"&tab=outlook")[1]
+    assert "Most likely" in body and "Second" in body and "Goals 1.5" in body and "In each market" in body
