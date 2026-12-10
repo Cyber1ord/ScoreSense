@@ -12,7 +12,7 @@ BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL),
            ("The Odds API (games + odds, UEFA cups)", "oddsapi", "https://api.the-odds-api.com/v4"),
            ("Vitibet tips (third opinion)", "vitibet", "https://www.vitibet.com/index.php?clanek=quicktips&sekce=fotbal&lang=en"),
-           ("Basketball scores (NBA, WNBA, EuroLeague, EuroCup)", "basketball", "https://site.api.espn.com/apis/site/v2/sports/basketball")]
+           ("Basketball scores (NBA, WNBA, NCAA, EuroLeague, EuroCup)", "basketball", "https://site.api.espn.com/apis/site/v2/sports/basketball")]
 
 
 def seed_builtin(conn):

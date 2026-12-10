@@ -39,3 +39,25 @@ def test_save_is_idempotent_and_run_reports_per_league(tmp_path):
     bloader.save(c, rows); bloader.save(c, rows)
     assert c.execute("SELECT COUNT(*) FROM bb_games").fetchone()[0] == len(rows) == 4
     assert any("/teams/1/schedule?season=" in u for u in calls)
+
+
+def test_ncaa_scoreboard_days_and_parsing(tmp_path):
+    import json
+    from scoresense import bloader
+    from scoresense.db import connect, init_schema
+    day = {"events": [{"date": "2025-12-08T17:00Z", "status": {"type": {"completed": True}},
+                       "competitions": [{"competitors": [{"homeAway": "home", "score": "121", "team": {"displayName": "Kennesaw State Owls"}},
+                                                         {"homeAway": "away", "score": "66", "team": {"displayName": "Southern Wesleyan Warriors"}}]}]},
+                      {"date": "2025-12-08T19:00Z", "status": {"type": {"completed": False}},
+                       "competitions": [{"competitors": [{"homeAway": "home", "score": "0", "team": {"displayName": "A"}},
+                                                         {"homeAway": "away", "score": "0", "team": {"displayName": "B"}}]}]}]}
+    assert bloader.parse_scoreboard(day, "NCAA") == [{"date": "2025-12-08", "league": "NCAA", "home": "Kennesaw State Owls",
+                                                       "away": "Southern Wesleyan Warriors", "hp": 121, "ap": 66}]
+    days = bloader.ncaa_days("2026-12-10", {"2026-12-05"}, {"2026-12-04"}, max_days=500)
+    assert days[0] == "2026-12-09" and "2026-12-05" not in days and "2026-12-04" not in days and "2026-12-03" in days
+    assert all("2026-11-01" <= d or d <= "2026-04-10" for d in days)
+    c = connect(str(tmp_path / "n.db")); init_schema(c)
+    calls = []
+    fetch = lambda url, headers=None: (calls.append(url), json.dumps(day))[1]
+    rows, errs, left = bloader.run_ncaa(c, fetch, "2026-12-10", max_days=5)
+    assert len(calls) == 5 and errs == [] and left > 0

@@ -866,7 +866,7 @@ class App:
                + tile("APP v Vitibet (same games)", duel["model"], duel["n"], f" · Vitibet {duel['vitibet']}/{duel['n']}") + "</div>")
         flt = ("<form class='row' method='get'><select name='league' onchange='this.form.submit()'>" + opts + "</select> "
                f"<label class='mut'><input type='checkbox' name='model' value='1' onchange='this.form.submit()'{' checked' if only else ''}> only games with an APP line</label></form>")
-        return ("<h1><i>Basketball</i></h1><p class='sub'>APP = our points model, built from past scores (NBA, WNBA, EuroLeague, EuroCup). VITIBET = vitibet.com's tips. "
+        return ("<h1><i>Basketball</i></h1><p class='sub'>APP = our points model, built from past scores (NBA, WNBA, NCAA, EuroLeague, EuroCup). VITIBET = vitibet.com's tips. "
                 "Other leagues show Vitibet only. No bookmaker odds for basketball yet.</p>" + flt + rec + cards
                 + "<p class='mut'>A tip counts in the record only if it was saved before the game. Estimates, not guarantees.</p>")
 

@@ -50,6 +50,16 @@ def parse_espn(events, league):
     return out
 
 
+def parse_scoreboard(data, league):
+    """One day of the ESPN scoreboard (used for US college basketball, which has too many teams for per-team schedules)."""
+    evs = []
+    for e in data.get("events", []):
+        c = dict((e.get("competitions") or [{}])[0])
+        c["status"] = e.get("status") or c.get("status") or {}
+        evs.append({"date": e["date"], "competitions": [c]})
+    return parse_espn(evs, league)
+
+
 def parse_euro(data, league):
     out = []
     for g in data:
@@ -63,18 +73,69 @@ def parse_euro(data, league):
     return out
 
 
+NCAA_PATH = "mens-college-basketball"
+
+
+def ncaa_days(today, have, empty, max_days=60):
+    """The days still to download, newest first: this season and last (November to mid-April), skipping days already stored
+    or known to be empty. Yesterday and the day before are always read again (late scores)."""
+    t = datetime.strptime(today, "%Y-%m-%d").date()
+    y = t.year if t.month >= 8 else t.year - 1
+    wanted = []
+    for yr in (y, y - 1):
+        d, end = datetime(yr, 11, 1).date(), min(datetime(yr + 1, 4, 10).date(), t - timedelta(days=1))
+        while d <= end:
+            wanted.append(d)
+            d += timedelta(days=1)
+    wanted.sort(reverse=True)
+    todo = [d.isoformat() for d in wanted if (t - d).days <= 2 or (d.isoformat() not in have and d.isoformat() not in empty)]
+    return todo[:max_days]
+
+
+def run_ncaa(conn, fetch, today, max_days=60):
+    """US college games, read one day at a time. At most `max_days` new days per Refresh so a first load stays quick;
+    the rest arrive on the next Refreshes."""
+    have = {r[0] for r in conn.execute("SELECT DISTINCT date FROM bb_games WHERE league='NCAA'")}
+    row = conn.execute("SELECT value FROM settings WHERE key='ncaa_empty'").fetchone()
+    empty = set(row[0].split(",")) if row and row[0] else set()
+    rows, errs, got_days = [], [], 0
+    for day in ncaa_days(today, have, empty, max_days):
+        try:
+            part = parse_scoreboard(json.loads(fetch(f"{ESPN}/{NCAA_PATH}/scoreboard?dates={day.replace('-', '')}&groups=50&limit=400", headers=UA)), "NCAA")
+        except Exception as err:
+            errs.append(f"NCAA {day}: {err}")
+            if len(errs) >= 3:
+                break
+            continue
+        got_days += 1
+        rows += part
+        if not part and day < today:
+            empty.add(day)
+    conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('ncaa_empty', ?)", (",".join(sorted(empty)),))
+    conn.commit()
+    left = max(0, len(ncaa_days(today, have | {r["date"] for r in rows}, empty, 10 ** 6)) - 2)
+    return rows, errs, left
+
+
 def _season_years(today, n):
     y = int(today[:4]) if int(today[5:7]) >= 8 else int(today[:4]) - 1   # a season starts in autumn
     return [y - i for i in range(n)]
 
 
-def run_bball(conn, fetch, today, seasons=2, leagues=("NBA", "WNBA", "EuroLeague", "EuroCup")):
+def run_bball(conn, fetch, today, seasons=2, leagues=("NBA", "WNBA", "EuroLeague", "EuroCup", "NCAA")):
     """Download past games. Returns (rows, status, errors); the caller saves them."""
     rows, errs, parts = [], [], []
     for lg in leagues:
         got = 0
         try:
-            if lg in ESPN_LEAGUES:
+            if lg == "NCAA":
+                part, errs2, left = run_ncaa(conn, fetch, today)
+                rows += part
+                got += len(part)
+                errs += errs2
+                if left:
+                    lg = f"NCAA (more days load on the next Refresh)"
+            elif lg in ESPN_LEAGUES:
                 sport = ESPN_LEAGUES[lg]
                 teams = json.loads(fetch(f"{ESPN}/{sport}/teams?limit=50", headers=UA))["sports"][0]["leagues"][0]["teams"]
                 seen = set()

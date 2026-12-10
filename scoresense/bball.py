@@ -133,7 +133,8 @@ CREATE TABLE IF NOT EXISTS bb_pred (
 );
 """
 # (half-life in days, ridge) tuned per competition on past seasons, see "How it works"
-FAMILY_PARAMS = {"NBA": (60.0, 2.0), "WNBA": (90.0, 0.3), "EuroLeague": (600.0, 8.0), "EuroCup": (600.0, 8.0)}
+FAMILY_PARAMS = {"NBA": (60.0, 2.0), "WNBA": (90.0, 0.3), "EuroLeague": (600.0, 8.0), "EuroCup": (600.0, 8.0),
+                 "NCAA": (600.0, 0.2)}   # NCAA: tuned on 5,400 walk-forward games, 72% right, margin error 10.1
 SITE_ALIASES = {"lyon villeurbanne": "LDLC ASVEL Villeurbanne", "olimpia milano": "Armani Olimpia Milan"}
 
 
