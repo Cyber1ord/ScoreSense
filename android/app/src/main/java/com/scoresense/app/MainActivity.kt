@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Base64
+import android.webkit.JavascriptInterface
 import android.os.Looper
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -14,6 +17,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import com.chaquo.python.Python
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import org.json.JSONObject
 import com.chaquo.python.android.AndroidPlatform
 
 class MainActivity : ComponentActivity() {
@@ -25,6 +32,25 @@ class MainActivity : ComponentActivity() {
     private val picker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         fileCallback?.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())   // pictures chosen in a page's file box (slip screenshots)
         fileCallback = null
+    }
+
+    /** Reads text from a picture on the phone (page calls AndroidOCR.read(id, dataUrl); the answer goes to window.__ocrDone). */
+    inner class OcrBridge {
+        @JavascriptInterface
+        fun read(id: String, dataUrl: String) {
+            val reply = { text: String, err: String? ->
+                runOnUiThread { web.evaluateJavascript("window.__ocrDone(${JSONObject.quote(id)},${JSONObject.quote(text)},${if (err == null) "null" else JSONObject.quote(err)})", null) }
+            }
+            try {
+                val bytes = Base64.decode(dataUrl.substringAfter(","), Base64.DEFAULT)
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return reply("", "That picture could not be opened.")
+                TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(InputImage.fromBitmap(bmp, 0))
+                    .addOnSuccessListener { reply(it.text, null) }
+                    .addOnFailureListener { reply("", "The phone could not read that picture. Pick Claude in Settings, or type the legs.") }
+            } catch (e: Exception) {
+                reply("", "The phone could not read that picture.")
+            }
+        }
     }
 
     private fun leave() {   // closing screen, then close
@@ -49,6 +75,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         web.settings.domStorageEnabled = true
+        web.addJavascriptInterface(OcrBridge(), "AndroidOCR")
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                 fileCallback?.onReceiveValue(null)

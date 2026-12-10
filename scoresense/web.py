@@ -10,7 +10,7 @@ from scoresense.context import league_table, team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import bball, feedback, fpl, learn, mymodel, mypicks, outlook, slipread, track, vitibet
+from scoresense import bball, feedback, fpl, learn, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -774,6 +774,11 @@ class App:
                    + "<form method='post' action='/setting' class='row'><input name='oddsapi_key' placeholder='paste key here' style='width:320px'>"
                    "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         ck = get_setting(c, "claude_key")
+        rd = get_setting(c, "slip_reader", "auto")
+        ropts = "".join(f"<option value='{v}'{' selected' if v == rd else ''}>{t}</option>" for v, t in (("auto", "Automatic (phone reader if this phone has one, else Claude)"), ("phone", "Phone reader only (free, offline)"), ("claude", "Claude only (needs the key below)")))
+        readercard = ("<div class='card'><h3>Slip screenshot reader</h3><p class='mut'>The phone reader runs on this phone and costs nothing, but it can misread, so check every line. "
+                      "Claude reads more accurately.</p><form method='post' action='/setting' class='row'>"
+                      f"<select name='slip_reader'>{ropts}</select><button class='go'>Save</button></form></div><div style='height:14px'></div>")
         claudecard = ("<div class='card'><h3>Claude key (reads slip screenshots)</h3><p class='mut'>Optional. With your own key from console.anthropic.com the app can read a "
                       "screenshot of a slip into picks, which you check before they are saved. It costs a little per picture and needs internet. The picture is sent only when you press the button.</p>"
                       + (f"<p>Key saved (ends …{escape(ck[-4:])}).</p>" if ck else "<p class='mut'>No key saved yet.</p>")
@@ -798,7 +803,7 @@ class App:
                + "".join(f"<div class='pick'><span>{escape(a['alias'])}</span><span class='mut'>→ {escape(a['canonical'])}</span></div>" for a in aliases)
                + "</div>")
         return ("<h1><i>Settings</i></h1><p class='sub'>Where the data comes from. Nothing is downloaded until you press Refresh data.</p>"
-                f"{keycard}{claudecard}{cards}{add}<div style='height:14px'></div>{fix}")
+                f"{keycard}{readercard}{claudecard}{cards}{add}<div style='height:14px'></div>{fix}")
 
     def handle_post(self, path, form):
         """Settings actions. Returns where to go next. Problems are shown as a message, never raised."""
@@ -829,6 +834,8 @@ class App:
                 if "oddsapi_key" in form:
                     set_setting(c, "oddsapi_key", one("oddsapi_key").strip())
                     self._set_message("API key saved. Press Refresh data to load games and odds.")
+                if one("slip_reader") in ("auto", "phone", "claude"):
+                    set_setting(c, "slip_reader", one("slip_reader"))
                 if "claude_key" in form:
                     set_setting(c, "claude_key", one("claude_key").strip())
                     self._set_message("Claude key saved. You can now read slip screenshots in My picks.")
@@ -855,6 +862,11 @@ class App:
         if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt and "\n" not in nxt and "\r" not in nxt:
             return nxt   # back to the page the person was on
         return "/slip" if path.startswith("/slip") else "/mypicks" if path.startswith("/mypicks") else "/settings"
+
+    def handle_parse(self, form):
+        """Turns text found by the phone's own reader into pick lines."""
+        lines, bad = slipocr.parse((form.get("text") or [""])[0][:20000])
+        return 200, {"lines": lines, "bad": bad}
 
     def handle_read(self, form):
         """Reads one screenshot with Claude. Returns (http status, dict). The key never leaves this machine except to the Claude API."""
@@ -1040,18 +1052,22 @@ class App:
                       f"{escape(r['pick'])} @ {r['odds']:.2f}</span></span><span>{btns}</span></div>")
         waiting = f"<div class='card' style='margin-top:14px'><h3>Waiting for a result</h3>{lines}</div>" if lines else ""
         learning = self._learning_card(c)
-        reader = ("<div class='card' style='margin-top:14px'><h3>Read from a screenshot</h3><p class='mut'>Choose pictures of a slip. Claude reads the legs into the box below "
-                  "and you check them before pressing Add slip. Needs your Claude key (Settings).</p>"
+        reader = ("<div class='card' style='margin-top:14px'><h3>Read from a screenshot</h3><p class='mut'>Choose pictures of a slip. The app reads the legs into the box below "
+                  "and you check them before pressing Add slip. Pick the reader in Settings.</p>"
                   "<input type='file' id='shots' accept='image/*' multiple> <span id='shotmsg' class='mut'></span></div>"
-                  "<script>(function(){var f=document.getElementById('shots'),m=document.getElementById('shotmsg');if(!f)return;"
+                  "<script>(function(){var READER='" + get_setting(c, "slip_reader", "auto") + "';var f=document.getElementById('shots'),m=document.getElementById('shotmsg');if(!f)return;"
+                  "var pend={};window.__ocrDone=function(id,text,err){var p=pend[id];if(p){delete pend[id];err?p.no(new Error(err)):p.ok(text);}};"
+                  "function post(path,body){return fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error);return j;});});}"
                   "function small(file){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){var i=new Image();i.onload=function(){"
                   "var k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;"
                   "c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',0.85));};i.onerror=no;i.src=r.result;};r.onerror=no;r.readAsDataURL(file);});}"
-                  "f.onchange=async function(){var box=document.querySelector('textarea[name=picks]');for(var n=0;n<f.files.length;n++){m.textContent='Reading '+(n+1)+' of '+f.files.length+'...';"
-                  "try{var d=await small(f.files[n]);var r=await fetch('/mypicks/read',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'img='+encodeURIComponent(d)});"
-                  "var j=await r.json();if(!r.ok){m.textContent=j.error;return;}box.value=(box.value?box.value+'\\n':'')+j.lines;"
-                  "if(j.bad&&j.bad.length){m.textContent='Could not use: '+j.bad.join('; ');}}catch(e){m.textContent='Could not read that picture.';return;}}"
-                  "if(!m.textContent.startsWith('Could'))m.textContent='Done. Check the lines, then press Add slip.';};})();</script>")
+                  "function phone(d){return new Promise(function(ok,no){var id=String(Date.now()+Math.random());pend[id]={ok:ok,no:no};window.AndroidOCR.read(id,d);});}"
+                  "function readOne(d){var usePhone=window.AndroidOCR&&READER!=='claude';if(!usePhone&&READER==='phone')throw new Error('The phone reader is only in the Android app. Pick Claude in Settings.');"
+                  "if(usePhone)return phone(d).then(function(t){return post('/mypicks/parse','text='+encodeURIComponent(t));});return post('/mypicks/read','img='+encodeURIComponent(d));}"
+                  "f.onchange=async function(){var box=document.querySelector('textarea[name=picks]'),note='';for(var n=0;n<f.files.length;n++){m.textContent='Reading '+(n+1)+' of '+f.files.length+'...';"
+                  "try{var d=await small(f.files[n]);var j=await readOne(d);if(j.lines)box.value=(box.value?box.value+'\\n':'')+j.lines;"
+                  "if(!j.lines)note+=' Nothing readable in picture '+(n+1)+'; type its legs instead.';if(j.bad&&j.bad.length)note+=' Could not use: '+j.bad.join('; ')+'.';}"
+                  "catch(e){m.textContent=e.message||'Could not read that picture.';return;}}m.textContent='Done. Check the lines, then press Add slip.'+note;};})();</script>")
         return (learning + waiting + reader + "<div class='card' style='margin-top:14px'><h3>Add a slip</h3><form method='post' action='/mypicks/add'>"
                 "<input type='hidden' name='next' value='/mypicks'><div class='row'><div><label class='f'>Ticket number</label><input name='ticket' size='10'></div>"
                 "<div><label class='f'>Date (dd/mm)</label><input name='placed' size='6'></div></div>"
@@ -1346,6 +1362,9 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
         path = urlparse(self.path).path
+        if path == "/mypicks/parse":
+            status, payload = self.app.handle_parse(parse_qs(self._body))
+            return self._send(status, "application/json", json.dumps(payload))
         if path == "/mypicks/read":
             status, payload = self.app.handle_read(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))

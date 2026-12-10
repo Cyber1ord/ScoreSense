@@ -696,3 +696,20 @@ def test_learning_table_shows_percentages_once_legs_are_graded(served):
     c.commit(); c.close()
     body = get(port, "/mypicks")[1]
     assert "<td>Match goals</td><td>30</td><td>80%</td><td>90%</td><td>moved +5 points</td>" in body
+
+
+def test_ocr_text_from_the_phone_is_turned_into_lines(served):
+    import json
+    _, port, _ = served
+    status, body = post_json_form(port, "/mypicks/parse", {"text": "Benfica\nFamalicao\nWin with 1UP\nHome\n1.03"})
+    assert status == 200 and json.loads(body)["lines"] == "Benfica v Famalicao | Win with 1UP | Home | 1.03"
+    assert json.loads(post_json_form(port, "/mypicks/parse", {"text": "nothing useful"})[1])["lines"] == ""
+
+
+def test_reader_choice_is_saved_and_tells_the_page_which_reader_to_use(served):
+    _, port, _ = served
+    assert "READER='auto'" in get(port, "/mypicks")[1]
+    post_form(port, "/setting", {"slip_reader": "claude"})
+    assert "READER='claude'" in get(port, "/mypicks")[1]
+    post_form(port, "/setting", {"slip_reader": "junk"})
+    assert "READER='claude'" in get(port, "/mypicks")[1]
