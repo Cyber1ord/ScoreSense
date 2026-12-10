@@ -529,3 +529,15 @@ def test_risk_pill_report_page_and_csv(served):
     assert status == 200 and "Performance" in body and "Print" in body
     status, body, h = get(port, "/report.csv")
     assert status == 200 and body.startswith("date,league,home,away,score")
+
+
+def test_report_shows_calibration_cards(served):
+    app, port, _ = served
+    from scoresense.db import connect
+    c = connect(app.db_path)
+    c.execute("INSERT INTO matches(date,league,season,home,away,hg,ag) VALUES ('2025-05-01','E0','s','Zed','Yak',3,1)")
+    c.execute("INSERT INTO predictions VALUES ('t','2025-05-01','E0','Zed','Yak',0.55,0.25,0.20,'dc-v2')")
+    c.commit(); c.close()
+    body = get(port, "/report")[1]
+    assert "Size of the misses" in body and "Did the chances come true?" in body and "Brier" in body
+    assert "Tracking has started" in body            # no goals grid saved for that game yet

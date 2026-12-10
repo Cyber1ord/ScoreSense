@@ -80,6 +80,7 @@ def fixture_rows(conn, today: str) -> list:
         if mk and not row["unseen"]:  # never record a guess about an unknown team as a real prediction
             _save_prediction_once(conn, row)
             feedback.save_market(conn, row)
+            feedback.save_goals(conn, row, grid)
         rows.append(row)
     conn.commit()
     return rows

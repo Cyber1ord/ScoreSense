@@ -1001,6 +1001,7 @@ class App:
             if rk:
                 body += ("<div class='card'><h3>APP's top pick by risk level</h3><table class='pt'><tr><th>Risk</th><th>Right</th><th>%</th></tr>" + rk +
                          "</table><p class='mut'>If the risk labels work, Low should do better than High.</p></div>")
+        body += self._calibration_cards(c)
         a, m_, d = sm["app"], sm["market"], sm["differ"]
         body += (f"<div class='card'><h3>Games on your slips</h3><p>APP {a[0]}/{a[1]} · MARKET {m_[0]}/{m_[1]}. When they disagreed ({d[2]} games): APP right {d[0]}, MARKET right {d[1]}.</p></div>")
         if meas:
@@ -1014,6 +1015,40 @@ class App:
             body += ("<div class='card'><h3>Self-check history</h3><table class='pt'><tr><th>Date</th><th>Games</th><th>APP</th><th>MARKET</th><th>Fade days</th><th>Note</th></tr>"
                      + trs + "</table><p class='mut'>Weekly check. Once a month the app replays recent games at different fade speeds and switches only for a clear gain.</p></div>")
         return head + body + self._viti_results(c) + "<p class='mut'>Estimates, not guarantees. Adults 18+. Please gamble responsibly.</p>"
+
+    def _calibration_cards(self, c):
+        """Honesty checks: do 60% chances happen about 60% of the time, how big are the misses, and how do the goals markets do."""
+        cal = feedback.calibration(c)
+        if not cal["n"]:
+            return ""
+        f3 = lambda a: "-" if a is None else f"{a:.3f}"
+        pc = lambda a: f"{a * 100:.0f}%"
+        rows = [("APP", cal["app"])]
+        if cal["market"]:
+            rows += [("MARKET", cal["market"]), ("APP (same games)", cal["app_same"])]
+        trs = "".join(f"<tr><td style='text-align:left'>{k}</td><td>{v['n']}</td><td>{f3(v['brier'])}</td><td>{f3(v['rps'])}</td><td>{f3(v['ll'])}</td></tr>" for k, v in rows)
+        out = ("<div class='card'><h3>Size of the misses (lower is better)</h3><table class='pt'><tr><th style='text-align:left'></th><th>Games</th><th>Brier</th><th>RPS</th><th>Penalty</th></tr>"
+               + trs + "</table><p class='mut'>Brier: squared miss over home / draw / away. RPS: same, but a miss by a whole result counts more than a miss by one step. "
+               "Penalty: the log-loss used everywhere else.</p></div>")
+        bt = "".join(f"<tr><td>{pc(b['lo'])} to {pc(b['hi'])}</td><td>{b['n']}</td><td>{pc(b['said'])}</td><td>{pc(b['was'])}</td></tr>" for b in cal["bins"])
+        out += ("<div class='card'><h3>Did the chances come true?</h3><table class='pt'><tr><th>APP said</th><th>Times</th><th>Average said</th><th>Happened</th></tr>" + bt +
+                "</table><p class='mut'>Every home, draw and away chance counted. If the last two columns match, the chances are honest; if Happened is lower, the app is overconfident. "
+                "Small samples wobble, so judge it once a few hundred games are in.</p></div>")
+        if len(cal["leagues"]) > 1:
+            lt = "".join(f"<tr><td style='text-align:left'>{escape(league_name(k))}</td><td>{v['n']}</td><td>{f3(v['brier'])}</td><td>{f3(v['rps'])}</td><td>{f3(v['ll'])}</td></tr>"
+                         for k, v in sorted(cal["leagues"].items(), key=lambda kv: -kv[1]["n"]))
+            out += "<div class='card'><h3>By league</h3><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>Brier</th><th>RPS</th><th>Penalty</th></tr>" + lt + "</table></div>"
+        g = cal["goals"]
+        if g:
+            out += (f"<div class='card'><h3>Goals markets ({g['n']} games)</h3><table class='pt'><tr><th style='text-align:left'>Check</th><th>Result</th></tr>"
+                    f"<tr><td style='text-align:left'>Over/under 2.5 called right</td><td>{pc(g['o25_hit'])} (Brier {f3(g['o25_brier'])})</td></tr>"
+                    f"<tr><td style='text-align:left'>Both teams to score called right</td><td>{pc(g['btts_hit'])} (Brier {f3(g['btts_brier'])})</td></tr>"
+                    f"<tr><td style='text-align:left'>Total goals: average miss</td><td>{g['mae']:.2f} goals</td></tr>"
+                    f"<tr><td style='text-align:left'>Exact score: top pick / in top 3</td><td>{pc(g['top1'])} / {pc(g['top3'])}</td></tr></table>"
+                    "<p class='mut'>For scale, guessing 50/50 scores a Brier of 0.250.</p></div>")
+        else:
+            out += "<div class='card'><h3>Goals markets</h3><p class='mut'>Tracking has started. Over/under, both-teams-to-score and correct-score results appear after the next games are played and you press Refresh data.</p></div>"
+        return out
 
     def _phow(self, c, rows, day, q):
         return ("<h1>How it <i>works</i></h1>"
@@ -1039,6 +1074,9 @@ class App:
                 "<div class='card'><h3>Ranked outcomes</h3><p>The Outlook tab on a match lists the most likely, second and third outcome in each market. "
                 "The strength label comes from how often picks of that size really came true when the model replayed the last 150 days; "
                 "the first-half and second-half lines use the share of goals scored before half-time in your loaded data (45% until enough half-time scores are stored).</p></div>"
+                "<div class='card'><h3>Checking the chances are honest</h3><p>The <a href='/report'>Report</a> page grades every saved prediction three ways: "
+                "how big the misses were (Brier and ranked probability score), whether 60% chances happen about 60% of the time, and how the goals markets "
+                "(over 2.5, both teams to score, total goals, exact score) are doing. It only uses predictions saved before kick-off.</p></div>"
                 "<div class='card'><h3>What it does not know</h3><p>Injuries, line-ups, suspensions, weather and motivation. Bookmakers price those in; the model cannot.</p></div>"
                 "<div class='card'><h3>Track record</h3><p>Every match you put on My slip is remembered with both lines and graded on the <a href='/results'>Results</a> page, "
                 "so you can judge APP against MARKET with your own games.</p></div>"

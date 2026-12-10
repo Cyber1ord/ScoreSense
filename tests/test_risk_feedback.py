@@ -58,3 +58,25 @@ def test_retune_keeps_default_without_clear_evidence(tmp_path):
     assert hl == feedback.half_life(c) and ("kept" in note or "changed" in note)
     c.execute("INSERT OR REPLACE INTO settings VALUES ('dc_half_life','333')")
     assert feedback.half_life(c) == 333.0
+
+
+def test_calibration_scores_bins_and_goals(tmp_path):
+    c = _db(tmp_path)
+    c.execute("INSERT INTO matches(date,league,season,home,away,hg,ag) VALUES ('2026-12-01','E0','s','A','B',2,1)")
+    c.execute("INSERT INTO predictions VALUES ('t','2026-12-01','E0','A','B',0.5,0.3,0.2,'dc-v2')")
+    c.execute("INSERT INTO pred_market VALUES ('2026-12-01','A','B',0.6,0.25,0.15,'Low',1)")
+    g = np.zeros((6, 6)); g[2, 1] = 0.5; g[0, 0] = 0.3; g[1, 0] = 0.2
+    feedback.save_goals(c, {"date": "2026-12-01", "home": "A", "away": "B"}, g)
+    c.commit()
+    cal = feedback.calibration(c)
+    # home win happened: Brier = (0.5-1)^2 + 0.3^2 + 0.2^2 = 0.38; RPS = 0.5*((0.5-1)^2 + (0.8-1)^2) = 0.145
+    assert abs(cal["app"]["brier"] - 0.38) < 1e-9 and abs(cal["app"]["rps"] - 0.145) < 1e-9
+    assert cal["market"]["n"] == 1 and cal["market"]["brier"] < cal["app_same"]["brier"]
+    assert sum(b["n"] for b in cal["bins"]) == 3 and "E0" in cal["leagues"]
+    gl = cal["goals"]                                  # 2-1 happened: over 2.5 yes, both scored yes, 2-1 was the top scoreline
+    assert gl["top1"] == 1.0 and gl["top3"] == 1.0 and abs(gl["o25_brier"] - 0.25) < 1e-9 and gl["btts_hit"] == 1.0
+    assert abs(gl["mae"] - 1.3) < 1e-9                 # expected 1.2 + 0.5 goals, 3 scored
+    feedback.save_goals(c, {"date": "2026-12-01", "home": "A", "away": "B"}, g)   # saved once only
+    assert c.execute("SELECT COUNT(*) FROM pred_goals").fetchone()[0] == 1
+    e = connect(str(tmp_path / "empty.db")); init_schema(e)
+    assert feedback.calibration(e)["n"] == 0 and feedback.calibration(e)["goals"] is None

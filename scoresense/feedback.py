@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS pred_market (
     date TEXT, home TEXT, away TEXT, m_h REAL, m_d REAL, m_a REAL, risk_level TEXT, risk_score INTEGER,
     UNIQUE(date, home, away)
 );
+CREATE TABLE IF NOT EXISTS pred_goals (
+    date TEXT, home TEXT, away TEXT, over25 REAL, btts REAL, eh REAL, ea REAL, top_scores TEXT,
+    UNIQUE(date, home, away)
+);
 CREATE TABLE IF NOT EXISTS perf_log (
     made_at TEXT, n INTEGER, app_ll REAL, market_ll REAL, app_hit REAL, market_hit REAL, half_life REAL, note TEXT
 );
@@ -36,6 +40,20 @@ def save_market(conn, row):
     conn.execute("INSERT OR IGNORE INTO pred_market VALUES (?,?,?,?,?,?,?,?)",
                  (row["date"], row["home"], row["away"], row.get("m_h"), row.get("m_d"), row.get("m_a"),
                   (row.get("risk") or {}).get("level"), (row.get("risk") or {}).get("score")))
+
+
+def save_goals(conn, row, grid):
+    """Keep the goals-side prediction too (over 2.5, both score, expected goals, five likeliest scores) so it can be graded."""
+    if grid is None:
+        return
+    g = np.asarray(grid)
+    n = g.shape[0]
+    idx = np.add.outer(np.arange(n), np.arange(g.shape[1]))
+    top = sorted(((g[i, j], i, j) for i in range(n) for j in range(g.shape[1])), reverse=True)[:5]
+    eh = float((g.sum(axis=1) * np.arange(n)).sum()); ea = float((g.sum(axis=0) * np.arange(g.shape[1])).sum())
+    conn.execute("INSERT OR IGNORE INTO pred_goals VALUES (?,?,?,?,?,?,?,?)",
+                 (row["date"], row["home"], row["away"], float(g[idx >= 3].sum()), float(g[1:, 1:].sum()), eh, ea,
+                  "|".join(f"{i}-{j}:{p:.4f}" for p, i, j in top)))
 
 
 def graded_predictions(conn):
@@ -130,3 +148,59 @@ def self_check(conn, today, every_days=7, tune_every_days=28):
 
 def history(conn, limit=12):
     return conn.execute("SELECT * FROM perf_log ORDER BY made_at DESC LIMIT ?", (limit,)).fetchall()
+
+
+def _scores(p, res):
+    """Penalties for one 1X2 forecast: Brier (sum of squared misses) and ranked probability score (H, D, A are in order)."""
+    o = [1.0 if k == res else 0.0 for k in range(3)]
+    brier = sum((p[k] - o[k]) ** 2 for k in range(3))
+    rps = 0.5 * ((p[0] - o[0]) ** 2 + (p[0] + p[1] - o[0] - o[1]) ** 2)
+    return brier, rps, _ll(p, res)
+
+
+def _avg(rows):
+    return {"n": len(rows), "brier": float(np.mean([r[0] for r in rows])), "rps": float(np.mean([r[1] for r in rows])),
+            "ll": float(np.mean([r[2] for r in rows]))} if rows else None
+
+
+def calibration(conn, bins=5):
+    """How honest the saved chances were. 1X2: Brier, RPS, log loss for APP and MARKET (same games), a reliability table
+    (when we said x%, how often did it happen) and a split by league. Goals: over 2.5, both score, total-goals error, top scorelines."""
+    items = graded_predictions(conn)
+    out = {"n": len(items), "app": None, "market": None, "app_same": None, "bins": [], "leagues": {}, "goals": None}
+    if not items:
+        return out
+    P = lambda t: (t["p_h"], t["p_d"], t["p_a"])
+    out["app"] = _avg([_scores(P(t), t["res"]) for t in items])
+    both = [t for t in items if t["m_h"] is not None]
+    if both:
+        out["market"] = _avg([_scores((t["m_h"], t["m_d"], t["m_a"]), t["res"]) for t in both])
+        out["app_same"] = _avg([_scores(P(t), t["res"]) for t in both])
+    edges = [i / bins for i in range(bins + 1)]
+    acc = [[0, 0.0, 0] for _ in range(bins)]         # count, sum of chances said, times it happened
+    for t in items:
+        for k, pk in enumerate(P(t)):
+            b = min(int(pk * bins), bins - 1)
+            acc[b][0] += 1; acc[b][1] += pk; acc[b][2] += int(t["res"] == k)
+    out["bins"] = [{"lo": edges[i], "hi": edges[i + 1], "n": n, "said": s / n, "was": h / n} for i, (n, s, h) in enumerate(acc) if n]
+    by = {}
+    for t in items:
+        by.setdefault(t["league"], []).append(t)
+    for lg, ts in by.items():
+        out["leagues"][lg] = _avg([_scores(P(t), t["res"]) for t in ts])
+    gs = conn.execute("SELECT g.*, x.hg, x.ag FROM pred_goals g JOIN matches x ON x.home=g.home AND x.away=g.away "
+                      "AND x.date BETWEEN date(g.date,'-1 day') AND date(g.date,'+1 day') WHERE x.hg IS NOT NULL").fetchall()
+    if gs:
+        o25 = [(r["over25"], int(r["hg"] + r["ag"] >= 3)) for r in gs]
+        bt = [(r["btts"], int(r["hg"] > 0 and r["ag"] > 0)) for r in gs]
+        top1 = top3 = 0
+        for r in gs:
+            sc = [x.split(":")[0] for x in r["top_scores"].split("|")]
+            actual = f"{r['hg']}-{r['ag']}"
+            top1 += sc[0] == actual; top3 += actual in sc[:3]
+        out["goals"] = {"n": len(gs),
+                        "o25_brier": float(np.mean([(p - y) ** 2 for p, y in o25])), "o25_hit": float(np.mean([(p >= .5) == bool(y) for p, y in o25])),
+                        "btts_brier": float(np.mean([(p - y) ** 2 for p, y in bt])), "btts_hit": float(np.mean([(p >= .5) == bool(y) for p, y in bt])),
+                        "mae": float(np.mean([abs(r["eh"] + r["ea"] - r["hg"] - r["ag"]) for r in gs])),
+                        "top1": top1 / len(gs), "top3": top3 / len(gs)}
+    return out
