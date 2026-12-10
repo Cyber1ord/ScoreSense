@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import vitibet
+from scoresense import elo as elomod, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share, ranked
 
@@ -35,12 +35,22 @@ def fixture_rows(conn, today: str) -> list:
     tables = {lg: {t["team"]: t["pos"] for t in league_table(conn, lg, today)} for lg in models}
     rows = []
     share = half_share(conn)
+    elo_state = None   # club Elo ratings, built only if a game has no model (European cup nights)
     for f in fixtures:
         row = {k: f[k] for k in ("date", "time", "league", "home", "away")}
         model = models[f["league"]]
         grid = model.score_grid(f["home"], f["away"]) if model else None
         mk = markets(grid) if model else None
         row["markets"] = mk
+        row["elo"] = None
+        if mk is None:
+            if elo_state is None:
+                elo_state = elomod.ratings(conn, today)
+            rat, names = elo_state
+            eh, ea = names.canon(f["home"]), names.canon(f["away"])
+            if eh in rat and ea in rat:
+                ph, pdr, pa = elomod.outcome_probs(rat[eh], rat[ea])
+                row["elo"] = {"h": ph, "d": pdr, "a": pa}
         row["outlook"] = ranked(grid, share) if model else None
         row["explain"] = explain(model, f["home"], f["away"]) if model else None
         row["recent_h"], row["recent_a"] = (recent.get(f["league"], {}).get(t, 0) for t in (f["home"], f["away"]))   # games in the last year

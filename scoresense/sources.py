@@ -6,12 +6,13 @@ from scoresense.loader import FIXTURES_URL, OPENFOOTBALL_URL, RESULTS_URL, _http
 
 KINDS = {"oddsapi": "Games and bookmaker odds (The Odds API, needs a free key)", "results_csv": "Past results (football-data CSV)", "fixtures_csv": "Upcoming games (football-data CSV)",
          "openfootball": "Upcoming games (openfootball JSON)", "vitibet": "Vitibet quick tips (its own chances and picks)",
-         "basketball": "Past basketball scores (ESPN, EuroLeague)"}
+         "basketball": "Past basketball scores (ESPN, EuroLeague)", "cups": "European cup results for the Elo line (ESPN)"}
 BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("football-data.co.uk fixtures", "fixtures_csv", FIXTURES_URL),
            ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL),
            ("The Odds API (games + odds, UEFA cups)", "oddsapi", "https://api.the-odds-api.com/v4"),
            ("Vitibet tips (third opinion)", "vitibet", "https://www.vitibet.com/index.php?clanek=quicktips&sekce=fotbal&lang=en"),
+           ("European cup results (Elo line)", "cups", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("Basketball scores (NBA, WNBA, NCAA, EuroLeague, EuroCup)", "basketball", "https://site.api.espn.com/apis/site/v2/sports/basketball")]
 
 
@@ -94,6 +95,11 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
             from scoresense import bloader
             teams = json.loads(fetch(f"{bloader.ESPN}/nba/teams?limit=50", headers=bloader.UA))["sports"][0]["leagues"][0]["teams"]
             return f"OK: ESPN answers ({len(teams)} NBA teams listed). Scores are downloaded when you press Refresh"
+        if src["kind"] == "cups":
+            import json
+            from scoresense import elo
+            ev = json.loads(fetch(f"{elo.ESPN_SOCCER}/uefa.champions/scoreboard?dates={today.year}{today.month:02d}", headers=elo.UA)).get("events", [])
+            return f"OK: ESPN answers ({len(ev)} Champions League games this month). Cup results are downloaded when you press Refresh"
         if src["kind"] == "results_csv":
             start = today.year if today.month >= 7 else today.year - 1
             season = f"{start % 100:02d}{(start + 1) % 100:02d}"

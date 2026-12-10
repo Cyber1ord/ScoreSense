@@ -191,6 +191,7 @@ def match_row(r, href="#", selected=False):
             f"<b>{escape(r['home'])}{' ⚠' if r['unseen'] else ''} – {escape(r['away'])}</b></span>{tagh}</div>"
             + _line("MARKET", mchances(r), "no odds yet")
             + _line("APP", mk, "no model for this competition")
+            + (_line("ELO", r["elo"], "") if r.get("elo") else "")
             + (_line("VITIBET", r["viti"], "") if r.get("viti") else "")
             + goals + "</a>")
 
@@ -485,7 +486,8 @@ class App:
         if mk and mm:
             why.append(f"APP leans {PICK_SHORT[topa]} ({pct(mk[topa])}); MARKET leans {PICK_SHORT[topm]} ({pct(mm[topm])}).")
         elif mm:
-            why.append(f"No model for this competition: only the MARKET line is shown ({PICK_SHORT[topm]} {pct(mm[topm])}).")
+            why.append(f"No model for this competition: only the MARKET line is shown ({PICK_SHORT[topm]} {pct(mm[topm])})."
+                       + (" The ELO line is a simple strength rating built from league and European cup results." if r.get("elo") else ""))
         elif mk:
             why.append("No bookmaker odds yet for this game: only the APP line is shown.")
         if r["pos_h"] or r["pos_a"]:
