@@ -64,6 +64,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(BB_SCHEMA)
     from scoresense.bball import SCHEMA as BBP_SCHEMA
     conn.executescript(BBP_SCHEMA)
+    from scoresense.feedback import SCHEMA as FB_SCHEMA
+    conn.executescript(FB_SCHEMA)
     from scoresense.fpl import SCHEMA as FPL_SCHEMA
     conn.executescript(FPL_SCHEMA)
     from scoresense.elo import CUP_SCHEMA

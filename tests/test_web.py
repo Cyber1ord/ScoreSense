@@ -518,3 +518,14 @@ def test_detail_shows_best_price(served):
     app.start_compute(); wait_ready(app)
     body = get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
     assert "Best price found" in body and "at Alpha" in body
+
+
+def test_risk_pill_report_page_and_csv(served):
+    app, port, _ = served
+    home = get(port, "/fixtures?d=2025-06-01")[1]
+    assert "RISK" in home
+    assert "Risk:" in get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
+    status, body, _ = get(port, "/report")
+    assert status == 200 and "Performance" in body and "Print" in body
+    status, body, h = get(port, "/report.csv")
+    assert status == 200 and body.startswith("date,league,home,away,score")

@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import elo as elomod, vitibet
+from scoresense import elo as elomod, feedback, fpl as fplmod, risk, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share, ranked
 
@@ -22,9 +22,10 @@ def fixture_rows(conn, today: str) -> list:
     """Upcoming fixtures (today or later), soonest first. Also saves each prediction once."""
     fixtures = conn.execute("SELECT * FROM fixtures WHERE date >= ? ORDER BY date, time, league", (today,)).fetchall()
     models = {}
+    hl = feedback.half_life(conn)
     for league in {f["league"] for f in fixtures}:
         history = _history(conn, league, today)
-        models[league] = DixonColes().fit(history, as_of=pd.Timestamp(today)) if len(history) else None
+        models[league] = DixonColes().fit(history, as_of=pd.Timestamp(today), half_life_days=hl) if len(history) else None
 
     recent = {}
     for league in models:
@@ -74,8 +75,11 @@ def fixture_rows(conn, today: str) -> list:
         market_top = {"h": row["m_h"], "d": row["m_d"], "a": row["m_a"]}.get(row["top"])
         row["gap_top"] = (mk[row["top"]] - market_top) * 100 if mk and market_top is not None else None
         row["gap_h"] = (row["p_h"] - row["m_h"]) * 100 if mk and row["m_h"] is not None else None
+        row["news_n"] = len(fplmod.team_news(conn, f["home"])) + len(fplmod.team_news(conn, f["away"])) if f["league"] == "E0" else 0
+        row["risk"] = risk.assess(row, row["news_n"])
         if mk and not row["unseen"]:  # never record a guess about an unknown team as a real prediction
             _save_prediction_once(conn, row)
+            feedback.save_market(conn, row)
         rows.append(row)
     conn.commit()
     return rows

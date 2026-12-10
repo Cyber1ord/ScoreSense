@@ -9,7 +9,7 @@ from scoresense.context import league_table, team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import bball, fpl, outlook, track, vitibet
+from scoresense import bball, feedback, fpl, outlook, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -30,10 +30,10 @@ SOURCE_NAME = SOURCES
 NAV = [("/", "Matches", "Football"), ("/top", "Top picks", None), ("/tables", "Tables", None), ("/team", "Team profile", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
-       ("/how", "How it works", "App"), ("/settings", "Settings", None)]
+       ("/report", "Report", "App"), ("/how", "How it works", None), ("/settings", "Settings", None)]
 # Phone bottom bar: five big targets. Everything else is under More.
 TABS = [("/", "⚽", "Football", ("/", "/fixtures", "/top", "/tables", "/team")), ("/basketball", "🏀", "Basketball", ("/basketball",)),
-        ("/slip", "🧾", "Slip", ("/slip",)), ("/results", "📊", "Results", ("/results",)), ("/more", "☰", "More", ("/more", "/how", "/settings", "/live"))]
+        ("/slip", "🧾", "Slip", ("/slip",)), ("/results", "📊", "Results", ("/results",)), ("/more", "☰", "More", ("/more", "/how", "/settings", "/live", "/report"))]
 
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -182,6 +182,9 @@ def match_row(r, href="#", selected=False):
     mk = r["markets"]
     ag = agree_state(r)
     tagh = "" if ag is None else ("<span class='pill ok'>ALL AGREE</span>" if ag else "<span class='pill no'>APP DIFFERS</span>")
+    rk = (r.get("risk") or {}).get("level")
+    if rk:
+        tagh += f"<span class='pill {'ok' if rk == 'Low' else 'no'}' title='{escape('; '.join(r['risk']['reasons']) or 'no warning signs')}'>RISK {rk.upper()}</span>"
     goals = ""
     if mk:
         over = ("Over 2.5", mk["over25"]) if mk["over25"] >= 0.5 else ("Under 2.5", 1 - mk["over25"])
@@ -322,10 +325,26 @@ class App:
             c = self.conn()
             try:
                 outlook.refresh_measure(c, day)
+                feedback.self_check(c, day)
             finally:
                 c.close()
         except Exception:
             pass
+
+    def report_csv(self):
+        import csv, io
+        c = self.conn()
+        try:
+            items = feedback.graded_predictions(c)
+        finally:
+            c.close()
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["date", "league", "home", "away", "score", "app_home", "app_draw", "app_away", "market_home", "market_draw", "market_away", "risk", "result"])
+        for t in items:
+            w.writerow([t["date"], t["league"], t["home"], t["away"], t["score"]] + [None if t[k] is None else round(t[k], 4) for k in ("p_h", "p_d", "p_a", "m_h", "m_d", "m_a")]
+                       + [t["risk_level"] or "", "HDA"[t["res"]]])
+        return buf.getvalue()
 
     def handle_refresh(self):
         with self._lock:
@@ -364,7 +383,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile",
-                 "/live": "Live matches", "/more": "More", "/results": "Results", "/how": "How it works", "/settings": "Settings"}
+                 "/live": "Live matches", "/more": "More", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/report": "Report"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -496,7 +515,7 @@ class App:
             why.append(f"Rest: {r['rest_h'] if r['rest_h'] is not None else '–'} days vs {r['rest_a'] if r['rest_a'] is not None else '–'} days.")
         if r["unseen"]:
             why.append("⚠ The model has not seen: " + ", ".join(escape(t) for t in r["unseen"]) + ". Fix the name in Settings.")
-        explain_html = self._viti_card(c, r) + self._explain_card(r) + self._news_card(c, r) + self._data_card(c, r)
+        explain_html = self._risk_card(r) + self._viti_card(c, r) + self._explain_card(r) + self._news_card(c, r) + self._data_card(c, r)
         btns = ""
         if r["odds"]:
             for src, ch, lab in (("app", mk, "App"), ("market", mm, "Market")):
@@ -565,6 +584,15 @@ class App:
         return ("<h2>Vitibet <i>record</i></h2><p class='sub'>Every Vitibet tip the app has downloaded, graded when the real score arrives. "
                 "Its tip (1X or X2) covers two outcomes, so it is easier to hit than a single pick.</p><div class='grid'>"
                 + tile("Top chance", *sm["pick"]) + tile("Its tip (1 / 1X / X2 / 2)", *sm["tip"]) + tile("Score tip's winner", *sm["score"]) + "</div>" + duel)
+
+    def _risk_card(self, r):
+        rk = r.get("risk")
+        if not rk:
+            return ""
+        items = "".join(f"<li>{escape(t)}</li>" for t in rk["reasons"]) or "<li>no warning signs</li>"
+        return (f"<div class='card'><div class='k'>Risk: <b>{rk['level']}</b> ({rk['score']} warning points)</div><ul style='margin:6px 0 0 18px'>{items}</ul>"
+                "<p class='mut'>Risk is how far to trust this line, not a prediction. Higher risk = a wider range of what could happen. "
+                "The Report page shows how each risk level has actually done.</p></div>")
 
     def _news_card(self, c, r):
         """Premier League only: key players flagged as injured, doubtful or suspended (FPL feed). A warning, not part of the prediction."""
@@ -952,6 +980,41 @@ class App:
         return ("<h1><i>Tables</i></h1><form class='row' method='get'>"
                 f"<select name='league' onchange='this.form.submit()'>{opts}</select></form>" + grid)
 
+    def _preport(self, c, rows, day, q):
+        """One printable page: how APP, MARKET and the other lines have really done, and what the self-checks found."""
+        ev = feedback.evaluate(c)
+        sm = track.summary(track.graded(c))
+        meas = outlook.load_measure(c)
+        pc = lambda a: "-" if a is None else f"{a * 100:.1f}%"
+        f4 = lambda a: "-" if a is None else f"{a:.4f}"
+        head = ("<h1><i>Performance</i> report</h1><p class='sub'>Made " + escape(day) + ". Every number below comes from predictions the app saved BEFORE the game, "
+                "graded against the real result.</p><p><button onclick='window.print()'>Print / save as PDF</button> <a href='/report.csv'>Download the graded games (CSV)</a></p>")
+        if not ev["n"]:
+            body = "<div class='card'><p class='mut'>No finished predictions yet. They appear here once games the app predicted have been played and you press Refresh data.</p></div>"
+        else:
+            body = ("<div class='grid'>"
+                    f"<div class='card'><h3>Games graded</h3><b style='font-size:26px'>{ev['n']}</b><div class='mut'>{ev['n_market']} also had bookmaker odds saved</div></div>"
+                    f"<div class='card'><h3>APP right</h3><b style='font-size:26px'>{pc(ev.get('app_hit'))}</b><div class='mut'>average penalty {f4(ev.get('app_ll'))}</div></div>"
+                    f"<div class='card'><h3>MARKET right</h3><b style='font-size:26px'>{pc(ev.get('market_hit'))}</b><div class='mut'>average penalty {f4(ev.get('market_ll'))} "
+                    f"(APP on the same games {f4(ev.get('app_ll_same'))})</div></div></div>")
+            rk = "".join(f"<tr><td>{k}</td><td>{h}/{n}</td><td>{h * 100 // n}%</td></tr>" for k, (h, n) in ev["by_risk"].items())
+            if rk:
+                body += ("<div class='card'><h3>APP's top pick by risk level</h3><table class='pt'><tr><th>Risk</th><th>Right</th><th>%</th></tr>" + rk +
+                         "</table><p class='mut'>If the risk labels work, Low should do better than High.</p></div>")
+        a, m_, d = sm["app"], sm["market"], sm["differ"]
+        body += (f"<div class='card'><h3>Games on your slips</h3><p>APP {a[0]}/{a[1]} · MARKET {m_[0]}/{m_[1]}. When they disagreed ({d[2]} games): APP right {d[0]}, MARKET right {d[1]}.</p></div>")
+        if meas:
+            rows_ = "".join(f"<tr><td>{k}</td><td>{w}/{n}</td><td>{(w * 100 // n) if n else 0}%</td></tr>" for k, (w, n) in meas["bands"].items() if n)
+            body += (f"<div class='card'><h3>Ranked outcomes: how often each strength label came true</h3><table class='pt'><tr><th>Label</th><th>Came true</th><th>%</th></tr>{rows_}</table>"
+                     f"<p class='mut'>Measured on {meas['matches']} past games, checked {escape(meas['made'])}.</p></div>")
+        hist = feedback.history(c)
+        if hist:
+            trs = "".join(f"<tr><td>{escape(h['made_at'][:10])}</td><td>{h['n']}</td><td>{f4(h['app_ll'])}</td><td>{f4(h['market_ll'])}</td><td>{h['half_life']:.0f}</td>"
+                          f"<td style='text-align:left'>{escape(h['note'] or '')}</td></tr>" for h in hist)
+            body += ("<div class='card'><h3>Self-check history</h3><table class='pt'><tr><th>Date</th><th>Games</th><th>APP</th><th>MARKET</th><th>Fade days</th><th>Note</th></tr>"
+                     + trs + "</table><p class='mut'>Weekly check. Once a month the app replays recent games at different fade speeds and switches only for a clear gain.</p></div>")
+        return head + body + self._viti_results(c) + "<p class='mut'>Estimates, not guarantees. Adults 18+. Please gamble responsibly.</p>"
+
     def _phow(self, c, rows, day, q):
         return ("<h1>How it <i>works</i></h1>"
                 "<div class='card'><h3>Two opinions on every game</h3><p><b>MARKET</b> is what the bookmakers think, with their profit margin taken out. "
@@ -1043,6 +1106,9 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/health":
             return self._send(200, "text/plain", "ok")
+        if u.path == "/report.csv":
+            return self._send(200, "text/csv", self.app.report_csv(),
+                              {"Content-Disposition": "attachment; filename=scoresense-graded-games.csv"})
         try:
             html = self.app.page(u.path, parse_qs(u.query))
         except Exception as e:   # show the problem instead of closing the connection with no reply
