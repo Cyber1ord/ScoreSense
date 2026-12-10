@@ -144,3 +144,19 @@ def test_cup_teams_without_history_are_not_reported_as_unmatched():
     finally:
         oa.run_oddsapi = orig
     assert "Sturm Graz" not in rep.unknown_names and "Celje" not in rep.unknown_names
+
+
+def test_parse_fixtures_reads_over_under_odds_and_refresh_keeps_them():
+    text = ("Div,Date,Time,HomeTeam,AwayTeam,B365H,B365D,B365A,Avg>2.5,Avg<2.5,B365>2.5,B365<2.5\n"
+            "E0,12/12/2026,15:00,Arsenal,Chelsea,1.9,3.6,4.2,1.70,2.10,1.75,2.05\n"
+            "E0,12/12/2026,17:30,Man City,Liverpool,1.8,3.9,4.5,,,1.60,2.30\n"
+            "E0,12/12/2026,20:00,Fulham,Brentford,2.4,3.3,3.0,,,,\n")
+    rows = parse_fixtures_csv(text)
+    assert (rows[0]["ou_over"], rows[0]["ou_under"]) == (1.70, 2.10)     # the average line comes first
+    assert (rows[1]["ou_over"], rows[1]["ou_under"]) == (1.60, 2.30)     # falls back to Bet365
+    assert rows[2]["ou_over"] is None
+    conn = fresh_conn()
+    refresh(conn, leagues=("E0",), seasons=("2627",), fetch=lambda url: text if url.endswith("fixtures.csv") else RESULTS)
+    got = conn.execute("SELECT home, over_odds, under_odds FROM fixture_ou ORDER BY home").fetchall()
+    assert [tuple(r) for r in got] == [("Arsenal", 1.70, 2.10), ("Man City", 1.60, 2.30)]
+    assert conn.execute("SELECT COUNT(*) FROM fixtures").fetchone()[0] == 3     # the fixtures table itself is unchanged

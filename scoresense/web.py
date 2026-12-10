@@ -145,11 +145,15 @@ def match_card(r):
             f"<b>{escape(r['away'])}</b> <span>{tag(r['pos_a'], r['rest_a'])}</span></div>")
     if mk is None:
         return f"<div class='match'>{head}<p class='mut'>No model data yet. Press Refresh data.</p></div>"
-    bar = "".join(f"<div class='{k}' style='width:{mk[k] * 100:.0f}%'>{pct(mk[k])}</div>" for k in "hda")
     best = r["top"]
     odds = r.get("odds")
-    pick = (f"<div>Model pick: <b>{PICK_NAME[best]}</b> {pct(mk[best])}"
-            + (f" · odds {odds[best]:.2f}" if odds else "") + f" · {gap_text(r['gap_top'])}</div>")
+    line = {k: r[f"m_{k}"] for k in "hda"} if odds and r.get("m_h") is not None else mk      # the bar shows the market when there are odds
+    bar = "".join(f"<div class='{k}' style='width:{line[k] * 100:.0f}%'>{pct(line[k])}</div>" for k in "hda")
+    if odds and r.get("m_h") is not None:
+        pick = (f"<div>Market pick: <b>{PICK_NAME[best]}</b> {pct(line[best])} · odds {odds[best]:.2f} · "
+                f"<span class='mut'>APP gives {pct(mk[best])}</span></div>")
+    else:
+        pick = f"<div>Model pick: <b>{PICK_NAME[best]}</b> {pct(mk[best])} · {gap_text(r['gap_top'])}</div>"
     more = "".join(f"<div class='{'top' if key == best else ''}'>{label}<b>{pct(mk[key])}</b></div>" for label, key in COLS)
     return (f"<div class='match'>{head}<div class='bar'>{bar}</div><div class='mut'>1 home · X draw · 2 away</div>{pick}"
             f"<details><summary>More markets</summary><div class='mk'>{more}</div></details></div>")
@@ -681,7 +685,7 @@ class App:
         g = lambda k, d="": q.get(k, [d])[0]
         when, days = g("when", "7"), g("days").strip()
         risk = g("risk", "balanced") if g("risk", "balanced") in ("safe", "balanced", "adventurous") else "balanced"
-        source = g("source", "app") if g("source", "app") in SOURCES else "app"
+        source = g("source", "market") if g("source", "market") in SOURCES else "market"
         try:
             target = max(1.01, float(g("target", "5")))
         except ValueError:
@@ -1027,8 +1031,8 @@ class App:
         own = {r["family"]: r for r in mypicks.market_stats(c)}
         chips = lambda name, vals, cur, suffix: "".join(
             f"<a class='chipb{' on' if str(v) == str(cur) else ''}' href='/mymodel?{name}={v}&{'days' if name == 'min' else 'min'}={days if name == 'min' else int(bar * 100)}'>{v}{suffix}</a>" for v in vals)
-        out = ("<h1>My <i>model</i></h1><p class='sub'>The kinds of pick you make, each with a chance. Result and double-chance chances lean on the market (60%), "
-               "goal chances come from the app's score grid. It cannot see line-ups, injuries or odds moves, which is where your own edge probably is: check those yourself.</p>"
+        out = ("<h1>My <i>model</i></h1><p class='sub'>The kinds of pick you make, each with a chance. Result and double-chance chances are the market's (it beat the app model in every test). "
+               "Goal chances come from the app's score grid, tied to the bookmaker's over/under 2.5 line when there is one. It cannot see line-ups, injuries or odds moves, which is where your own edge probably is: check those yourself.</p>"
                f"<div class='card'><div class='k mut'>Show picks with at least</div><div class='chips'>{chips('min', (60, 70, 80, 90), int(bar * 100), '%')}</div>"
                f"<div class='k mut' style='margin-top:8px'>For the next</div><div class='chips'>{chips('days', (1, 3, 7, 14), days, ' days')}</div></div>")
         shown = 0

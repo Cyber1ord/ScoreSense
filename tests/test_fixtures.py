@@ -117,3 +117,23 @@ def test_sort_rows_by_time_top_chance_and_gap_with_empty_last(conn):
     assert len(have) == 2  # Strong v Weak and Newly Promoted v Mid1 have both model and odds
     assert [r["markets"]["over25"] for r in sort_rows(rows, "over25") if r["markets"]] == \
         sorted((r["markets"]["over25"] for r in rows if r["markets"]), reverse=True)
+
+
+def test_headline_pick_follows_the_market_when_there_are_odds(conn):
+    conn.execute("UPDATE fixtures SET odds_h=8.0, odds_d=5.0, odds_a=1.2 WHERE home='Strong'")   # market and app now disagree
+    conn.commit()
+    rows = [r for r in fixture_rows(conn, TODAY) if r["markets"] and r["odds"]]
+    assert rows
+    for r in rows:
+        assert r["top"] == max("hda", key=lambda k: r[f"m_{k}"])
+        assert r["gap_top"] == pytest.approx((r["markets"][r["top"]] - r[f"m_{r['top']}"]) * 100)
+    assert next(r for r in rows if r["home"] == "Strong")["top"] == "a"
+
+
+def test_rows_use_the_over_under_line_for_goal_picks(conn):
+    base = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    conn.execute("INSERT INTO fixture_ou VALUES (?,?,?,?,?)", (base["date"], "Strong", "Weak", 1.30, 3.40))
+    conn.commit()
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    o15 = {o["label"]: o for o in row["mine"]}["Over 1.5 goals"]
+    assert o15["src"] == "App + O/U line"

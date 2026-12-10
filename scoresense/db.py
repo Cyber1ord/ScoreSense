@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS slip_picks (
     date TEXT, time TEXT, league TEXT, home TEXT, away TEXT, pick TEXT, odds REAL, chance REAL, source TEXT,
     UNIQUE(date, home, away)
 );
+CREATE TABLE IF NOT EXISTS fixture_ou (
+    date TEXT, home TEXT, away TEXT, over_odds REAL, under_odds REAL,
+    UNIQUE(date, home, away)
+);
 CREATE TABLE IF NOT EXISTS predictions (
     made_at TEXT, fixture_date TEXT, league TEXT, home TEXT, away TEXT,
     p_h REAL, p_d REAL, p_a REAL, model_version TEXT

@@ -69,10 +69,14 @@ def fixture_rows(conn, today: str) -> list:
             row["m_h"], row["m_d"], row["m_a"] = shin(f["odds_h"], f["odds_d"], f["odds_a"])   # Shin: fairer to long shots than even scaling
         else:
             row["m_h"] = row["m_d"] = row["m_a"] = None
-        row["mine"] = mymodel.options(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None)   # his kinds of pick, with chances
+        ou = conn.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
+        row["over25_mkt"] = mymodel.over_chance(ou["over_odds"], ou["under_odds"]) if ou else None
+        row["mine"] = mymodel.options(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, row["over25_mkt"])   # his kinds of pick, with chances
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None
-        row["top"] = max("hda", key=lambda k: mk[k]) if mk else None  # the model's most likely of 1 / X / 2
+        # The headline pick is the MARKET's most likely result when there are odds (it beat the model in every test:
+        # 5,913 games); the app's own favourite is used when there are no odds.
+        row["top"] = (max("hda", key=lambda k: row[f"m_{k}"]) if row["m_h"] is not None else max("hda", key=lambda k: mk[k])) if mk else None
         market_top = {"h": row["m_h"], "d": row["m_d"], "a": row["m_a"]}.get(row["top"])
         row["gap_top"] = (mk[row["top"]] - market_top) * 100 if mk and market_top is not None else None
         row["gap_h"] = (row["p_h"] - row["m_h"]) * 100 if mk and row["m_h"] is not None else None

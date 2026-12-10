@@ -41,6 +41,10 @@ FIXTURE_ODDS = [
 ]
 
 
+# Over/Under 2.5 goals prices on the fixtures feed (over, under), best source first
+FIXTURE_OU = [("Avg", ("Avg>2.5", "Avg<2.5")), ("B365", ("B365>2.5", "B365<2.5"))]
+
+
 @dataclass
 class RefreshReport:
     rows_added: int = 0
@@ -119,8 +123,14 @@ def parse_fixtures_csv(text: str) -> list:
         if not (day and home and away):
             continue
         odds_h, odds_d, odds_a, _ = _pick_odds(row, FIXTURE_ODDS)
+        ou_over = ou_under = None
+        for _src, (co, cu) in FIXTURE_OU:
+            o, u = _number(row.get(co)), _number(row.get(cu))
+            if o and u:
+                ou_over, ou_under = o, u
+                break
         out.append(dict(date=day, time=row.get("Time") or "", league=row.get("Div") or "",
-                        home=home, away=away, odds_h=odds_h, odds_d=odds_d, odds_a=odds_a))
+                        home=home, away=away, odds_h=odds_h, odds_d=odds_d, odds_a=odds_a, ou_over=ou_over, ou_under=ou_under))
     return out
 
 
@@ -247,7 +257,11 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
             elif src["kind"] == "fixtures_csv":
                 rows = parse_fixtures_csv(fetch(src["url"]))
                 ours = [f for f in rows if f["league"] in leagues]
+                ou = [(f.pop("ou_over", None), f.pop("ou_under", None)) for f in ours]   # kept in their own table
                 save("fixtures", ours)
+                for f, (o, u) in zip(ours, ou):
+                    if o and u:
+                        conn.execute("INSERT OR REPLACE INTO fixture_ou VALUES (?,?,?,?,?)", (f["date"], f["home"], f["away"], o, u))
                 for f in ours:  # odds move between refreshes: keep the newest
                     conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=?",
                                  (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], f["home"], f["away"]))
