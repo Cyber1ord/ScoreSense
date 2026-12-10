@@ -19,6 +19,9 @@ COLS = [("1", "h"), ("X", "d"), ("2", "a"), ("1X", "dc_1x"), ("12", "dc_12"), ("
         ("DNB 1", "dnb_h"), ("DNB 2", "dnb_a"), ("O2.5", "over25"), ("BTTS", "btts")]
 SORTS = {"time": "Kick-off time", "top": "Top pick chance", "gap": "Top pick vs market", "h": "Home win",
          "d": "Draw", "a": "Away win", "over25": "Over 2.5 goals", "btts": "Both teams score"}
+MAX_DAY_TABS = 60
+
+
 def league_name(code):
     return LEAGUES.get(code) or (code[3:] if code.startswith("OA:") else code)
 
@@ -429,7 +432,7 @@ class App:
                 f"<h2>Upcoming fixtures <a href='/fixtures' style='font-size:14px'>All fixtures</a></h2>{up}")
 
     def _pfixtures(self, c, rows, day, q, home="/fixtures"):
-        dates = sorted({r["date"] for r in rows})[:10]
+        dates = sorted({r["date"] for r in rows})[:MAX_DAY_TABS]   # the tab strip scrolls sideways
         pick_day = q.get("d", [""])[0]
         pick_day = pick_day if pick_day in dates else (dates[0] if dates else "")
         league = q.get("league", ["all"])[0]

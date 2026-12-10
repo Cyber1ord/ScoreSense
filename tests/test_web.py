@@ -541,3 +541,16 @@ def test_report_shows_calibration_cards(served):
     body = get(port, "/report")[1]
     assert "Size of the misses" in body and "Did the chances come true?" in body and "Brier" in body
     assert "Tracking has started" in body            # no goals grid saved for that game yet
+
+
+def test_day_tabs_go_beyond_ten_days(served):
+    app, port, _ = served
+    from scoresense.db import connect
+    c = connect(app.db_path)
+    for i in range(1, 16):
+        c.execute("INSERT INTO fixtures(date,time,league,home,away) VALUES (?,?,?,?,?)", (f"2025-06-{i + 1:02d}", "15:00", "E0", f"Aaa{i}", f"Bbb{i}"))
+    c.commit(); c.close()
+    app._rows = None
+    app.start_compute(); wait_ready(app)
+    body = get(port, "/fixtures?d=2025-06-01")[1]
+    assert "d=2025-06-16" in body            # the 16th day tab exists (was cut at 10)
