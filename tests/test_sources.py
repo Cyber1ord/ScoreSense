@@ -122,3 +122,15 @@ def test_basketball_odds_parse_and_save(tmp_path):
     assert n == 1 and errs == [] and len(urls) == 4
     assert c.execute("SELECT odds_h FROM bb_odds").fetchone()[0] == 1.5
     assert "K" not in " ".join(errs)
+
+
+def test_best_price_and_bookmaker_are_kept(tmp_path):
+    import json
+    from datetime import datetime, timedelta, timezone
+    from scoresense import oddsapi
+    soon = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ev = [{"commence_time": soon, "home_team": "Arsenal", "away_team": "Chelsea", "bookmakers": [
+        {"title": "Alpha", "markets": [{"key": "h2h", "outcomes": [{"name": "Arsenal", "price": 2.0}, {"name": "Draw", "price": 3.4}, {"name": "Chelsea", "price": 3.8}]}]},
+        {"title": "Beta", "markets": [{"key": "h2h", "outcomes": [{"name": "Arsenal", "price": 2.2}, {"name": "Draw", "price": 3.2}, {"name": "Chelsea", "price": 4.0}]}]}]}]
+    g = oddsapi.parse_events(json.dumps(ev), "E0")[0]
+    assert (g["best_h"], g["best_d"], g["best_a"]) == (2.2, 3.4, 4.0) and g["best_bk"] == "Beta|Alpha|Beta" and g["odds_h"] == 2.1

@@ -507,6 +507,10 @@ class App:
                              f"<input type='hidden' name='pick' value='{k}'><input type='hidden' name='src' value='{src}'>"
                              f"<input type='hidden' name='next' value=\"{escape(here)}\">"
                              f"<button class='{'go' if src == 'app' else ''}'>Add {PICK_SHORT[k]} @ {r['odds'][k]:.2f} ({lab})</button></form>")
+            if r.get("best"):
+                tips = " · ".join(f"{PICK_SHORT[k]} <b>{v[0]:.2f}</b>{(' at ' + escape(v[1])) if v[1] else ''}"
+                                  f"{' (avg ' + format(r['odds'][k], '.2f') + ')' if r['odds'].get(k) else ''}" for k, v in r["best"].items())
+                btns += f"<div class='card' style='width:100%'><div class='k'>Best price found</div><p>{tips}</p><p class='mut'>Same chance, bigger payout: on past games the best bookmaker price was about 5% above the average. Check it is still on offer before you bet.</p></div>"
         else:
             btns = "<p class='mut'>No bookmaker odds for this game yet, so it cannot go on a slip.</p>"
         return (head + "<div class='card'><table class='pt'><tr><th></th><th>MARKET</th><th>APP</th></tr>" + rows_html + "</table></div>"

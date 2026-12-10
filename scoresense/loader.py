@@ -286,14 +286,21 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                     errs = list(errs) + eb
                 added = 0
                 for r in rows:
+                    best = {k: r.pop(k, None) for k in ("best_h", "best_d", "best_a", "best_bk")}   # highest prices live in their own table
                     canon(r)
                     same = conn.execute("SELECT date FROM fixtures WHERE home=? AND away=? AND ABS(julianday(date)-julianday(?))<=1",
                                         (r["home"], r["away"], r["date"])).fetchone()   # already known from another source
+                    day_ = r["date"]
                     if same and r["odds_h"]:
                         conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE home=? AND away=? AND date=?",
                                      (r["odds_h"], r["odds_d"], r["odds_a"], r["home"], r["away"], same["date"]))
+                        day_ = same["date"]
                     elif not same:
                         added += save("fixtures", [r])
+                    if best["best_h"] or best["best_d"] or best["best_a"]:
+                        conn.execute("DELETE FROM fixture_best WHERE date=? AND home=? AND away=?", (day_, r["home"], r["away"]))
+                        conn.execute("INSERT INTO fixture_best VALUES (?,?,?,?,?,?,?)",
+                                     (day_, r["home"], r["away"], best["best_h"], best["best_d"], best["best_a"], best["best_bk"]))
                 fixtures += rows
             elif src["kind"] == "basketball":
                 from scoresense import bloader

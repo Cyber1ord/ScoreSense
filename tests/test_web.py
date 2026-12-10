@@ -506,3 +506,15 @@ def test_detail_shows_which_data_is_used(served):
     _, port, _ = served
     body = get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
     assert "Data behind the APP line" in body and "before 2025-06-01" in body and "Not used" in body
+
+
+def test_detail_shows_best_price(served):
+    app, port, _ = served
+    from scoresense.db import connect
+    c = connect(app.db_path)
+    c.execute("INSERT INTO fixture_best VALUES ('2025-06-01','Strong','Weak',1.70,4.5,7.5,'Alpha|Beta|Gamma')")
+    c.commit(); c.close()
+    app._rows = None
+    app.start_compute(); wait_ready(app)
+    body = get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
+    assert "Best price found" in body and "at Alpha" in body

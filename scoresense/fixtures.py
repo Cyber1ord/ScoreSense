@@ -61,6 +61,9 @@ def fixture_rows(conn, today: str) -> list:
         row["p_h"], row["p_d"], row["p_a"] = (mk["h"], mk["d"], mk["a"]) if mk else (None, None, None)
         row["odds"] = ({"h": f["odds_h"], "d": f["odds_d"], "a": f["odds_a"]}
                        if all(f[k] is not None for k in ("odds_h", "odds_d", "odds_a")) else None)
+        fb = conn.execute("SELECT * FROM fixture_best WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
+        bk = (fb["best_bk"] or "").split("|") if fb else []
+        row["best"] = {k: (fb[f"best_{k}"], bk[i] if i < len(bk) else "") for i, k in enumerate("hda") if fb[f"best_{k}"]} if fb else {}
         if row["odds"]:
             row["m_h"], row["m_d"], row["m_a"] = shin(f["odds_h"], f["odds_d"], f["odds_a"])   # Shin: fairer to long shots than even scaling
         else:

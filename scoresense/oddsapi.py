@@ -51,6 +51,7 @@ def parse_events(text, league):
         if when <= now:
             continue
         home, away, prices = e["home_team"], e["away_team"], {"h": [], "d": [], "a": []}
+        best = {"h": (0.0, ""), "d": (0.0, ""), "a": (0.0, "")}   # highest price on each side, and who offers it
         for b in e.get("bookmakers", []):
             for m in b.get("markets", []):
                 if m.get("key") != "h2h":
@@ -59,14 +60,24 @@ def parse_events(text, league):
                     k = "h" if o["name"] == home else "a" if o["name"] == away else "d" if o["name"] == "Draw" else None
                     if k and float(o["price"]) > 1:
                         prices[k].append(float(o["price"]))
+                        if float(o["price"]) > best[k][0]:
+                            best[k] = (float(o["price"]), b.get("title") or b.get("key") or "")
         avg = [round(sum(v) / len(v), 3) if v else None for v in (prices["h"], prices["d"], prices["a"])]
         if None in avg:
             avg = [None] * 3
         out.append(dict(date=when.date().isoformat(), time=when.strftime("%H:%M"), league=league, home=home, away=away,
-                        odds_h=avg[0], odds_d=avg[1], odds_a=avg[2]))
+                        odds_h=avg[0], odds_d=avg[1], odds_a=avg[2],
+                        best_h=best["h"][0] or None, best_d=best["d"][0] or None, best_a=best["a"][0] or None,
+                        best_bk="|".join(best[k][1].replace("|", "/") for k in "hda")))
     return out
 
 
+BEST_SCHEMA = """
+CREATE TABLE IF NOT EXISTS fixture_best (
+    date TEXT, home TEXT, away TEXT, best_h REAL, best_d REAL, best_a REAL, best_bk TEXT,
+    UNIQUE(date, home, away)
+);
+"""
 BB_SPORTS = {"basketball_nba": "NBA", "basketball_euroleague": "EuroLeague", "basketball_ncaab": "NCAA", "basketball_wnba": "WNBA"}
 BB_SCHEMA = """
 CREATE TABLE IF NOT EXISTS bb_odds (
