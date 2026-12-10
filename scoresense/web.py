@@ -10,7 +10,7 @@ from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
 from scoresense import bball, track, vitibet
-from scoresense.slip import SOURCES, build_slip
+from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -214,6 +214,16 @@ def stat(k, v, note="", y=True):
     return f"<div class='card'><div class='k'>{k}</div><div class='v{' y' if y else ''}'>{v}</div><div class='mut'>{note}</div></div>"
 
 
+def period_chips(code, custom, name="when"):
+    """Radio chips for how far ahead to look, plus a box for any number of days. Put them inside a GET form."""
+    code = {"today": "1", "week": "7"}.get(code, code)
+    chips = "".join(f"<label class='chipb{' on' if k == code and not custom else ''}'><input type='radio' name='{name}' value='{k}' style='display:none'"
+                    f"{' checked' if k == code else ''} onchange=\"this.form.days.value='';this.form.submit()\">{t}</label>" for k, t in PERIODS)
+    box = (f"<label class='chipb{' on' if custom else ''}'>Next <input name='days' value='{escape(custom)}' size='3' inputmode='numeric' placeholder='__' "
+           f"style='width:3.2em;text-align:center' onchange='this.form.submit()'> days</label>")
+    return f"<div class='chips'>{chips}{box}</div>"
+
+
 def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", theme="yellow", here="/"):
     meta = f'<meta http-equiv="refresh" content="{refresh_seconds}">' if refresh_seconds else ""
     items = ""
@@ -395,31 +405,43 @@ class App:
         sel = q.get("sel", [""])[0]
         tab = q.get("tab", ["pred"])[0]
         tab = tab if tab in ("pred", "stats", "slip") else "pred"
-        base = lambda **kw: home + "?" + urlencode({k: v for k, v in {"d": pick_day, "league": league, "agree": "1" if agree_only else "", **kw}.items() if v})
+        pp, pdays = q.get("p", [""])[0], q.get("days", [""])[0].strip()
+        pdays = pdays if pdays.isdigit() else ""
+        range_mode = bool(pp or pdays)
+        base = lambda **kw: home + "?" + urlencode({k: v for k, v in {"d": pick_day, "league": league, "agree": "1" if agree_only else "",
+                                                                      "p": pp, "days": pdays, **kw}.items() if v})
         tabs = "".join(
-            f"<a class='tab{' on' if d == pick_day else ''}' href='{escape(base(d=d))}'>"
+            f"<a class='tab{' on' if d == pick_day and not range_mode else ''}' href='{escape(base(d=d, p='', days=''))}'>"
             f"{'Today' if d == day else date.fromisoformat(d).strftime('%a %d %b')}</a>" for d in dates)
         extra = sorted({r["league"] for r in rows if r["league"] not in LEAGUES})
         every = [c_ for c_ in extra if c_.startswith("OA:UEFA")] + list(LEAGUES) + [c_ for c_ in extra if not c_.startswith("OA:UEFA")]
         league = league if league in every else "all"
         lopts = "".join(f"<option value=\"{escape(k)}\"{' selected' if k == league else ''}>{escape(league_name(k) if k != 'all' else 'All leagues')}</option>"
                         for k in ["all"] + every)
-        shown = [r for r in rows if r["date"] == pick_day and league in ("all", r["league"]) and (not agree_only or agree_state(r))]
+        first, last = period_span(pp or "1", pdays, date.fromisoformat(day)) if range_mode else (None, None)
+        in_span = (lambda r: first.isoformat() <= r["date"] <= last.isoformat()) if range_mode else (lambda r: r["date"] == pick_day)
+        shown = [r for r in rows if in_span(r) and league in ("all", r["league"]) and (not agree_only or agree_state(r))]
         picked = next((r for r in rows if sel_key(r) == sel), None)
         body = ""
-        for code in every:
-            lr = sorted([r for r in shown if r["league"] == code], key=lambda r: r["time"] or "")
-            if lr:
-                body += f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(
-                    match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked)) for r in lr)
+        for d_ in (sorted({r["date"] for r in shown}) if range_mode else [pick_day]):
+            if range_mode:
+                body += f"<div class='lg' style='background:var(--accbg)'>{date.fromisoformat(d_).strftime('%A %d %B')}</div>"
+            for code in every:
+                lr = sorted([r for r in shown if r["league"] == code and r["date"] == d_], key=lambda r: r["time"] or "")
+                if lr:
+                    body += f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(
+                        match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked)) for r in lr)
         if not body:
             body = "<div class='msg'>No matches for this day. Press Refresh data, then check <a href='/settings'>Settings</a> to see what each source found.</div>"
         here = base(sel=sel_key(picked)) if picked else base()
         chips = (f"<a class='tab{'' if agree_only else ' on'}' href='{escape(base(agree=''))}'>All</a>"
                  f"<a class='tab{' on' if agree_only else ''}' href='{escape(base(agree='1'))}'>Agree only</a>")
         pane = f"<div class='pane'>{self._detail(c, picked, day, tab, base, here)}</div>" if picked else ""
+        prange = (f"<form method='get' action='{home}'><input type='hidden' name='league' value=\"{escape(league)}\">"
+                  f"<input type='hidden' name='agree' value='{'1' if agree_only else ''}'>{period_chips(pp or '1', pdays, name='p')}</form>")
         return ("<h1>Matches &amp; <i>predictions</i></h1>"
                 "<p class='sub'>MARKET = what the bookmakers think (margin removed). APP = our own model. Highlighted = the top pick of each line.</p>"
+                f"<div class='mut'>Show a period (today and the coming days), or pick one day below:</div>{prange}"
                 f"<div class='split{' has-sel' if picked else ''}'><div class='listcol'><div class='tabs'>{tabs}</div>"
                 f"<form class='row' method='get'><input type='hidden' name='d' value='{pick_day}'>"
                 f"<input type='hidden' name='agree' value='{'1' if agree_only else ''}'>"
@@ -554,7 +576,7 @@ class App:
     def _slip_params(self, q, day):
         """Reads the builder settings from a web query or a posted form; junk falls back to safe defaults."""
         g = lambda k, d="": q.get(k, [d])[0]
-        when = g("when", "week") if g("when", "week") in ("today", "tomorrow", "week", "all") else "week"
+        when, days = g("when", "7"), g("days").strip()
         risk = g("risk", "balanced") if g("risk", "balanced") in ("safe", "balanced", "adventurous") else "balanced"
         source = g("source", "app") if g("source", "app") in SOURCES else "app"
         try:
@@ -566,20 +588,19 @@ class App:
         except ValueError:
             max_picks = None
         d0 = date.fromisoformat(day)
-        span = {"today": (d0, d0), "tomorrow": (d0 + timedelta(1), d0 + timedelta(1)), "week": (d0, d0 + timedelta(6)), "all": (d0, d0 + timedelta(400))}[when]
+        span = period_span(when, days, d0)
+        self._slip_days = days if days.isdigit() else ""
         return when, risk, source, target, max_picks, span
 
     def _pslip(self, c, rows, day, q):
         when, risk, source, target, max_picks, span = self._slip_params(q, day)
-        wchips = "".join(f"<label class='chipb{' on' if k == when else ''}'><input type='radio' name='when' value='{k}' "
-                         f"style='display:none'{' checked' if k == when else ''} onchange='this.form.submit()'>{t}</label>"
-                         for k, t in (("today", "Today"), ("tomorrow", "Tomorrow"), ("week", "Next 7 days"), ("all", "Everything loaded")))
+        wchips = period_chips(when, self._slip_days)
         ropts = "".join(f"<option{' selected' if r == risk else ''}>{r}</option>" for r in ("safe", "balanced", "adventurous"))
         sopts = "".join(f"<option value='{k}'{' selected' if k == source else ''}>{escape(v)}</option>" for k, v in SOURCES.items())
         hidden = "".join(f"<input type='hidden' name='{k}' value='{escape(str(v))}'>" for k, v in
-                         (("when", when), ("risk", risk), ("source", source), ("target", f"{target:g}"), ("max", max_picks or "")))
+                         (("when", when), ("days", self._slip_days), ("risk", risk), ("source", source), ("target", f"{target:g}"), ("max", max_picks or "")))
         form = ("<div class='card'><form method='get'><input type='hidden' name='run' value='1'>"
-                f"<label class='f'>When are you playing?</label><div class='chips'>{wchips}</div>"
+                f"<label class='f'>When are you playing? (today and the coming days)</label>{wchips}"
                 "<label class='f'>Which sport?</label><div class='chips'><span class='chipb on'>Football</span><span class='chipb mut'>Basketball (later)</span></div>"
                 f"<div class='row'><div><label class='f'>Follow</label><select name='source'>{sopts}</select></div>"
                 f"<div><label class='f'>How bold?</label><select name='risk'>{ropts}</select></div>"
@@ -743,18 +764,22 @@ class App:
 
     def _ptop(self, c, rows, day, q):
         """The most likely results of the next days: games where the bookmakers and the model both back the same side come first."""
-        horizon = (date.fromisoformat(day) + timedelta(days=3)).isoformat()
+        pp, pdays = q.get("p", ["3"])[0], q.get("days", [""])[0].strip()
+        pdays = pdays if pdays.isdigit() else ""
+        first, last = period_span(pp, pdays, date.fromisoformat(day))
         cand = []
         for r in rows:
             mm = mchances(r)
-            if not mm or not r["odds"] or r["date"] > horizon:
+            if not mm or not r["odds"] or not (first.isoformat() <= r["date"] <= last.isoformat()):
                 continue
             cand.append((agree_state(r) is True, max(mm.values()), r))
         cand.sort(key=lambda t: (-t[0], -t[1]))
-        body = "".join(match_row(r, "/?" + urlencode({"d": r["date"], "sel": sel_key(r)})) for _, _, r in cand[:12])
+        shown = cand[:12 if (last - first).days < 7 else 30]
+        body = "".join(match_row(r, "/?" + urlencode({"d": r["date"], "sel": sel_key(r)})) for _, _, r in shown)
         if not body:
-            body = "<div class='msg'>No priced games in the next 3 days. Press Refresh data first.</div>"
-        return ("<h1>Top <i>picks</i></h1><p class='sub'>The clearest favourites of the next 3 days. Games where MARKET and APP back the same side come first.</p>"
+            body = "<div class='msg'>No priced games in that period. Choose a longer one, or press Refresh data first.</div>"
+        return ("<h1>Top <i>picks</i></h1><p class='sub'>The clearest favourites of the period you choose (today and the coming days). Games where MARKET and APP back the same side come first.</p>"
+                f"<form method='get'>{period_chips(pp, pdays, name='p')}</form>"
                 + body + "<p class='mut'>A 60% pick still loses 4 times in 10. Clear favourites are not guarantees, and the odds on them are short.</p>")
 
     def _pbasketball(self, c, rows, day, q):

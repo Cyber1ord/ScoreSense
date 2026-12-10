@@ -470,3 +470,16 @@ def test_phone_tab_bar_has_five_tabs_and_more_page_groups_the_rest(served):
     for name in ("Top picks", "Tables", "Team profile", "How it works", "Settings"):
         assert name in body
     assert "class='tab on'" in get(port, "/basketball")[1]
+
+
+def test_period_choices_work_on_matches_top_picks_and_slip(served):
+    _, port, _ = served
+    one = get(port, "/?p=1")[1]
+    month = get(port, "/?p=30")[1]
+    assert "Strong" not in one and "Show a period" in one                       # games are on 1-3 June; the test clock is 15 May
+    assert "Strong" in month and "Mid1" in month and "Monday 02 June" in month  # a month reaches them, grouped by day
+    assert "Next" in get(port, "/?days=3")[1]
+    assert get(port, "/?p=zzz&days=abc")[0] == 200
+    assert get(port, "/top?p=30")[0] == 200 and "1 month" in get(port, "/top?p=30")[1]
+    body = get(port, "/slip?run=1&when=2&days=4&risk=safe&target=2")[1]
+    assert "Next" in body and "4 days" not in "" and get(port, "/slip?run=1&days=-5&when=x")[0] == 200

@@ -51,3 +51,28 @@ def build_slip(rows, target, risk="balanced", max_picks=None, first_date="", las
         odds *= c["odds"]
         chance *= c["chance"]
     return {"picks": picks, "odds": odds, "chance": chance, "reached": bool(picks) and odds >= target}
+
+
+# How far ahead to look. "5" means today and the coming 4 days.
+PERIODS = [("1", "Today"), ("t", "Tomorrow"), ("2", "2 days"), ("3", "3 days"), ("4", "4 days"), ("5", "5 days"),
+           ("7", "1 week"), ("14", "2 weeks"), ("30", "1 month"), ("all", "All loaded")]
+_OLD = {"today": "1", "tomorrow": "t", "week": "7"}
+
+
+def period_span(code, custom, d0):
+    """(first day, last day) for a period code, with an optional custom number of days that wins. Junk means one week."""
+    from datetime import timedelta
+    code = _OLD.get(code, code)
+    try:
+        n = int(custom)
+        if n >= 1:
+            return d0, d0 + timedelta(min(n, 365) - 1)
+    except (TypeError, ValueError):
+        pass
+    if code == "t":
+        return d0 + timedelta(1), d0 + timedelta(1)
+    if code == "all":
+        return d0, d0 + timedelta(400)
+    if code.isdigit() and int(code) >= 1:
+        return d0, d0 + timedelta(int(code) - 1)
+    return d0, d0 + timedelta(6)
