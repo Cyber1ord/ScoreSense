@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import elo as elomod, feedback, fpl as fplmod, risk, vitibet
+from scoresense import elo as elomod, feedback, fpl as fplmod, mymodel, risk, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share, ranked
 
@@ -69,6 +69,7 @@ def fixture_rows(conn, today: str) -> list:
             row["m_h"], row["m_d"], row["m_a"] = shin(f["odds_h"], f["odds_d"], f["odds_a"])   # Shin: fairer to long shots than even scaling
         else:
             row["m_h"] = row["m_d"] = row["m_a"] = None
+        row["mine"] = mymodel.options(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None)   # his kinds of pick, with chances
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None
         row["top"] = max("hda", key=lambda k: mk[k]) if mk else None  # the model's most likely of 1 / X / 2

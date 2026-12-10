@@ -597,3 +597,13 @@ def test_my_picks_add_slip_then_mark_result(served):
 
 def app_db(served):
     return connect(served[0].db_path)
+
+
+def test_my_model_page_lists_his_kinds_of_pick_with_chances(served):
+    _, port, _ = served
+    status, body, _ = get(port, "/mymodel?days=60&min=40")
+    assert status == 200 and "My model" in body and "Strong" in body and "%" in body
+    assert "Home win" in body and "estimates, never guarantees" in body
+    assert "/mymodel" in get(port, "/")[1] and "/mymodel" in get(port, "/more")[1]
+    hi = get(port, "/mymodel?days=60&min=95")[1]
+    assert get(port, "/mymodel?days=junk&min=junk")[0] == 200 and "Strong" not in hi or "No pick reaches" in hi or hi.count("class='pick'") < body.count("class='pick'")
