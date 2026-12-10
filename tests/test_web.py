@@ -500,3 +500,9 @@ def test_basketball_page_shows_market_line_from_odds(served, tmp_path):
     c.commit(); c.close()
     body = get(port, "/basketball")[1]
     assert "MARKET" in body and "@1.50" in body
+
+
+def test_detail_shows_which_data_is_used(served):
+    _, port, _ = served
+    body = get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
+    assert "Data behind the APP line" in body and "before 2025-06-01" in body and "Not used" in body

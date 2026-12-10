@@ -66,3 +66,16 @@ def test_band_and_measure_and_cache(tmp_path):
     assert outlook.refresh_measure(c, "2026-02-20") == m            # kept: not re-measured within two weeks
     assert outlook.hit_rate(m, "Lean") is None or "%" in outlook.hit_rate(m, "Lean")
     assert 0.2 < outlook.half_share(c) < 0.4        # the made-up data has at most one first-half goal a game
+
+
+def test_model_never_sees_games_on_or_after_the_prediction_date():
+    rng = np.random.default_rng(3)
+    teams = ["A", "B", "C", "D"]
+    rows = [(pd.Timestamp("2025-01-01") + pd.Timedelta(days=i), teams[i % 4], teams[(i + 1) % 4], int(rng.poisson(1.4)), int(rng.poisson(1.1)), np.nan, np.nan) for i in range(120)]
+    df = pd.DataFrame(rows, columns=["date", "home", "away", "hg", "ag", "sot_h", "sot_a"])
+    cut = pd.Timestamp("2025-03-01")
+    future = df[df["date"] >= cut].copy(); future["hg"] = 9; future["ag"] = 0     # wild results after the cut
+    poisoned = pd.concat([df[df["date"] < cut], future])
+    g1 = DixonColes().fit(df, as_of=cut).score_grid("A", "B")
+    g2 = DixonColes().fit(poisoned, as_of=cut).score_grid("A", "B")
+    assert np.allclose(g1, g2)

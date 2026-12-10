@@ -496,7 +496,7 @@ class App:
             why.append(f"Rest: {r['rest_h'] if r['rest_h'] is not None else '–'} days vs {r['rest_a'] if r['rest_a'] is not None else '–'} days.")
         if r["unseen"]:
             why.append("⚠ The model has not seen: " + ", ".join(escape(t) for t in r["unseen"]) + ". Fix the name in Settings.")
-        explain_html = self._viti_card(c, r) + self._explain_card(r)
+        explain_html = self._viti_card(c, r) + self._explain_card(r) + self._data_card(c, r)
         btns = ""
         if r["odds"]:
             for src, ch, lab in (("app", mk, "App"), ("market", mm, "Market")):
@@ -561,6 +561,22 @@ class App:
         return ("<h2>Vitibet <i>record</i></h2><p class='sub'>Every Vitibet tip the app has downloaded, graded when the real score arrives. "
                 "Its tip (1X or X2) covers two outcomes, so it is easier to hit than a single pick.</p><div class='grid'>"
                 + tile("Top chance", *sm["pick"]) + tile("Its tip (1 / 1X / X2 / 2)", *sm["tip"]) + tile("Score tip's winner", *sm["score"]) + "</div>" + duel)
+
+    def _data_card(self, c, r):
+        """Exactly which data stands behind the APP line: only games played BEFORE this match date."""
+        if not r.get("markets"):
+            return ""
+        n, first, last = c.execute("SELECT COUNT(*), MIN(date), MAX(date) FROM matches WHERE league=? AND date < ?", (r["league"], r["date"])).fetchone()
+        last5 = lambda t: c.execute("SELECT date, home, away, hg, ag FROM matches WHERE (home=? OR away=?) AND date < ? ORDER BY date DESC LIMIT 5",
+                                    (t, t, r["date"])).fetchall()
+        def games(t):
+            return "".join(f"<div class='mut'>{escape(g['date'])} · {escape(g['home'])} {g['hg']}–{g['ag']} {escape(g['away'])}</div>" for g in last5(t)) or "<div class='mut'>none</div>"
+        return ("<div class='card'><div class='k'>Data behind the APP line</div>"
+                f"<p>Only <b>games already played before {escape(r['date'])}</b>: {n} results in this league ({escape(first or '-')} to {escape(last or '-')}). "
+                "Nothing from this game or later is ever used.</p>"
+                "<p><b>Used:</b> goals scored and conceded, shots on target, who was at home, and how long ago each game was (a game counts half as much after about 8 months).<br>"
+                "<b>Not used:</b> bookmaker odds (they only make the MARKET line), injuries, line-ups, news, weather.</p>"
+                f"<p><b>Latest games of {escape(r['home'])}</b></p>{games(r['home'])}<p><b>Latest games of {escape(r['away'])}</b></p>{games(r['away'])}</div>")
 
     def _explain_card(self, r):
         """Why the APP line says what it says, in plain words."""
