@@ -156,7 +156,7 @@ OPENFOOTBALL_URL = "https://raw.githubusercontent.com/openfootball/football.json
 OPENFOOTBALL_CODE = {"E0": "en.1", "SP1": "es.1", "D1": "de.1", "I1": "it.1"}
 LEGACY_SOURCES = [{"name": "football-data results", "kind": "results_csv", "url": RESULTS_URL},
                   {"name": "football-data fixtures", "kind": "fixtures_csv", "url": FIXTURES_URL}]
-KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "vitibet": 4, "basketball": 5, "cups": 6, "fpl": 7}   # results first: they teach us the team names
+KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "vitibet": 4, "basketball": 5, "cups": 6, "espnleagues": 7, "fpl": 8}   # results first: they teach us the team names
 
 
 def long_season(today: date) -> str:
@@ -205,7 +205,8 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
         """Names we hold from past results. Looked up again before every source: the first Refresh starts with none,
         and the results downloaded a moment ago must already count for the fixtures that follow."""
         known.clear(); alias_clean.clear()
-        known.update({_clean(r[0]): r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")})
+        known.update({_clean(r[0]): r[0] for r in conn.execute(
+            "SELECT home FROM matches WHERE league NOT LIKE 'EX:%' UNION SELECT away FROM matches WHERE league NOT LIKE 'EX:%'")})   # ESPN-league names never rename football-data ones
         alias_clean.update({_clean(r[0]): r[1] for r in conn.execute("SELECT alias, canonical FROM aliases")})
 
     def canon_name(name):
@@ -294,6 +295,11 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 n, errs = elo.run_cups(conn, fetch, today.isoformat(), months=2 if have else 14)
                 status = f"{n} new European cup results ({'last 2 months' if have else 'last 14 months'})"
                 report.rows_added += n
+            elif src["kind"] == "espnleagues":
+                from scoresense import espnleagues
+                have = conn.execute("SELECT COUNT(*) FROM matches WHERE league LIKE 'EX:%'").fetchone()[0]
+                n_res, n_fx, status, errs = espnleagues.run_espn_leagues(conn, fetch, today.isoformat(), months_back=2 if have else 9)
+                report.rows_added += n_res
             elif src["kind"] == "oddsapi":
                 from scoresense.oddsapi import run_oddsapi
                 rows, status, errs = run_oddsapi(conn, fetch, today.isoformat(), url=src["url"])
@@ -351,7 +357,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     conn.commit()
 
     seen = {r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")}
-    modelled = [f for f in fixtures if not str(f["league"]).startswith("OA:")]   # cup games have no past results to match: expected
+    modelled = [f for f in fixtures if not str(f["league"]).startswith(("OA:", "EX:"))]   # cup games have no past results to match: expected
     names = {f["home"] for f in modelled} | {f["away"] for f in modelled}
     report.unknown_names = sorted(names - seen)  # shown to the user to match by hand
     return report

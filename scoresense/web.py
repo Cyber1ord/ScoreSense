@@ -24,6 +24,9 @@ MAX_DAY_TABS = 60
 
 
 def league_name(code):
+    if code.startswith("EX:"):
+        from scoresense.espnleagues import league_label
+        return league_label(code)
     return LEAGUES.get(code) or (code[3:] if code.startswith("OA:") else code)
 
 
@@ -802,8 +805,11 @@ class App:
                "<button class='go'>Save fix</button></form>"
                + "".join(f"<div class='pick'><span>{escape(a['alias'])}</span><span class='mut'>→ {escape(a['canonical'])}</span></div>" for a in aliases)
                + "</div>")
+        menu = ("<div class='card' style='margin:10px 0 14px'><div class='k mut'>Pages</div><div class='chips'>"
+                "<a class='chipb' href='/mypicks'>My picks · Upload slip screenshots</a>"
+                + "".join(f"<a class='chipb' href='{pth}'>{n}</a>" for pth, n in self.MORE_LINKS if pth != "/mypicks") + "</div></div>")
         return ("<h1><i>Settings</i></h1><p class='sub'>Where the data comes from. Nothing is downloaded until you press Refresh data.</p>"
-                f"{keycard}{readercard}{claudecard}{cards}{add}<div style='height:14px'></div>{fix}")
+                f"{menu}{keycard}{readercard}{claudecard}{cards}{add}<div style='height:14px'></div>{fix}")
 
     def handle_post(self, path, form):
         """Settings actions. Returns where to go next. Problems are shown as a message, never raised."""
@@ -1088,8 +1094,8 @@ class App:
                 f"After {learn.MIN_PICKS} graded legs of one kind, that kind's chances move toward what really happened, by at most {learn.MAX_SHIFT * 100:.0f} points. "
                 "Your earlier slips had no chance saved, so they are not used for this.</p>" + body + "</div>")
 
-    MORE_LINKS = (("/top", "Top picks"), ("/tables", "Tables"), ("/team", "Team profile"), ("/slip", "Slip builder"), ("/report", "Report"),
-                  ("/mypicks", "My picks"), ("/how", "How it works"))
+    MORE_LINKS = (("/top", "Top picks"), ("/tables", "Tables"), ("/team", "Team profile"), ("/slip", "Slip builder"), ("/live", "Live matches"),
+                  ("/report", "Report"), ("/mypicks", "My picks"), ("/how", "How it works"))
 
     def _more_links(self):
         return ("<div class='card' style='margin-top:14px'><div class='k mut'>More</div><div class='chips'>"
@@ -1107,21 +1113,45 @@ class App:
             days = max(1, min(60, int(one("days", "3"))))
         except ValueError:
             days = 3
+        first = day
         last = (date.fromisoformat(day) + timedelta(days=days - 1)).isoformat()
-        if "days" not in q:      # no choice made: show the next three days that have games, even across a break
-            upcoming = sorted({r["date"] for r in rows if r["date"] >= day})
-            last = max(last, upcoming[2] if len(upcoming) > 2 else (upcoming[-1] if upcoming else last))
+        picked = None
+        try:
+            f_, t_ = date.fromisoformat(one("from")), date.fromisoformat(one("to") or one("from"))
+            if t_ < f_:
+                f_, t_ = t_, f_
+            first, last, picked = f_.isoformat(), min(t_, f_ + timedelta(days=60)).isoformat(), (f_.isoformat(), t_.isoformat())
+        except ValueError:
+            if "days" not in q:      # no choice made: show the next three days that have games, even across a break
+                upcoming = sorted({r["date"] for r in rows if r["date"] >= day})
+                last = max(last, upcoming[2] if len(upcoming) > 2 else (upcoming[-1] if upcoming else last))
         adj = learn.adjustments(c)
         own = {r["family"]: r for r in mypicks.market_stats(c)}
         fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
-        chip = lambda label, d, m: f"<a class='chipb{' on' if (d, m) == (days, int(bar * 100)) else ''}' href='/?days={d}&min={m}'>{label}</a>"
+        d0 = date.fromisoformat(day)
+        minq = f"&min={int(bar * 100)}" if bar else ""
+        one_day = lambda off: (d0 + timedelta(days=off)).isoformat()
+        chips = ""
+        for label, off in (("Today", 0), ("Tomorrow", 1), ((d0 + timedelta(days=2)).strftime("%a %d %b"), 2)):
+            on = picked == (one_day(off), one_day(off))
+            chips += f"<a class='chipb{' on' if on else ''}' href='/?from={one_day(off)}&to={one_day(off)}{minq}'>{label}</a>"
+        for label, d in (("3 days", 3), ("7 days", 7)):
+            on = picked is None and days == d and not bar and "days" in q
+            chips += f"<a class='chipb{' on' if on else ''}' href='/?days={d}{minq}'>{label}</a>"
+        rng = f"from={first}&to={last}" if picked else f"days={days}"
+        chips += f"<a class='chipb{' on' if bar else ''}' href='/?{rng}&min=80'>Picks of 80%+</a>"
+        rangeform = ("<form method='get' action='/' class='row' style='margin:10px 0;gap:8px;align-items:end'>"
+                     f"<div><label class='f'>From</label><input type='date' name='from' value='{first}'></div>"
+                     f"<div><label class='f'>To</label><input type='date' name='to' value='{last}'></div>"
+                     + (f"<input type='hidden' name='min' value='{int(bar * 100)}'>" if bar else "")
+                     + "<button class='go'>Show this range</button></form>")
         out = ("<h1>My <i>model</i></h1><p class='sub'>Each game with the chance of a home win, a draw and an away win. Tap a game to see every kind of pick, each with its chance. "
                "Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, tied to the bookmaker's over/under 2.5 line when there is one. "
                "It cannot see line-ups, injuries or odds moves, which is where your own edge probably is: check those yourself.</p>"
-               f"<div class='chips'>{chip('Today', 1, 0)}{chip('3 days', 3, 0)}{chip('7 days', 7, 0)}{chip('Picks of 80%+', days, 80)}</div>")
+               f"<div class='chips'>{chips}</div>{rangeform}")
         shown = 0
         for r in rows:
-            if not (day <= r["date"] <= last):
+            if not (first <= r["date"] <= last):
                 continue
             groups = [dict(g, rows=[dict(x, p=learn.apply(x["p"], learn.kind_of(x["label"]), adj)) for x in g["rows"]]) for g in (r.get("breakdown") or [])] if adj else (r.get("breakdown") or [])
             if bar and not any(x["p"] >= bar for g in groups for x in g["rows"] if x["label"] not in ("Home win", "Away win")):
@@ -1144,6 +1174,8 @@ class App:
             if not groups:
                 body = "<div class='mut' style='padding-top:10px'>No model or odds for this game yet.</div>"
             lvl = (r.get("risk") or {}).get("level")
+            if r.get("m_h") is None:
+                best_line += "<br><span style='color:var(--no);font-size:12px'>No bookmaker price yet: app estimate only, treat it as weaker</span>"
             shown += 1
             out += (f"<details class='mm'><summary><div class='mut' style='display:flex;justify-content:space-between;font-size:12px'><span>{escape(league_name(r['league']))}"
                     f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span><span>{escape(r['date'])} {escape(r['time'] or '')}</span></div>"

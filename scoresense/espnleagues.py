@@ -1,0 +1,179 @@
+"""More leagues from ESPN's free scoreboard: results (to learn each league) and upcoming games with the bookmaker's
+1X2 and over/under prices when ESPN has posted them (usually a day or three before kickoff).
+Games are stored under the league code "EX:<espn slug>" so each league gets its own model and is never mixed with football-data names."""
+import json
+import math
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+
+from scipy.optimize import brentq
+
+ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
+UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ScoreSense/1.0"}
+LEAGUES = {   # ESPN slug -> name. Leagues football-data.co.uk already covers (England 1-5, Spain/Germany/Italy/France top two, Scotland top two...) are not repeated.
+    "aus.1": "Australia · A-League", "den.1": "Denmark · Superliga", "den.2": "Denmark · 1st Division", "swe.1": "Sweden · Allsvenskan",
+    "swe.2": "Sweden · Superettan", "nor.1": "Norway · Eliteserien", "nor.2": "Norway · 1. divisjon", "fin.1": "Finland · Veikkausliiga",
+    "usa.1": "USA · MLS", "usa.usl.1": "USA · USL Championship", "mex.1": "Mexico · Liga MX", "mex.2": "Mexico · Expansión MX",
+    "bra.1": "Brazil · Serie A", "bra.2": "Brazil · Serie B", "arg.1": "Argentina · Liga Profesional", "arg.2": "Argentina · Primera Nacional",
+    "col.1": "Colombia · Primera A", "chi.1": "Chile · Primera", "uru.1": "Uruguay · Primera", "per.1": "Peru · Liga 1",
+    "ecu.1": "Ecuador · LigaPro", "par.1": "Paraguay · Primera", "bol.1": "Bolivia · Liga Profesional", "ven.1": "Venezuela · Primera",
+    "jpn.1": "Japan · J1 League", "chn.1": "China · Super League", "ind.1": "India · Super League", "tha.1": "Thailand · League 1",
+    "idn.1": "Indonesia · Super League", "mys.1": "Malaysia · Super League", "rsa.1": "South Africa · Premiership",
+    "nga.1": "Nigeria · NPFL", "gha.1": "Ghana · Premier League", "ned.2": "Netherlands · Eerste Divisie", "aut.1": "Austria · Bundesliga",
+    "aut.2": "Austria · 2. Liga", "sui.1": "Switzerland · Super League", "sui.2": "Switzerland · Challenge League",
+    "rus.1": "Russia · Premier League", "slv.1": "El Salvador · Primera", "sco.3": "Scotland · League One", "sco.4": "Scotland · League Two",
+    "tur.2": "Turkey · 1. Lig", "ita.3": "Italy · Serie C", "rou.1": "Romania · Liga 1", "cze.1": "Czechia · First League",
+    "isr.1": "Israel · Premier League", "cyp.1": "Cyprus · First Division", "irl.1": "Ireland · Premier Division",
+    "wal.1": "Wales · Premier League", "nir.1": "Northern Ireland · Premiership"}
+PREFIX = "EX:"
+
+
+def league_label(code):
+    slug = code[len(PREFIX):] if code.startswith(PREFIX) else code
+    return LEAGUES.get(slug, slug)
+
+
+def dec(american):
+    """US-style price (+140, -170, EVEN) as a decimal price, or None."""
+    if american is None:
+        return None
+    t = str(american).strip().upper()
+    if t in ("EVEN", "EV", "PK"):
+        return 2.0
+    try:
+        v = float(t)
+    except ValueError:
+        return None
+    if v == 0:
+        return None
+    return 1 + v / 100 if v > 0 else 1 + 100 / -v
+
+
+def _price(node):
+    if not isinstance(node, dict):
+        return None
+    for k in ("close", "open"):
+        p = dec((node.get(k) or {}).get("odds"))
+        if p:
+            return p
+    return None
+
+
+def _line(node):
+    for k in ("close", "open"):
+        t = str((node.get(k) or {}).get("line") or "") if isinstance(node, dict) else ""
+        if t[:1] in "ou" and t[1:].replace(".", "", 1).isdigit():
+            return float(t[1:])
+    return None
+
+
+def _over25_from(over_dec, under_dec, line):
+    """Chance of 3+ goals from the over/under price on any x.5 line (total goals treated as Poisson). Returns (over, under) prices for 2.5 or None."""
+    if not over_dec or not under_dec or line is None or line % 1 != 0.5:
+        return None
+    p = (1 / over_dec) / (1 / over_dec + 1 / under_dec)
+    if line != 2.5:
+        k = int(line) + 1
+        try:
+            mean = brentq(lambda m: 1 - sum(math.exp(-m) * m ** i / math.factorial(i) for i in range(k)) - p, 0.05, 12.0)
+        except ValueError:
+            return None
+        p = 1 - sum(math.exp(-mean) * mean ** i / math.factorial(i) for i in range(3))
+    if not 0.02 < p < 0.98:
+        return None
+    return 1 / p, 1 / (1 - p)
+
+
+def _odds_of(comp):
+    block = next((o for o in (comp.get("odds") or []) if isinstance(o, dict)), None)
+    if not block:
+        return None, None, None, None, None
+    ml = block.get("moneyline") or {}
+    h, d, a = _price(ml.get("home")), _price(ml.get("draw")), _price(ml.get("away"))
+    if None in (h, d, a):
+        h = d = a = None
+    tot = block.get("total") or {}
+    ou = _over25_from(_price(tot.get("over")), _price(tot.get("under")), _line(tot.get("over")))
+    return h, d, a, (ou[0] if ou else None), (ou[1] if ou else None)
+
+
+def parse_events(events, league):
+    """(played, fixtures) from ESPN scoreboard events. Games in play, postponed or cancelled are left out."""
+    played, fixtures = [], []
+    for e in events:
+        try:
+            comp = (e.get("competitions") or [{}])[0]
+            sides = {x["homeAway"]: x for x in comp.get("competitors", [])}
+            home, away = sides["home"]["team"]["displayName"], sides["away"]["team"]["displayName"]
+            when = datetime.fromisoformat(e["date"].replace("Z", "+00:00")).astimezone()
+        except (KeyError, TypeError, ValueError):
+            continue
+        st = (e.get("status") or {}).get("type") or {}
+        if st.get("completed"):
+            try:
+                played.append(dict(date=when.date().isoformat(), league=league, home=home, away=away,
+                                   hg=int(sides["home"]["score"]), ag=int(sides["away"]["score"])))
+            except (KeyError, TypeError, ValueError):
+                pass
+            continue
+        if st.get("state") == "in" or any(w in str(st.get("name", "")).upper() for w in ("POSTPONED", "CANCEL", "SUSPENDED", "ABANDON")):
+            continue
+        h, d, a, over, under = _odds_of(comp)
+        fixtures.append(dict(date=when.date().isoformat(), time=when.strftime("%H:%M"), league=league, home=home, away=away,
+                             odds_h=h, odds_d=d, odds_a=a, ou_over=over, ou_under=under))
+    return played, fixtures
+
+
+def _months(today, back, forward=1):
+    y, m = int(today[:4]), int(today[5:7])
+    m -= back
+    while m < 1:
+        y, m = y - 1, m + 12
+    out = []
+    for _ in range(back + forward + 1):
+        out.append(f"{y}{m:02d}")
+        m += 1
+        if m > 12:
+            y, m = y + 1, 1
+    return out
+
+
+def run_espn_leagues(conn, fetch, today, months_back=9, leagues=None):
+    """Download each league month by month (several at a time) and save. Returns (results added, fixtures added, status line, errors)."""
+    leagues = leagues or LEAGUES
+    jobs = [(slug, ym) for slug in leagues for ym in _months(today, months_back)]
+    errs, got = [], {}
+
+    def one(job):
+        slug, ym = job
+        try:
+            return job, json.loads(fetch(f"{ESPN}/{slug}/scoreboard?dates={ym}&limit=400", headers=UA)).get("events", []), None
+        except Exception as err:
+            return job, [], f"{slug} {ym}: {err}"
+    with ThreadPoolExecutor(8) as pool:
+        for job, events, err in pool.map(one, jobs):
+            if err:
+                errs.append(err)
+            got.setdefault(job[0], []).extend(events)
+    n_res = n_fx = 0
+    with_odds = 0
+    for slug, events in got.items():
+        code = PREFIX + slug
+        played, fixtures = parse_events(events, code)
+        for r in played:
+            n_res += conn.execute("INSERT OR IGNORE INTO matches (date, league, season, home, away, hg, ag) VALUES (?,?,?,?,?,?,?)",
+                                  (r["date"], r["league"], "", r["home"], r["away"], r["hg"], r["ag"])).rowcount
+            conn.execute("DELETE FROM fixtures WHERE league=? AND home=? AND away=? AND ABS(julianday(date)-julianday(?))<=1",
+                         (r["league"], r["home"], r["away"], r["date"]))
+        for f in fixtures:
+            n_fx += conn.execute("INSERT OR IGNORE INTO fixtures (date, time, league, home, away, odds_h, odds_d, odds_a) VALUES (?,?,?,?,?,?,?,?)",
+                                 (f["date"], f["time"], f["league"], f["home"], f["away"], f["odds_h"], f["odds_d"], f["odds_a"])).rowcount
+            if f["odds_h"]:
+                with_odds += 1
+                conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=?",
+                             (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], f["home"], f["away"]))
+            if f["ou_over"]:
+                conn.execute("INSERT OR REPLACE INTO fixture_ou VALUES (?,?,?,?,?)", (f["date"], f["home"], f["away"], f["ou_over"], f["ou_under"]))
+    conn.commit()
+    ok = sum(1 for s in got if got[s])
+    return n_res, n_fx, f"{n_res} new results and {n_fx} new games from {ok} of {len(leagues)} leagues ({with_odds} with bookmaker prices)", errs

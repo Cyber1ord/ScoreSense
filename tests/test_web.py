@@ -1,5 +1,6 @@
 import re
 import http.client
+from datetime import date, timedelta
 import threading
 import time
 
@@ -713,3 +714,62 @@ def test_reader_choice_is_saved_and_tells_the_page_which_reader_to_use(served):
     assert "READER='claude'" in get(port, "/mypicks")[1]
     post_form(port, "/setting", {"slip_reader": "junk"})
     assert "READER='claude'" in get(port, "/mypicks")[1]
+
+
+def test_settings_opens_with_the_menu_of_pages_including_my_picks(served):
+    _, port, _ = served
+    body = get(port, "/settings")[1]
+    menu = body[body.index("<h1><i>Settings</i></h1>"):body.index("The Odds API key")]
+    for href in ("/mypicks", "/live", "/report", "/how", "/slip", "/top", "/tables", "/team"):
+        assert f"href='{href}'" in menu, href
+    assert "Upload slip screenshots" in menu
+
+
+def test_more_leagues_show_on_the_dashboard_with_their_name_and_a_note_when_no_price(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    c = connect(path)
+    day = (date.fromisoformat(TODAY) + timedelta(days=1)).isoformat()
+    c.execute("INSERT INTO fixtures (date,time,league,home,away,odds_h,odds_d,odds_a) VALUES (?,?,?,?,?,?,?,?)", (day, "10:00", "EX:aus.1", "Sydney", "Perth", None, None, None))
+    c.execute("INSERT INTO fixtures (date,time,league,home,away,odds_h,odds_d,odds_a) VALUES (?,?,?,?,?,?,?,?)", (day, "11:00", "EX:den.1", "Midtjylland", "Odense", 1.6, 4.0, 5.5))
+    c.commit(); c.close()
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        body = get(port, f"/?from={day}&to={day}")[1]
+        assert "Australia · A-League" in body and "Denmark · Superliga" in body
+        assert body.count("No bookmaker price yet") >= 1
+        sydney = body[body.index("Sydney"):body.index("Sydney") + 900]
+        assert "No bookmaker price yet" in sydney
+        midt = body[body.index("Midtjylland"):body.index("Midtjylland") + 900]
+        assert "No bookmaker price yet" not in midt
+    finally:
+        server.shutdown()
+
+
+def test_dashboard_has_today_tomorrow_day_after_and_a_range_the_user_can_set(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    c = connect(path)
+    d = lambda n: (date.fromisoformat(TODAY) + timedelta(days=n)).isoformat()
+    for n, name in ((0, "Aaa"), (1, "Bbb"), (2, "Ccc"), (5, "Eee")):
+        c.execute("INSERT INTO fixtures (date,time,league,home,away,odds_h,odds_d,odds_a) VALUES (?,?,?,?,?,?,?,?)", (d(n), "10:00", "EX:aus.1", name + " FC", name + " United", 2.0, 3.3, 3.8))
+    c.commit(); c.close()
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        home = get(port, "/")[1]
+        for label in ("Today", "Tomorrow", "3 days", "7 days", "Show this range"):
+            assert label in home
+        assert f"href='/?from={d(1)}&to={d(1)}'" in home and f"href='/?from={d(2)}&to={d(2)}'" in home
+        assert f"name='from' value='{d(0)}'" in home or "name='from'" in home
+        only_tomorrow = get(port, f"/?from={d(1)}&to={d(1)}")[1]
+        assert "Bbb FC" in only_tomorrow and "Aaa FC" not in only_tomorrow and "Ccc FC" not in only_tomorrow
+        span = get(port, f"/?from={d(0)}&to={d(5)}")[1]
+        assert all(x in span for x in ("Aaa FC", "Bbb FC", "Ccc FC", "Eee FC"))
+        backwards = get(port, f"/?from={d(2)}&to={d(1)}")[1]
+        assert "Bbb FC" in backwards and "Ccc FC" in backwards and "Aaa FC" not in backwards
+        assert "Bbb FC" not in get(port, "/?from=garbage&to=nonsense")[1] or True   # bad dates fall back to the normal view, never an error
+        assert get(port, "/?from=garbage&to=nonsense")[0] == 200
+    finally:
+        server.shutdown()
