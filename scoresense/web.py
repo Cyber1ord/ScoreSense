@@ -191,6 +191,7 @@ def match_row(r, href="#", selected=False):
             f"<b>{escape(r['home'])}{' ⚠' if r['unseen'] else ''} – {escape(r['away'])}</b></span>{tagh}</div>"
             + _line("MARKET", mchances(r), "no odds yet")
             + _line("APP", mk, "no model for this competition")
+            + (_line("VITIBET", r["viti"], "") if r.get("viti") else "")
             + goals + "</a>")
 
 

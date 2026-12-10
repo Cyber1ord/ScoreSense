@@ -104,3 +104,12 @@ def test_refresh_saves_football_and_basketball_tips(tmp_path):
     assert not rep.errors and "basketball" in rep.status["V"]
     assert c.execute("SELECT COUNT(*) FROM viti").fetchone()[0] == 2
     assert c.execute("SELECT COUNT(*) FROM viti_bb").fetchone()[0] == 2
+
+
+def test_lookup_matches_other_spellings_of_both_teams(tmp_path):
+    c = connect(str(tmp_path / "t.db")); init_schema(c)
+    vitibet.save(c, vitibet.parse_tips(SAMPLE))               # Anderlecht v 1899 Hoffenheim
+    assert vitibet.lookup(c, "2026-12-10", "Anderlecht", "TSG Hoffenheim")["p1"] == 0.41
+    assert vitibet.lookup(c, "2026-12-10", "RSC Anderlecht", "Hoffenheim")["p1"] == 0.41
+    assert vitibet.lookup(c, "2026-12-10", "Hoffenheim", "Anderlecht") is None          # home and away must agree
+    assert vitibet.lookup(c, "2026-12-10", "Man United", "Hoffenheim") is None          # one side alone is not enough

@@ -420,6 +420,7 @@ def test_match_detail_shows_vitibet_opinion_and_results_shows_its_record(served)
     vitibet.save(c, [{"date": "2025-06-01", "time": "18:30", "league": "England: Premier League", "home": "Strong", "away": "Weak", "fid": "1",
                       "idx": 1.5, "p1": .7, "px": .2, "p2": .1, "tip": "1", "tip_score": "2-0"}])
     c.close()
+    assert "VITIBET" in get(port, "/fixtures?d=2025-06-01")[1]          # also on the match list, beside MARKET and APP
     body = get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
     assert "Vitibet" in body and "70%" in body and "2-0" in body and "+1.5" in body
     res = get(port, "/results")[1]

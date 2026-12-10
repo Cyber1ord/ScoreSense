@@ -107,12 +107,30 @@ def summary(items):
     return s
 
 
+def _same_team(a, b):
+    """Two spellings of one club: equal, one inside the other, or sharing a distinctive word (5+ letters)."""
+    import unicodedata
+
+    def toks(x):
+        t = unicodedata.normalize("NFKD", x).encode("ascii", "ignore").decode().lower()
+        return {w for w in re.split(r"[^a-z0-9]+", t) if w}
+    ta, tb = toks(a), toks(b)
+    if not ta or not tb:
+        return False
+    return ta == tb or ta <= tb or tb <= ta or any(len(w) >= 5 for w in ta & tb)
+
+
 def lookup(conn, day, home, away):
-    """Its tip for one game (the date may differ by a day between sources), or None."""
+    """Its tip for one game (the date may differ by a day between sources; both team names may be spelled differently), or None."""
     d = _date.fromisoformat(day)
-    r = conn.execute("SELECT * FROM viti WHERE home=? AND away=? AND date BETWEEN ? AND ? ORDER BY date LIMIT 1",
-                     (home, away, (d - timedelta(days=1)).isoformat(), (d + timedelta(days=1)).isoformat())).fetchone()
-    return dict(r) if r else None
+    lo, hi = (d - timedelta(days=1)).isoformat(), (d + timedelta(days=1)).isoformat()
+    r = conn.execute("SELECT * FROM viti WHERE home=? AND away=? AND date BETWEEN ? AND ? ORDER BY date LIMIT 1", (home, away, lo, hi)).fetchone()
+    if r:
+        return dict(r)
+    for r in conn.execute("SELECT * FROM viti WHERE date BETWEEN ? AND ? ORDER BY date", (lo, hi)):
+        if _same_team(home, r["home"]) and _same_team(away, r["away"]):
+            return dict(r)
+    return None
 
 
 def compare(conn):

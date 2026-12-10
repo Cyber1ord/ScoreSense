@@ -5,6 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
+from scoresense import vitibet
 from scoresense.model import DixonColes, explain, markets
 
 MODEL_VERSION = "dc-v2"   # v2: tuned fade speed, shots-on-target signal, exact-gradient fit
@@ -50,6 +51,8 @@ def fixture_rows(conn, today: str) -> list:
             row["m_h"], row["m_d"], row["m_a"] = shin(f["odds_h"], f["odds_d"], f["odds_a"])   # Shin: fairer to long shots than even scaling
         else:
             row["m_h"] = row["m_d"] = row["m_a"] = None
+        v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
+        row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None
         row["top"] = max("hda", key=lambda k: mk[k]) if mk else None  # the model's most likely of 1 / X / 2
         market_top = {"h": row["m_h"], "d": row["m_d"], "a": row["m_a"]}.get(row["top"])
         row["gap_top"] = (mk[row["top"]] - market_top) * 100 if mk and market_top is not None else None
