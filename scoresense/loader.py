@@ -146,7 +146,7 @@ OPENFOOTBALL_URL = "https://raw.githubusercontent.com/openfootball/football.json
 OPENFOOTBALL_CODE = {"E0": "en.1", "SP1": "es.1", "D1": "de.1", "I1": "it.1"}
 LEGACY_SOURCES = [{"name": "football-data results", "kind": "results_csv", "url": RESULTS_URL},
                   {"name": "football-data fixtures", "kind": "fixtures_csv", "url": FIXTURES_URL}]
-KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "vitibet": 4, "basketball": 5, "cups": 6}   # results first: they teach us the team names
+KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "vitibet": 4, "basketball": 5, "cups": 6, "fpl": 7}   # results first: they teach us the team names
 
 
 def long_season(today: date) -> str:
@@ -269,6 +269,10 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 fixtures += allf
                 up = [f for f in allf if f["date"] >= today.isoformat()]
                 status = f"{len(allf)} games without a score, {len(up)} upcoming ({_span([f['date'] for f in allf])})"
+            elif src["kind"] == "fpl":
+                from scoresense import fpl
+                n, errs = fpl.run_fpl(conn, fetch, today.isoformat())
+                status = f"{n} Premier League players flagged as not fully fit"
             elif src["kind"] == "cups":
                 from scoresense import elo
                 have = conn.execute("SELECT COUNT(*) FROM cup_games").fetchone()[0] if conn.execute(

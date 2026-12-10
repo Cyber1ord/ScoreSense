@@ -9,7 +9,7 @@ from scoresense.context import league_table, team_profile
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import bball, outlook, track, vitibet
+from scoresense import bball, fpl, outlook, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -496,7 +496,7 @@ class App:
             why.append(f"Rest: {r['rest_h'] if r['rest_h'] is not None else '–'} days vs {r['rest_a'] if r['rest_a'] is not None else '–'} days.")
         if r["unseen"]:
             why.append("⚠ The model has not seen: " + ", ".join(escape(t) for t in r["unseen"]) + ". Fix the name in Settings.")
-        explain_html = self._viti_card(c, r) + self._explain_card(r) + self._data_card(c, r)
+        explain_html = self._viti_card(c, r) + self._explain_card(r) + self._news_card(c, r) + self._data_card(c, r)
         btns = ""
         if r["odds"]:
             for src, ch, lab in (("app", mk, "App"), ("market", mm, "Market")):
@@ -565,6 +565,21 @@ class App:
         return ("<h2>Vitibet <i>record</i></h2><p class='sub'>Every Vitibet tip the app has downloaded, graded when the real score arrives. "
                 "Its tip (1X or X2) covers two outcomes, so it is easier to hit than a single pick.</p><div class='grid'>"
                 + tile("Top chance", *sm["pick"]) + tile("Its tip (1 / 1X / X2 / 2)", *sm["tip"]) + tile("Score tip's winner", *sm["score"]) + "</div>" + duel)
+
+    def _news_card(self, c, r):
+        """Premier League only: key players flagged as injured, doubtful or suspended (FPL feed). A warning, not part of the prediction."""
+        if r["league"] != "E0":
+            return ""
+        blocks = ""
+        for t in (r["home"], r["away"]):
+            items = ""
+            for n in fpl.team_news(c, t):
+                odds = "" if n["chance"] is None else f" ({n['chance']}% to play)"
+                note = f" · {escape(n['news'])}" if n["news"] else ""
+                items += f"<div>{escape(n['player'])} · <b>{fpl.STATUS.get(n['status'], n['status'])}</b>{odds}{note}</div>"
+            blocks += f"<p><b>{escape(t)}</b></p>" + (items or "<div class='mut'>no key player flagged</div>")
+        return ("<div class='card'><div class='k'>Team news (Fantasy Premier League)</div>" + blocks +
+                "<p class='mut'>A warning only: the APP line does not use injuries yet. The market does, so if news is bad for one side, trust MARKET more.</p></div>")
 
     def _data_card(self, c, r):
         """Exactly which data stands behind the APP line: only games played BEFORE this match date."""
