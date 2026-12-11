@@ -824,13 +824,13 @@ class App:
                 f"<div><label class='f'>Target combined odds</label><input name='target' value='{target:g}' size='6'></div>"
                 f"<div><label class='f'>Max selections</label><input name='max' value='{max_picks or ''}' placeholder='no limit' size='8'></div></div>"
                 "<p class='mut'>Safe: most likely results. Balanced: likely and good value. Adventurous: best value, bigger risk. "
-                "Agree only: games where Market and App pick the same result. Only matches with real bookmaker odds are used.</p><button class='go'>Build slip →</button></form></div>")
+                "Agree only: games where Market and App pick the same result. Only picks with a chance of 85% or more, on matches with real bookmaker odds, are ever used.</p><button class='go'>Build slip →</button></form></div>")
         out = ("<h1>My <i>slip</i></h1><p class='sub'>Collect picks yourself from a match, or let the app fill the slip until your target odds are reached.</p>"
                + self._basket_card(c) + self._slip_card(c, "/slip")) + "<div style='height:14px'></div>" + form
         if q.get("run"):
             s = build_slip(rows, target, risk, max_picks, span[0].isoformat(), span[1].isoformat(), source)
             if not s["picks"]:
-                out += "<div class='msg'>No match with real odds for that choice in that period. Press Refresh data, choose a longer period, or follow another line.</div>"
+                out += "<div class='msg'>No match with real odds and a chance of 85% or more for that choice in that period. Press Refresh data, choose a longer period, or follow another line.</div>"
             else:
                 lines = "".join(f"<div class='pick'><span><b>{escape(p['home'])}</b> v <b>{escape(p['away'])}</b><br>"
                                 f"<span class='mut'>{escape(p['date'])} {escape(p['time'] or '')} · {escape(league_name(p['league']))}</span></span>"

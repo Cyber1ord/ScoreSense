@@ -1,6 +1,7 @@
 """Builds an accumulator ("slip") from chances and the bookmaker's real odds."""
 LABEL = {"h": "1", "d": "X", "a": "2"}
 MIN_CHANCE = {"safe": 0.0, "balanced": 0.45, "adventurous": 0.30}   # lowest chance allowed per pick
+FLOOR = 0.85   # no pick below this chance is ever put on a slip, whatever the risk setting
 SOURCES = {"app": "App model", "market": "Market (bookmaker odds)", "agree": "Only where Market and App agree"}
 
 
@@ -21,9 +22,11 @@ def _chances(r, source):
 
 
 def _best_outcome(ch, odds, risk, source):
+    ok = [k for k in "hda" if ch[k] >= FLOOR]
+    if not ok:
+        return None
     if source == "agree" or risk == "safe":
-        return max("hda", key=lambda k: ch[k])
-    ok = [k for k in "hda" if ch[k] >= MIN_CHANCE[risk]] or ["h", "d", "a"]
+        return max(ok, key=lambda k: ch[k])
     return max(ok, key=lambda k: ch[k] * odds[k])   # chance x odds = expected return per 1 staked
 
 
@@ -39,6 +42,8 @@ def build_slip(rows, target, risk="balanced", max_picks=None, first_date="", las
         if ch is None:
             continue
         k = _best_outcome(ch, r["odds"], risk, source)
+        if k is None:
+            continue
         p, o = ch[k], r["odds"][k]
         cands.append({"date": r["date"], "time": r["time"], "league": r["league"], "home": r["home"], "away": r["away"],
                       "key": k, "pick": LABEL[k], "chance": p, "odds": o, "value": p * o, "source": source})

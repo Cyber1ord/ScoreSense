@@ -165,7 +165,15 @@ def test_team_profile_follows_query(served):
     assert "League position" in body and 'value="Strong" selected' in body
 
 
-def test_slip_page_builds_a_ticket_from_real_odds(served):
+def test_slip_page_builds_nothing_when_no_pick_reaches_85_percent(served):
+    _, port, _ = served
+    for risk in ("safe", "balanced", "adventurous"):
+        body = get(port, f"/slip?run=1&when=all&risk={risk}&target=2")[1]
+        assert "Suggested picks" not in body and "85% or more" in body
+
+
+def test_slip_page_builds_a_ticket_from_real_odds(served, monkeypatch):
+    monkeypatch.setattr("scoresense.slip.FLOOR", 0.0)      # the seed data has no 85% favourites; the floor itself is tested above
     _, port, _ = served
     form = get(port, "/slip")[1]
     assert "My" in form and "Suggested picks" not in form and "Empty." in form
@@ -371,7 +379,8 @@ def test_slip_add_trusts_our_data_not_the_form(served):
     assert "Empty." in get(port, "/slip")[1]
 
 
-def test_builder_can_fill_my_slip_following_market(served):
+def test_builder_can_fill_my_slip_following_market(served, monkeypatch):
+    monkeypatch.setattr("scoresense.slip.FLOOR", 0.0)
     _, port, _ = served
     post_form(port, "/slip/fill", {"when": "all", "risk": "safe", "target": "2", "source": "market"})
     body = get(port, "/slip")[1]
