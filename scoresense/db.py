@@ -54,7 +54,8 @@ def connect(path: str = "scoresense.db") -> sqlite3.Connection:
 # Extra facts kept from each played match: shots, shots on target, and the OPENING odds
 # (odds_h/d/a are the CLOSING odds, the fair benchmark for the model).
 EXTRA_MATCH_COLUMNS = ["shots_h INTEGER", "shots_a INTEGER", "sot_h INTEGER", "sot_a INTEGER",
-                       "op_h REAL", "op_d REAL", "op_a REAL", "op_src TEXT", "hthg INTEGER", "htag INTEGER"]
+                       "op_h REAL", "op_d REAL", "op_a REAL", "op_src TEXT", "hthg INTEGER", "htag INTEGER",
+                       "c_h INTEGER", "c_a INTEGER", "yc_h INTEGER", "yc_a INTEGER", "rc_h INTEGER", "rc_a INTEGER", "f_h INTEGER", "f_a INTEGER"]
 
 
 def init_schema(conn: sqlite3.Connection) -> None:

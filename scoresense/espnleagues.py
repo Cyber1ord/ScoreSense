@@ -26,6 +26,7 @@ LEAGUES = {   # ESPN slug -> name. Leagues football-data.co.uk already covers (E
     "isr.1": "Israel · Premier League", "cyp.1": "Cyprus · First Division", "irl.1": "Ireland · Premier Division",
     "wal.1": "Wales · Premier League", "nir.1": "Northern Ireland · Premiership"}
 PREFIX = "EX:"
+FACT_COLS = ("shots_h", "shots_a", "sot_h", "sot_a", "c_h", "c_a", "yc_h", "yc_a", "rc_h", "rc_a", "f_h", "f_a", "hthg", "htag")
 
 
 def league_label(code):
@@ -97,6 +98,54 @@ def _odds_of(comp):
     return h, d, a, (ou[0] if ou else None), (ou[1] if ou else None)
 
 
+def _stat(side, name):
+    for x in (side.get("statistics") or []):
+        if x.get("name") == name:
+            try:
+                return int(float(x.get("displayValue")))
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def match_facts(comp, sides, hg, ag):
+    """What ESPN's scoreboard says about a finished game besides the score: shots, shots on target, corners, fouls, cards, and goals by 45'.
+    Anything missing stays None. Goals by half are dropped if they do not add up to the final score."""
+    out = {"shots_h": _stat(sides["home"], "totalShots"), "shots_a": _stat(sides["away"], "totalShots"),
+           "sot_h": _stat(sides["home"], "shotsOnTarget"), "sot_a": _stat(sides["away"], "shotsOnTarget"),
+           "c_h": _stat(sides["home"], "wonCorners"), "c_a": _stat(sides["away"], "wonCorners"),
+           "f_h": _stat(sides["home"], "foulsCommitted"), "f_a": _stat(sides["away"], "foulsCommitted"),
+           "yc_h": None, "yc_a": None, "rc_h": None, "rc_a": None, "hthg": None, "htag": None}
+    details = comp.get("details")
+    if not details:
+        return out
+    hid, aid = str(sides["home"]["team"].get("id")), str(sides["away"]["team"].get("id"))
+    yc, rc, fh = {hid: 0, aid: 0}, {hid: 0, aid: 0}, {hid: 0, aid: 0}
+    goals = {hid: 0, aid: 0}
+    for d in details:
+        tid = str((d.get("team") or {}).get("id"))
+        if tid not in yc:
+            continue
+        if d.get("yellowCard"):
+            yc[tid] += 1
+        if d.get("redCard"):
+            rc[tid] += 1
+        if d.get("scoringPlay"):
+            other = aid if tid == hid else hid
+            who = other if d.get("ownGoal") else tid          # an own goal counts for the other side
+            goals[who] += 1
+            try:
+                minute = int(str((d.get("clock") or {}).get("displayValue", "")).split("'")[0])
+            except ValueError:
+                minute = None
+            if minute is not None and minute <= 45:
+                fh[who] += 1
+    out.update(yc_h=yc[hid], yc_a=yc[aid], rc_h=rc[hid], rc_a=rc[aid])
+    if goals[hid] == hg and goals[aid] == ag and not any(d.get("shootout") for d in details):
+        out.update(hthg=fh[hid], htag=fh[aid])
+    return out
+
+
 def parse_events(events, league):
     """(played, fixtures) from ESPN scoreboard events. Games in play, postponed or cancelled are left out."""
     played, fixtures = [], []
@@ -111,8 +160,9 @@ def parse_events(events, league):
         st = (e.get("status") or {}).get("type") or {}
         if st.get("completed"):
             try:
-                played.append(dict(date=when.date().isoformat(), league=league, home=home, away=away,
-                                   hg=int(sides["home"]["score"]), ag=int(sides["away"]["score"])))
+                hg_, ag_ = int(sides["home"]["score"]), int(sides["away"]["score"])
+                played.append(dict(date=when.date().isoformat(), league=league, home=home, away=away, hg=hg_, ag=ag_,
+                                   **match_facts(comp, sides, hg_, ag_)))
             except (KeyError, TypeError, ValueError):
                 pass
             continue
@@ -163,6 +213,8 @@ def run_espn_leagues(conn, fetch, today, months_back=9, leagues=None):
         for r in played:
             n_res += conn.execute("INSERT OR IGNORE INTO matches (date, league, season, home, away, hg, ag) VALUES (?,?,?,?,?,?,?)",
                                   (r["date"], r["league"], "", r["home"], r["away"], r["hg"], r["ag"])).rowcount
+            conn.execute("UPDATE matches SET " + ", ".join(f"{k}=COALESCE(?, {k})" for k in FACT_COLS) + " WHERE date=? AND home=? AND away=?",
+                         [r.get(k) for k in FACT_COLS] + [r["date"], r["home"], r["away"]])
             conn.execute("DELETE FROM fixtures WHERE league=? AND home=? AND away=? AND ABS(julianday(date)-julianday(?))<=1",
                          (r["league"], r["home"], r["away"], r["date"]))
         for f in fixtures:

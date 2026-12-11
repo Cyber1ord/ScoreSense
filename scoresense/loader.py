@@ -112,7 +112,9 @@ def parse_results_csv(text: str, league: str, season: str) -> list:
                         shots_h=_count(row.get("HS")), shots_a=_count(row.get("AS")),
                         sot_h=_count(row.get("HST")), sot_a=_count(row.get("AST")),
                         op_h=op_h, op_d=op_d, op_a=op_a, op_src=op_src,
-                        hthg=_count(row.get("HTHG")), htag=_count(row.get("HTAG"))))   # half-time goals
+                        hthg=_count(row.get("HTHG")), htag=_count(row.get("HTAG")),   # half-time goals
+                        c_h=_count(row.get("HC")), c_a=_count(row.get("AC")), yc_h=_count(row.get("HY")), yc_a=_count(row.get("AY")),
+                        rc_h=_count(row.get("HR")), rc_a=_count(row.get("AR")), f_h=_count(row.get("HF")), f_a=_count(row.get("AF"))))
     return out
 
 
@@ -241,9 +243,13 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
             added += cur.rowcount
             if table == "matches" and not cur.rowcount:   # already stored: fill in the extra facts and the closing odds
                 conn.execute("UPDATE matches SET shots_h=?, shots_a=?, sot_h=?, sot_a=?, op_h=?, op_d=?, op_a=?, op_src=?, "
-                             "odds_h=?, odds_d=?, odds_a=?, odds_src=?, hthg=COALESCE(?, hthg), htag=COALESCE(?, htag) WHERE date=? AND home=? AND away=?",
+                             "odds_h=?, odds_d=?, odds_a=?, odds_src=?, hthg=COALESCE(?, hthg), htag=COALESCE(?, htag), "
+                             "c_h=COALESCE(?, c_h), c_a=COALESCE(?, c_a), yc_h=COALESCE(?, yc_h), yc_a=COALESCE(?, yc_a), rc_h=COALESCE(?, rc_h), "
+                             "rc_a=COALESCE(?, rc_a), f_h=COALESCE(?, f_h), f_a=COALESCE(?, f_a) WHERE date=? AND home=? AND away=?",
                              (r["shots_h"], r["shots_a"], r["sot_h"], r["sot_a"], r["op_h"], r["op_d"], r["op_a"], r["op_src"],
-                              r["odds_h"], r["odds_d"], r["odds_a"], r["odds_src"], r.get("hthg"), r.get("htag"), r["date"], r["home"], r["away"]))
+                              r["odds_h"], r["odds_d"], r["odds_a"], r["odds_src"], r.get("hthg"), r.get("htag"),
+                              r.get("c_h"), r.get("c_a"), r.get("yc_h"), r.get("yc_a"), r.get("rc_h"), r.get("rc_a"), r.get("f_h"), r.get("f_a"),
+                              r["date"], r["home"], r["away"]))
         report.rows_added += added
         conn.commit()   # never hold the database locked while the next download runs (slow phone data)
         return added
@@ -324,7 +330,11 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
             elif src["kind"] == "espnleagues":
                 from scoresense import espnleagues
                 have = conn.execute("SELECT COUNT(*) FROM matches WHERE league LIKE 'EX:%'").fetchone()[0]
-                n_res, n_fx, status, errs = espnleagues.run_espn_leagues(conn, fetch, today.isoformat(), months_back=2 if have else 9)
+                facts_done = conn.execute("SELECT value FROM settings WHERE key='espn_facts_v1'").fetchone()
+                # games saved before the shots/cards/half-goals columns existed get them once, from a full re-read
+                n_res, n_fx, status, errs = espnleagues.run_espn_leagues(conn, fetch, today.isoformat(), months_back=2 if have and facts_done else 9)
+                if not errs:
+                    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('espn_facts_v1', '1')")
                 report.rows_added += n_res
             elif src["kind"] == "oddsapi":
                 from scoresense.oddsapi import run_oddsapi

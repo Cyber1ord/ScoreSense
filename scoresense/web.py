@@ -1253,6 +1253,27 @@ class App:
                 "<textarea name='picks' rows='5' style='width:100%' placeholder='Chelsea v Arsenal | Win with 1UP | Home | 1.35'></textarea>"
                 "<button class='go'>Add slip</button></form></div>")
 
+    def _why_box(self, c, r):
+        """The team facts behind a game: recent form, rest, the last meetings, and how much (if at all) they moved the goal chances."""
+        fm = lambda t: "".join(f"<b class='{'pos' if x == 'W' else 'mut' if x == 'D' else ''}' style='margin-right:2px'>{x}</b>" for x in team_form(c, t, r["date"])) or "–"
+        meet = c.execute("SELECT home, away, hg, ag FROM matches WHERE ((home=? AND away=?) OR (home=? AND away=?)) AND date < ? ORDER BY date DESC LIMIT 4",
+                         (r["home"], r["away"], r["away"], r["home"], r["date"])).fetchall()
+        w = d = l = gf = ga = 0
+        for m in meet:
+            mine, theirs = (m["hg"], m["ag"]) if m["home"] == r["home"] else (m["ag"], m["hg"])
+            w, d, l, gf, ga = w + (mine > theirs), d + (mine == theirs), l + (mine < theirs), gf + mine, ga + theirs
+        h2h = f"last {len(meet)} meetings: {escape(r['home'])} {w}W {d}D {l}L, goals {gf}-{ga}" if meet else "no meetings on record"
+        rest = " · ".join(f"{escape(t)} {x}d" for t, x in ((r["home"], r.get("rest_h")), (r["away"], r.get("rest_a"))) if x is not None)
+        sg = r.get("signals")
+        nudge = ""
+        if sg and (abs(sg["scale_h"] - 1) >= 0.01 or abs(sg["scale_a"] - 1) >= 0.01):
+            nudge = (f"<div>Form moved the goal chances: {escape(r['home'])} {(sg['scale_h'] - 1) * 100:+.0f}%, "
+                     f"{escape(r['away'])} {(sg['scale_a'] - 1) * 100:+.0f}% (past games say form helps a little)</div>")
+        cm = f"<div>Expected yellow cards: {r['cards_mean']:.1f}</div>" if r.get("cards_mean") else ""
+        return (f"<div class='mut' style='font-size:12px;margin-top:10px;border-top:1px solid var(--line);padding-top:8px'>"
+                f"<div>Form (latest first): {escape(r['home'])} {fm(r['home'])} &nbsp; {escape(r['away'])} {fm(r['away'])}</div>"
+                f"<div>Rest before kick-off: {rest or 'unknown'}</div><div>Head to head, {h2h}</div>{nudge}{cm}</div>")
+
     def _add_button(self, r, label, inbasket):
         on = inbasket.get((r["date"], r["home"], r["away"])) == label
         return (f"<button type='button' class='addb{' done' if on else ''}' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\" "
@@ -1390,7 +1411,7 @@ class App:
                             for i, n in enumerate(("Home win", "Draw", "Away win")))
             best = sorted((x for g in groups for x in g["rows"] if x["p"] >= 0.8 and x["label"] not in ("Home win", "Away win", "Draw")), key=lambda x: -x["p"])[:2]
             best_line = ("Best picks: " + " &nbsp;·&nbsp; ".join(f"{escape(x['label'])} {x['p'] * 100:.0f}%" for x in best)) if best else "No pick reaches 80% here"
-            body = ""
+            body = self._why_box(c, r)
             for g in groups:
                 h = own.get(fam.get(g["title"], ""))
                 addb = lambda lab, r=r: self._add_button(r, lab, inbasket)

@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import elo as elomod, feedback, fpl as fplmod, mymodel, risk, vitibet
+from scoresense import elo as elomod, feedback, fpl as fplmod, mymodel, risk, signals, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share, ranked
 
@@ -40,13 +40,29 @@ def fixture_rows(conn, today: str) -> list:
         h = h[h["date"] >= cut]
         recent[league] = pd.concat([h["home"], h["away"]]).value_counts().to_dict()
     tables = {lg: {t["team"]: t["pos"] for t in league_table(conn, lg, today)} for lg in models}
+    sig = {}     # per league: every game's facts for the team signals (built once)
+    for league in models:
+        full = pd.read_sql_query("SELECT * FROM matches WHERE league = ? AND date < ?", conn, params=(league, today), parse_dates=["date"])
+        sig[league] = (signals.Logs(full), signals.league_base(full), len(full)) if len(full) else None
     rows = []
     share = half_share(conn)
     elo_state = None   # club Elo ratings, built only if a game has no model (European cup nights)
     for f in fixtures:
         row = {k: f[k] for k in ("date", "time", "league", "home", "away")}
         model = models[f["league"]]
-        grid = model.score_grid(f["home"], f["away"]) if model else None
+        kh = ka = 1.0
+        row["signals"] = None
+        row["cards_mean"] = None
+        cards = None
+        if model and sig.get(f["league"]):
+            logs, sbase, n_hist = sig[f["league"]]
+            when = pd.Timestamp(f["date"])
+            if n_hist < signals.THIN_LEAGUE and f["home"] in model.index and f["away"] in model.index:
+                kh, ka, sh_, sa_ = signals.goal_scales(logs, f["home"], f["away"], when, sbase)
+                row["signals"] = {"scale_h": kh, "scale_a": ka, "form_h": sh_["form_att"], "form_a": sa_["form_att"]}
+            cards = signals.cards_mean(logs, f["home"], f["away"], when)
+            row["cards_mean"] = cards
+        grid = model.score_grid(f["home"], f["away"], scale_h=kh, scale_a=ka) if model else None
         mk = markets(grid) if model else None
         row["markets"] = mk
         row["elo"] = None
@@ -60,6 +76,9 @@ def fixture_rows(conn, today: str) -> list:
                 row["elo"] = {"h": ph, "d": pdr, "a": pa}
         row["outlook"] = ranked(grid, share) if model else None
         row["explain"] = explain(model, f["home"], f["away"]) if model else None
+        if row["explain"]:
+            row["explain"]["xg_h"] *= kh
+            row["explain"]["xg_a"] *= ka
         row["recent_h"], row["recent_a"] = (recent.get(f["league"], {}).get(t, 0) for t in (f["home"], f["away"]))   # games in the last year
         row["rest_h"], row["rest_a"] = rest_days(conn, f["home"], f["date"]), rest_days(conn, f["away"], f["date"])
         row["pos_h"], row["pos_a"] = tables[f["league"]].get(f["home"]), tables[f["league"]].get(f["away"])
@@ -78,7 +97,7 @@ def fixture_rows(conn, today: str) -> list:
         ou = conn.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
         row["over25_mkt"] = mymodel.over_chance(ou["over_odds"], ou["under_odds"]) if ou else None
         row["mine"] = mymodel.options(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, row["over25_mkt"])   # his kinds of pick, with chances
-        row["breakdown"] = mymodel.breakdown(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, row["over25_mkt"])   # the expanded My model view
+        row["breakdown"] = mymodel.breakdown(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, row["over25_mkt"], cards)   # the expanded My model view
         _rating_only_breakdown(row, share)
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None

@@ -1001,3 +1001,10 @@ def test_my_model_picks_have_an_add_to_slip_button_and_the_slip_page_groups_them
         assert "Picked from My model" not in get(port, "/slip")[1]
     finally:
         server.shutdown()
+
+
+def test_my_model_shows_the_team_facts_behind_each_game_and_a_cards_group(served):
+    _, port, _ = served
+    body = get(port, "/")[1]
+    assert "Rest before kick-off" in body and "Head to head" in body and "Form (latest first)" in body
+    assert "Expected yellow cards" not in body or "Over 2.5 cards" in body        # the simulated league has no card data, real leagues do

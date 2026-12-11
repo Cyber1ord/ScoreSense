@@ -60,6 +60,8 @@ def kind_of(label):
         return "1UP"
     if "either half" in label or label.startswith("Both halves"):
         return "Halves"
+    if label.endswith("cards"):
+        return "Cards"
     if label.endswith("goals"):
         return "Match goals"
     if "team" in label:
@@ -251,7 +253,7 @@ def adjuster(conn):
 
         def f(p, label):
             kind = kind_of(label)
-            if kind is None:
+            if kind is None or kind not in KINDS:      # cards and anything else he has never graded: left as the model made them
                 return p
             cal = float(_predict(beta, [_features(kind, p, _side_of(label), 0)])[0])
             return max(0.01, min(0.99, p + max(-MAX_MOVE, min(MAX_MOVE, w * (cal - p)))))

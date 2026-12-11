@@ -100,12 +100,12 @@ class DixonColes:
             return self.att[i], self.dfn[i]
         return UNSEEN_ATTACK, UNSEEN_DEFENCE
 
-    def score_grid(self, home: str, away: str, max_goals: int = 8) -> np.ndarray:
-        """Chance of every final score. Row = home goals, column = away goals."""
+    def score_grid(self, home: str, away: str, max_goals: int = 8, scale_h: float = 1.0, scale_a: float = 1.0) -> np.ndarray:
+        """Chance of every final score. Row = home goals, column = away goals. scale_h / scale_a nudge each side's expected goals (team signals)."""
         att_h, dfn_h = self._strength(home)
         att_a, dfn_a = self._strength(away)
-        lam = math.exp(self.base + self.home_adv + att_h + dfn_a)
-        mu = math.exp(self.base + att_a + dfn_h)
+        lam = math.exp(self.base + self.home_adv + att_h + dfn_a) * scale_h
+        mu = math.exp(self.base + att_a + dfn_h) * scale_a
         goals = np.arange(max_goals + 1)
         grid = np.outer(poisson.pmf(goals, lam), poisson.pmf(goals, mu))
         for i, j in [(0, 0), (0, 1), (1, 0), (1, 1)]:
