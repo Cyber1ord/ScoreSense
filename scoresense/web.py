@@ -1199,7 +1199,7 @@ class App:
         return (learning + waiting + reader + "<div class='card' style='margin-top:14px'><h3>Add a slip</h3><form method='post' action='/mypicks/add'>"
                 "<input type='hidden' name='next' value='/mypicks'><div class='row'><div><label class='f'>Ticket number</label><input name='ticket' size='10'></div>"
                 "<div><label class='f'>Date (dd/mm)</label><input name='placed' size='6'></div></div>"
-                "<label class='f'>One pick per line: Home v Away | Market | Pick | Odds</label>"
+                "<label class='f'>One pick per line: Home v Away | Market | Pick | Odds | (optional) the My model chance, like 82%</label>"
                 "<textarea name='picks' rows='5' style='width:100%' placeholder='Chelsea v Arsenal | Win with 1UP | Home | 1.35'></textarea>"
                 "<button class='go'>Add slip</button></form></div>")
 
@@ -1214,8 +1214,8 @@ class App:
                 else "<p class='mut'>Nothing yet. Add slips here (not only from the first import); once their games are graded Won or Lost, this fills in.</p>")
         return ("<div class='card' style='margin-top:14px'><h3>What My model is learning</h3><p class='mut'>Each new leg is saved with the chance My model gave it. "
                 f"After {learn.MIN_PICKS} graded legs of one kind, that kind's chances move toward what really happened, by at most {learn.MAX_SHIFT * 100:.0f} points. "
-                "A leg added after its game, or from an old slip, has no saved chance, so it is compared with what its own odds said (less a typical 5% margin). "
-                "Every slip you add and grade trains it. Caution: slips you did not log (often the losers) are missing, which makes your results look better than they are.</p>" + body + "</div>")
+                "Only legs added with a saved chance train it: add the slip before the games, or put the My model chance at the end of a line (| 82%). "
+                "Old slips and slips added after the game have no saved chance, so they do not count; that keeps missing losers from inflating it.</p>" + body + "</div>")
 
     MORE_LINKS = (("/top", "Top picks"), ("/tables", "Tables"), ("/team", "Team profile"), ("/slip", "Slip builder"), ("/live", "Live matches"),
                   ("/report", "Report"), ("/mypicks", "My picks"), ("/how", "How it works"))

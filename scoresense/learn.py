@@ -5,7 +5,7 @@ import re
 import unicodedata
 
 MIN_PICKS = 20        # graded legs of one kind before anything moves
-MAX_SHIFT = 0.02      # never move a chance by more than 2 points
+MAX_SHIFT = 0.05      # never move a chance by more than 5 points
 
 KINDS = ("Result", "1UP", "Team to score", "Match goals", "Halves")
 
@@ -87,9 +87,7 @@ def report(conn):
     acc = {k: [0, 0, 0.0, 0] for k in KINDS}
     for r in conn.execute("SELECT home, away, market, pick, result, model_p, odds FROM my_picks WHERE result IN ('Won','Lost')"):
         k = kind_of(leg_label(r["market"], r["pick"], r["home"], r["away"]))
-        ref, from_odds = r["model_p"], 0
-        if ref is None and r["odds"] and r["odds"] > 1:        # no chance saved (slip added after the game, or an old one): what its own odds said, less ~5% margin
-            ref, from_odds = min(0.99, 1 / r["odds"] / 1.05), 1
+        ref, from_odds = r["model_p"], 0       # only legs added with a saved chance: slips logged after the game miss the losers
         if k and ref is not None:
             a = acc[k]
             a[0] += 1

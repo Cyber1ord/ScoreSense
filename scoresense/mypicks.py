@@ -1,4 +1,5 @@
 """My Picks: the user's own slips, how often each kind of pick really wins, and what a ticket's real chance is."""
+import re
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS my_picks (
     ticket TEXT, placed TEXT, kick TEXT, home TEXT, away TEXT, market TEXT, pick TEXT,
@@ -105,10 +106,22 @@ def parse_lines(text):
 def add_slip(conn, ticket, placed, text, chance_fn=None):
     """Adds the legs. chance_fn(home, away, market, pick) gives the chance My model had for a leg, kept so the app can learn from the result.
     Returns (picks added, lines that could not be read)."""
-    legs, bad = parse_lines(text)
+    legs, bad, given = [], [], []
+    for line in (text or "").splitlines():       # a line may end with the My model chance it was picked from: ... | 1.08 | 82%
+        parts = [p.strip() for p in line.split("|")]
+        chance = None
+        if len(parts) == 5 and re.fullmatch(r"\d{1,3}(?:[.,]\d+)?\s*%?", parts[4]):
+            v = float(parts[4].rstrip("% ").replace(",", ".")) / 100
+            chance = v if 0 < v < 1 else None
+            if chance is not None:
+                line = " | ".join(parts[:4])
+        one, b = parse_lines(line)
+        legs += one
+        bad += b
+        given += [chance] * len(one)
     added = 0
-    for home, away, market, pick, odds in legs:
-        mp = chance_fn(home, away, market, pick) if chance_fn else None
+    for (home, away, market, pick, odds), chance in zip(legs, given):
+        mp = chance if chance is not None else (chance_fn(home, away, market, pick) if chance_fn else None)
         cur = conn.execute("INSERT OR IGNORE INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES (?,?,?,?,?,?,?,?,?,?,0,?)",
                            (ticket, placed, placed, home, away, market, pick, odds, "", "Pending", mp))
         added += cur.rowcount
