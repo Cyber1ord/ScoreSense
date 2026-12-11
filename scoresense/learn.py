@@ -5,7 +5,7 @@ import re
 import unicodedata
 
 MIN_PICKS = 20        # graded legs of one kind before anything moves
-MAX_SHIFT = 0.05      # never move a chance by more than 5 points
+MAX_SHIFT = 0.02      # never move a chance by more than 2 points
 
 KINDS = ("Result", "1UP", "Team to score", "Match goals", "Halves")
 

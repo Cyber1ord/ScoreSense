@@ -82,16 +82,16 @@ def test_nothing_changes_until_there_are_20_graded_picks_of_a_kind():
     assert rep["Match goals"]["n"] == 19 and rep["Match goals"]["shift"] == 0
 
 
-def test_with_20_picks_the_shift_is_hit_rate_minus_model_chance_capped_at_5_points():
+def test_with_20_picks_the_shift_is_hit_rate_minus_model_chance_capped_at_2_points():
     c = db()
-    put(c, 20, 0.80, 18)          # won 90% where the model said 80%: +10 points, capped at +5
-    assert learn.adjustments(c) == {"Match goals": pytest.approx(0.05)}
+    put(c, 20, 0.80, 18)          # won 90% where the model said 80%: +10 points, capped at +2
+    assert learn.adjustments(c) == {"Match goals": pytest.approx(0.02)}
     d = db()
     put(d, 40, 0.80, 30, market="Both halves under 1.5")   # 75% vs 80%: -5 points
-    assert learn.adjustments(d)["Halves"] == pytest.approx(-0.05)
+    assert learn.adjustments(d)["Halves"] == pytest.approx(-0.02)
     e = db()
-    put(e, 40, 0.80, 33)          # 82.5% vs 80%: +2.5 points, under the cap
-    assert learn.adjustments(e)["Match goals"] == pytest.approx(0.025)
+    put(e, 40, 0.80, 33)          # 82.5% vs 80%: +2.5 points, over the 2-point cap
+    assert learn.adjustments(e)["Match goals"] == pytest.approx(0.02)
 
 
 def test_void_and_pending_and_unmatched_legs_are_not_counted():
@@ -123,4 +123,4 @@ def test_a_leg_with_no_saved_chance_is_compared_with_what_its_own_odds_said():
     rep = {r["kind"]: r for r in learn.report(c)}["Match goals"]
     assert rep["n"] == 20 and rep["from_odds"] == 20
     assert rep["model"] == pytest.approx(1 / 1.25 / 1.05)          # 0.762: the odds, less a typical 5% margin
-    assert learn.adjustments(c)["Match goals"] == pytest.approx(0.05)    # won 95% against 76%: capped at +5 points
+    assert learn.adjustments(c)["Match goals"] == pytest.approx(0.02)    # won 95% against 76%: capped at +2 points

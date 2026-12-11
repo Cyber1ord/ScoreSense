@@ -697,7 +697,7 @@ def test_learning_table_shows_percentages_once_legs_are_graded(served):
                   (f"H{i}", "A", "Won" if i < 27 else "Lost"))
     c.commit(); c.close()
     body = get(port, "/mypicks")[1]
-    assert "<td>Match goals</td><td>30</td><td>80%</td><td>90%</td><td>moved +5 points</td>" in body
+    assert "<td>Match goals</td><td>30</td><td>80%</td><td>90%</td><td>moved +2 points</td>" in body
 
 
 def test_ocr_text_from_the_phone_is_turned_into_lines(served):
@@ -932,6 +932,6 @@ def test_my_model_says_what_it_has_learned_from_the_slips(tmp_path):
     app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
     app.start_compute(); wait_ready(app)
     try:
-        assert "Learned from your graded slips: Match goals +5 pts" in get(port, "/")[1]
+        assert "Learned from your graded slips: Match goals +2 pts" in get(port, "/")[1]
     finally:
         server.shutdown()
