@@ -141,3 +141,28 @@ def test_the_real_tesseract_reading_of_the_whole_ticket_page_gives_six_of_seven_
     assert len(got) == 6 and "MC Alger v ES Setif | Team over 0.5 | MC Alger O0.5 | 1.37" in got
     assert "Leicester v Sheffield Wednesday | Team over 0.5 | Leicester O0.5 | 1.08" in got
     assert len(bad) == 1
+
+
+OPEN_BETS = """How to Cashout?
+Open Bets (1)
+Multiple
+© © Over 0.5 @1.21 Macarthur FC Over/Under
+Adelaide United FC vs M hur FC
+11/12 09:40
+© © Over 0.5 @1.32 Perth Glory FC Over/Under
+Perth Glory FC vs Melbourne City FC
+11/12 11:45
+© Home @1.19 1X2
+Inter vs Torino
+Stake 2,675.00
+Pot. Win 4,349.42
+Cashout NGN 2,675.00"""
+
+
+def test_open_bets_card_is_read_leg_by_leg_and_a_dropped_team_name_is_repaired():
+    from scoresense import slipocr
+    text, bad = slipocr.parse(OPEN_BETS)
+    assert text.splitlines() == [
+        "Adelaide United FC v Macarthur FC | Team over 0.5 | Macarthur FC O0.5 | 1.21",
+        "Perth Glory FC v Melbourne City FC | Team over 0.5 | Perth Glory FC O0.5 | 1.32",
+        "Inter v Torino | Win/Draw/Win | Home | 1.19"] and bad == []

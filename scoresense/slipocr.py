@@ -117,8 +117,46 @@ def parse_ticket(text):
     return "\n".join(out), bad
 
 
+_OPEN = re.compile(r"^\W{0,4}\s*(?:\W{0,3}\s*)?(?P<pick>[^@]+?)\s*@\s*(?P<odds>\d{1,3}[.,]\d{2})\s+(?P<market>\S.*)$")
+
+
+def _fix_team(name, wanted):
+    """A reader sometimes drops letters from a team name ('M hur FC'); the market line spells it out, so snap to it when it is clearly the same."""
+    from difflib import SequenceMatcher
+    return wanted if name != wanted and SequenceMatcher(None, name.lower(), wanted.lower()).ratio() >= 0.55 else name
+
+
+def parse_openbets(text):
+    """SportyBet's Open Bets / Bet History card: each leg is 'Pick @odds Market', then 'Home vs Away', then the kick-off."""
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    out, bad = [], []
+    for i, l in enumerate(lines):
+        m = _OPEN.match(l)
+        if not m or re.search(r"(?i)cash ?out|pot\. ?win|stake", l):
+            continue
+        teams = next((_VS.match(x) for x in lines[i + 1:i + 3] if _VS.match(x)), None)
+        if not teams:
+            continue
+        home, away = teams.group(1).strip(), teams.group(2).strip()
+        pick, market = re.sub(r"^[^\w]+", "", m.group("pick")).strip(), m.group("market").strip()
+        pick = re.sub(r"(?i)^(over|under)\s*0?5$", r"\1 0.5", pick)
+        t = re.match(r"^(.+?)\s+over/under$", market, re.I)
+        if t:                                                      # the team the market is about names the side with the garbled name
+            name = t.group(1).strip()
+            home, away = (_fix_team(home, name), away) if _fix_team(home, name) != home and home != name and away != name else (home, _fix_team(away, name))
+        mapped = _ticket_market(market, pick, pick)
+        if not mapped or not mapped[0]:
+            bad.append(f"{home} v {away}: market '{market}' is one I cannot enter, type it yourself")
+            continue
+        out.append(f"{home} v {away} | {mapped[0]} | {mapped[1]} | {m.group('odds').replace(',', '.')}")
+    return "\n".join(out), bad
+
+
 def parse(text):
     """Returns (lines text, notes about legs that could not be read)."""
+    ob, obad = parse_openbets(text)
+    if ob:
+        return ob, obad
     ticket, tbad = parse_ticket(text)
     if ticket:
         return ticket, tbad
