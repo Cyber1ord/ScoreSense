@@ -935,3 +935,60 @@ def test_my_model_says_what_it_has_learned_from_the_slips(tmp_path):
         assert "Learned from your graded slips: Match goals +5 pts" in get(port, "/")[1]
     finally:
         server.shutdown()
+
+
+def test_my_model_has_a_your_style_shortlist_with_form_for_both_teams(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    c = connect(path)
+    for i, r in enumerate(("W", "W", "L", "D", "W")):
+        hg, ag = (2, 0) if r == "W" else (0, 2) if r == "L" else (1, 1)
+        c.execute("INSERT INTO matches (date,league,season,home,away,hg,ag) VALUES (?,?,?,?,?,?,?)",
+                  ((date.fromisoformat(TODAY) - timedelta(days=10 + i)).isoformat(), "EX:den.1", "2627", "Midtjylland", f"Opp{i}", hg, ag))
+    c.commit(); c.close()
+    _games_on(path, [((date.fromisoformat(TODAY) + timedelta(days=1)).isoformat(), "EX:den.1", "Midtjylland", "Odense")])
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        body = get(port, "/")[1]
+        assert "Your style" in body and "Form (latest first)" in body
+        card = body[body.index("Your style"):body.index("games predicted")]
+        assert "Midtjylland" in card and ">W</b>" in card
+    finally:
+        server.shutdown()
+
+
+def _basket_app(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    d1 = (date.fromisoformat(TODAY) + timedelta(days=1)).isoformat()
+    _games_on(path, [(d1, "EX:den.1", "Midtjylland", "Odense"), (d1, "EX:den.1", "Brondby", "Aalborg")])
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    return app, server, port, d1
+
+
+def test_my_model_picks_have_an_add_to_slip_button_and_the_slip_page_groups_them(tmp_path):
+    import json
+    app, server, port, d1 = _basket_app(tmp_path)
+    try:
+        home = get(port, "/")[1]
+        assert "+ Slip" in home and "id='basketbar'" in home and 'data-l="Home win"' in home
+        s, b = post_json_form(port, "/basket/add", {"d": d1, "h": "Midtjylland", "a": "Odense", "l": "Home win"})
+        assert s == 200 and json.loads(b)["count"] == 1
+        s, b = post_json_form(port, "/basket/add", {"d": d1, "h": "Brondby", "a": "Aalborg", "l": "Home or draw"})
+        assert json.loads(b)["count"] == 2
+        s, b = post_json_form(port, "/basket/add", {"d": d1, "h": "Midtjylland", "a": "Odense", "l": "Home or draw"})   # one pick per game: it replaces
+        assert json.loads(b)["count"] == 2
+        slip = get(port, "/slip")[1]
+        assert "Picked from My model (2)" in slip and "Midtjylland" in slip and "Home or draw" in slip and "Chance all win" in slip
+        assert slip.count("Home or draw") >= 2 and "Midtjylland" in slip      # the replaced pick is the one shown
+        assert get(port, "/")[1].count("Added ✓") >= 2                      # the buttons remember what is on the slip
+        s, b = post_json_form(port, "/basket/add", {"d": d1, "h": "Midtjylland", "a": "Odense", "l": "Made up pick"})
+        assert s == 400                                                     # labels come from the app's own list, never the form
+        post_json_form(port, "/basket/remove", {"d": d1, "h": "Brondby", "a": "Aalborg"})
+        assert "Picked from My model (1)" in get(port, "/slip")[1]
+        post_json_form(port, "/basket/clear", {})
+        assert "Picked from My model" not in get(port, "/slip")[1]
+    finally:
+        server.shutdown()

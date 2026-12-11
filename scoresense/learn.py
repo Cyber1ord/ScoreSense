@@ -87,7 +87,9 @@ def report(conn):
     acc = {k: [0, 0, 0.0, 0] for k in KINDS}
     for r in conn.execute("SELECT home, away, market, pick, result, model_p, odds FROM my_picks WHERE result IN ('Won','Lost')"):
         k = kind_of(leg_label(r["market"], r["pick"], r["home"], r["away"]))
-        ref, from_odds = r["model_p"], 0       # only legs added with a saved chance: slips logged after the game miss the losers
+        ref, from_odds = r["model_p"], 0
+        if ref is None and r["odds"] and r["odds"] > 1:        # every slip trains it: with no saved chance, the leg is compared with what its own odds said (less ~5% margin)
+            ref, from_odds = min(0.99, 1 / r["odds"] / 1.05), 1
         if k and ref is not None:
             a = acc[k]
             a[0] += 1
@@ -109,3 +111,150 @@ def adjustments(conn):
 
 def apply(p, kind, adj):
     return max(0.01, min(0.99, p + adj.get(kind, 0.0)))
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# The retrain: a small calibration model fitted on every graded leg. It learns, for each kind of pick and each side, how far the chance
+# My model gave was off from what really happened, and it is used only if it beats the plain chances on legs it never saw.
+# ---------------------------------------------------------------------------------------------------------------------------------
+import json
+import math
+from datetime import datetime
+
+import numpy as np
+from scipy.optimize import minimize
+
+from scoresense.sources import get_setting, set_setting
+
+RETRAIN_KEY = "retrain"
+RETRAIN_MIN = 60          # graded legs before it even tries
+MIN_GAIN = 0.005          # it must lower the average error (log loss) by this much on legs it never saw, and win in at least 2 of 3 tests
+MAX_MOVE = 0.08           # never move a chance by more than 8 points
+FULL_WEIGHT_AT = 150      # legs at which it gets its full say; below that it is blended in
+L2 = 3.0                  # pull towards "no change", so a few legs cannot swing it
+
+
+def _side_of(label):
+    l = (label or "").lower()
+    if l.startswith("draw or away") or l.startswith("away"):
+        return "Away"
+    if l.startswith("home") and " or away" not in l:
+        return "Home"
+    return "Either"
+
+
+def _logit(p):
+    p = min(0.995, max(0.005, p))
+    return math.log(p / (1 - p))
+
+
+def _features(kind, ref, side, from_odds):
+    return [_logit(ref)] + [1.0 if kind == k else 0.0 for k in KINDS] + [1.0 if side == "Home" else 0.0, 1.0 if side == "Away" else 0.0, float(from_odds)]
+
+
+def _dataset(conn):
+    """Graded legs, oldest first: (features, won, reference chance)."""
+    out = []
+    for r in conn.execute("SELECT home, away, market, pick, result, model_p, odds FROM my_picks WHERE result IN ('Won','Lost') ORDER BY rowid"):
+        label = leg_label(r["market"], r["pick"], r["home"], r["away"])
+        kind = kind_of(label)
+        ref, from_odds = r["model_p"], 0
+        if ref is None and r["odds"] and r["odds"] > 1:
+            ref, from_odds = min(0.99, 1 / r["odds"] / 1.05), 1
+        if kind and ref is not None:
+            out.append((_features(kind, ref, _side_of(label), from_odds), 1.0 if r["result"] == "Won" else 0.0, ref))
+    return out
+
+
+def _fit(X, y):
+    """Logistic regression with an intercept, starting from 'trust the chance as it is' and pulled back towards it."""
+    X = np.asarray(X, float)
+    y = np.asarray(y, float)
+    n, k = X.shape
+    start = np.zeros(k + 1)
+    start[1] = 1.0                      # coefficient on the chance's logit: 1 = unchanged
+
+    def nll(b):
+        z = b[0] + X @ b[1:]
+        p = 1 / (1 + np.exp(-z))
+        p = np.clip(p, 1e-9, 1 - 1e-9)
+        ll = -(y * np.log(p) + (1 - y) * np.log(1 - p)).sum()
+        d = b - start
+        return ll + L2 * float(d @ d), np.concatenate([[ (p - y).sum() + 2 * L2 * d[0]], X.T @ (p - y) + 2 * L2 * d[1:]])
+    return minimize(nll, start, jac=True, method="L-BFGS-B").x
+
+
+def _predict(beta, X):
+    X = np.asarray(X, float)
+    return 1 / (1 + np.exp(-(beta[0] + X @ beta[1:])))
+
+
+def _logloss(p, y):
+    p = np.clip(np.asarray(p, float), 1e-6, 1 - 1e-6)
+    y = np.asarray(y, float)
+    return float(-(y * np.log(p) + (1 - y) * np.log(1 - p)).mean())
+
+
+def retrain(conn):
+    """Fit on all graded legs, test on the newest fifth (fitted without them), save the result. It is only switched on if it did better there."""
+    data = _dataset(conn)
+    n = len(data)
+    now = datetime.now().isoformat(timespec="seconds")
+    res = {"n": n, "enabled": False, "holdout": 0, "ll_plain": None, "ll_model": None, "beta": None, "trained_at": now, "why": ""}
+    if n < RETRAIN_MIN:
+        res["why"] = f"needs at least {RETRAIN_MIN} graded legs ({n} so far)"
+    else:
+        X = [d[0] for d in data]
+        y = [d[1] for d in data]
+        ref = [d[2] for d in data]
+        # forward testing: three times, fit on the older legs and score the next block of legs it has never seen
+        edges = [int(n * f) for f in (0.55, 0.70, 0.85, 1.0)]
+        gains, plain_ll, model_ll, tested = [], 0.0, 0.0, 0
+        for lo, hi in zip(edges, edges[1:]):
+            beta_k = _fit(X[:lo], y[:lo])
+            lp, lm = _logloss(ref[lo:hi], y[lo:hi]), _logloss(_predict(beta_k, X[lo:hi]), y[lo:hi])
+            gains.append(lp - lm)
+            plain_ll += lp * (hi - lo)
+            model_ll += lm * (hi - lo)
+            tested += hi - lo
+        res["holdout"] = tested
+        res["ll_plain"], res["ll_model"] = plain_ll / tested, model_ll / tested
+        res["beta"] = [float(b) for b in _fit(X, y)]
+        res["enabled"] = (res["ll_plain"] - res["ll_model"]) >= MIN_GAIN and sum(g > 0 for g in gains) >= 2
+        res["why"] = ("beat the plain chances on the newest legs it had not seen" if res["enabled"]
+                      else "did not beat the plain chances on the newest legs, so the simple per-kind nudge is used")
+    set_setting(conn, RETRAIN_KEY, json.dumps(res))
+    return res
+
+
+def retrain_status(conn):
+    try:
+        return json.loads(get_setting(conn, RETRAIN_KEY, "") or "null")
+    except ValueError:
+        return None
+
+
+def ensure_retrained(conn):
+    """Refit only when the graded legs changed since the last fit."""
+    st = retrain_status(conn)
+    n = conn.execute("SELECT COUNT(*) FROM my_picks WHERE result IN ('Won','Lost')").fetchone()[0]
+    if st is None or st.get("n") != len(_dataset(conn)) or (n and st.get("n") == 0):
+        return retrain(conn)
+    return st
+
+
+def adjuster(conn):
+    """A function (chance, label) -> adjusted chance. The retrained calibration when it passed its test, otherwise the per-kind nudge."""
+    st = ensure_retrained(conn)
+    if st and st.get("enabled") and st.get("beta"):
+        beta, w = np.asarray(st["beta"]), min(1.0, st["n"] / FULL_WEIGHT_AT)
+
+        def f(p, label):
+            kind = kind_of(label)
+            if kind is None:
+                return p
+            cal = float(_predict(beta, [_features(kind, p, _side_of(label), 0)])[0])
+            return max(0.01, min(0.99, p + max(-MAX_MOVE, min(MAX_MOVE, w * (cal - p)))))
+        return f
+    adj = adjustments(conn)
+    return lambda p, label: apply(p, kind_of(label), adj)

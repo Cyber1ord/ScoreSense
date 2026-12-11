@@ -113,15 +113,22 @@ def test_apply_moves_a_chance_by_the_shift_for_its_kind_and_keeps_it_a_chance():
     assert learn.apply(0.70, "Result", adj) == pytest.approx(0.70)
 
 
-def test_legs_without_a_saved_chance_do_not_train_it_whatever_their_odds():
-    """Slips logged after the game miss the losers, so only legs added with a saved chance count."""
+def test_old_slips_and_slips_added_after_the_game_train_it_through_their_odds():
     c = db()
     for i in range(30):
         c.execute("INSERT INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES (?,?,?,?,?,?,?,?,?,?,0,NULL)",
-                  ("t", "d", "d", f"A{i}", "B", "Over 1.5", "Over 1.5", 1.25, "", "Won"))
+                  ("t", "d", "d", f"A{i}", "B", "Over 1.5", "Over 1.5", 1.25, "", "Won" if i < 27 else "Lost"))
     c.commit()
     rep = {r["kind"]: r for r in learn.report(c)}["Match goals"]
-    assert rep["n"] == 0 and learn.adjustments(c) == {}
+    assert rep["n"] == 30 and rep["from_odds"] == 30 and rep["model"] == pytest.approx(1 / 1.25 / 1.05)
+    assert learn.adjustments(c)["Match goals"] == pytest.approx(0.05)      # won 90% where the odds said 76%
+
+
+def test_a_saved_chance_is_used_in_place_of_the_odds_when_a_leg_has_one():
+    c = db()
+    put(c, 20, 0.80, 16)
+    rep = {r["kind"]: r for r in learn.report(c)}["Match goals"]
+    assert rep["from_odds"] == 0 and rep["model"] == pytest.approx(0.80)
 
 
 def test_a_slip_line_can_carry_the_my_model_chance_it_was_picked_from():

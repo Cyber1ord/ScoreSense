@@ -2,16 +2,16 @@
 import inspect
 import json
 import threading
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
-from scoresense.context import league_table, team_profile
+from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import bball, feedback, fpl, learn, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
+from scoresense import style, bball, feedback, fpl, learn, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -825,7 +825,8 @@ class App:
                 f"<div><label class='f'>Max selections</label><input name='max' value='{max_picks or ''}' placeholder='no limit' size='8'></div></div>"
                 "<p class='mut'>Safe: most likely results. Balanced: likely and good value. Adventurous: best value, bigger risk. "
                 "Agree only: games where Market and App pick the same result. Only matches with real bookmaker odds are used.</p><button class='go'>Build slip →</button></form></div>")
-        out = "<h1>My <i>slip</i></h1><p class='sub'>Collect picks yourself from a match, or let the app fill the slip until your target odds are reached.</p>" + self._slip_card(c, "/slip") + "<div style='height:14px'></div>" + form
+        out = ("<h1>My <i>slip</i></h1><p class='sub'>Collect picks yourself from a match, or let the app fill the slip until your target odds are reached.</p>"
+               + self._basket_card(c) + self._slip_card(c, "/slip")) + "<div style='height:14px'></div>" + form
         if q.get("run"):
             s = build_slip(rows, target, risk, max_picks, span[0].isoformat(), span[1].isoformat(), source)
             if not s["picks"]:
@@ -985,6 +986,55 @@ class App:
         if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt and "\n" not in nxt and "\r" not in nxt:
             return nxt   # back to the page the person was on
         return "/slip" if path.startswith("/slip") else "/mypicks" if path.startswith("/mypicks") else "/settings"
+
+    def handle_basket(self, path, form):
+        """Add to / remove from / clear the slip of picks chosen on My model. The label and the chance come from the app's own rows, never from the form."""
+        one = lambda k: (form.get(k) or [""])[0]
+        c = self.conn()
+        try:
+            if path == "/basket/clear":
+                c.execute("DELETE FROM my_basket")
+            elif path == "/basket/remove":
+                c.execute("DELETE FROM my_basket WHERE date=? AND home=? AND away=?", (one("d"), one("h"), one("a")))
+            elif path == "/basket/add":
+                rows, _ = self.state()
+                r = next((x for x in rows or [] if (x["date"], x["home"], x["away"]) == (one("d"), one("h"), one("a"))), None)
+                adjf = learn.adjuster(c)
+                hit = None
+                for g in (r.get("breakdown") or []) if r else []:
+                    for x in g["rows"]:
+                        if x["label"] == one("l"):
+                            hit = (x, adjf(x["p"], x["label"]))
+                if not hit:
+                    return 400, {"error": "That pick is not on the list for this game."}
+                c.execute("INSERT OR REPLACE INTO my_basket VALUES (?,?,?,?,?,?,?,?,?,?)",
+                          (r["date"], r["time"], r["league"], r["home"], r["away"], hit[0]["label"], learn.kind_of(hit[0]["label"]), hit[1], hit[0]["src"],
+                           datetime.now().isoformat(timespec="seconds")))
+            c.commit()
+            return 200, {"count": c.execute("SELECT COUNT(*) FROM my_basket").fetchone()[0]}
+        finally:
+            c.close()
+
+    def _basket_card(self, c):
+        picks = c.execute("SELECT * FROM my_basket ORDER BY date, time, home").fetchall()
+        if not picks:
+            return ""
+        chance = 1.0
+        lines = ""
+        for p in picks:
+            chance *= p["chance"]
+            lines += (f"<div class='pick'><span><b>{escape(p['home'])}</b> v <b>{escape(p['away'])}</b><br><span class='mut'>{escape(p['date'])} {escape(p['time'] or '')} · "
+                      f"{escape(league_name(p['league']))}</span></span><span style='text-align:right'><b class='pos'>{escape(p['label'])}</b><br>"
+                      f"<span class='mut'>{p['chance'] * 100:.0f}% · fair odds {1 / p['chance']:.2f}</span>"
+                      f"<br><button type='button' class='rmb' data-d=\"{escape(p['date'])}\" data-h=\"{escape(p['home'])}\" data-a=\"{escape(p['away'])}\" style='padding:4px 10px;font-size:12px;margin-top:4px'>Remove</button></span></div>")
+        return (f"<div class='card ticket' id='basketcard'><h3>Picked from My model ({len(picks)})</h3>{lines}"
+                f"<div class='row' style='margin-top:12px;justify-content:space-between'><div><div class='k mut'>Chance all win</div><div class='big'>{chance * 100:.1f}%</div></div>"
+                f"<div><div class='k mut'>Fair odds together</div><div class='big'>{1 / chance:.2f}</div></div>"
+                "<button type='button' id='basketclear'>Clear</button></div>"
+                "<p class='mut'>One pick per game. Chance all win multiplies each pick's chance. Take a screenshot of this card. Check the real prices on SportyBet. Estimates, never guarantees.</p></div>"
+                "<script>(function(){function go(p,b){return fetch(p,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b}).then(function(){location.reload();});}"
+                "document.querySelectorAll('.rmb').forEach(function(x){x.onclick=function(){go('/basket/remove','d='+encodeURIComponent(x.dataset.d)+'&h='+encodeURIComponent(x.dataset.h)+'&a='+encodeURIComponent(x.dataset.a));};});"
+                "var cl=document.getElementById('basketclear');if(cl)cl.onclick=function(){go('/basket/clear','x=1');};})();</script>")
 
     def handle_parse(self, form):
         """Turns text found by the phone's own reader into pick lines."""
@@ -1203,6 +1253,47 @@ class App:
                 "<textarea name='picks' rows='5' style='width:100%' placeholder='Chelsea v Arsenal | Win with 1UP | Home | 1.35'></textarea>"
                 "<button class='go'>Add slip</button></form></div>")
 
+    def _add_button(self, r, label, inbasket):
+        on = inbasket.get((r["date"], r["home"], r["away"])) == label
+        return (f"<button type='button' class='addb{' done' if on else ''}' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\" "
+                f"data-l=\"{escape(label)}\" style='padding:4px 10px;font-size:12px'>{'Added ✓' if on else '+ Slip'}</button>")
+
+    BASKET_JS = ("<a id='basketbar' href='/slip' style='position:fixed;right:12px;bottom:84px;z-index:20;background:var(--acc);color:var(--on);padding:10px 16px;border-radius:24px;"
+                 "font-weight:700;text-decoration:none;display:__DISPLAY__'>My slip · <span id='basketn'>__N__</span> →</a>"
+                 "<script>(function(){var bar=document.getElementById('basketbar'),n=document.getElementById('basketn');"
+                 "document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.addb');if(!b)return;e.preventDefault();e.stopPropagation();"
+                 "fetch('/basket/add',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'d='+encodeURIComponent(b.dataset.d)+'&h='+encodeURIComponent(b.dataset.h)+'&a='+encodeURIComponent(b.dataset.a)+'&l='+encodeURIComponent(b.dataset.l)})"
+                 ".then(function(r){return r.json();}).then(function(j){if(j.error){b.textContent=j.error;return;}"
+                 "document.querySelectorAll('.addb').forEach(function(x){if(x.dataset.d===b.dataset.d&&x.dataset.h===b.dataset.h&&x.dataset.a===b.dataset.a){x.classList.remove('done');x.textContent='+ Slip';}});"
+                 "b.classList.add('done');b.textContent='Added ✓';n.textContent=j.count;bar.style.display=j.count?'block':'none';});});})();</script>")
+
+    def _style_card(self, c, items, own, fam, inbasket=None):
+        """The picks that look like the ones he plays: his kinds, his usual size of odds, best chance first, with both teams' last five results."""
+        inbasket = inbasket or {}
+        prof = style.profile(c)
+        picks = style.shortlist(items, prof)
+        if not picks:
+            return ""
+        form = lambda team, d: "".join(f"<b class='{'pos' if x == 'W' else 'mut' if x == 'D' else ''}' style='margin-right:2px'>{x}</b>" for x in team_form(c, team, d)) or "<span class='mut'>no recent games</span>"
+
+        def one(o):
+            h = own.get(fam.get(o["kind"], ""))
+            hist = f" · your {escape(o['kind'].lower())} picks won {pct(h['rate'])}" if h else ""
+            return (f"<div class='pick' style='display:block'><div style='display:flex;justify-content:space-between'><b>{escape(o['label'])}</b>"
+                    f"<b class='pos'>{o['p'] * 100:.0f}%</b></div>"
+                    f"<div>{escape(o['home'])} v {escape(o['away'])}</div>"
+                    f"<div class='mut' style='font-size:12px'>{escape(league_name(o['league']))} · {escape(o['date'])} {escape(o['time'])} · fair odds {o['fair_odds']:.2f}{hist}</div>"
+                    f"<div class='mut' style='font-size:12px'>Form (latest first): {escape(o['home'])} {form(o['home'], o['date'])} &nbsp; {escape(o['away'])} {form(o['away'], o['date'])}</div>"
+                    f"<div style='margin-top:6px'>{self._add_button(o, o['label'], inbasket)}</div></div>")
+        top, rest = picks[:12], picks[12:]
+        basis = (f"From your {prof['n']} graded legs: you mostly play {escape(', '.join(sorted(prof['kinds'])))} at odds of about {prof['odds_lo']:.2f} to {prof['odds_hi']:.2f}, "
+                 f"so these are picks with a chance of {prof['floor'] * 100:.0f}% or more." if prof["n"] else
+                 f"No graded slips yet, so these are picks with a chance of {prof['floor'] * 100:.0f}% or more in the kinds the app offers.")
+        more = (f"<details><summary class='mut' style='cursor:pointer;padding:8px 0'>Show {len(rest)} more</summary>" + "".join(one(o) for o in rest) + "</details>") if rest else ""
+        return (f"<div class='card' style='margin:12px 0'><h3 style='margin:0'>Your style · {len(picks)} pick{'s' if len(picks) != 1 else ''}</h3>"
+                f"<div class='mut' style='font-size:13px;margin:4px 0 8px'>{basis} Best chance first. Check the form before you choose.</div>"
+                + "".join(one(o) for o in top) + more + "</div>")
+
     def _learning_card(self, c):
         rep = learn.report(c)
         rows = ""
@@ -1212,10 +1303,14 @@ class App:
                 rows += (f"<tr><td>{escape(r['kind'])}</td><td>{r['n']}</td><td>{pct(r['model'])}</td><td>{pct(r['rate'])}</td><td>{note}</td></tr>")
         body = (f"<table class='sp'><tr><th>Kind</th><th>Graded</th><th>My model said</th><th>You won</th><th>Effect</th></tr>{rows}</table>" if rows
                 else "<p class='mut'>Nothing yet. Add slips here (not only from the first import); once their games are graded Won or Lost, this fills in.</p>")
+        rt = learn.retrain_status(c) or {}
+        retrain_note = ("<p><b>Retrain:</b> " + (f"ON. Fitted on {rt['n']} graded legs; on {rt['holdout']} legs it had not seen, its average error fell from {rt['ll_plain']:.3f} to {rt['ll_model']:.3f}. "
+                        f"It moves a chance by at most {learn.MAX_MOVE * 100:.0f} points." if rt.get("enabled") else f"off for now: {escape(rt.get('why') or 'not run yet')}. "
+                        f"(When on, it learns from your kinds of pick and sides, and it is tested each time on legs it never saw. Lower error is better.)") + "</p>") if rt else ""
         return ("<div class='card' style='margin-top:14px'><h3>What My model is learning</h3><p class='mut'>Each new leg is saved with the chance My model gave it. "
                 f"After {learn.MIN_PICKS} graded legs of one kind, that kind's chances move toward what really happened, by at most {learn.MAX_SHIFT * 100:.0f} points. "
-                "Only legs added with a saved chance train it: add the slip before the games, or put the My model chance at the end of a line (| 82%). "
-                "Old slips and slips added after the game have no saved chance, so they do not count; that keeps missing losers from inflating it.</p>" + body + "</div>")
+                "Every slip you add and grade trains it, old ones too. A leg with a saved chance (added before the game, or with the My model chance at the end of the line, like | 82%) is compared with that chance; "
+                "any other leg is compared with what its own odds said. Keep adding every slip, wins and losses: missing losers make it too optimistic.</p>" + retrain_note + body + "</div>")
 
     MORE_LINKS = (("/top", "Top picks"), ("/tables", "Tables"), ("/team", "Team profile"), ("/slip", "Slip builder"), ("/live", "Live matches"),
                   ("/report", "Report"), ("/mypicks", "My picks"), ("/how", "How it works"))
@@ -1249,6 +1344,9 @@ class App:
                 upcoming = sorted({r["date"] for r in rows if r["date"] >= day})
                 last = upcoming[-1] if upcoming else last
         adj = learn.adjustments(c)
+        inbasket = {(b["date"], b["home"], b["away"]): b["label"] for b in c.execute("SELECT date, home, away, label FROM my_basket")}
+        adjf = learn.adjuster(c)      # the retrained calibration when it passed its test, else the per-kind nudge
+        rt = learn.retrain_status(c) or {}
         own = {r["family"]: r for r in mypicks.market_stats(c)}
         fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
         d0 = date.fromisoformat(day)
@@ -1269,18 +1367,20 @@ class App:
                      f"<div><label class='f'>To</label><input type='date' name='to' value='{last}'></div>"
                      + (f"<input type='hidden' name='min' value='{int(bar * 100)}'>" if bar else "")
                      + "<button class='go'>Show this range</button></form>")
-        out = ("<h1>My <i>model</i></h1><p class='sub'>Each game with the chance of a home win, a draw and an away win. Tap a game to see every kind of pick, each with its chance. "
+        nb = c.execute("SELECT COUNT(*) FROM my_basket").fetchone()[0]
+        out = (self.BASKET_JS.replace("__DISPLAY__", "block" if nb else "none").replace("__N__", str(nb))
+               + "<h1>My <i>model</i></h1><p class='sub'>Each game with the chance of a home win, a draw and an away win. Tap a game to see every kind of pick, each with its chance. "
                "Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, tied to the bookmaker's over/under 2.5 line when there is one. "
                "It cannot see line-ups, injuries or odds moves, which is where your own edge probably is: check those yourself.</p>"
                f"<div class='chips'>{chips}</div>{rangeform}")
-        cards, nopred, thin = [], 0, 0
+        cards, nopred, thin, style_items = [], 0, 0, []
         for r in rows:
             if not (first <= r["date"] <= last):
                 continue
             if not enough_data(r):      # My model is for deciding: games with no price and no trustworthy model stay on the Football page only
                 thin += 1
                 continue
-            groups = [dict(g, rows=[dict(x, p=learn.apply(x["p"], learn.kind_of(x["label"]), adj)) for x in g["rows"]]) for g in (r.get("breakdown") or [])] if adj else (r.get("breakdown") or [])
+            groups = [dict(g, rows=[dict(x, p=adjf(x["p"], x["label"])) for x in g["rows"]]) for g in (r.get("breakdown") or [])] if (adj or rt.get("enabled")) else (r.get("breakdown") or [])
             if bar and not any(x["p"] >= bar for g in groups for x in g["rows"] if x["label"] not in ("Home win", "Away win")):
                 continue
             hda = ([r["m_h"], r["m_d"], r["m_a"]] if r.get("m_h") is not None else [r["p_h"], r["p_d"], r["p_a"]] if r.get("p_h") is not None
@@ -1293,9 +1393,10 @@ class App:
             body = ""
             for g in groups:
                 h = own.get(fam.get(g["title"], ""))
+                addb = lambda lab, r=r: self._add_button(r, lab, inbasket)
                 hist = f"your picks of this kind won {pct(h['rate'])}" if h else ""
                 lines = "".join(f"<div class='pick'><span><b>{escape(x['label'])}</b><br><span class='mut'>{escape(x['src'])}</span></span>"
-                                f"<span style='text-align:right'><b class='{'pos' if x['p'] >= 0.8 else ''}'>{x['p'] * 100:.0f}%</b></span></div>" for x in g["rows"])
+                                f"<span style='text-align:right'><b class='{'pos' if x['p'] >= 0.8 else ''}'>{x['p'] * 100:.0f}%</b><br>{addb(x['label'])}</span></div>" for x in g["rows"])
                 body += (f"<div style='margin-top:12px'><b>{escape(g['title'])}</b> <span class='mut' style='float:right'>{escape(hist)}</span>"
                          f"<div class='mut' style='font-size:12px'>{escape(g['note'])}</div>{lines}</div>")
             if not groups:
@@ -1304,16 +1405,21 @@ class App:
             if r.get("m_h") is None:
                 best_line += "<br><span style='color:var(--no);font-size:12px'>No bookmaker price yet: app estimate only, treat it as weaker</span>"
             nopred += not groups
+            style_items.append((r, groups))
             cards.append((country_of(r["league"]), f"<details class='mm'><summary><div class='mut' style='display:flex;justify-content:space-between;font-size:12px'><span>{escape(league_name(r['league']))}"
                     f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span><span>{escape(r['date'])} {escape(r['time'] or '')}</span></div>"
                     f"<div style='font-size:16px;font-weight:700;margin:6px 0 10px'>{escape(r['home'])}<br>{escape(r['away'])}</div>"
                     f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:8px;font-size:13px'>{best_line}</div></summary>{body}</details>"))
         shown = len(cards)
         learned = [(k, v) for k, v in adj.items() if v]
-        if learned:
+        if rt.get("enabled"):
+            out += (f"<div class='mut' style='font-size:13px;margin:6px 0'>Retrained on your {rt['n']} graded legs. On {rt['holdout']} it had not seen, its average error fell from "
+                    f"{rt['ll_plain']:.3f} to {rt['ll_model']:.3f}, so it is switched on (applied to the chances below).</div>")
+        elif learned:
             out += ("<div class='mut' style='font-size:13px;margin:6px 0'>Learned from your graded slips: "
                     + " · ".join(f"{escape(k)} {v * 100:+.0f} pts" for k, v in learned) + " (already applied to the chances below)</div>")
         if shown:
+            out += self._style_card(c, style_items, own, fam, inbasket)
             out += counter_card(shown, len({c_ for c_, _ in cards}), (f" · {thin} more upcoming game{'s' if thin != 1 else ''} without enough data are on the Football page" if thin else ""))
             out += country_groups(cards, lambda g: "".join(g))
         if not shown:
@@ -1531,6 +1637,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/mypicks/parse":
             status, payload = self.app.handle_parse(parse_qs(self._body))
+            return self._send(status, "application/json", json.dumps(payload))
+        if path in ("/basket/add", "/basket/remove", "/basket/clear"):
+            status, payload = self.app.handle_basket(path, parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))
         if path == "/mypicks/read":
             status, payload = self.app.handle_read(parse_qs(self._body))
