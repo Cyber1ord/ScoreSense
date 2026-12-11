@@ -27,8 +27,8 @@ def test_style_is_read_from_the_odds_and_kinds_of_the_graded_slips():
         leg(c, 1.25, "Won", market="Over 1.5", pick="Over 1.5")
     p = style.profile(c)
     assert p["n"] == 14 and "Result" in p["kinds"] and "Match goals" in p["kinds"]
-    assert 0.6 <= p["floor"] <= 0.9 and p["floor"] == pytest.approx(1 / p["odds_hi"] / 1.05, abs=0.01)
-    assert style.profile(db())["floor"] == 0.75 and style.profile(db())["n"] == 0      # no slips yet: a sensible default
+    assert p["floor"] == 0.85 and 1 / p["odds_hi"] / 1.05 < 0.85      # his own odds would allow less; the 85% rule wins
+    assert style.profile(db())["floor"] == 0.85 and style.profile(db())["n"] == 0      # no slips yet: a sensible default
 
 
 def _row(home, away, picks):

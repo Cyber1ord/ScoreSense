@@ -2,7 +2,8 @@
 games whose picks fit it, best first."""
 from scoresense import learn
 
-DEFAULT_FLOOR = 0.75
+DEFAULT_FLOOR = 0.85
+MIN_FLOOR = 0.85      # same rule as the slip builder: nothing under 85% is ever shortlisted
 CEILING = 0.96        # above this the fair odds are under about 1.04: nothing a bookmaker will really pay
 BEST_PER_GAME = 2
 
@@ -24,7 +25,7 @@ def profile(conn):
         return {"n": 0, "kinds": set(learn.KINDS), "odds_lo": None, "odds_hi": None, "floor": DEFAULT_FLOOR}
     odds.sort()
     lo, hi = odds[int(0.1 * (n - 1))], odds[int(0.75 * (n - 1))]
-    return {"n": n, "kinds": keep or set(learn.KINDS), "odds_lo": lo, "odds_hi": hi, "floor": max(0.6, min(0.9, 1 / hi / 1.05))}
+    return {"n": n, "kinds": keep or set(learn.KINDS), "odds_lo": lo, "odds_hi": hi, "floor": max(MIN_FLOOR, min(0.9, 1 / hi / 1.05))}
 
 
 def shortlist(items, prof, limit=60):
