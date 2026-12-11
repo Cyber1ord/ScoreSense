@@ -1214,7 +1214,8 @@ class App:
                 else "<p class='mut'>Nothing yet. Add slips here (not only from the first import); once their games are graded Won or Lost, this fills in.</p>")
         return ("<div class='card' style='margin-top:14px'><h3>What My model is learning</h3><p class='mut'>Each new leg is saved with the chance My model gave it. "
                 f"After {learn.MIN_PICKS} graded legs of one kind, that kind's chances move toward what really happened, by at most {learn.MAX_SHIFT * 100:.0f} points. "
-                "Your earlier slips had no chance saved, so they are not used for this.</p>" + body + "</div>")
+                "A leg added after its game, or from an old slip, has no saved chance, so it is compared with what its own odds said (less a typical 5% margin). "
+                "Every slip you add and grade trains it. Caution: slips you did not log (often the losers) are missing, which makes your results look better than they are.</p>" + body + "</div>")
 
     MORE_LINKS = (("/top", "Top picks"), ("/tables", "Tables"), ("/team", "Team profile"), ("/slip", "Slip builder"), ("/live", "Live matches"),
                   ("/report", "Report"), ("/mypicks", "My picks"), ("/how", "How it works"))
@@ -1308,6 +1309,10 @@ class App:
                     f"<div style='font-size:16px;font-weight:700;margin:6px 0 10px'>{escape(r['home'])}<br>{escape(r['away'])}</div>"
                     f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:8px;font-size:13px'>{best_line}</div></summary>{body}</details>"))
         shown = len(cards)
+        learned = [(k, v) for k, v in adj.items() if v]
+        if learned:
+            out += ("<div class='mut' style='font-size:13px;margin:6px 0'>Learned from your graded slips: "
+                    + " · ".join(f"{escape(k)} {v * 100:+.0f} pts" for k, v in learned) + " (already applied to the chances below)</div>")
         if shown:
             out += counter_card(shown, len({c_ for c_, _ in cards}), (f" · {thin} more upcoming game{'s' if thin != 1 else ''} without enough data are on the Football page" if thin else ""))
             out += country_groups(cards, lambda g: "".join(g))

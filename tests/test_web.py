@@ -691,6 +691,7 @@ def test_my_picks_shows_what_is_being_learned_and_has_the_screenshot_reader(serv
 def test_learning_table_shows_percentages_once_legs_are_graded(served):
     app, port, _ = served
     c = app.conn()
+    c.execute("DELETE FROM my_picks")          # the seeded slips now train it too (from their odds); this test is about the saved-chance path
     for i in range(30):
         c.execute("INSERT INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES ('L','d','d',?,?,'Over 1.5','Over 1.5',1.2,'',?,0,0.80)",
                   (f"H{i}", "A", "Won" if i < 27 else "Lost"))
@@ -914,5 +915,23 @@ def test_basketball_lists_games_that_only_have_bookmaker_odds_when_vitibet_is_do
         assert "Boston Celtics" in page and "Real Madrid" in page and ">2</b> <b>games predicted" in page
         assert "<details class='cg'" in page and "USA" in page and "Europe" in page
         assert "MARKET" in page and "VITIBET" not in page.split("Boston Celtics")[1].split("</table>")[0]   # no empty Vitibet line for a game it does not list
+    finally:
+        server.shutdown()
+
+
+def test_my_model_says_what_it_has_learned_from_the_slips(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    c = connect(path)
+    c.execute("DELETE FROM my_picks")
+    for i in range(25):
+        c.execute("INSERT INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES (?,?,?,?,?,?,?,?,?,?,0,NULL)",
+                  ("t", "d", "d", f"A{i}", "B", "Over 1.5", "Over 1.5", 1.25, "", "Won"))
+    c.commit(); c.close()
+    _games_on(path, [((date.fromisoformat(TODAY) + timedelta(days=1)).isoformat(), "EX:den.1", "Midtjylland", "Odense")])
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        assert "Learned from your graded slips: Match goals +5 pts" in get(port, "/")[1]
     finally:
         server.shutdown()

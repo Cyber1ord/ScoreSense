@@ -4,7 +4,7 @@ slow: a handful of results must not rewrite a model."""
 import re
 import unicodedata
 
-MIN_PICKS = 30        # graded legs of one kind before anything moves
+MIN_PICKS = 20        # graded legs of one kind before anything moves
 MAX_SHIFT = 0.05      # never move a chance by more than 5 points
 
 KINDS = ("Result", "1UP", "Team to score", "Match goals", "Halves")
@@ -84,20 +84,24 @@ def model_chance(rows, home, away, market, pick):
 
 def report(conn):
     """Per kind of pick: graded legs that have a model chance, the model's average chance, how often they really won, the shift in use."""
-    acc = {k: [0, 0, 0.0] for k in KINDS}
-    for r in conn.execute("SELECT home, away, market, pick, result, model_p FROM my_picks WHERE result IN ('Won','Lost') AND model_p IS NOT NULL"):
+    acc = {k: [0, 0, 0.0, 0] for k in KINDS}
+    for r in conn.execute("SELECT home, away, market, pick, result, model_p, odds FROM my_picks WHERE result IN ('Won','Lost')"):
         k = kind_of(leg_label(r["market"], r["pick"], r["home"], r["away"]))
-        if k:
+        ref, from_odds = r["model_p"], 0
+        if ref is None and r["odds"] and r["odds"] > 1:        # no chance saved (slip added after the game, or an old one): what its own odds said, less ~5% margin
+            ref, from_odds = min(0.99, 1 / r["odds"] / 1.05), 1
+        if k and ref is not None:
             a = acc[k]
             a[0] += 1
             a[1] += r["result"] == "Won"
-            a[2] += r["model_p"]
+            a[2] += ref
+            a[3] += from_odds
     out = []
     for k in KINDS:
-        n, wins, s = acc[k]
+        n, wins, s, fo = acc[k]
         rate, mean = (wins / n, s / n) if n else (None, None)
         shift = max(-MAX_SHIFT, min(MAX_SHIFT, rate - mean)) if n >= MIN_PICKS else 0
-        out.append({"kind": k, "n": n, "rate": rate, "model": mean, "shift": shift})
+        out.append({"kind": k, "n": n, "rate": rate, "model": mean, "shift": shift, "from_odds": fo})
     return out
 
 

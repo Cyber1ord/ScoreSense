@@ -74,17 +74,17 @@ def put(c, n, p, wins, market="Over 1.5", team="X"):
     c.commit()
 
 
-def test_nothing_changes_until_there_are_30_graded_picks_of_a_kind():
+def test_nothing_changes_until_there_are_20_graded_picks_of_a_kind():
     c = db()
-    put(c, 29, 0.70, 29)
+    put(c, 19, 0.70, 19)
     assert learn.adjustments(c) == {}
     rep = {r["kind"]: r for r in learn.report(c)}
-    assert rep["Match goals"]["n"] == 29 and rep["Match goals"]["shift"] == 0
+    assert rep["Match goals"]["n"] == 19 and rep["Match goals"]["shift"] == 0
 
 
-def test_with_30_picks_the_shift_is_hit_rate_minus_model_chance_capped_at_5_points():
+def test_with_20_picks_the_shift_is_hit_rate_minus_model_chance_capped_at_5_points():
     c = db()
-    put(c, 30, 0.80, 27)          # won 90% where the model said 80%: +10 points, capped at +5
+    put(c, 20, 0.80, 18)          # won 90% where the model said 80%: +10 points, capped at +5
     assert learn.adjustments(c) == {"Match goals": pytest.approx(0.05)}
     d = db()
     put(d, 40, 0.80, 30, market="Both halves under 1.5")   # 75% vs 80%: -5 points
@@ -98,7 +98,7 @@ def test_void_and_pending_and_unmatched_legs_are_not_counted():
     c = db()
     put(c, 30, 0.8, 24)
     c.execute("UPDATE my_picks SET result='Void' WHERE rowid<=5")
-    c.execute("UPDATE my_picks SET model_p=NULL WHERE rowid>25")
+    c.execute("UPDATE my_picks SET model_p=NULL, odds=NULL WHERE rowid>25")      # no chance saved and no odds: nothing to compare with
     c.commit()
     rep = {r["kind"]: r for r in learn.report(c)}
     assert rep["Match goals"]["n"] == 20
@@ -111,3 +111,16 @@ def test_apply_moves_a_chance_by_the_shift_for_its_kind_and_keeps_it_a_chance():
     assert learn.apply(0.52, "Halves", adj) == pytest.approx(0.47)
     assert learn.apply(0.03, "Halves", adj) == pytest.approx(0.01)           # never below 1%
     assert learn.apply(0.70, "Result", adj) == pytest.approx(0.70)
+
+
+def test_a_leg_with_no_saved_chance_is_compared_with_what_its_own_odds_said():
+    """Slips uploaded after the game, or from before the app existed, have no model chance. Their odds still say what the market thought."""
+    c = db()
+    for i in range(20):
+        c.execute("INSERT INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES (?,?,?,?,?,?,?,?,?,?,0,NULL)",
+                  ("t", "d", "d", f"A{i}", "B", "Over 1.5", "Over 1.5", 1.25, "", "Won" if i < 19 else "Lost"))
+    c.commit()
+    rep = {r["kind"]: r for r in learn.report(c)}["Match goals"]
+    assert rep["n"] == 20 and rep["from_odds"] == 20
+    assert rep["model"] == pytest.approx(1 / 1.25 / 1.05)          # 0.762: the odds, less a typical 5% margin
+    assert learn.adjustments(c)["Match goals"] == pytest.approx(0.05)    # won 95% against 76%: capped at +5 points
