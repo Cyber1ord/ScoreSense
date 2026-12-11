@@ -166,3 +166,31 @@ def test_open_bets_card_is_read_leg_by_leg_and_a_dropped_team_name_is_repaired()
         "Adelaide United FC v Macarthur FC | Team over 0.5 | Macarthur FC O0.5 | 1.21",
         "Perth Glory FC v Melbourne City FC | Team over 0.5 | Perth Glory FC O0.5 | 1.32",
         "Inter v Torino | Win/Draw/Win | Home | 1.19"] and bad == []
+
+
+SCRAMBLED = """36
+All
+How to Cashout?
+Multiple
+Stake
+Pot. Win
+Open Bets (1)
+11/12 09:40
+Adelaide United FC Vs Macarthur FC
+Over 0.5 @1.21 Macarthur FC Over/Under
+11/12 11:45
+Bet History
+Perth Glory FC vs Melbourne City FC
+AZ Menu
+Over 0.5 @1.32 Perth Glory FC Over/Under"""
+
+
+def test_open_bets_text_in_scrambled_order_still_gives_every_match():
+    from scoresense import slipocr
+    text, bad = slipocr.parse(SCRAMBLED)
+    assert text.splitlines() == [
+        "Adelaide United FC v Macarthur FC | Team over 0.5 | Macarthur FC O0.5 | 1.21",
+        "Perth Glory FC v Melbourne City FC | Team over 0.5 | Perth Glory FC O0.5 | 1.32"] and bad == []
+    many = "\n".join(f"Team{n} FC vs Other{n} FC\nHome @1.{10 + n} 1X2" for n in range(1, 9))
+    assert len(slipocr.parse(many)[0].splitlines()) == 8
+    assert len(slipocr.parse("Aston Villa vs Leeds\nHome @1.30 1X2")[0].splitlines()) == 1

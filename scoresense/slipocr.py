@@ -126,24 +126,56 @@ def _fix_team(name, wanted):
     return wanted if name != wanted and SequenceMatcher(None, name.lower(), wanted.lower()).ratio() >= 0.55 else name
 
 
+def _sim(a, b):
+    from difflib import SequenceMatcher
+    return SequenceMatcher(None, a.lower(), b.lower()).ratio()
+
+
 def parse_openbets(text):
-    """SportyBet's Open Bets / Bet History card: each leg is 'Pick @odds Market', then 'Home vs Away', then the kick-off."""
+    """SportyBet's Open Bets / Bet History card. A leg is 'Pick @odds Market' plus a 'Home vs Away' line, but a phone reader gives the lines in any
+    order (teams before or after the pick line, other text between), so the pick lines and the team lines are collected apart and then paired:
+    a team market ('Macarthur FC Over/Under') goes to the game that has that team, the rest go in the order they appear."""
     lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
-    out, bad = [], []
+    picks, games = [], []
     for i, l in enumerate(lines):
         m = _OPEN.match(l)
-        if not m or re.search(r"(?i)cash ?out|pot\. ?win|stake", l):
+        if m and not re.search(r"(?i)cash ?out|pot\. ?win|stake", l):
+            picks.append((i, m))
             continue
-        teams = next((_VS.match(x) for x in lines[i + 1:i + 3] if _VS.match(x)), None)
-        if not teams:
+        v = _VS.match(l)
+        if v and not l.lower().lstrip("©®@ ").startswith(_NOT_TEAMS) and not _NOISE.match(l) and "@" not in l:
+            games.append((i, v.group(1).strip(), v.group(2).strip()))
+    taken, pair = set(), {}
+    for n, (i, m) in enumerate(picks):                       # team markets first: the market names one of the two teams
+        t = re.match(r"^(.+?)\s+over/under$", m.group("market").strip(), re.I)
+        if not t:
             continue
-        home, away = teams.group(1).strip(), teams.group(2).strip()
+        best = max(((max(_sim(h, t.group(1)), _sim(a, t.group(1))), -abs(g - i), g) for g, h, a in games if g not in taken), default=None)
+        if best and best[0] >= 0.55:
+            pair[n] = best[2]
+            taken.add(best[2])
+    rest = [g for g, _, _ in games if g not in taken]
+    for n, (i, m) in enumerate(picks):                       # then nearest free game, earliest pick first
+        if n in pair or not rest:
+            continue
+        g = min(rest, key=lambda g: abs(g - i))
+        pair[n] = g
+        rest.remove(g)
+    by = {g: (h, a) for g, h, a in games}
+    out, bad = [], []
+    for n, (i, m) in enumerate(picks):
+        if n not in pair:
+            continue
+        home, away = by[pair[n]]
         pick, market = re.sub(r"^[^\w]+", "", m.group("pick")).strip(), m.group("market").strip()
         pick = re.sub(r"(?i)^(over|under)\s*0?5$", r"\1 0.5", pick)
         t = re.match(r"^(.+?)\s+over/under$", market, re.I)
-        if t:                                                      # the team the market is about names the side with the garbled name
+        if t:                                                  # a reader may drop letters of a team name; the market line spells it out
             name = t.group(1).strip()
-            home, away = (_fix_team(home, name), away) if _fix_team(home, name) != home and home != name and away != name else (home, _fix_team(away, name))
+            if _sim(home, name) >= _sim(away, name):
+                home = _fix_team(home, name)
+            else:
+                away = _fix_team(away, name)
         mapped = _ticket_market(market, pick, pick)
         if not mapped or not mapped[0]:
             bad.append(f"{home} v {away}: market '{market}' is one I cannot enter, type it yourself")
