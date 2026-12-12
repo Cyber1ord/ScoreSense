@@ -106,10 +106,10 @@ def parse_lines(text):
 def add_slip(conn, ticket, placed, text, chance_fn=None):
     """Adds the legs. chance_fn(home, away, market, pick) gives the chance My model had for a leg, kept so the app can learn from the result.
     Returns (picks added, lines that could not be read)."""
-    legs, bad, given, results = [], [], [], []
+    legs, bad, given, results, kicks = [], [], [], [], []
     for line in (text or "").splitlines():       # after the price a line may carry the My model chance it was picked from (82%) and/or the result (Won / Lost)
         parts = [p.strip() for p in line.split("|")]
-        chance, result = None, "Pending"
+        chance, result, kick = None, "Pending", None
         tail = parts[4:]
         for extra in tail:
             if re.fullmatch(r"\d{1,3}(?:[.,]\d+)?\s*%?", extra):
@@ -118,6 +118,8 @@ def add_slip(conn, ticket, placed, text, chance_fn=None):
                     tail = None
                     break
                 chance = v
+            elif re.fullmatch(r"kick \d{1,2}/\d{1,2} \d{1,2}:\d{2}", extra.lower()):
+                kick = extra[5:].strip()
             elif extra.lower() in ("won", "lost"):
                 result = extra.capitalize()
             else:
@@ -130,12 +132,16 @@ def add_slip(conn, ticket, placed, text, chance_fn=None):
         bad += b
         given += [chance] * len(one)
         results += [result] * len(one)
+        kicks += [kick] * len(one)
     added = 0
-    for (home, away, market, pick, odds), chance, result in zip(legs, given, results):
+    for (home, away, market, pick, odds), chance, result, kick in zip(legs, given, results, kicks):
         mp = chance if chance is not None else (chance_fn(home, away, market, pick) if chance_fn else None)
         cur = conn.execute("INSERT OR IGNORE INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES (?,?,?,?,?,?,?,?,?,?,0,?)",
-                           (ticket, placed, placed, home, away, market, pick, odds, "", result, mp))
+                           (ticket, placed, kick or placed, home, away, market, pick, odds, "", result, mp))
         added += cur.rowcount
+        if kick and " " in kick:        # adding the same slip again with times fills them in on legs that were saved with a date only
+            conn.execute("UPDATE my_picks SET kick=? WHERE ticket=? AND home=? AND away=? AND market=? AND pick=? AND kick NOT LIKE '% %'",
+                         (kick, ticket, home, away, market, pick))
     conn.commit()
     return added, bad
 

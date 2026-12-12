@@ -176,3 +176,15 @@ def test_goal_market_calibration_pulls_extremes_in_and_keeps_order():
     # ordering of the over lines survives the correction
     p = [sidecal.calibrate(f"Over {x} goals", q) for x, q in (("1.5", 0.7), ("2.5", 0.45), ("3.5", 0.25))]
     assert p[0] > p[1] > p[2]
+
+
+def test_cards_group_gives_home_and_away_team_over_and_under_and_game_under():
+    gs = groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45, cards=4.0, cards_team=(2.4, 1.6)))
+    rows = by_label(gs["Cards"]["rows"] + gs["Team cards"]["rows"])
+    for side in ("Home", "Away"):
+        for ln in ("0.5", "1.5", "2.5"):
+            o, u = rows[f"{side} team over {ln} cards"]["p"], rows[f"{side} team under {ln} cards"]["p"]
+            assert abs(o + u - 1) < 1e-9 and 0 < o < 1
+        assert rows[f"{side} team over 0.5 cards"]["p"] > rows[f"{side} team over 1.5 cards"]["p"] > rows[f"{side} team over 2.5 cards"]["p"]
+    assert rows["Home team over 1.5 cards"]["p"] > rows["Away team over 1.5 cards"]["p"]          # the team with more cards expected
+    assert abs(rows["Over 3.5 cards"]["p"] + rows["Under 3.5 cards"]["p"] - 1) < 1e-9

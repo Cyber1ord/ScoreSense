@@ -118,6 +118,12 @@ def cards_mean(logs: Logs, home: str, away: str, date):
     return None if a is None or b is None else CARD_A + CARD_B * (a + b)
 
 
+def cards_team_means(logs: Logs, home: str, away: str, date):
+    """(home's expected cards, away's expected cards): the game total split with the same fitted formula, half the base each plus that team's own rate."""
+    a, b = card_rate(logs, home, date), card_rate(logs, away, date)
+    return None if a is None or b is None else (CARD_A / 2 + CARD_B * a, CARD_A / 2 + CARD_B * b)
+
+
 def cards_over(mean: float, line: float) -> float:
     from scipy.stats import nbinom
     return float(nbinom.sf(int(line), mean / (CARD_DISP - 1), 1 / CARD_DISP))

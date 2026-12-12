@@ -149,7 +149,7 @@ def _groups_from_line_only(market, over25):
                       _row("Over 2.5 goals", poisson_over(tot, 3), "Market"), _row("Over 3.5 goals", poisson_over(tot, 4), src)]}]
 
 
-def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None):
+def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, cards_team=None):
     """The expanded view of a match: every option grouped, each with a chance. Result chances are the market's when there
     is one. Goal chances come from the score grid, scaled to the bookmaker's over/under 2.5 line when there is one.
     1UP, win-either-half and the half chances are estimates the model has not been backtested on."""
@@ -203,5 +203,13 @@ def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None):
     if cards:
         from scoresense.signals import cards_over
         groups.append({"title": "Cards", "note": f"Expected yellow cards {cards:.1f} (reds count double), from both teams' recent cards",
-                       "rows": [_row(f"Over {ln} cards", cards_over(cards, ln), "Team card rates (rough)") for ln in (2.5, 3.5, 4.5)]})
+                       "rows": [_row(f"Over {ln} cards", cards_over(cards, ln), "Team card rates (rough)") for ln in (2.5, 3.5, 4.5)]
+                       + [_row(f"Under {ln} cards", 1 - cards_over(cards, ln), "Team card rates (rough)") for ln in (2.5, 3.5, 4.5)]})
+        if cards_team:       # the same two options for each team on its own
+            rows = []
+            for side, m in zip(("Home", "Away"), cards_team):
+                for ln in (0.5, 1.5, 2.5):
+                    p = cards_over(m, ln)
+                    rows += [_row(f"{side} team over {ln} cards", p, "Team card rates (rough)"), _row(f"{side} team under {ln} cards", 1 - p, "Team card rates (rough)")]
+            groups.append({"title": "Team cards", "note": f"Expected yellow cards: home {cards_team[0]:.1f}, away {cards_team[1]:.1f} (a rough estimate, not backtested)", "rows": rows})
     return groups

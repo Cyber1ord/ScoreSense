@@ -81,3 +81,11 @@ def test_espn_match_facts_read_shots_cards_and_goals_by_half():
     bad = match_facts({"details": det}, sides, 2, 2)                                 # goals do not add up to the score: half goals dropped
     assert bad["hthg"] is None and bad["yc_h"] == 1
     assert match_facts({}, sides, 1, 2)["yc_h"] is None                              # no event list: no card numbers, never zeros
+
+
+def test_each_team_gets_its_own_expected_cards_and_the_two_add_up_to_the_game_total():
+    logs = S.Logs(games())
+    day = pd.Timestamp("2026-06-01")
+    mh, ma = S.cards_team_means(logs, "A", "D", day)
+    assert mh > 0 and ma > 0 and abs(mh + ma - S.cards_mean(logs, "A", "D", day)) < 1e-9
+    assert S.cards_team_means(S.Logs(games().assign(yc_h=np.nan, yc_a=np.nan)), "A", "D", day) is None

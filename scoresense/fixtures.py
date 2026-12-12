@@ -62,7 +62,7 @@ def fixture_rows(conn, today: str) -> list:
         ai_news = ainews.for_game(conn, f["date"], f["home"], f["away"])
         row["signals"] = None
         row["cards_mean"] = None
-        cards = None
+        cards = cards_team = None
         if model and sig.get(f["league"]):
             logs, sbase, n_hist = sig[f["league"]]
             when = pd.Timestamp(f["date"])
@@ -70,6 +70,7 @@ def fixture_rows(conn, today: str) -> list:
                 kh, ka, sh_, sa_ = signals.goal_scales(logs, f["home"], f["away"], when, sbase)
                 row["signals"] = {"scale_h": kh, "scale_a": ka, "form_h": sh_["form_att"], "form_a": sa_["form_att"]}
             cards = signals.cards_mean(logs, f["home"], f["away"], when)
+            cards_team = signals.cards_team_means(logs, f["home"], f["away"], when)
             row["cards_mean"] = cards
         row["ai_scale"] = None
         kh0, ka0 = kh, ka      # the expected-goals scales before the AI news touched them
@@ -139,7 +140,7 @@ def fixture_rows(conn, today: str) -> list:
         row["over25_mkt"] = mymodel.over_chance(ou["over_odds"], ou["under_odds"]) if ou else None
         ou_in = row["over25_mkt"] if w_row > 0 else None      # "own" mode: the app does not borrow the bookmaker's goals line either
         row["mine"] = mymodel.options(grid, share, base_mkt if has_mkt else None, ou_in, w_row)   # his kinds of pick, with chances
-        row["breakdown"] = mymodel.breakdown(grid, share, base_mkt if has_mkt else None, ou_in, cards, w_row)   # the expanded My model view
+        row["breakdown"] = mymodel.breakdown(grid, share, base_mkt if has_mkt else None, ou_in, cards, w_row, cards_team)   # the expanded My model view
         _rating_only_breakdown(row, share)
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None

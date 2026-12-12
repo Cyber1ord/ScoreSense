@@ -100,3 +100,29 @@ def test_a_slip_line_may_carry_its_result_so_the_graded_leg_trains_the_model_at_
     assert added == 3 and len(bad) == 1
     got = {r["home"]: (r["result"], r["model_p"]) for r in conn.execute("SELECT home, result, model_p FROM my_picks WHERE ticket='T9'")}
     assert got["A"] == ("Won", None) and got["C"] == ("Lost", 0.8) and got["E"] == ("Pending", None)
+
+
+def test_latest_slip_legs_are_grouped_by_day_and_kick_off_time_in_collapsible_days():
+    from scoresense import modelreport
+    from scoresense.db import connect, init_schema
+    c = connect(":memory:"); init_schema(c)
+    mypicks.add_slip(c, "S1", "12/12",
+                     "A v B | Over 1.5 | Over 1.5 | 1.3 | Won | kick 12/12 16:00\nC v D | Over 1.5 | Over 1.5 | 1.3 | Lost | kick 12/12 16:00\n"
+                     "E v F | Over 1.5 | Over 1.5 | 1.3 | Won | kick 12/12 20:45\nG v H | Over 1.5 | Over 1.5 | 1.3 | Won | kick 11/12 21:00\n"
+                     "I v J | Over 1.5 | Over 1.5 | 1.3 | Won")
+    s = modelreport.slips(c)
+    assert [l["kick"] for l in s["legs"]] == ["12/12 16:00", "12/12 16:00", "12/12 20:45", "11/12 21:00", "12/12"]
+    html = modelreport.render(c, "slips")
+    assert html.count("<details") == 2                                               # one per day: 12/12 (4 legs, one without a time) and 11/12
+    assert html.index("12/12") < html.index("11/12")                                 # newest day first
+    assert "16:00" in html and "20:45" in html and "4 legs" in html
+    first = html.index("<details")
+    assert "open" in html[first:first + 20] and "open" not in html[html.index("<details", first + 10):][:20]    # the newest day starts open, older days closed
+
+
+def test_adding_the_same_slip_again_with_times_fills_in_the_missing_kick_off_times():
+    from scoresense.db import connect, init_schema
+    c = connect(":memory:"); init_schema(c)
+    mypicks.add_slip(c, "S1", "12/12", "A v B | Over 1.5 | Over 1.5 | 1.3 | Won")
+    n, _ = mypicks.add_slip(c, "S1", "12/12", "A v B | Over 1.5 | Over 1.5 | 1.3 | Won | kick 12/12 16:00")
+    assert n == 0 and c.execute("SELECT kick FROM my_picks WHERE ticket='S1'").fetchone()["kick"] == "12/12 16:00"

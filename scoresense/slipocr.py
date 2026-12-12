@@ -43,6 +43,7 @@ _GAME = re.compile(r"^game\s*id", re.I)
 _VS = re.compile(r"^(.+?)\s+vs?\.?\s+(.+)$", re.I)
 _AT = re.compile(r"@\s*(\d{1,3}[.,]\d{1,3}|\d{3})")
 _LABELS = {"pick", "market", "outcome"}
+_KICK = re.compile(r"(\d{1,2}/\d{1,2})\s+(\d{1,2}:\d{2})")
 
 
 def _ticket_market(market, pick, odds_pick):
@@ -69,6 +70,10 @@ def _ticket_market(market, pick, odds_pick):
     ou = re.match(r"^(over|under)\s*(\d(?:\.\d)?)$", pick.strip(), re.I)
     if half and ou and ou.group(1).lower() == "over" and ou.group(2) in ("0.5", "1.5", "2.5"):
         return f"{'First' if half.group(1).lower() in ('1st', 'first') else 'Second'} half over {ou.group(2)}", f"Over {ou.group(2)}"
+    bc = re.match(r"^(bookings|corners)over/under$", key)
+    bo = re.match(r"^(over|under)\s*(\d{1,2}(?:\.\d)?)$", pick.strip(), re.I)
+    if bc and bo:                       # cards (bookings) and corners totals: no chance of its own yet, but the leg and its result are kept
+        return f"{bc.group(1).capitalize()} {bo.group(1).lower()} {bo.group(2)}", f"{bo.group(1).capitalize()} {bo.group(2)}"
     early = key in ("over/under-earlygoals", "over/underearlygoals", "earlygoals")
     if (key == "over/under" or early) and ou:
         line = ou.group(2)
@@ -163,7 +168,8 @@ def parse_ticket(text):
         if not mapped or not mapped[0]:
             bad.append(f"{home} v {away}: market '{market_used or '?'}' is one I cannot enter, type it yourself")
             continue
-        out.append(f"{home} v {away} | {mapped[0]} | {mapped[1]} | {odds}" + (f" | {result}" if result else ""))
+        kk = _KICK.search(lines[i - 1]) if i > 0 and _GAME.match(lines[i - 1].lstrip("©®@ ")) else None      # the "Game ID: 123 | 12/12 20:45" line just above the teams
+        out.append(f"{home} v {away} | {mapped[0]} | {mapped[1]} | {odds}" + (f" | {result}" if result else "") + (f" | kick {kk.group(1)} {kk.group(2)}" if kk else ""))
     # a "Market ..." line whose teams the reader garbled: say so instead of silently dropping the leg
     seen = sum(1 for l in lines if re.match(r"^\W{0,3}\s*market\b", l, re.I))
     if seen > len(out) + len(bad):

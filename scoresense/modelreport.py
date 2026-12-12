@@ -1,4 +1,5 @@
 """The Model report page: My model against the Market, your slips against what the app expected, and the goals markets. Data plus small SVG charts."""
+import re
 import math
 from html import escape
 
@@ -42,6 +43,42 @@ def versus(conn):
     return out
 
 
+def _day_time(kick):
+    """'12/12 20:45' -> ('12/12', '20:45'); '12/12' -> ('12/12', ''); anything else -> ('', '')."""
+    k = (kick or "").strip()
+    iso = re.match(r"^\d{4}-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?", k)
+    m = re.match(r"^(\d{1,2})/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$", k)
+    if iso:
+        m = re.match(r"^(\d{2})/(\d{2})(?:\s+(\d{1,2}):(\d{2}))?$", f"{iso.group(2)}/{iso.group(1)}" + (f" {iso.group(3)}:{iso.group(4)}" if iso.group(3) else ""))
+    if not m:
+        return "", ""
+    return f"{int(m.group(1)):02d}/{int(m.group(2)):02d}", (f"{int(m.group(3)):02d}:{m.group(4)}" if m.group(3) else "")
+
+
+def _legs_by_day(legs, pc):
+    """Legs grouped by kick-off day (newest first, only the newest open) and, inside a day, by kick-off time, one compact row per leg."""
+    days = {}
+    for l in legs:
+        d, t = _day_time(l.get("kick"))
+        days.setdefault(d, {}).setdefault(t, []).append(l)
+    order = sorted(days, key=lambda d: (int(d[3:5]), int(d[:2])) if d else (0, 0), reverse=True)
+    html = ""
+    for n, d in enumerate(order):
+        allx = [l for ts in days[d].values() for l in ts]
+        won, lost = sum(l["res"] == "Won" for l in allx), sum(l["res"] == "Lost" for l in allx)
+        head = f"{escape(d) if d else 'No date'} · {len(allx)} leg{'s' if len(allx) != 1 else ''} · {won} won" + (f" · {lost} lost" if lost else "")
+        body = ""
+        for t in sorted(days[d], key=lambda x: (x == "", x)):
+            for k, l in enumerate(days[d][t]):
+                cls = "g" if l["res"] == "Won" else "o" if l["res"] == "Lost" else "mut"
+                mark = "✓ Won" if l["res"] == "Won" else "✗ Lost" if l["res"] == "Lost" else escape(l["res"])
+                body += (f"<tr><td class='mut' style='text-align:left;width:46px'>{t if k == 0 and t else ('' if k else '?')}</td>"
+                         f"<td style='text-align:left'>{escape(l['leg'])}</td><td>{pc(l['p'])}</td><td class='{cls}'>{mark}</td></tr>")
+        html += (f"<details{' open' if n == 0 else ''} style='margin:6px 0'><summary><b>{head}</b></summary>"
+                 f"<table class='pt'><tr><th style='text-align:left'>Time</th><th style='text-align:left'>Leg</th><th>App</th><th></th></tr>{body}</table></details>")
+    return html
+
+
 def slips(conn):
     """Settled legs against what the app expected (its saved chance, else the leg's own odds less margin), per kind, plus the newest slip."""
     kinds = [r for r in learn.report(conn) if r["n"]]
@@ -51,9 +88,9 @@ def slips(conn):
     last = conn.execute("SELECT ticket FROM my_picks WHERE result IN ('Won','Lost') ORDER BY rowid DESC LIMIT 1").fetchone()
     legs = []
     if last:
-        for r in conn.execute("SELECT home, away, market, pick, odds, result, model_p FROM my_picks WHERE ticket=? ORDER BY rowid", (last["ticket"],)):
+        for r in conn.execute("SELECT home, away, market, pick, odds, result, model_p, kick FROM my_picks WHERE ticket=? ORDER BY rowid", (last["ticket"],)):
             ref = r["model_p"] if r["model_p"] is not None else (min(.99, 1 / r["odds"] / 1.05) if r["odds"] and r["odds"] > 1 else None)
-            legs.append({"leg": f"{r['home']} v {r['away']}: {r['pick']}", "p": ref, "res": r["result"]})
+            legs.append({"leg": f"{r['home']} v {r['away']}: {r['pick']}", "p": ref, "res": r["result"], "kick": r["kick"] or ""})
     return {"n": tot_n, "won": won / tot_n if tot_n else None, "exp": exp / tot_n if tot_n else None, "kinds": kinds, "legs": legs}
 
 
@@ -230,10 +267,8 @@ def render(conn, tab, league_name=lambda s: s):
                 + _paired_bars([(r["kind"], r["model"], r["rate"]) for r in s["kinds"]])
                 + "<p class='mut'>Grey: chance the app gave · Green: what really happened.</p></div>")
         if s["legs"]:
-            trs = "".join(f"<tr><td style='text-align:left'>{escape(l['leg'])}</td><td>{pc(l['p'])}</td>"
-                          f"<td class='{'g' if l['res'] == 'Won' else 'o' if l['res'] == 'Lost' else 'mut'}'>{'✓ Won' if l['res'] == 'Won' else '✗ Lost' if l['res'] == 'Lost' else escape(l['res'])}</td></tr>" for l in s["legs"])
-            out += ("<div class='card'><h3>Latest slip, leg by leg</h3><table class='pt'><tr><th style='text-align:left'>Leg</th><th>App</th><th>Result</th></tr>" + trs +
-                    "</table><p class='mut'>The app learns from every won or lost leg you add.</p></div>")
+            out += ("<div class='card'><h3>Latest slip, leg by leg</h3>" + _legs_by_day(s["legs"], pc) +
+                    "<p class='mut'>Grouped by day and kick-off time; tap a day to open or close it. The app learns from every won or lost leg you add.</p></div>")
         return out
     if tab == "goals":
         g = goals(conn)

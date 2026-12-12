@@ -1,3 +1,4 @@
+import re
 from scoresense import slipocr
 
 SEPARATE = """My Bets
@@ -35,6 +36,10 @@ def test_teams_on_separate_lines_before_the_market():
 def test_teams_on_one_line_with_v_or_dash():
     lines, _ = slipocr.parse(ONE_LINE)
     assert lines.splitlines() == ["Real Sociedad v Torreense | Win with 1UP | Home | 1.04", "Leicester v Preston | Team over 0.5 | Leicester O0.5 | 1.08"]
+
+
+def _nokick(text):
+    return re.sub(r" \| kick \d+/\d+ \d+:\d+", "", text)
 
 
 def test_the_output_is_accepted_by_the_slip_parser():
@@ -94,7 +99,7 @@ Outcome Over 0.5
 
 def test_reads_the_real_ticket_details_page():
     lines, bad = slipocr.parse(TICKET)
-    assert lines.splitlines() == [
+    assert _nokick(lines).splitlines() == [
         "MC Alger v ES Setif | Team over 0.5 | MC Alger O0.5 | 1.37 | Won",
         "Benfica v OFI Crete | Win with 1UP | Home | 1.03 | Won",
         "Bayer Leverkusen v Besiktas Istanbul | Win with 1UP | Home | 1.19 | Won",
@@ -106,7 +111,7 @@ def test_reads_the_ticket_when_the_reader_lists_labels_and_values_in_separate_bl
     text = ("Game ID: 29159 | 10/12 21:00\nBenfica vs OFI Crete\nFT Score 6:1\nPick\nMarket\nOutcome\nHome @1.03\n1X2 - 1UP\nHome\n"
             "Game ID: 28920 | 10/12 21:00\nLevski Sofia vs Lillestrom SK\nPick\nMarket\nOutcome\nHome or Draw @1,14\nDouble Chance - 1UP\nHome or Draw\n")
     lines, bad = slipocr.parse(text)
-    assert lines.splitlines() == ["Benfica v OFI Crete | Win with 1UP | Home | 1.03",
+    assert _nokick(lines).splitlines() == ["Benfica v OFI Crete | Win with 1UP | Home | 1.03",
                                   "Levski Sofia v Lillestrom SK | Double chance 1UP | Home or Draw | 1.14"]   # labels apart from values: no result is guessed
     assert not bad
 
@@ -137,7 +142,7 @@ def test_ticket_reader_copes_with_a_phone_reader_that_garbles_symbols_and_drops_
 def test_the_real_tesseract_reading_of_the_whole_ticket_page_gives_six_of_seven_legs():
     from pathlib import Path
     lines, bad = slipocr.parse((Path(__file__).parent / "data" / "ticket_ocr.txt").read_text())
-    got = lines.splitlines()
+    got = _nokick(lines).splitlines()
     assert len(got) == 6 and "MC Alger v ES Setif | Team over 0.5 | MC Alger O0.5 | 1.37 | Won" in got
     assert "Leicester v Sheffield Wednesday | Team over 0.5 | Leicester O0.5 | 1.08 | Won" in got
     assert len(bad) == 1
@@ -259,7 +264,7 @@ Outcome Yes
 
 def test_ticket_details_page_reads_the_pick_from_the_pick_line_and_the_result_from_the_outcome():
     lines, bad = slipocr.parse(TICKET12)
-    got = lines.splitlines()
+    got = _nokick(lines).splitlines()
     assert not bad and len(got) == 7
     assert "Udinese v Frosinone | Over 2.5 early goals | Over 2.5 early goals | 1.56 | Won" in got      # market line dropped by the reader; early-win banner
     assert "1. FC Magdeburg v 1 FC Nuremberg | Over 2.5 early goals | Over 2.5 early goals | 1.43 | Lost" in got   # lost leg keeps ITS pick, not the outcome
@@ -268,3 +273,45 @@ def test_ticket_details_page_reads_the_pick_from_the_pick_line_and_the_result_fr
     assert "Club Aurora v Blooming Santa Cruz | Win with 1UP | Home | 1.12 | Won" in got
     assert "Elche CF v Sevilla | Team over 0.5 | Elche CF O0.5 | 1.48 | Lost" in got                    # "Elche CEF" snapped to the real team
     assert "The Strongest v Guabira Montero | Both teams to score | Yes | 1.40 | Won" in got
+
+
+BOOKINGS = """Game ID: 13772 | 12/12 20:45
+Como 1907 vs Bologna
+FT Score 2:1 | Match Tracker
+Pick Over 1.5 @1.22
+Market Over/Under - Early Goals
+Outcome Over 1.5
+Game ID: 35884 | 12/12 20:45
+Le Havre vs Le Mans FC
+FT Score 2:0 | Match Tracker
+Pick Over 2.5 @1.17
+Market Bookings - Over/Under
+Outcome Over 2.5
+Game ID: 11111 | 12/12 21:00
+Lyon vs Nantes
+FT Score 1:0 | Match Tracker
+Pick Under 8.5 @1.40
+Market Corners - Over/Under
+Outcome Over 8.5
+"""
+
+
+def test_bookings_and_corners_over_under_are_read_with_their_kick_off_time():
+    lines, bad = slipocr.parse(BOOKINGS)
+    got = lines.splitlines()
+    assert not bad
+    assert "Le Havre v Le Mans FC | Bookings over 2.5 | Over 2.5 | 1.17 | Won | kick 12/12 20:45" in got
+    assert "Lyon v Nantes | Corners under 8.5 | Under 8.5 | 1.40 | Lost | kick 12/12 21:00" in got
+    assert any(l.startswith("Como 1907 v Bologna | Over 1.5 early goals") and l.endswith("kick 12/12 20:45") for l in got)
+
+
+def test_kick_off_time_on_a_line_is_stored_and_a_bookings_leg_is_accepted():
+    from scoresense import mypicks
+    from scoresense.db import connect, init_schema
+    c = connect(":memory:"); init_schema(c)
+    n, bad = mypicks.add_slip(c, "T1", "12/12", "Le Havre v Le Mans FC | Bookings over 2.5 | Over 2.5 | 1.17 | Won | kick 12/12 20:45")
+    assert n == 1 and not bad
+    r = c.execute("SELECT kick, market, result FROM my_picks WHERE ticket='T1'").fetchone()
+    assert (r["kick"], r["market"], r["result"]) == ("12/12 20:45", "Bookings over 2.5", "Won")
+    n, bad = mypicks.add_slip(c, "T2", "12/12", "A v B | Over 1.5 | Over 1.5 | 1.30")
+    assert c.execute("SELECT kick FROM my_picks WHERE ticket='T2'").fetchone()["kick"] == "12/12"        # no time given: as before
