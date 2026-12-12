@@ -141,3 +141,26 @@ def test_a_game_with_only_bookmaker_prices_still_gets_goal_picks_from_the_ou_lin
 
 def test_prices_without_an_ou_line_give_results_only():
     assert [g["title"] for g in mymodel.breakdown(None, 0.45, market=(0.5, 0.3, 0.2), over25=None)] == ["Result"]
+
+
+def test_breakdown_has_the_new_markets_and_they_add_up():
+    gs = groups_by_title(mymodel.breakdown(grid(1.6, 1.1), 0.45, market=(0.5, 0.27, 0.23), over25=0.55))
+    goals, halves, res = by_label(gs["Match goals"]["rows"]), by_label(gs["Halves"]["rows"]), by_label(gs["Result"]["rows"])
+    for k in (1.5, 2.5, 3.5):
+        assert goals[f"Over {k} goals"]["p"] + goals[f"Under {k} goals"]["p"] == pytest.approx(1.0)
+    assert goals["Both teams to score: Yes"]["p"] + goals["Both teams to score: No"]["p"] == pytest.approx(1.0)
+    assert 0.3 < goals["Both teams to score: Yes"]["p"] < 0.8 and "Over 4.5 goals" in goals
+    assert res["Home draw no bet"]["p"] + res["Away draw no bet"]["p"] == pytest.approx(1.0)
+    assert res["Home draw no bet"]["p"] == pytest.approx(0.5 / 0.73)
+    assert halves["First half over 0.5"]["p"] < halves["Second half over 0.5"]["p"] + 0.2 and "Second half over 1.5" in halves
+
+
+def test_every_new_label_is_one_the_slip_reader_maps_to():
+    from scoresense import learn
+    for market, pick, label in [("Both teams to score", "Yes", "Both teams to score: Yes"), ("Under 2.5", "Under 2.5", "Under 2.5 goals"),
+                                ("Draw no bet", "Home", "Home draw no bet"), ("First half over 0.5", "Over", "First half over 0.5"),
+                                ("Match over 0.5", "Over 0.5", "Over 0.5 goals"), ("Over 2.5 early goals", "Over 2.5 early goals", "Over 2.5 goals"),
+                                ("Home win either half", "Yes", "Home wins either half")]:
+        assert learn.leg_label(market, pick, "A", "B") == label
+    assert learn.kind_of("Both teams to score: Yes") == "Match goals" and learn.kind_of("First half over 1.5") == "Halves"
+    assert learn.kind_of("Home draw no bet") == "Result"

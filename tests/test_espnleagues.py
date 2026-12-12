@@ -80,3 +80,10 @@ def test_finished_game_removes_its_old_fixture_row(tmp_path):
 def test_league_name_for_screen():
     assert el.league_label("EX:aus.1") == "Australia · A-League"
     assert el.league_label("EX:zzz.9") == "zzz.9"
+
+
+def test_cups_and_extra_leagues_are_listed_once_and_named():
+    from scoresense.espnleagues import LEAGUES, league_label
+    for slug in ("uefa.champions", "eng.fa", "caf.champions", "conmebol.libertadores", "ksa.1", "crc.1", "usa.usl.l1"):
+        assert slug in LEAGUES and league_label("EX:" + slug) == LEAGUES[slug]
+    assert all(" · " in name for name in LEAGUES.values())

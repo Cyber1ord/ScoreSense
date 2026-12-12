@@ -113,3 +113,18 @@ def test_lookup_matches_other_spellings_of_both_teams(tmp_path):
     assert vitibet.lookup(c, "2026-12-10", "RSC Anderlecht", "Hoffenheim")["p1"] == 0.41
     assert vitibet.lookup(c, "2026-12-10", "Hoffenheim", "Anderlecht") is None          # home and away must agree
     assert vitibet.lookup(c, "2026-12-10", "Man United", "Hoffenheim") is None          # one side alone is not enough
+
+
+def test_games_only_vitibet_lists_become_fixtures_without_odds(tmp_path):
+    c = connect(str(tmp_path / "t.db")); init_schema(c)
+    rows = vitibet.parse_tips(SAMPLE)
+    first = rows[0]
+    c.execute("INSERT INTO fixtures (date,time,league,home,away,odds_h,odds_d,odds_a) VALUES (?,?,?,?,?,2.0,3.3,3.5)",
+              (first["date"], first["time"], "B1", first["home"], first["away"]))   # a game another source already has
+    added = vitibet.add_missing_fixtures(c, rows)
+    assert added == len(rows) - 1 and vitibet.add_missing_fixtures(c, rows) == 0       # the second run adds nothing new
+    got = c.execute("SELECT league, odds_h FROM fixtures WHERE home=? AND away=?", (rows[1]["home"], rows[1]["away"])).fetchone()
+    assert got["league"].startswith("VB:") and got["odds_h"] is None
+    assert c.execute("SELECT COUNT(*) FROM fixtures WHERE home=? AND away=?", (first["home"], first["away"])).fetchone()[0] == 1
+    from scoresense.web import league_name, country_of
+    assert league_name("VB:Poland: Ekstraklasa") == "Poland · Ekstraklasa" and country_of("VB:Poland: Ekstraklasa") == "Poland"

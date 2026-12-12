@@ -24,7 +24,19 @@ LEAGUES = {   # ESPN slug -> name. Leagues football-data.co.uk already covers (E
     "rus.1": "Russia · Premier League", "slv.1": "El Salvador · Primera", "sco.3": "Scotland · League One", "sco.4": "Scotland · League Two",
     "tur.2": "Turkey · 1. Lig", "ita.3": "Italy · Serie C", "rou.1": "Romania · Liga 1", "cze.1": "Czechia · First League",
     "isr.1": "Israel · Premier League", "cyp.1": "Cyprus · First Division", "irl.1": "Ireland · Premier Division",
-    "wal.1": "Wales · Premier League", "nir.1": "Northern Ireland · Premiership"}
+    "wal.1": "Wales · Premier League", "nir.1": "Northern Ireland · Premiership",
+    "crc.1": "Costa Rica · Primera", "gua.1": "Guatemala · Liga Nacional", "hon.1": "Honduras · Liga Nacional", "ksa.1": "Saudi Arabia · Pro League",
+    "usa.usl.l1": "USA · USL League One",
+    # cups and continental competitions (no football-data feed for these)
+    "afc.champions": "Asia · AFC Champions League", "afc.cup": "Asia · AFC Cup", "arg.3": "Argentina · Primera B", "arg.copa": "Argentina · Copa Argentina",
+    "bra.copa_do_brazil": "Brazil · Copa do Brasil", "caf.champions": "Africa · CAF Champions League", "caf.confed": "Africa · CAF Confederation Cup",
+    "conmebol.libertadores": "South America · Libertadores", "conmebol.sudamericana": "South America · Sudamericana",
+    "eng.fa": "England · FA Cup", "eng.league_cup": "England · League Cup", "eng.trophy": "England · EFL Trophy", "esp.copa_del_rey": "Spain · Copa del Rey",
+    "fra.coupe_de_france": "France · Coupe de France", "ger.dfb_pokal": "Germany · DFB-Pokal", "ita.coppa_italia": "Italy · Coppa Italia",
+    "ned.cup": "Netherlands · KNVB Cup", "por.taca.portugal": "Portugal · Taça de Portugal", "sco.challenge": "Scotland · Challenge Cup",
+    "sco.cis": "Scotland · League Cup", "uefa.champions": "Europe · Champions League", "uefa.europa": "Europe · Europa League",
+    "uefa.europa.conf": "Europe · Conference League", "uefa.nations": "Europe · Nations League", "club.friendly": "World · Club friendlies",
+    "fifa.friendly": "World · International friendlies"}
 PREFIX = "EX:"
 FACT_COLS = ("shots_h", "shots_a", "sot_h", "sot_a", "c_h", "c_a", "yc_h", "yc_a", "rc_h", "rc_a", "f_h", "f_a", "hthg", "htag")
 

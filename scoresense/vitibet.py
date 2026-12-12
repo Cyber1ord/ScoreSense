@@ -50,6 +50,22 @@ def top_pick(r):
     return max(zip("hda", (r["p1"], r["px"], r["p2"])), key=lambda kv: kv[1])[0]
 
 
+def add_missing_fixtures(conn, rows):
+    """Games Vitibet lists that no other source gave us (Poland, Algeria, Romania 2...) become fixtures with no bookmaker odds,
+    stored as "VB:<its league>". They show on the Football page with Vitibet's tip only. Returns how many were added."""
+    n = 0
+    for r in rows:
+        d = _date.fromisoformat(r["date"])
+        lo, hi = (d - timedelta(days=1)).isoformat(), (d + timedelta(days=1)).isoformat()
+        known = conn.execute("SELECT home, away FROM fixtures WHERE date BETWEEN ? AND ?", (lo, hi)).fetchall()
+        if any(_same_team(r["home"], k[0]) and _same_team(r["away"], k[1]) for k in known):
+            continue
+        n += conn.execute("INSERT OR IGNORE INTO fixtures (date, time, league, home, away, odds_h, odds_d, odds_a) VALUES (?,?,?,?,?,NULL,NULL,NULL)",
+                          (r["date"], r["time"], "VB:" + (r["league"] or "Other"), r["home"], r["away"])).rowcount
+    conn.commit()
+    return n
+
+
 def run_vitibet(conn, fetch):
     """Download today's tips. Returns (rows, status, errors); the caller names and saves the rows."""
     try:

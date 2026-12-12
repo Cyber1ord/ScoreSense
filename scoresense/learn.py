@@ -40,16 +40,25 @@ def leg_label(market, pick, home, away):
     if m == "Team over 1.5":
         side = _side(p, home, away)
         return f"{side} team over 1.5" if side else None
-    if m in ("Over 1.5", "Over 1.5 early goals"):
-        return "Over 1.5 goals"
+    over = re.match(r"^Over (\d\.5)(?: early goals)?$", m)
+    if over and over.group(1) in ("1.5", "2.5", "3.5", "4.5"):
+        return f"Over {over.group(1)} goals"
     if m == "Match over 0.5":
         return "Over 0.5 goals"
-    if m == "Over 3.5":
-        return "Over 3.5 goals"
+    under = re.match(r"^Under (\d\.5)$", m)
+    if under:
+        return f"Under {under.group(1)} goals"
     if m == "Both halves under 1.5":
         return "Both halves under 1.5: No" if p.lower() == "no" else None
     if m in ("Home win either half", "Away win either half"):
         return f"{m.split()[0]} wins either half" if p.lower() == "yes" else None
+    if m == "Both teams to score":
+        return {"yes": "Both teams to score: Yes", "no": "Both teams to score: No"}.get(p.lower())
+    if m == "Draw no bet":
+        return {"home": "Home draw no bet", "away": "Away draw no bet"}.get(p.lower())
+    half = re.match(r"^(First|Second) half over (\d\.5)$", m)
+    if half:
+        return f"{half.group(1)} half over {half.group(2)}"
     return None
 
 
@@ -58,8 +67,12 @@ def kind_of(label):
         return None
     if "leads by 1" in label:
         return "1UP"
-    if "either half" in label or label.startswith("Both halves"):
+    if "either half" in label or label.startswith("Both halves") or "half over" in label:
         return "Halves"
+    if label.startswith("Both teams to score"):
+        return "Match goals"
+    if "draw no bet" in label:
+        return "Result"
     if label.endswith("cards"):
         return "Cards"
     if label.endswith("goals"):

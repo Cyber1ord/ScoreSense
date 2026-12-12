@@ -372,6 +372,9 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 for r in rows:
                     canon(r)
                 vitibet.save(conn, rows, datetime.now().isoformat(timespec="seconds"))
+                added = vitibet.add_missing_fixtures(conn, rows)
+                if added:
+                    status += f" · {added} games only Vitibet lists added"
                 if basketball and not (football and status == "failed"):   # football tips just timed out: the same host will not answer for basketball either
                     try:   # basketball tips ride along with the same source; a failure here must not hide the football result
                         brows, bstatus, berrs = vitibet.run_basket(conn, fetch)
@@ -394,7 +397,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     conn.commit()
 
     seen = {r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")}
-    modelled = [f for f in fixtures if not str(f["league"]).startswith(("OA:", "EX:"))]   # cup games have no past results to match: expected
+    modelled = [f for f in fixtures if not str(f["league"]).startswith(("OA:", "EX:", "VB:"))]   # cup games have no past results to match: expected
     names = {f["home"] for f in modelled} | {f["away"] for f in modelled}
     report.unknown_names = sorted(names - seen)  # shown to the user to match by hand
     return report

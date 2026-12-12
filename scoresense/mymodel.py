@@ -155,6 +155,11 @@ def breakdown(grid, share, market=None, over25=None, cards=None):
     res = [_row(o["label"], o["p"], o["src"]) for o in options(grid, share, market, over25) if o["family"] == mypicks.F_RESULT]
     if not res:
         return []
+    by = {r["label"]: r["p"] for r in res}
+    src_of = {r["label"]: r["src"] for r in res}
+    if "Home win" in by and "Away win" in by and by["Home win"] + by["Away win"] > 0:   # money back on a draw, so only the two wins count
+        t = by["Home win"] + by["Away win"]
+        res = res + [_row("Home draw no bet", by["Home win"] / t, src_of["Home win"]), _row("Away draw no bet", by["Away win"] / t, src_of["Away win"])]
     groups = [{"title": "Result", "note": "Who wins, or who does not lose", "rows": res}]
     if grid is None:
         return groups + _groups_from_line_only(market, over25)
@@ -173,14 +178,21 @@ def breakdown(grid, share, market=None, over25=None, cards=None):
                    "rows": [_row("Home team to score", poisson_over(lh, 1), src), _row("Away team to score", poisson_over(la, 1), src),
                             _row("Home team over 1.5", poisson_over(lh, 2), src), _row("Away team over 1.5", poisson_over(la, 2), src)]})
     goals = [_row("Over 0.5 goals", poisson_over(tot, 1), src), _row("Over 1.5 goals", poisson_over(tot, 2), src),
-             _row("Over 2.5 goals", poisson_over(tot, 3), "Market" if over25 is not None else src), _row("Over 3.5 goals", poisson_over(tot, 4), src)]
-    groups.append({"title": "Match goals", "note": "Total goals in the game", "rows": goals})
+             _row("Over 2.5 goals", poisson_over(tot, 3), "Market" if over25 is not None else src), _row("Over 3.5 goals", poisson_over(tot, 4), src),
+             _row("Over 4.5 goals", poisson_over(tot, 5), src),
+             _row("Under 1.5 goals", 1 - poisson_over(tot, 2), src), _row("Under 2.5 goals", 1 - poisson_over(tot, 3), "Market" if over25 is not None else src),
+             _row("Under 3.5 goals", 1 - poisson_over(tot, 4), src)]
+    p_btts = poisson_over(lh, 1) * poisson_over(la, 1)   # both score, goals treated as independent
+    goals += [_row("Both teams to score: Yes", p_btts, est), _row("Both teams to score: No", 1 - p_btts, est)]
+    groups.append({"title": "Match goals", "note": "Total goals in the game, and both teams to score", "rows": goals})
     first, second = share, 1 - share
     home_half = 1 - (1 - _wins_a_half(lh * first, la * first)) * (1 - _wins_a_half(lh * second, la * second))
     away_half = 1 - (1 - _wins_a_half(la * first, lh * first)) * (1 - _wins_a_half(la * second, lh * second))
     groups.append({"title": "Halves", "note": "Goals and wins by half",
                    "rows": [_row("Both halves under 1.5: No", 1 - _poisson_le1(tot * first) * _poisson_le1(tot * second), est),
-                            _row("Home wins either half", home_half, est), _row("Away wins either half", away_half, est)]})
+                            _row("Home wins either half", home_half, est), _row("Away wins either half", away_half, est),
+                            _row("First half over 0.5", poisson_over(tot * first, 1), est), _row("First half over 1.5", poisson_over(tot * first, 2), est),
+                            _row("Second half over 0.5", poisson_over(tot * second, 1), est), _row("Second half over 1.5", poisson_over(tot * second, 2), est)]})
     if cards:
         from scoresense.signals import cards_over
         groups.append({"title": "Cards", "note": f"Expected yellow cards {cards:.1f} (reds count double), from both teams' recent cards",

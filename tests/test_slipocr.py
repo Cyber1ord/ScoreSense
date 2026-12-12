@@ -194,3 +194,20 @@ def test_open_bets_text_in_scrambled_order_still_gives_every_match():
     many = "\n".join(f"Team{n} FC vs Other{n} FC\nHome @1.{10 + n} 1X2" for n in range(1, 9))
     assert len(slipocr.parse(many)[0].splitlines()) == 8
     assert len(slipocr.parse("Aston Villa vs Leeds\nHome @1.30 1X2")[0].splitlines()) == 1
+
+
+def test_the_twelve_leg_open_bet_screenshot_reads_every_new_market():
+    from pathlib import Path
+    lines, bad = slipocr.parse((Path(__file__).parent / "data" / "openbets12_ocr.txt").read_text())
+    got = [l.split(" | ")[1:] for l in lines.splitlines()]      # team names come out garbled on this desktop OCR; the markets and prices must not
+    assert not bad and len(got) >= 8
+    assert ["Both halves under 1.5", "No", "1.24"] in got and ["Over 2.5 early goals", "Over 2.5 early goals", "1.43"] in got
+    assert ["Home win either half", "Yes", "1.44"] in got and ["Match over 0.5", "Over 0.5", "1.10"] in got
+
+
+def test_other_new_markets_are_read_from_the_pick_and_market_lines():
+    text = ("Open Bets (4)\nMultiple\nYes @1.80 GG/NG\nAlpha FC vs Beta FC\nHome @1.30 Draw No Bet\nGamma vs Delta\n"
+            "Over 0.5 @1.25 1st Half - Over/Under\nEpsilon vs Zeta\nUnder 3.5 @1.20 Over/Under\nEta vs Theta\n")
+    lines, bad = slipocr.parse(text)
+    got = {l.split(" | ")[1] + "|" + l.split(" | ")[2] for l in lines.splitlines()}
+    assert not bad and got == {"Both teams to score|Yes", "Draw no bet|Home", "First half over 0.5|Over 0.5", "Under 3.5|Under 3.5"}

@@ -28,6 +28,8 @@ def league_name(code):
     if code.startswith("EX:"):
         from scoresense.espnleagues import league_label
         return league_label(code)
+    if code.startswith("VB:"):
+        return code[3:].replace(": ", " · ", 1)   # Vitibet writes "Poland: Ekstraklasa"
     return LEAGUES.get(code) or (code[3:] if code.startswith("OA:") else code)
 
 

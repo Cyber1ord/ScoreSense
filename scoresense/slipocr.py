@@ -55,8 +55,30 @@ def _ticket_market(market, pick, odds_pick):
         return {"1up": "Win with 1UP", "2up": "Win with 2UP", "": "Win/Draw/Win"}[up], pick
     if body in ("doublechance", "doublechanc"):
         return ("Double chance 1UP" if up == "1up" else "Double chance"), pick
-    if key == "over/under":
-        return {"0.5": "Match over 0.5", "1.5": "Over 1.5", "3.5": "Over 3.5"}.get(pick.replace("Over ", "").strip()), pick
+    yn = re.sub(r"(?i)^(yes|no)\b.*$", lambda m: m.group(1).capitalize(), pick.strip()) if re.match(r"(?i)^(yes|no)\b", pick.strip()) else pick.strip()
+    if key.startswith("bothhalvesunder1") and key.endswith("5"):
+        return "Both halves under 1.5", yn
+    t = re.match(r"^(home|away) team to win either half$", m, re.I)
+    if t:
+        return f"{t.group(1).capitalize()} win either half", yn
+    if key in ("gg/ng", "ggng", "bothteamstoscore", "btts"):
+        return "Both teams to score", yn
+    if key in ("drawnobet", "dnb"):
+        return "Draw no bet", pick.strip().capitalize()
+    half = re.match(r"^(1st|first|2nd|second)\s*half\W*(?:-\s*)?over/under$", m, re.I)
+    ou = re.match(r"^(over|under)\s*(\d(?:\.\d)?)$", pick.strip(), re.I)
+    if half and ou and ou.group(1).lower() == "over" and ou.group(2) in ("0.5", "1.5", "2.5"):
+        return f"{'First' if half.group(1).lower() in ('1st', 'first') else 'Second'} half over {ou.group(2)}", f"Over {ou.group(2)}"
+    early = key in ("over/under-earlygoals", "over/underearlygoals", "earlygoals")
+    if (key == "over/under" or early) and ou:
+        line = ou.group(2)
+        if ou.group(1).lower() == "over" and line in ("0.5", "1.5", "2.5", "3.5", "4.5"):
+            if early:
+                return f"Over {line} early goals", f"Over {line} early goals"
+            return {"0.5": "Match over 0.5"}.get(line, f"Over {line}"), f"Over {line}"
+        if ou.group(1).lower() == "under" and line in ("1.5", "2.5", "3.5") and not early:
+            return f"Under {line}", f"Under {line}"
+        return None
     t = re.match(r"^(.+?)\s+over/under$", m, re.I)
     if t:
         line = pick.replace("Over", "").strip()
