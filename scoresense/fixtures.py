@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import ainews, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
+from scoresense import ainews, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share, ranked
 
@@ -156,6 +156,9 @@ def fixture_rows(conn, today: str) -> list:
             feedback.save_market(conn, row)
             feedback.save_goals(conn, row, grid)
             feedback.save_noai(conn, row)
+            lock.apply(conn, row)       # keep the first prediction, add a revision only when something real changed
+        else:
+            row["rev"] = None
         rows.append(row)
     conn.commit()
     return rows

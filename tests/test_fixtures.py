@@ -241,3 +241,71 @@ def test_ai_card_waits_for_enough_games_and_then_says_helping_or_hurting(conn):
     conn.execute("DELETE FROM pred_noai"); conn.execute("DELETE FROM pred_market"); conn.execute("DELETE FROM matches WHERE season='2324'"); conn.commit()
     _noai_games(conn, 140, False)
     assert "HURTING" in modelreport._ai_card(conn)
+
+
+def _res(row):
+    from scoresense import lock
+    return lock.result_of(row["breakdown"])
+
+
+def test_prediction_is_locked_and_a_refresh_wobble_does_not_change_what_is_shown(conn):
+    first = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert first["rev"]["n"] == 1 and first["rev"]["reason"] == "First prediction"
+    # a refresh that nudges the bookmaker price by a point or two: the shown prediction must not move
+    conn.execute("UPDATE fixtures SET odds_h=1.52, odds_d=4.15 WHERE home='Strong' AND date='2025-06-01'"); conn.commit()
+    again = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert again["rev"]["n"] == 1 and _res(again) == pytest.approx(_res(first))
+    assert conn.execute("SELECT COUNT(*) FROM pred_rev WHERE home='Strong'").fetchone()[0] == 1
+
+
+def test_a_real_change_adds_a_revision_keeps_the_original_and_says_why(conn):
+    first = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    conn.execute("UPDATE fixtures SET odds_h=2.6, odds_d=3.4, odds_a=2.9 WHERE home='Strong' AND date='2025-06-01'"); conn.commit()   # the market turns against the favourite
+    new = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    rv = new["rev"]
+    assert rv["n"] == 2 and rv["first"] == pytest.approx(_res(first)) and rv["latest"] == pytest.approx(_res(new))
+    assert _res(new) != pytest.approx(_res(first)) and "bookmaker prices moved" in rv["reason"]
+    assert [h["rev"] for h in rv["history"]] == [1, 2] and rv["history"][0]["res"] == pytest.approx(_res(first))
+    again = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")     # and it stays on the revision afterwards
+    assert again["rev"]["n"] == 2 and _res(again) == pytest.approx(_res(new))
+
+
+def test_revision_reason_names_the_ai_news_and_injury_news():
+    from scoresense import lock
+    row = {"home": "Strong", "away": "Weak", "ai": {"home_n": 3, "away_n": 0}, "m_h": 0.5, "m_d": 0.3, "m_a": 0.2, "news_n": 2}
+    why = lock.reason({"m": [0.5, 0.3, 0.2], "ai": None, "news": 0}, row, (0.5, 0.3, 0.2), (0.4, 0.3, 0.3))
+    assert why.startswith("AI news: key players out (Strong 3)") and "injury news" in why
+    assert lock.reason({"m": [0.5, 0.3, 0.2], "ai": [3, 0], "news": 2}, row, (0.5, 0.3, 0.2), (0.4, 0.3, 0.3)) == "model update after new results"
+
+
+def test_changed_rule_needs_a_flipped_favourite_or_five_points():
+    from scoresense import lock
+    assert not lock.changed((0.50, 0.27, 0.23), (0.53, 0.26, 0.21))            # 3 points: a wobble
+    assert lock.changed((0.50, 0.27, 0.23), (0.45, 0.30, 0.25))                # 5 points
+    assert lock.changed((0.36, 0.35, 0.29), (0.34, 0.35, 0.31))                # the favourite flips on a small move
+
+
+def test_revision_effect_compares_first_against_last_on_finished_games(conn):
+    import json
+    from scoresense import lock
+    assert lock.effect(conn)["n"] == 0
+    for i, (a, b) in enumerate((((0.3, 0.3, 0.4), (0.6, 0.25, 0.15)), ((0.5, 0.3, 0.2), (0.7, 0.2, 0.1)))):
+        day, home, away = "2024-02-0%d" % (i + 1), f"R{i}", f"S{i}"
+        for n, res in ((1, a), (2, b)):
+            conn.execute("INSERT INTO pred_rev VALUES (?,?,?,?,?,?,?,?,?)", (day, home, away, n, "2024-02-01T10:00", json.dumps(res), None, "{}", "x"))
+        conn.execute("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES (?,?,?,?,?,?,?)", (day, "E0", "2324", home, away, 1, 0))
+    conn.commit()
+    e = lock.effect(conn)
+    assert e["n"] == 2 and e["last"] < e["first"] and e["diff"] < 0               # home won both: the revised line was closer
+
+
+def test_revision_card_and_card_text_appear_only_when_a_game_was_revised(conn):
+    from scoresense import modelreport, web
+    assert "No revised game has finished yet" in modelreport._rev_card(conn)
+    first = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert web.rev_badge(first) == "" and web.rev_line(first) == "" and "locked" in web.rev_box(first)
+    conn.execute("UPDATE fixtures SET odds_h=2.6, odds_d=3.4, odds_a=2.9 WHERE home='Strong' AND date='2025-06-01'"); conn.commit()
+    new = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert "revised" in web.rev_badge(new) and "Revised" in web.rev_line(new) and "bookmaker prices moved" in web.rev_line(new)
+    box = web.rev_box(new)
+    assert "Original" in box and "Revision 2" in box and "graded" in box

@@ -154,6 +154,20 @@ def _ai_card(conn):
             + trs + "</table>" + line + "</p></div>")
 
 
+def _rev_card(conn):
+    """When a prediction was revised before kickoff, did the revision score better than the first one?"""
+    from scoresense import lock
+    e = lock.effect(conn)
+    head = "<div class='card'><h3>Did revising predictions help?</h3>"
+    if not e["n"]:
+        return head + ("<p class='mut'>The first prediction for each game is locked and graded. When news or prices change it enough, a revision is added and both are kept. "
+                       "No revised game has finished yet.</p></div>")
+    verdict = ("Too early to say." if e["n"] < AI_MIN else "Revising HELPED." if e["diff"] + e["ci"] < 0 else "Revising HURT." if e["diff"] - e["ci"] > 0
+               else "No clear difference between the first and the revised line.")
+    return (head + f"<p><b>{verdict}</b></p><p class='mut'>{e['n']} finished games that were revised. Log-loss of the first line <b>{e['first']:.4f}</b>, of the last line <b>{e['last']:.4f}</b> "
+            f"(last minus first {e['diff']:+.4f} ±{e['ci']:.4f}; negative = the revision was better). The graded record stays the first prediction.</p></div>")
+
+
 def _edge_cards(conn, v, league_name):
     """Extra signals, line movement and where the market is weakest. Each says plainly whether it has earned a say."""
     from scoresense import extlines, residual
@@ -186,6 +200,7 @@ def _edge_cards(conn, v, league_name):
             + f"<p class='mut'>AI news check: {ai_all} games read, {ai_n} finished and graded (it joins the test after {residual.MIN_FEAT} graded games). "
             "Meanwhile it shows on the game card and feeds the risk rating.</p></div>")
     out += _ai_card(conn)
+    out += _rev_card(conn)
     rows = sorted([r for r in v["leagues"] if r["n"] >= 30], key=lambda r: r["app"] - r["mkt"])[:5]
     if rows:
         trs = "".join(f"<tr><td style='text-align:left'>{escape(league_name(r['league']))}</td><td>{r['n']}</td><td>{r['app'] - r['mkt']:+.3f}</td></tr>" for r in rows)

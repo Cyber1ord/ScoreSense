@@ -90,7 +90,9 @@ NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/top", "
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
        ("/report", "Report", "App"), ("/modelreport", "Model report", None), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
-# Phone bottom bar: five big targets. Everything else is under More (linked from My model and Settings).
+ICONS = {"/": "🎯", "/fixtures": "⚽", "/top": "⭐", "/tables": "📊", "/team": "👥", "/basketball": "🏀", "/slip": "🧾", "/results": "✅",
+         "/report": "📈", "/modelreport": "🧪", "/browser": "🌐", "/mypicks": "📌", "/how": "❓", "/settings": "⚙"}
+# Phone bottom bar (hidden now: the portrait side menu replaced it, the markup stays so it can come back): five big targets. Everything else is under More (linked from My model and Settings).
 TABS = [("/", "🎯", "My model", ("/", "/mymodel")), ("/fixtures", "⚽", "Football", ("/fixtures", "/top", "/tables", "/team")),
         ("/basketball", "🏀", "Basketball", ("/basketball",)), ("/browser", "🌐", "Browser", ("/browser",)),
         ("/settings", "⚙", "Settings", ("/settings", "/more", "/how", "/live", "/results", "/report", "/modelreport", "/mypicks", "/slip"))]
@@ -109,7 +111,7 @@ nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var
 .cg{margin-top:10px;border:1px solid var(--line);border-radius:14px;padding:4px 12px;background:var(--card)}.cg>summary{cursor:pointer;padding:10px 0;font-size:16px}.cg[open]>summary{border-bottom:1px solid var(--line);margin-bottom:6px}
 .mm{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}.mm summary{list-style:none;cursor:pointer}.mm summary::-webkit-details-marker{display:none}
 .fbar{display:flex;gap:6px;overflow-x:auto;margin:8px 0;padding-bottom:2px}.fb{white-space:nowrap;padding:7px 12px;border-radius:18px;background:var(--chip);border:1px solid var(--line);color:#ddd;font-size:13px;cursor:pointer}.fb.on{background:#f2f2f2;color:var(--on);font-weight:700}.fb b{color:var(--acc)}.fb.on b{color:var(--on)}
-.ab{font-size:10.5px;padding:2px 8px;border-radius:9px;margin-left:6px;white-space:nowrap}.ab.differ{background:var(--nobg);color:var(--no)}.ab.agree{background:var(--okbg);color:var(--ok)}
+.ab{font-size:10.5px;padding:2px 8px;border-radius:9px;margin-left:6px;white-space:nowrap}.ab.rev{background:#1f2f4a;color:#7aa2ff}.revline{font-size:12px;color:#9fc0ff;margin:-3px 0 6px}.ab.differ{background:var(--nobg);color:var(--no)}.ab.agree{background:var(--okbg);color:var(--ok)}
 .mm{padding:10px 12px;margin-top:8px}.mm .hda{padding:6px 4px;border-radius:10px}.mm .hda b{font-size:17px}.mm .hdarow{gap:6px}
 .mtabs{display:flex;gap:4px;overflow-x:auto;margin:10px 0 6px}.mtabs span{white-space:nowrap;padding:6px 11px;border-radius:14px;background:var(--chip);font-size:12.5px;cursor:pointer}.mtabs .on{background:var(--acc);color:var(--on);font-weight:700}
 .mpane{display:none}.mpane.on{display:block}
@@ -179,11 +181,20 @@ table.pt{width:100%;border-collapse:collapse}.pt th{font-size:11px;letter-spacin
 .pt td:first-child{text-align:left;color:var(--mut);font-size:13px}.pt td.top{color:var(--acc);font-weight:800}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.btns form{flex:1 1 180px}.btns button{width:100%;padding:13px 8px;font-weight:700;cursor:pointer}
 nav.tabs{display:none}
-@media(max-width:820px){.app{display:block;padding-bottom:72px}nav.side{display:none}
-nav.tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--panel);border-top:1px solid var(--line);padding:4px 2px calc(4px + env(safe-area-inset-bottom));-webkit-transform:translateZ(0);transform:translateZ(0)}
-nav.tabs a.tab{min-height:46px;justify-content:center;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-nav.tabs a.tab{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;color:#bdbdbd;padding:4px 0;border-radius:8px}
-nav.tabs a.tab span{font-size:18px;line-height:1.1}nav.tabs a.tab.on{color:var(--acc);background:var(--accbg)}.two{grid-template-columns:1fr}.page{padding:14px}h1{font-size:26px}header.topbar{padding:10px 14px}}
+.navtog,.scrim,.ic{display:none}
+@media(max-width:820px){.app{display:block;padding-left:56px}
+nav.side{display:block;position:fixed;left:0;top:0;bottom:0;width:56px;height:100vh;z-index:60;padding:8px 6px;overflow-x:hidden;overflow-y:auto;transition:width .18s ease}
+.navtog{display:block;width:100%;font-size:22px;line-height:1;padding:10px 0;margin-bottom:6px;background:var(--chip);border:1px solid var(--line);border-radius:10px;color:var(--acc)}
+.ic{display:inline-block;font-size:20px;width:30px;text-align:center}
+nav.side .logo,nav.side .note,nav.side .lb{display:none}
+nav.side .grp{font-size:0;padding:0;margin:8px 4px;border-top:1px solid var(--line)}
+nav.side a.item{padding:9px 0;text-align:center;white-space:nowrap;overflow:hidden}
+body.nav-open nav.side{width:236px;padding:10px 12px;box-shadow:6px 0 24px rgba(0,0,0,.6)}
+body.nav-open nav.side .logo{display:block}body.nav-open nav.side .note{display:block}body.nav-open nav.side .lb{display:inline}
+body.nav-open nav.side .grp{font-size:11px;padding:14px 10px 6px;margin:0;border:0}
+body.nav-open nav.side a.item{padding:10px 12px;text-align:left}body.nav-open .ic{margin-right:8px}
+body.nav-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:55}
+.two{grid-template-columns:1fr}.page{padding:14px}h1{font-size:26px}header.topbar{padding:10px 14px}}
 """.strip()
 
 
@@ -237,6 +248,44 @@ def mchances(r):
 
 def ag_attrs(j):
     return f" data-ag=\"{j['status']}\" data-vd=\"{1 if j['viti_differs'] else 0}\" data-sp=\"{1 if j.get('split') else 0}\""
+
+
+def _when(iso):
+    try:
+        return datetime.fromisoformat(iso).strftime("%d %b %H:%M")
+    except (TypeError, ValueError):
+        return str(iso or "")
+
+
+def _hda(res):
+    return " / ".join(f"{n} {p * 100:.0f}%" for n, p in zip(("Home", "Draw", "Away"), res))
+
+
+def rev_badge(r):
+    rv = r.get("rev")
+    return "<span class='ab rev'>↻ revised</span>" if rv and rv["n"] > 1 else ""
+
+
+def rev_line(r):
+    """A short line under the game name when the prediction was revised: what it was, what it is, and why."""
+    rv = r.get("rev")
+    if not rv or rv["n"] < 2:
+        return ""
+    a, b = rv["first"], rv["latest"]
+    pick = lambda res: ("Home", "Draw", "Away")[max(range(3), key=lambda i: res[i])]
+    move = f"{pick(a)} {max(a) * 100:.0f}% → {pick(b)} {max(b) * 100:.0f}%"
+    return f"<div class='revline'>↻ Revised {_when(rv['latest_at'])}: {move}. {escape(rv['reason'])}.</div>"
+
+
+def rev_box(r):
+    rv = r.get("rev")
+    if not rv:
+        return ""
+    rows = "".join(f"<tr><td style='text-align:left'>{'Original' if h['rev'] == 1 else 'Revision ' + str(h['rev'])}<div class='mut'>{_when(h['at'])}</div></td>"
+                   f"<td>{_hda(h['res'])}</td><td style='text-align:left'>{escape(h['reason'])}</td></tr>" for h in rv["history"])
+    note = ("The first prediction is the one graded in the Model report. Later ones are added only when the favourite changes or a chance moves 5 points or more."
+            if rv["n"] > 1 else "This prediction is locked: Refresh data will not change it unless the favourite flips or a chance moves 5 points or more.")
+    return (f"<div class='srcbox'><b>Prediction history</b><table class='pt' style='margin-top:6px'>{rows}</table><div class='mut' style='font-size:12px;margin-top:4px'>{note}</div></div>")
 
 
 def ag_badge(j):
@@ -346,7 +395,7 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", t
     for path, name, group in NAV:
         if group:
             items += f"<div class='grp'>{group}</div>"
-        items += f"<a class='item{' on' if path == active else ''}' href='{path}'>{name}</a>"
+        items += f"<a class='item{' on' if path == active else ''}' href='{path}' title='{name}'><span class='ic'>{ICONS.get(path, '•')}</span><span class='lb'>{name}</span></a>"
     tabs = "".join(f"<a class='tab{' on' if active in group else ''}' href='{path}'><span>{icon}</span>{name}</a>" for path, icon, name, group in TABS)
     try:
         d = date.fromisoformat(today).strftime("%A %d %B")
@@ -363,7 +412,8 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", t
                    f"<input type='hidden' name='next' value=\"{escape(here)}\"><button class='go'>{label}</button></form>")
     return (f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"{meta}<title>ScoreSense</title><style>{CSS}</style></head><body class='{'green' if theme == 'green' else 'yellow'}'><div class='app'>"
-            f"<nav class='side'><div class='logo'>Score<b>Sense</b></div>{items}"
+            f"<div class='scrim' onclick=\"document.body.classList.remove('nav-open')\"></div>"
+            f"<nav class='side'><button class='navtog' aria-label='Menu' onclick=\"document.body.classList.toggle('nav-open')\">☰</button><div class='logo'>Score<b>Sense</b></div>{items}"
             f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ScoreSense never places bets or holds money.</div></nav>"
             f"<nav class='tabs'>{tabs}</nav>"
             f"<div class='main'><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
@@ -1470,7 +1520,8 @@ class App:
             outa = ", ".join(escape(x) for x in ai["away_out"][:4]) or "none found"
             extra += (f"<div class='srcbox'><b>AI news check</b> (free Gemini model searching the web, not verified): "
                       f"{escape(r['home'])} out: {outs} · {escape(r['away'])} out: {outa}"
-                      f"{' · ' + escape(ai['note']) if ai['note'] else ''}<br>Counted in the risk rating. It moves the percentages only once it has proven itself.</div>")
+                      f"{' · ' + escape(ai['note']) if ai['note'] else ''}<br>Counted in the risk rating and, as a small starting-guess nudge, in the app model's expected goals. The Model report grades whether it helps.</div>")
+        extra += rev_box(r)
         cmpbar += extra
         panes = {}
         for g in groups:
@@ -1590,9 +1641,9 @@ class App:
             style_items.append((r, groups))
             j = agree.football(r)
             cards.append((country_of(r["league"]), f"<details class='mm' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\"{ag_attrs(j)}><summary>"
-                    f"<div class='mut' style='display:flex;justify-content:space-between;font-size:11.5px'><span>{escape(league_name(r['league']))}{ag_badge(j)}"
+                    f"<div class='mut' style='display:flex;justify-content:space-between;font-size:11.5px'><span>{escape(league_name(r['league']))}{ag_badge(j)}{rev_badge(r)}"
                     f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span><span>{escape(r['date'][5:])} {escape(r['time'] or '')}</span></div>"
-                    f"<div style='font-size:15px;font-weight:700;margin:3px 0 7px;color:var(--acc)'>{escape(r['home'])} v {escape(r['away'])}</div>"
+                    f"<div style='font-size:15px;font-weight:700;margin:3px 0 7px;color:var(--acc)'>{escape(r['home'])} v {escape(r['away'])}</div>{rev_line(r)}"
                     f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:6px;font-size:12px'>{best_line}</div></summary><div class='mmb'></div></details>"))
         shown = len(cards)
         learned = [(k, v) for k, v in adj.items() if v]
