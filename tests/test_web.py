@@ -1172,3 +1172,46 @@ def test_propline_key_card_saves_the_key_and_never_prints_it_whole(served):
     post_form(port, "/setting", {"propline_key": "plk_abcd5678"})
     body = get(port, "/settings")[1]
     assert "ends …5678" in body and "plk_abcd5678" not in body
+
+
+def post_origin(port, path, body=b"", headers=None):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    c.request("POST", path, body=body, headers={"Content-Type": "application/x-www-form-urlencoded", **(headers or {})})
+    r = c.getresponse()
+    return r.status, r.read().decode(), dict(r.getheaders())
+
+
+def _setting(app, key):
+    from scoresense.sources import get_setting
+    c = app.conn()
+    try:
+        return get_setting(c, key)
+    finally:
+        c.close()
+
+
+@pytest.mark.parametrize("hdrs", [
+    {"Origin": "https://evil.example.com"},
+    {"Origin": "null"},
+    {"Origin": "http://127.0.0.1:1"},                 # another port on this phone is another site
+    {"Origin": "http://127.0.0.1:notaport"},
+    {"Sec-Fetch-Site": "cross-site"},
+    {"Sec-Fetch-Site": "same-site"},
+])
+def test_posts_from_other_web_pages_are_refused(served, hdrs):
+    """A page in the in-app browser must not be able to swap a saved key (CSRF)."""
+    app, port, quit_called = served
+    assert post_origin(port, "/setting", b"gemini_key=attacker", hdrs)[0] == 403
+    assert _setting(app, "gemini_key") == ""
+    for path in ("/refresh", "/quit", "/basket/clear", "/mypicks/read", "/sources/add"):
+        assert post_origin(port, path, b"", hdrs)[0] == 403
+    assert not quit_called.is_set()
+
+
+def test_posts_from_the_apps_own_pages_still_work(served):
+    app, port, _ = served
+    same = {"Origin": f"http://127.0.0.1:{port}", "Sec-Fetch-Site": "same-origin"}
+    status, _, headers = post_origin(port, "/setting", b"gemini_key=mine", same)
+    assert status == 303 and _setting(app, "gemini_key") == "mine"
+    assert post_origin(port, "/setting", b"theme=green", {"Origin": f"http://localhost:{port}"})[0] == 303
+    assert post_origin(port, "/basket/clear", b"", same)[0] == 200

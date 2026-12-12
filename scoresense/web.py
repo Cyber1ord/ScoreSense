@@ -1856,6 +1856,26 @@ class Handler(BaseHTTPRequestHandler):
         self._send(403, "text/plain", "forbidden")
         return False
 
+    def _same_origin(self):
+        """Every POST changes something, so only the app's own pages may send one. A web page open in the in-app browser (or any browser on the
+        phone) could otherwise post a form to 127.0.0.1 and swap a saved key, add a source or start a Refresh. Browsers always send Origin
+        and/or Sec-Fetch-Site with a POST; a request with neither is not from a web page."""
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            o = urlparse(origin)
+            try:
+                port = o.port
+            except ValueError:
+                port = None
+            if not (o.scheme == "http" and o.hostname in ("127.0.0.1", "localhost", "::1") and port == self.server.server_address[1]):
+                self._send(403, "text/plain", "forbidden")
+                return False
+        site = (self.headers.get("Sec-Fetch-Site") or "").lower()
+        if site and site not in ("same-origin", "none"):
+            self._send(403, "text/plain", "forbidden")
+            return False
+        return True
+
     def _send(self, code, ctype, body, extra=None):
         data = body.encode("utf-8")
         self.send_response(code)
@@ -1889,7 +1909,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, "text/plain", "not found")
 
     def do_POST(self):
-        if not self._ok_host():
+        if not self._ok_host() or not self._same_origin():
             return
         n = int(self.headers.get("Content-Length") or 0)
         self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
