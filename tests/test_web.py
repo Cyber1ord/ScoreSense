@@ -1154,3 +1154,13 @@ def test_version_label_uses_the_build_number_when_the_build_server_wrote_one(tmp
     monkeypatch.setattr(version, "__file__", str(tmp_path / "version.py"))
     (tmp_path / "BUILD").write_text("57\n")
     assert version.label() == f"ScoreSense {version.VERSION} · build 57"
+
+
+def test_start_and_closing_screens_carry_the_version_placeholder_and_the_app_fills_it_in():
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "android" / "app" / "src" / "main"
+    for page in ("splash.html", "goodbye.html"):
+        assert "{{VERSION}}" in (root / "assets" / page).read_text()
+    kt = (root / "java" / "com" / "scoresense" / "app" / "MainActivity.kt").read_text()
+    assert 'showAsset("splash.html")' in kt and 'showAsset("goodbye.html")' in kt and '.replace("{{VERSION}}"' in kt
+    assert "100" in kt and "versionCode buildNumber" not in kt          # build = versionCode - 100, matching 'def buildNumber = 100 + run number' in build.gradle

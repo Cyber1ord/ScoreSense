@@ -230,11 +230,23 @@ class MainActivity : ComponentActivity() {
         if (::root.isInitialized) applyLayout()
     }
 
+    // The start and closing screens are small pages in assets; {{VERSION}} in them becomes "Version 0.4 · build 57" (same numbers as Settings).
+    private fun versionLabel(): String = try {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        val build = (if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()) - 100
+        "Version ${info.versionName} · build $build"
+    } catch (e: Exception) { "" }
+
+    private fun showAsset(name: String) {
+        val html = assets.open(name).bufferedReader().use { it.readText() }.replace("{{VERSION}}", versionLabel())
+        web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null)
+    }
+
     private fun leave() {   // closing screen, then close
         if (leaving) return
         leaving = true
         browserOpen = false; browserFull = false; applyLayout()
-        web.loadUrl("file:///android_asset/goodbye.html")
+        showAsset("goodbye.html")
         Handler(Looper.getMainLooper()).postDelayed({ finish() }, 1800)
     }
 
@@ -270,7 +282,7 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         }
-        web.loadUrl("file:///android_asset/splash.html")   // startup screen
+        showAsset("splash.html")   // startup screen (shows the version)
         buildBrowser()
         root = LinearLayout(this)
         root.setBackgroundColor(Color.parseColor("#1c1c1c"))
