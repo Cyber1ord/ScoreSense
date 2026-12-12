@@ -5,7 +5,11 @@ GAP = 0.08
 
 
 def _fav(p):
-    return max(p, key=p.get) if p and all(v is not None for v in p.values()) else None
+    """The favourite among home / draw / away (the model's dict also carries goal markets, which must not count)."""
+    if not p:
+        return None
+    ks = [k for k in ("h", "d", "a") if p.get(k) is not None]
+    return max(ks, key=lambda k: p[k]) if len(ks) >= 2 else None
 
 
 def football(r):

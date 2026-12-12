@@ -1119,3 +1119,10 @@ def test_sofascore_is_off_by_default_but_can_be_turned_on(tmp_path):
     set_enabled(c, sofa["id"], True)
     init_schema(c)
     assert [s for s in load_sources(c) if s["kind"] == "sofascore"][0]["enabled"]       # the choice is not undone on the next start
+
+
+def test_agreement_ignores_goal_market_keys_in_the_model_dict():
+    from scoresense import agree
+    r = {"m_h": .5, "m_d": .3, "m_a": .2, "markets": {"h": .5, "d": .3, "a": .2, "dc_12": .74, "over25": .9}}
+    j = agree.football(r)
+    assert j["status"] == "agree" and j["favs"]["My model"][0] == "h"

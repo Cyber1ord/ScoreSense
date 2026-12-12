@@ -1523,10 +1523,12 @@ class App:
                      + "<button class='go'>Show this range</button></form>")
         nb = c.execute("SELECT COUNT(*) FROM my_basket").fetchone()[0]
         out = (self.BASKET_JS.replace("__DISPLAY__", "block" if nb else "none").replace("__N__", str(nb)) + self.MM_JS
-               + "<h1>My <i>model</i></h1><p class='sub'>Each game with the chance of a home win, a draw and an away win. Tap a game to see every kind of pick, each with its chance. "
-               "Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, tied to the bookmaker's over/under 2.5 line when there is one. "
-               "It cannot see line-ups, injuries or odds moves, which is where your own edge probably is: check those yourself.</p>"
-               f"<div class='chips'>{chips}</div>{rangeform}" + FILTER_BAR)
+               + "<h1>My <i>model</i></h1>" + FILTER_BAR
+               + f"<div class='chips'>{chips}</div>"
+               + f"<details class='cg' style='margin:6px 0'><summary class='mut'>Pick dates</summary>{rangeform}</details>"
+               "<details class='cg' style='margin:6px 0'><summary class='mut'>How to read this page</summary><p class='sub'>Each game with the chance of a home win, a draw and an away win. "
+               "Tap a game for every kind of pick, each with its chance. Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, "
+               "tied to the bookmaker's over/under 2.5 line when there is one. It cannot see line-ups, injuries or odds moves: check those yourself.</p></details>")
         cards, nopred, thin, style_items = [], 0, 0, []
         for r in rows:
             if not (first <= r["date"] <= last):
