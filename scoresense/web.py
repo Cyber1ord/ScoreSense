@@ -169,8 +169,9 @@ table.pt{width:100%;border-collapse:collapse}.pt th{font-size:11px;letter-spacin
 .pt td:first-child{text-align:left;color:var(--mut);font-size:13px}.pt td.top{color:var(--acc);font-weight:800}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.btns form{flex:1 1 180px}.btns button{width:100%;padding:13px 8px;font-weight:700;cursor:pointer}
 nav.tabs{display:none}
-@media(max-width:820px){.app{display:block;padding-bottom:58px}nav.side{display:none}
-nav.tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);padding:4px 2px}
+@media(max-width:820px){.app{display:block;padding-bottom:72px}nav.side{display:none}
+nav.tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--panel);border-top:1px solid var(--line);padding:4px 2px calc(4px + env(safe-area-inset-bottom));-webkit-transform:translateZ(0);transform:translateZ(0)}
+nav.tabs a.tab{min-height:46px;justify-content:center;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 nav.tabs a.tab{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;color:#bdbdbd;padding:4px 0;border-radius:8px}
 nav.tabs a.tab span{font-size:18px;line-height:1.1}nav.tabs a.tab.on{color:var(--acc);background:var(--accbg)}.two{grid-template-columns:1fr}.page{padding:14px}h1{font-size:26px}header.topbar{padding:10px 14px}}
 """.strip()
@@ -505,8 +506,11 @@ class App:
             self.start_compute()  # the date moved on: rebuild
         if rows is None and needs_rows:
             self.start_compute()
-            body = "<h1>Getting <i>ready</i></h1><div class='msg'>Calculating predictions… this page reloads by itself.</div>"
-            return shell(known[path], path, body, self.show_quit, 2, self.today_fn(), self._theme(), here)
+            body = ("<h1>Getting <i>ready</i></h1><div class='msg'>Calculating predictions… this page opens by itself when they are ready. "
+                    "You can use the menu below meanwhile.</div>"
+                    "<script>(function(){function t(){fetch('/ready').then(function(r){return r.text();}).then(function(x){if(x==='yes'){location.reload();}else{setTimeout(t,2500);}})"
+                    ".catch(function(){setTimeout(t,4000);});}setTimeout(t,2500);})();</script>")
+            return shell(known[path], path, body, self.show_quit, None, self.today_fn(), self._theme(), here)
         c = self.conn()
         try:
             msgs = self._take_messages()
@@ -925,8 +929,13 @@ class App:
                  "<button class='go'>Refresh football and basketball</button></form> "
                  "<form method='post' action='/refresh' class='row' style='margin-top:8px'><input type='hidden' name='scope' value='full'><input type='hidden' name='next' value='/settings'>"
                  "<button>Re-download all seasons</button></form></div>")
-        return ("<h1><i>Settings</i></h1><p class='sub'>Where the data comes from. Nothing is downloaded until you press Refresh data.</p>"
-                f"{menu}{every}{keycard}{readercard}{geminicard}{claudecard}{cards}{add}<div style='height:14px'></div>{fix}")
+        def group(title, note, inner, open_=False):
+            return f"<details class='cg'{' open' if open_ else ''}><summary><b>{title}</b> <span class='mut'>· {note}</span></summary>{inner}</details>"
+        return ("<h1><i>Settings</i></h1><p class='sub'>Tap a group to open it. Nothing is downloaded until you press Refresh data.</p>"
+                + group("Menu and refresh", "other pages, refresh buttons", f"{menu}{every}", True)
+                + group("Slip screenshot readers", "phone, Gemini, Claude", f"{readercard}{geminicard}{claudecard}")
+                + group("Data sources", "odds key, sources, add a source", f"{keycard}{cards}{add}")
+                + group("Team name fixes", "when two sources spell a team differently", fix))
 
     def handle_post(self, path, form):
         """Settings actions. Returns where to go next. Problems are shown as a message, never raised."""
@@ -1640,6 +1649,8 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/health":
             return self._send(200, "text/plain", "ok")
+        if u.path == "/ready":   # the loading page asks this instead of reloading itself blindly
+            return self._send(200, "text/plain", "yes" if self.app.state()[0] is not None else "no")
         if u.path == "/report.csv":
             return self._send(200, "text/csv", self.app.report_csv(),
                               {"Content-Disposition": "attachment; filename=scoresense-graded-games.csv"})

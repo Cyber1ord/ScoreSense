@@ -218,7 +218,7 @@ def test_waiting_page_until_predictions_are_ready(tmp_path, monkeypatch):
     app, server, port = start(path)
     try:
         body = get(port, "/")[1]
-        assert "Calculating" in body and 'http-equiv="refresh"' in body
+        assert "Calculating" in body and "/ready" in body and 'http-equiv="refresh"' not in body
         gate.set()
         wait_ready(app)
         assert "Calculating" not in get(port, "/")[1]
@@ -1008,3 +1008,23 @@ def test_my_model_shows_the_team_facts_behind_each_game_and_a_cards_group(served
     body = get(port, "/")[1]
     assert "Rest before kick-off" in body and "Head to head" in body and "Form (latest first)" in body
     assert "Expected yellow cards" not in body or "Over 2.5 cards" in body        # the simulated league has no card data, real leagues do
+
+
+def test_loading_page_does_not_reload_itself_blindly_and_settings_is_grouped(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(rows_added=0, unknown_names=[], errors=[]), on_quit=lambda: None)
+    try:                                           # nothing computed yet: the loading page
+        app.compute_started = True
+        loading = get(port, "/")[1]
+        assert 'http-equiv="refresh"' not in loading and "/ready" in loading and "menu below" in loading
+        assert "<nav class='tabs'>" in loading     # the menu is on the loading page too, so a tap can leave it
+        page = get(port, "/settings")[1]
+        for title in ("Menu and refresh", "Slip screenshot readers", "Data sources", "Team name fixes"):
+            assert f"<b>{title}</b>" in page
+        assert page.count("<details class='cg'") >= 4
+        app.start_compute()
+        wait_ready(app)
+        assert get(port, "/ready")[1] == "yes"
+    finally:
+        server.shutdown()
