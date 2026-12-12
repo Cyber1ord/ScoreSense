@@ -108,6 +108,8 @@ def fixture_rows(conn, today: str) -> list:
         _rating_only_breakdown(row, share)
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None
+        if v:
+            extlines.record_probs(conn, "vitibet", f["date"], f["home"], f["away"], v["p1"], v["px"], v["p2"])
         # The headline pick is the MARKET's most likely result when there are odds (it beat the model in every test:
         # 5,913 games); the app's own favourite is used when there are no odds.
         row["top"] = (max("hda", key=lambda k: row[f"m_{k}"]) if row["m_h"] is not None else max("hda", key=lambda k: mk[k])) if mk else None

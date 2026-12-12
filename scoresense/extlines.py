@@ -80,6 +80,27 @@ def match_team(name, teams):
     return cand[0] if len(cand) == 1 else None
 
 
+def record_odds(conn, source, day, home, away, oh, od, oa, fetched=None):
+    """Keep one site's own price for a game as its own line (so each source is graded separately). Never raises: this is bookkeeping."""
+    try:
+        if oh and od and oa and min(oh, od, oa) > 1:
+            ensure(conn)
+            save_line(conn, source, day, home, away, (oh, od, oa), fetched or date.today().isoformat())
+    except Exception:
+        pass
+
+
+def record_probs(conn, source, day, home, away, ph, pd_, pa, fetched=None):
+    """Same for a source that gives chances, not odds (Vitibet)."""
+    try:
+        if ph and pd_ and pa:
+            t = ph + pd_ + pa
+            ensure(conn)
+            conn.execute("INSERT OR REPLACE INTO ext_lines VALUES (?,?,?,?,?,?,?,?)", (source, day, home, away, ph / t, pd_ / t, pa / t, fetched or date.today().isoformat()))
+    except Exception:
+        pass
+
+
 def save_line(conn, source, day, home, away, odds, fetched):
     ph, pd_, pa = shin(*odds)
     conn.execute("INSERT OR REPLACE INTO ext_lines VALUES (?,?,?,?,?,?,?,?)", (source, day, home, away, ph, pd_, pa, fetched))

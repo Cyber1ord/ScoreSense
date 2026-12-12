@@ -298,6 +298,9 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 for f in ours:  # odds move between refreshes: keep the newest
                     conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=?",
                                  (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], f["home"], f["away"]))
+                    if f["odds_h"]:
+                        from scoresense import extlines
+                        extlines.record_odds(conn, "football-data", f["date"], f["home"], f["away"], f["odds_h"], f["odds_d"], f["odds_a"])
                 fixtures += ours
                 up = [f for f in ours if f["date"] >= today.isoformat()]
                 status = f"{len(rows)} rows, {len(ours)} in your leagues, {len(up)} upcoming ({_span([f['date'] for f in ours])})"
@@ -358,6 +361,8 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                         conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE home=? AND away=? AND date=?",
                                      (r["odds_h"], r["odds_d"], r["odds_a"], r["home"], r["away"], same["date"]))
                         day_ = same["date"]
+                        from scoresense import extlines
+                        extlines.record_odds(conn, "oddsapi", same["date"], r["home"], r["away"], r["odds_h"], r["odds_d"], r["odds_a"])
                     elif not same:
                         added += save("fixtures", [r])
                     if best["best_h"] or best["best_d"] or best["best_a"]:

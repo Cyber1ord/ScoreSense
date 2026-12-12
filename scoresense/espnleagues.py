@@ -239,6 +239,8 @@ def run_espn_leagues(conn, fetch, today, months_back=9, leagues=None):
                 with_odds += 1
                 conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=?",
                              (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], f["home"], f["away"]))
+                from scoresense import extlines
+                extlines.record_odds(conn, "espn", f["date"], f["home"], f["away"], f["odds_h"], f["odds_d"], f["odds_a"])
             if f["ou_over"]:
                 conn.execute("INSERT OR REPLACE INTO fixture_ou VALUES (?,?,?,?,?)", (f["date"], f["home"], f["away"], f["ou_over"], f["ou_under"]))
     conn.commit()

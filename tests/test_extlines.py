@@ -69,3 +69,15 @@ def test_proven_source_is_pooled_and_a_bad_one_is_down_weighted(tmp_path):
     terrible = connect(str(tmp_path / "t.db")); init_schema(terrible); extlines.ensure(terrible)
     _graded(terrible, 200, (0.05, 0.05, 0.90))
     assert extlines.scoreboard(terrible)["sofascore"]["weight"] < 0.01
+
+
+def test_each_source_keeps_its_own_line_and_vitibet_chances_are_normalised(tmp_path):
+    c = db(tmp_path)
+    extlines.record_odds(c, "espn", "2026-12-13", "A", "B", 2.0, 3.4, 3.8)
+    extlines.record_odds(c, "oddsapi", "2026-12-13", "A", "B", 2.1, 3.3, 3.7)
+    extlines.record_probs(c, "vitibet", "2026-12-13", "A", "B", 50, 30, 20)
+    extlines.record_odds(c, "espn", "2026-12-13", "C", "D", None, None, None)       # missing odds are ignored
+    rows = {r["source"]: r for r in c.execute("SELECT * FROM ext_lines")}
+    assert set(rows) == {"espn", "oddsapi", "vitibet"}
+    assert abs(rows["vitibet"]["p_h"] - 0.5) < 1e-9 and abs(rows["espn"]["p_h"] + rows["espn"]["p_d"] + rows["espn"]["p_a"] - 1) < 1e-9
+    assert rows["espn"]["p_h"] != rows["oddsapi"]["p_h"]
