@@ -26,7 +26,10 @@ def seed_builtin(conn):
     for alias, canonical in ALIASES.items():
         conn.execute("INSERT OR IGNORE INTO aliases (alias, canonical) VALUES (?,?)", (alias, canonical))
     for name, kind, url in BUILTIN:
-        conn.execute("INSERT OR IGNORE INTO sources (name, kind, url, enabled, builtin) VALUES (?,?,?,1,1)", (name, kind, url))
+        conn.execute("INSERT OR IGNORE INTO sources (name, kind, url, enabled, builtin) VALUES (?,?,?,?,1)", (name, kind, url, 0 if kind == "sofascore" else 1))
+    if not conn.execute("SELECT 1 FROM settings WHERE key='sofa_off_v1'").fetchone():      # Sofascore refuses the app (403): off until the person turns it on
+        conn.execute("UPDATE sources SET enabled=0 WHERE kind='sofascore' AND builtin=1")
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('sofa_off_v1', '1')")
 
 
 def get_setting(conn, key, default=""):

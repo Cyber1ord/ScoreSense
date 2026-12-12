@@ -113,7 +113,7 @@ def test_dashboard_lists_each_match_with_home_draw_away_chances_and_expands(serv
     _, port, _ = served
     body = get(port, "/?days=60")[1]
     assert body.count("<details class='mm'") >= 1
-    start = body.index("Strong<br>Weak")
+    start = body.index("<details class='mm' data-d=\"2025-06-01\" data-h=\"Strong\"")
     card = body[body.rindex("<details class='mm'", 0, start):body.index("</details>", start)]
     assert "Leads by 1 goal" not in body and len(body) < 400_000              # the page carries only the headers; details load on tap
     card += mm_card(port, "2025-06-01", "Strong", "Weak")
@@ -1086,3 +1086,36 @@ def test_basketball_fit_matches_a_plain_least_squares_solution():
     g = pd.DataFrame(rows, columns=["date", "league", "home", "away", "hp", "ap"])
     m = bball.BasketModel().fit(g, pd.Timestamp("2026-04-01"))
     assert len(m.off) == 8 and abs(m.off.sum()) < 1.5 and 60 < m.mu < 100      # ratings are sane and centred
+
+
+def test_agreement_judges_market_model_and_vitibet():
+    from scoresense import agree
+    base = {"m_h": .6, "m_d": .25, "m_a": .15, "markets": {"h": .58, "d": .26, "a": .16}, "viti": {"h": .55, "d": .3, "a": .15}}
+    assert agree.football(base)["status"] == "agree"
+    far = dict(base, markets={"h": .45, "d": .3, "a": .25})
+    assert agree.football(far)["status"] == "differ"                                      # same favourite but over 8 points apart
+    other = dict(base, viti={"h": .2, "d": .2, "a": .6})
+    j = agree.football(other)
+    assert j["status"] == "differ" and j["viti_differs"]
+    assert agree.football({"markets": {"h": .5, "d": .3, "a": .2}})["status"] == ""     # one opinion only
+    assert agree.basketball(.7, .65, .4)["status"] == "differ" and agree.basketball(.7, .66, .6)["status"] == "agree"
+
+
+def test_filter_buttons_and_agreement_badges_on_my_model_football_and_basketball(served):
+    _, port, _ = served
+    for path in ("/", "/fixtures", "/basketball"):
+        body = get(port, path)[1]
+        assert "id='fbar'" in body and "All agree" in body and "Differ" in body, path
+    assert "data-ag=" in get(port, "/?days=60")[1]
+    assert "data-ag=" in get(port, "/fixtures")[1]
+
+
+def test_sofascore_is_off_by_default_but_can_be_turned_on(tmp_path):
+    from scoresense.sources import load_sources, set_enabled
+    from scoresense.db import connect, init_schema
+    c = connect(str(tmp_path / "s.db")); init_schema(c)
+    sofa = [s for s in load_sources(c) if s["kind"] == "sofascore"][0]
+    assert not sofa["enabled"]
+    set_enabled(c, sofa["id"], True)
+    init_schema(c)
+    assert [s for s in load_sources(c) if s["kind"] == "sofascore"][0]["enabled"]       # the choice is not undone on the next start

@@ -5,7 +5,7 @@ import math
 
 from scipy.optimize import brentq
 
-from scoresense import mypicks
+from scoresense import mypicks, sidecal
 
 W_MARKET = 1.0          # result and double-chance picks come from the market: blending APP in never beat it (5,913 games, 2023-27)
 DEFAULT_BAR = 0.70      # his picks are mostly ones the line already rates at 70% or more
@@ -193,6 +193,12 @@ def breakdown(grid, share, market=None, over25=None, cards=None):
                             _row("Home wins either half", home_half, est), _row("Away wins either half", away_half, est),
                             _row("First half over 0.5", poisson_over(tot * first, 1), est), _row("First half over 1.5", poisson_over(tot * first, 2), est),
                             _row("Second half over 0.5", poisson_over(tot * second, 1), est), _row("Second half over 1.5", poisson_over(tot * second, 2), est)]})
+    anchored = over25 is not None
+    for g in groups[1:]:      # goal markets: pull the over-confident chances back (fitted on 3,055 finished games)
+        if g["title"] != "Cards":
+            for r in g["rows"]:
+                if r["src"] != "Market":
+                    r["p"] = float(sidecal.calibrate(r["label"], r["p"], anchored))
     if cards:
         from scoresense.signals import cards_over
         groups.append({"title": "Cards", "note": f"Expected yellow cards {cards:.1f} (reds count double), from both teams' recent cards",

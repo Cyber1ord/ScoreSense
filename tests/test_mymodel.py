@@ -164,3 +164,15 @@ def test_every_new_label_is_one_the_slip_reader_maps_to():
         assert learn.leg_label(market, pick, "A", "B") == label
     assert learn.kind_of("Both teams to score: Yes") == "Match goals" and learn.kind_of("First half over 1.5") == "Halves"
     assert learn.kind_of("Home draw no bet") == "Result"
+
+
+def test_goal_market_calibration_pulls_extremes_in_and_keeps_order():
+    from scoresense import sidecal
+    assert sidecal.calibrate("Over 1.5 goals", 0.95) < 0.95 and sidecal.calibrate("Over 1.5 goals", 0.30) > 0.30      # over-confident chances are pulled back towards the middle
+    assert sidecal.calibrate("Some other row", 0.77) == 0.77
+    half = sidecal.calibrate("Over 1.5 goals", 0.95, anchored=True)
+    assert sidecal.calibrate("Over 1.5 goals", 0.95) < half < 0.95                                                      # an anchored line gets half the correction
+    assert abs(sidecal.calibrate("Under 2.5 goals", 0.4) - (1 - sidecal.calibrate("Over 2.5 goals", 0.6))) < 1e-9
+    # ordering of the over lines survives the correction
+    p = [sidecal.calibrate(f"Over {x} goals", q) for x, q in (("1.5", 0.7), ("2.5", 0.45), ("3.5", 0.25))]
+    assert p[0] > p[1] > p[2]

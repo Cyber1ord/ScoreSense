@@ -12,7 +12,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
+from scoresense import agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -108,6 +108,14 @@ nav.side a.item{display:block;padding:10px 12px;border-radius:10px;color:#cfcfcf
 nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var(--accbd)}
 .cg{margin-top:10px;border:1px solid var(--line);border-radius:14px;padding:4px 12px;background:var(--card)}.cg>summary{cursor:pointer;padding:10px 0;font-size:16px}.cg[open]>summary{border-bottom:1px solid var(--line);margin-bottom:6px}
 .mm{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}.mm summary{list-style:none;cursor:pointer}.mm summary::-webkit-details-marker{display:none}
+.fbar{display:flex;gap:6px;overflow-x:auto;margin:8px 0;padding-bottom:2px}.fb{white-space:nowrap;padding:7px 12px;border-radius:18px;background:var(--chip);border:1px solid var(--line);color:#ddd;font-size:13px;cursor:pointer}.fb.on{background:#f2f2f2;color:var(--on);font-weight:700}.fb b{color:var(--acc)}.fb.on b{color:var(--on)}
+.ab{font-size:10.5px;padding:2px 8px;border-radius:9px;margin-left:6px;white-space:nowrap}.ab.differ{background:var(--nobg);color:var(--no)}.ab.agree{background:var(--okbg);color:var(--ok)}
+.mm{padding:10px 12px;margin-top:8px}.mm .hda{padding:6px 4px;border-radius:10px}.mm .hda b{font-size:17px}.mm .hdarow{gap:6px}
+.mtabs{display:flex;gap:4px;overflow-x:auto;margin:10px 0 6px}.mtabs span{white-space:nowrap;padding:6px 11px;border-radius:14px;background:var(--chip);font-size:12.5px;cursor:pointer}.mtabs .on{background:var(--acc);color:var(--on);font-weight:700}
+.mpane{display:none}.mpane.on{display:block}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.po{display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--chip);border-radius:10px;padding:7px 9px;font-size:13px}.po .addb{margin-top:3px}
+.po .pr{text-align:right;white-space:nowrap}
+.cmpbar{display:flex;gap:6px;margin-top:8px}.cmpbar div{flex:1;background:var(--chip);border-radius:9px;padding:5px 7px;font-size:11px;color:var(--mut)}.cmpbar b{display:block;color:#eee;font-size:12.5px}
 .hdarow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.hda{border-radius:12px;padding:10px;text-align:center;background:var(--chip)}.hda span{display:block;font-size:12px;opacity:.8}.hda b{font-size:20px}.hda.top{background:#f3f7f4;color:#111}
 .safe{position:absolute;bottom:0}.note{color:var(--mut);font-size:12px;padding:16px 10px}
 .main{flex:1;min-width:0}
@@ -200,12 +208,13 @@ def chips(form):
 def match_card(r):
     warn = " ⚠" if r["unseen"] else ""
     mk = r["markets"]
-    head = (f"<div class='top'><span>{escape(league_name(r['league']))}</span>"
+    j = agree.football(r)
+    head = (f"<div class='top'><span>{escape(league_name(r['league']))}{ag_badge(j)}</span>"
             f"<span>{escape(r['date'])} · {escape(r['time'] or '')}</span></div>"
             f"<div class='teams'><b>{escape(r['home'])}</b>{warn} <span>{tag(r['pos_h'], r['rest_h'])}</span><br>"
             f"<b>{escape(r['away'])}</b> <span>{tag(r['pos_a'], r['rest_a'])}</span></div>")
     if mk is None:
-        return f"<div class='match'>{head}<p class='mut'>No model data yet. Press Refresh data.</p></div>"
+        return f"<div class='match'{ag_attrs(j)}>{head}<p class='mut'>No model data yet. Press Refresh data.</p></div>"
     best = r["top"]
     odds = r.get("odds")
     line = {k: r[f"m_{k}"] for k in "hda"} if odds and r.get("m_h") is not None else mk      # the bar shows the market when there are odds
@@ -216,13 +225,35 @@ def match_card(r):
     else:
         pick = f"<div>Model pick: <b>{PICK_NAME[best]}</b> {pct(mk[best])} · {gap_text(r['gap_top'])}</div>"
     more = "".join(f"<div class='{'top' if key == best else ''}'>{label}<b>{pct(mk[key])}</b></div>" for label, key in COLS)
-    return (f"<div class='match'>{head}<div class='bar'>{bar}</div><div class='mut'>1 home · X draw · 2 away</div>{pick}"
+    return (f"<div class='match'{ag_attrs(j)}>{head}<div class='bar'>{bar}</div><div class='mut'>1 home · X draw · 2 away</div>{pick}"
             f"<details><summary>More markets</summary><div class='mk'>{more}</div></details></div>")
 
 
 def mchances(r):
     """What the bookmakers think (margin removed), or None without odds."""
     return None if r.get("m_h") is None else {"h": r["m_h"], "d": r["m_d"], "a": r["m_a"]}
+
+
+def ag_attrs(j):
+    return f" data-ag=\"{j['status']}\" data-vd=\"{1 if j['viti_differs'] else 0}\""
+
+
+def ag_badge(j):
+    return {"differ": "<span class='ab differ'>⚡ differ</span>", "agree": "<span class='ab agree'>✓ agree</span>"}.get(j["status"], "")
+
+
+FILTER_BAR = ("<div class='fbar' id='fbar'><span class='fb on' data-k='all'>All <b></b></span><span class='fb' data-k='differ'>⚡ Differ <b></b></span>"
+              "<span class='fb' data-k='agree'>✓ All agree <b></b></span><span class='fb' data-k='viti'>Vitibet differs <b></b></span></div>"
+              "<div class='mut' style='font-size:12px;margin:-2px 2px 6px'>Differ: My model, the Market or Vitibet back a different result, or the Market and My model are over 8 points apart.</div>")
+FILTER_JS = ("<script>(function(){var bar=document.getElementById('fbar');if(!bar)return;"
+             "function cards(){return document.querySelectorAll('[data-ag]');}"
+             "function ok(e,k){var a=e.dataset.ag;return k==='all'||(k==='differ'&&a==='differ')||(k==='agree'&&a==='agree')||(k==='viti'&&e.dataset.vd==='1');}"
+             "function count(){bar.querySelectorAll('.fb').forEach(function(b){var n=0;cards().forEach(function(e){if(ok(e,b.dataset.k))n++;});b.querySelector('b').textContent=n;});}"
+             "function apply(k){bar.querySelectorAll('.fb').forEach(function(b){b.classList.toggle('on',b.dataset.k===k);});"
+             "cards().forEach(function(e){e.style.display=ok(e,k)?'':'none';});"
+             "document.querySelectorAll('details.cg').forEach(function(g){var any=false;g.querySelectorAll('[data-ag]').forEach(function(e){if(e.style.display!=='none')any=true;});"
+             "g.style.display=any?'':'none';if(k!=='all'&&any)g.open=true;});}"
+             "bar.addEventListener('click',function(e){var b=e.target.closest('.fb');if(b)apply(b.dataset.k);});count();})();</script>")
 
 
 def agree_state(r):
@@ -258,7 +289,7 @@ def match_row(r, href="#", selected=False):
         over = ("Over 2.5", mk["over25"]) if mk["over25"] >= 0.5 else ("Under 2.5", 1 - mk["over25"])
         btts = ("Both score", mk["btts"]) if mk["btts"] >= 0.5 else ("Both score: no", 1 - mk["btts"])
         goals = f"<div class='gl'>Goals: {over[0]} {pct(over[1])} · {btts[0]} {pct(btts[1])}</div>"
-    return (f"<a class='mc{' sel' if selected else ''}' href='{escape(href)}'><div class='mh'><span><span class='t'>{escape(r['time'] or '')}</span>"
+    return (f"<a class='mc{' sel' if selected else ''}' href='{escape(href)}'{ag_attrs(agree.football(r))}><div class='mh'><span><span class='t'>{escape(r['time'] or '')}</span>"
             f"<b>{escape(r['home'])}{' ⚠' if r['unseen'] else ''} – {escape(r['away'])}</b></span>{tagh}</div>"
             + _line("MARKET", mchances(r), "no odds yet")
             + _line("APP", mk, "no model for this competition")
@@ -529,6 +560,8 @@ class App:
             body = getattr(self, "_p" + (path.strip("/") or "home"))(c, rows or [], day or self.today_fn(), query)
         finally:
             c.close()
+        if path == "/fixtures":
+            body = (body.replace("</h1>", "</h1>" + FILTER_BAR, 1) if "</h1>" in body else FILTER_BAR + body) + FILTER_JS
         if path in ("/results", "/settings"):
             body = ("<a class='card' style='display:block;margin:10px 0;border-color:var(--acc)' href='/modelreport'><b>📈 Model report</b>"
                     "<div class='mut'>My model vs Market, and your slips vs what the app expected</div></a>") + body
@@ -1144,6 +1177,20 @@ class App:
                 f"<form method='get'>{period_chips(pp, pdays, name='p')}</form>"
                 + body + "<p class='mut'>A 60% pick still loses 4 times in 10. Clear favourites are not guarantees, and the odds on them are short.</p>")
 
+    def _bb_market_p(self, c, g):
+        """The bookmaker's home-win chance (margin removed) for a basketball game, or None."""
+        try:
+            odds = c.execute("SELECT home, away, odds_h, odds_a FROM bb_odds WHERE date=?", (g["date"],)).fetchall()
+        except Exception:
+            return None
+        teams = {x for r in odds for x in (r["home"], r["away"])}
+        h, a = bball.find_team(g["home"], teams), bball.find_team(g["away"], teams)
+        r = next((r for r in odds if r["home"] == h and r["away"] == a), None) if h and a else None
+        if not r or not r["odds_h"] or not r["odds_a"]:
+            return None
+        ih, ia = 1 / r["odds_h"], 1 / r["odds_a"]
+        return ih / (ih + ia)
+
     def _bb_market_row(self, c, g, m):
         """MARKET line for a basketball game: bookmaker odds with the margin removed, when The Odds API has the game."""
         try:
@@ -1207,14 +1254,16 @@ class App:
                          + (f"Back-to-back: {escape(', '.join(tired))}. " if tired else "")
                          + (f"⚠ Little data on {escape(', '.join(m['unseen']))}." if m["unseen"] else "") + "</div>")
             nothing += not (m or mk_row or not g.get("odds_only"))
+            vp = None if g.get("odds_only") or g.get("p1") is None or g.get("p2") is None or not (g["p1"] + g["p2"]) else g["p1"] / (g["p1"] + g["p2"])
+            j = agree.basketball(self._bb_market_p(c, g), m["p_home"] if m else None, vp)
             vline = "" if g.get("odds_only") else f"<div class='mut'>Vitibet tip <b>{escape(g['tip'] or '-')}</b> · INDEX {'-' if g['idx'] is None else format(g['idx'], '+.2f')}</div>"
-            cards.append((bb_country(g["league"]), f"<div class='card'><b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b><div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>"
+            cards.append((bb_country(g["league"]), f"<div class='card'{ag_attrs(j)}><b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b>{ag_badge(j)}<div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>"
                       f"<table class='pt'><tr><th></th><th>Home</th><th>Away</th><th>Score</th></tr>{mk_row}{m_row}{v_row}</table>{extra}{vline}</div>"))
         if cards:
             counter = counter_card(len(cards), len({c_ for c_, _ in cards}))
-            cards = counter + country_groups(cards, lambda g: "".join(g))
+            cards = FILTER_BAR + counter + country_groups(cards, lambda g: "".join(g)) + FILTER_JS
         else:
-            cards = "<div class='msg'>No basketball games to show. Press Refresh data (internet needed).</div>"
+            cards = FILTER_BAR + "<div class='msg'>No basketball games to show. Press Refresh data (internet needed).</div>" + FILTER_JS
         sm = vitibet.summary_basket(vitibet.graded_basket(c))
         hits, n = sm["pick"]
         duel = bball.duel(c)
@@ -1378,19 +1427,28 @@ class App:
         adj, rt, adjf = learn.adjustments(c), learn.retrain_status(c) or {}, learn.adjuster(c)
         return [dict(g, rows=[dict(x, p=adjf(x["p"], x["label"])) for x in g["rows"]]) for g in (r.get("breakdown") or [])] if (adj or rt.get("enabled")) else (r.get("breakdown") or [])
 
+    TABS_OF = {"Result": "Result", "Leads by 1 goal at any time (1UP)": "1UP", "Team to score": "Goals", "Match goals": "Goals", "Halves": "Halves", "Cards": "Cards"}
+
     def _mm_body(self, c, r, groups, own, inbasket, fam):
-        """The opened part of a My model card: team facts, then every group of picks with a chance for each. Built only when the card is opened."""
-        body = self._why_box(c, r)
+        """The opened part of a My model card, in tabs: Result, Goals, Halves, 1UP, Cards and Facts. Built only when the card is opened."""
+        if not groups:
+            return "<div class='mut' style='padding-top:10px'>No model or odds for this game yet.</div>"
+        j = agree.football(r)
+        cmpbar = ("<div class='cmpbar'>" + "".join(f"<div>{escape(n)}<b>{PICK_SHORT.get(f, f)} {p * 100:.0f}%</b></div>" for n, (f, p) in j["favs"].items()) + "</div>") if j["favs"] else ""
+        panes = {}
         for g in groups:
             h = own.get(fam.get(g["title"], ""))
             hist = f"your picks of this kind won {pct(h['rate'])}" if h else ""
-            lines = "".join(f"<div class='pick'><span><b>{escape(x['label'])}</b><br><span class='mut'>{escape(x['src'])}</span></span>"
-                            f"<span style='text-align:right'><b class='{'pos' if x['p'] >= 0.8 else ''}'>{x['p'] * 100:.0f}%</b><br>{self._add_button(r, x['label'], inbasket)}</span></div>" for x in g["rows"])
-            body += (f"<div style='margin-top:12px'><b>{escape(g['title'])}</b> <span class='mut' style='float:right'>{escape(hist)}</span>"
-                     f"<div class='mut' style='font-size:12px'>{escape(g['note'])}</div>{lines}</div>")
-        if not groups:
-            body = "<div class='mut' style='padding-top:10px'>No model or odds for this game yet.</div>"
-        return body
+            cells = "".join(f"<div class='po'><span><b>{escape(x['label'])}</b><br><span class='mut' style='font-size:11px'>{escape(x['src'])}</span></span>"
+                            f"<span class='pr'><b class='{'pos' if x['p'] >= 0.8 else ''}' style='font-size:16px'>{x['p'] * 100:.0f}%</b><br>{self._add_button(r, x['label'], inbasket)}</span></div>" for x in g["rows"])
+            panes.setdefault(self.TABS_OF.get(g["title"], g["title"]), []).append(
+                f"<div style='margin-top:8px'><b>{escape(g['title'])}</b> <span class='mut' style='float:right;font-size:11px'>{escape(hist)}</span>"
+                f"<div class='mut' style='font-size:12px'>{escape(g['note'])}</div><div class='pgrid'>{cells}</div></div>")
+        panes["Facts"] = [self._why_box(c, r)]
+        order = [t for t in ("Result", "Goals", "Halves", "1UP", "Cards") if t in panes] + [t for t in panes if t not in ("Result", "Goals", "Halves", "1UP", "Cards", "Facts")] + ["Facts"]
+        tabs = "".join(f"<span class='{'on' if i == 0 else ''}' data-t='{escape(t)}'>{escape(t)}</span>" for i, t in enumerate(order))
+        body = "".join(f"<div class='mpane{' on' if i == 0 else ''}' data-t='{escape(t)}'>{''.join(panes[t])}</div>" for i, t in enumerate(order))
+        return f"{cmpbar}<div class='mtabs'>{tabs}</div>{body}"
 
     def mm_fragment(self, q):
         """One game's opened card, fetched when the person taps it (the home page used to carry all of them: over 3 MB)."""
@@ -1408,7 +1466,9 @@ class App:
         finally:
             c.close()
 
-    MM_JS = ("<script>document.addEventListener('toggle',function(e){var d=e.target;if(!d.classList||!d.classList.contains('mm')||!d.open||d.dataset.loaded)return;"
+    MM_JS = ("<script>document.addEventListener('click',function(e){var t=e.target.closest&&e.target.closest('.mtabs span');if(!t)return;var box=t.closest('.mmb');"
+             "box.querySelectorAll('.mtabs span').forEach(function(x){x.classList.toggle('on',x===t);});box.querySelectorAll('.mpane').forEach(function(p){p.classList.toggle('on',p.dataset.t===t.dataset.t);});});</script>"
+             "<script>document.addEventListener('toggle',function(e){var d=e.target;if(!d.classList||!d.classList.contains('mm')||!d.open||d.dataset.loaded)return;"
              "d.dataset.loaded='1';var b=d.querySelector('.mmb');b.innerHTML=\"<div class='mut' style='padding-top:10px'>Loading…</div>\";"
              "fetch('/mmx?d='+encodeURIComponent(d.dataset.d)+'&h='+encodeURIComponent(d.dataset.h)+'&a='+encodeURIComponent(d.dataset.a))"
              ".then(function(r){return r.text();}).then(function(t){b.innerHTML=t;}).catch(function(){d.dataset.loaded='';b.innerHTML='Could not load. Close and open again.';});},true);</script>")
@@ -1466,7 +1526,7 @@ class App:
                + "<h1>My <i>model</i></h1><p class='sub'>Each game with the chance of a home win, a draw and an away win. Tap a game to see every kind of pick, each with its chance. "
                "Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, tied to the bookmaker's over/under 2.5 line when there is one. "
                "It cannot see line-ups, injuries or odds moves, which is where your own edge probably is: check those yourself.</p>"
-               f"<div class='chips'>{chips}</div>{rangeform}")
+               f"<div class='chips'>{chips}</div>{rangeform}" + FILTER_BAR)
         cards, nopred, thin, style_items = [], 0, 0, []
         for r in rows:
             if not (first <= r["date"] <= last):
@@ -1489,10 +1549,12 @@ class App:
                 best_line += "<br><span style='color:var(--no);font-size:12px'>No bookmaker price yet: app estimate only, treat it as weaker</span>"
             nopred += not groups
             style_items.append((r, groups))
-            cards.append((country_of(r["league"]), f"<details class='mm' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\"><summary><div class='mut' style='display:flex;justify-content:space-between;font-size:12px'><span>{escape(league_name(r['league']))}"
-                    f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span><span>{escape(r['date'])} {escape(r['time'] or '')}</span></div>"
-                    f"<div style='font-size:16px;font-weight:700;margin:6px 0 10px'>{escape(r['home'])}<br>{escape(r['away'])}</div>"
-                    f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:8px;font-size:13px'>{best_line}</div></summary><div class='mmb'></div></details>"))
+            j = agree.football(r)
+            cards.append((country_of(r["league"]), f"<details class='mm' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\"{ag_attrs(j)}><summary>"
+                    f"<div class='mut' style='display:flex;justify-content:space-between;font-size:11.5px'><span>{escape(league_name(r['league']))}{ag_badge(j)}"
+                    f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span><span>{escape(r['date'][5:])} {escape(r['time'] or '')}</span></div>"
+                    f"<div style='font-size:15px;font-weight:700;margin:3px 0 7px;color:var(--acc)'>{escape(r['home'])} v {escape(r['away'])}</div>"
+                    f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:6px;font-size:12px'>{best_line}</div></summary><div class='mmb'></div></details>"))
         shown = len(cards)
         learned = [(k, v) for k, v in adj.items() if v]
         if rt.get("enabled"):
@@ -1507,7 +1569,7 @@ class App:
             out += country_groups(cards, lambda g: "".join(g))
         if not shown:
             out += "<div class='msg'>No match has a pick that reaches that chance in this period. Lower the bar, look further ahead, or press Refresh data.</div>"
-        return out + "<p class='mut'>Chances are estimates, never guarantees. 1UP, win-either-half and both-halves chances are new estimates not yet backtested. A ticket with several picks wins only when every pick wins: see My picks for the real chance.</p>" + self._more_links()
+        return out + FILTER_JS + "<p class='mut'>Chances are estimates, never guarantees. 1UP, win-either-half and both-halves chances are new estimates not yet backtested. A ticket with several picks wins only when every pick wins: see My picks for the real chance.</p>" + self._more_links()
 
     def _pmore(self, c, rows, day, q):
         """The rest of the menu, grouped, for the phone."""
