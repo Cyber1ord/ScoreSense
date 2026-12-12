@@ -1042,3 +1042,27 @@ def test_loading_page_does_not_reload_itself_blindly_and_settings_is_grouped(tmp
 def test_unknown_game_fragment_says_it_is_gone(served):
     _, port, _ = served
     assert "no longer" in mm_card(port, "2020-01-01", "Nobody", "Nowhere").lower()
+
+
+def test_model_report_tabs_render_and_slips_compare_with_results(served):
+    _, port, _ = served
+    for tab in ("vs", "slips", "goals"):
+        st, body = get(port, "/modelreport?tab=" + tab)[:2]
+        assert st == 200 and "Model" in body and "Traceback" not in body
+    assert "Earlier offline test" in get(port, "/modelreport")[1]         # no graded games yet: says so and shows the earlier test
+    assert "/modelreport" in get(port, "/report")[1]
+
+
+def test_model_report_slips_tab_shows_won_vs_expected(tmp_path):
+    import sqlite3
+    from scoresense import modelreport, mypicks
+    from scoresense.db import connect, init_schema
+    c = connect(str(tmp_path / "m.db")); init_schema(c); mypicks.migrate(c)
+    c.execute("DELETE FROM my_picks")
+    for i, res in enumerate(["Won", "Won", "Lost"]):
+        c.execute("INSERT INTO my_picks (ticket, placed, kick, home, away, market, pick, odds, result, model_p) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                  ("T1", "2026-12-01", "2026-12-02", f"H{i}", f"A{i}", "1X2", "Home", 1.5, res, 0.7))
+    c.commit()
+    s = modelreport.slips(c)
+    assert s["n"] == 3 and abs(s["won"] - 2 / 3) < 1e-9 and abs(s["exp"] - 0.7) < 1e-9
+    assert len(s["legs"]) == 3 and "✗ Lost" in modelreport.render(c, "slips")

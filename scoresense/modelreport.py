@@ -1,0 +1,158 @@
+"""The Model report page: My model against the Market, your slips against what the app expected, and the goals markets. Data plus small SVG charts."""
+import math
+from html import escape
+
+from scoresense import feedback, learn
+
+COIN = math.log(3)      # log-loss of saying 1/3 for everything
+
+
+def _ll(p, res):
+    return -math.log(max(p[res], 1e-9))
+
+
+def versus(conn):
+    """Games with both a saved APP line and a saved bookmaker line: scores, reliability bins and a league table for each."""
+    items = [t for t in feedback.graded_predictions(conn) if t["m_h"] is not None]
+    out = {"n": len(items), "app_ll": None, "mkt_ll": None, "bins": [], "leagues": []}
+    if not items:
+        return out
+    A = lambda t: (t["p_h"], t["p_d"], t["p_a"])
+    M = lambda t: (t["m_h"], t["m_d"], t["m_a"])
+    mean = lambda xs: sum(xs) / len(xs)
+    out["app_ll"] = mean([_ll(A(t), t["res"]) for t in items])
+    out["mkt_ll"] = mean([_ll(M(t), t["res"]) for t in items])
+    out["app_hit"] = mean([max(range(3), key=lambda k: A(t)[k]) == t["res"] for t in items])
+    out["mkt_hit"] = mean([max(range(3), key=lambda k: M(t)[k]) == t["res"] for t in items])
+    nb = 8
+    for key, f in (("app", A), ("mkt", M)):
+        acc = [[0, 0.0, 0] for _ in range(nb)]
+        for t in items:
+            for k, p in enumerate(f(t)):
+                b = min(int(p * nb), nb - 1)
+                acc[b][0] += 1; acc[b][1] += p; acc[b][2] += t["res"] == k
+        out[key + "_bins"] = [(s / n, h / n, n) for n, s, h in acc if n >= 5]
+    by = {}
+    for t in items:
+        by.setdefault(t["league"], []).append(t)
+    for lg, ts in by.items():
+        a, m = mean([_ll(A(t), t["res"]) for t in ts]), mean([_ll(M(t), t["res"]) for t in ts])
+        out["leagues"].append({"league": lg, "n": len(ts), "app": a, "mkt": m, "best": "Market" if m < a - 0.003 else "My model" if a < m - 0.003 else "Tie"})
+    out["leagues"].sort(key=lambda r: -r["n"])
+    return out
+
+
+def slips(conn):
+    """Settled legs against what the app expected (its saved chance, else the leg's own odds less margin), per kind, plus the newest slip."""
+    kinds = [r for r in learn.report(conn) if r["n"]]
+    tot_n = sum(r["n"] for r in kinds)
+    won = sum(r["rate"] * r["n"] for r in kinds)
+    exp = sum(r["model"] * r["n"] for r in kinds)
+    last = conn.execute("SELECT ticket FROM my_picks WHERE result IN ('Won','Lost') ORDER BY rowid DESC LIMIT 1").fetchone()
+    legs = []
+    if last:
+        for r in conn.execute("SELECT home, away, market, pick, odds, result, model_p FROM my_picks WHERE ticket=? ORDER BY rowid", (last["ticket"],)):
+            ref = r["model_p"] if r["model_p"] is not None else (min(.99, 1 / r["odds"] / 1.05) if r["odds"] and r["odds"] > 1 else None)
+            legs.append({"leg": f"{r['home']} v {r['away']}: {r['pick']}", "p": ref, "res": r["result"]})
+    return {"n": tot_n, "won": won / tot_n if tot_n else None, "exp": exp / tot_n if tot_n else None, "kinds": kinds, "legs": legs}
+
+
+def goals(conn):
+    rows = conn.execute("SELECT g.over25, g.btts, x.hg, x.ag FROM pred_goals g JOIN matches x ON x.home=g.home AND x.away=g.away "
+                        "AND x.date BETWEEN date(g.date,'-1 day') AND date(g.date,'+1 day') WHERE x.hg IS NOT NULL").fetchall()
+    if not rows:
+        return None
+    n = len(rows)
+    return {"n": n, "o25": (sum(r[0] for r in rows) / n, sum(r[2] + r[3] >= 3 for r in rows) / n),
+            "btts": (sum(r[1] for r in rows) / n, sum(r[2] > 0 and r[3] > 0 for r in rows) / n)}
+
+
+def _bar_chart(items, width=340):
+    """items: (label, value, colour). Bars scaled from 0 to the largest value."""
+    top = max(v for _, v, _ in items) or 1
+    out = f"<svg width='100%' viewBox='0 0 {width} {len(items) * 32 + 4}'>"
+    for i, (lab, v, col) in enumerate(items):
+        y = i * 32 + 4
+        w = max(2, (width - 130) * v / top)
+        out += (f"<text x='0' y='{y + 14}' fill='#a8a8a8' font-size='12'>{escape(lab)}</text><rect x='78' y='{y}' width='{w:.0f}' height='18' rx='4' fill='{col}'/>"
+                f"<text x='{82 + w:.0f}' y='{y + 14}' fill='#eee' font-size='12'>{v:.3f}</text>")
+    return out + "</svg>"
+
+
+def _calib_chart(app, mkt):
+    x = lambda p: 30 + p * 300
+    y = lambda p: 165 - p * 160
+    out = "<svg width='100%' viewBox='0 0 350 195'><rect x='30' y='5' width='300' height='160' fill='none' stroke='#303030'/>"
+    out += f"<line x1='{x(0)}' y1='{y(0)}' x2='{x(1)}' y2='{y(1)}' stroke='#666' stroke-dasharray='4'/>"
+    for pts, col in ((mkt, "#4ade80"), (app, "#ffd400")):
+        if pts:
+            out += f"<polyline fill='none' stroke='{col}' stroke-width='2.5' points='{' '.join(f'{x(s):.0f},{y(h):.0f}' for s, h, _ in pts)}'/>"
+            out += "".join(f"<circle cx='{x(s):.0f}' cy='{y(h):.0f}' r='3.5' fill='{col}'/>" for s, h, _ in pts)
+    out += ("<text x='30' y='185' fill='#a8a8a8' font-size='11'>0%</text><text x='120' y='185' fill='#a8a8a8' font-size='11'>chance the line gave</text>"
+            "<text x='318' y='185' fill='#a8a8a8' font-size='11'>100%</text><text x='36' y='18' fill='#ffd400' font-size='11'>● My model</text>"
+            "<text x='110' y='18' fill='#4ade80' font-size='11'>● Market</text><text x='170' y='18' fill='#888' font-size='11'>- - perfect</text></svg>")
+    return out
+
+
+def _paired_bars(rows):
+    """rows: (label, expected, real). Grey = what the app expected, green = what really happened."""
+    out = f"<svg width='100%' viewBox='0 0 350 {len(rows) * 40 + 4}'>"
+    for i, (lab, e, r) in enumerate(rows):
+        y = i * 40 + 4
+        out += (f"<text x='0' y='{y + 12}' fill='#a8a8a8' font-size='11'>{escape(lab)}</text>"
+                f"<rect x='105' y='{y}' width='{200 * e:.0f}' height='10' rx='3' fill='#666'/><text x='{109 + 200 * e:.0f}' y='{y + 9}' fill='#aaa' font-size='10'>{e * 100:.0f}%</text>"
+                f"<rect x='105' y='{y + 14}' width='{200 * r:.0f}' height='10' rx='3' fill='#4ade80'/><text x='{109 + 200 * r:.0f}' y='{y + 23}' fill='#eee' font-size='10'>{r * 100:.0f}%</text>")
+    return out + "</svg>"
+
+
+def render(conn, tab, league_name=lambda s: s):
+    pc = lambda a: "-" if a is None else f"{a * 100:.0f}%"
+    tabs = "".join(f"<a href='/modelreport?tab={k}' class='chipb{' on' if tab == k else ''}' style='flex:1;text-align:center'>{t}</a>"
+                   for k, t in (("vs", "Model vs Market"), ("slips", "My slips"), ("goals", "Markets")))
+    out = ("<h1><i>Model</i> report</h1><p class='sub'>How My model, the Market and your own picks really did. Only predictions saved before kick-off count.</p>"
+           f"<div style='display:flex;gap:6px;margin:10px 0'>{tabs}</div>")
+    if tab == "slips":
+        s = slips(conn)
+        if not s["n"]:
+            return out + "<div class='card'><p class='mut'>No settled legs yet. Add a slip with its won/lost marks (or a Ticket Details screenshot) and this page fills in.</p></div>"
+        gap = (s["won"] - s["exp"]) * 100
+        out += (f"<div class='card'><div class='grid'><div><span class='mut'>Your legs won</span><br><b style='font-size:26px;color:var(--ok)'>{pc(s['won'])}</b></div>"
+                f"<div><span class='mut'>App expected</span><br><b style='font-size:26px'>{pc(s['exp'])}</b></div></div>"
+                f"<p class='mut'>{s['n']} settled legs. You beat the app's expectation by {gap:+.0f} points. Where a leg has no saved chance, the leg's own odds (less about 5% margin) stand in.</p>"
+                + _paired_bars([(r["kind"], r["model"], r["rate"]) for r in s["kinds"]])
+                + "<p class='mut'>Grey: chance the app gave · Green: what really happened.</p></div>")
+        if s["legs"]:
+            trs = "".join(f"<tr><td style='text-align:left'>{escape(l['leg'])}</td><td>{pc(l['p'])}</td>"
+                          f"<td class='{'g' if l['res'] == 'Won' else 'o' if l['res'] == 'Lost' else 'mut'}'>{'✓ Won' if l['res'] == 'Won' else '✗ Lost' if l['res'] == 'Lost' else escape(l['res'])}</td></tr>" for l in s["legs"])
+            out += ("<div class='card'><h3>Latest slip, leg by leg</h3><table class='pt'><tr><th style='text-align:left'>Leg</th><th>App</th><th>Result</th></tr>" + trs +
+                    "</table><p class='mut'>The app learns from every won or lost leg you add.</p></div>")
+        return out
+    if tab == "goals":
+        g = goals(conn)
+        if not g:
+            return out + "<div class='card'><p class='mut'>Goal-market tracking has started. Results appear after the next games are played and you press Refresh data.</p></div>"
+        def row(name, e, r):
+            d = r - e
+            verdict = "good" if abs(d) < .03 else "too low" if d > 0 else "too high"
+            return f"<tr><td style='text-align:left'>{name}</td><td>{pc(e)}</td><td>{pc(r)}</td><td class='{'g' if verdict == 'good' else 'o'}'>{verdict}</td></tr>"
+        return out + (f"<div class='card'><h3>Goals markets ({g['n']} games)</h3><table class='pt'><tr><th style='text-align:left'>Market</th><th>App said</th><th>Really</th><th>Verdict</th></tr>"
+                      + row("Over 2.5 goals", *g["o25"]) + row("Both teams score", *g["btts"]) + "</table>"
+                      "<p class='mut'>These are the raw model lines. The My model page anchors goal lines to the bookmaker's over/under price when one exists.</p></div>")
+    v = versus(conn)
+    if not v["n"]:
+        return out + ("<div class='card'><p class='mut'>Tracking began on 11 December. Every game the app predicts is saved with the bookmaker's odds, and it is graded here once played "
+                      "(press Refresh data after games finish). The first results arrive within a few days.</p></div>"
+                      "<div class='card'><h3>Earlier offline test</h3><p class='mut'>2,858 finished games in 15 leagues, Market odds against the raw model, same games:</p>"
+                      + _bar_chart([("Market", 1.0234, "#4ade80"), ("My model", 1.0637, "#ffd400"), ("Coin toss", COIN, "#555")])
+                      + "<p class='mut'>The Market won in 13 of 15 leagues, and mixing in model numbers did not help. That is why My model uses market prices whenever they exist.</p></div>")
+    better = "Market" if v["mkt_ll"] < v["app_ll"] else "My model"
+    out += (f"<div class='card'><div class='grid'><div><span class='mut'>Games graded</span><br><b style='font-size:26px'>{v['n']}</b></div>"
+            f"<div><span class='mut'>Better at results</span><br><b style='font-size:26px;color:var(--ok)'>{better}</b></div></div></div>"
+            "<div class='card'><h3>Result accuracy (lower is better)</h3><p class='mut'>Log-loss on home / draw / away, same games for both.</p>"
+            + _bar_chart([("Market", v["mkt_ll"], "#4ade80"), ("My model", v["app_ll"], "#ffd400"), ("Coin toss", COIN, "#555")])
+            + f"<p class='mut'>Picked the right result: Market {pc(v['mkt_hit'])}, My model {pc(v['app_hit'])}. My model uses market prices whenever they exist.</p></div>"
+            "<div class='card'><h3>Does a stated chance come true?</h3><p class='mut'>If a line says 70%, about 70 in 100 should happen. The closer to the dashed diagonal, the more honest.</p>"
+            + _calib_chart(v["app_bins"], v["mkt_bins"]) + "</div>")
+    trs = "".join(f"<tr><td style='text-align:left'>{escape(league_name(r['league']))}</td><td>{r['n']}</td><td>{r['app']:.3f}</td><td>{r['mkt']:.3f}</td><td>{r['best']}</td></tr>" for r in v["leagues"])
+    out += ("<div class='card'><h3>By league</h3><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>Model</th><th>Market</th><th>Best</th></tr>" + trs + "</table></div>")
+    return out

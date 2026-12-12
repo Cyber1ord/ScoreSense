@@ -12,7 +12,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import style, bball, feedback, fpl, learn, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
+from scoresense import style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -89,11 +89,11 @@ SOURCE_NAME = SOURCES
 NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/top", "Top picks", None), ("/tables", "Tables", None), ("/team", "Team profile", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
-       ("/report", "Report", "App"), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
+       ("/report", "Report", "App"), ("/modelreport", "Model report", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
 # Phone bottom bar: five big targets. Everything else is under More (linked from My model and Settings).
 TABS = [("/", "🎯", "My model", ("/", "/mymodel")), ("/fixtures", "⚽", "Football", ("/fixtures", "/top", "/tables", "/team")),
         ("/basketball", "🏀", "Basketball", ("/basketball",)), ("/results", "📊", "Results", ("/results",)),
-        ("/settings", "⚙", "Settings", ("/settings", "/more", "/how", "/live", "/report", "/mypicks", "/slip"))]
+        ("/settings", "⚙", "Settings", ("/settings", "/more", "/how", "/live", "/report", "/modelreport", "/mypicks", "/slip"))]
 
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -498,7 +498,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile",
-                 "/live": "Live matches", "/more": "More", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/report": "Report", "/mypicks": "My picks"}
+                 "/live": "Live matches", "/more": "More", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/report": "Report", "/modelreport": "Model report", "/mypicks": "My picks"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -1504,7 +1504,7 @@ class App:
     def _pmore(self, c, rows, day, q):
         """The rest of the menu, grouped, for the phone."""
         info = {"/top": "Clearest favourites of the next 3 days", "/tables": "League tables", "/team": "Form and numbers for one team",
-                "/mypicks": "Your own slips: what really wins, and a ticket's real chance", "/how": "How the App and Market lines are made", "/settings": "Sources, odds key, team names, theme"}
+                "/modelreport": "My model vs Market, and your slips vs what the app expected", "/mypicks": "Your own slips: what really wins, and a ticket's real chance", "/how": "How the App and Market lines are made", "/settings": "Sources, odds key, team names, theme"}
         out = "<h1><i>More</i></h1>"
         group, cards = None, ""
         for path, name, g in NAV + [("", "", "END")]:
@@ -1528,6 +1528,10 @@ class App:
         return ("<h1><i>Tables</i></h1><form class='row' method='get'>"
                 f"<select name='league' onchange='this.form.submit()'>{opts}</select></form>" + grid)
 
+    def _pmodelreport(self, c, rows, day, q):
+        tab = q.get("tab", ["vs"])[0]
+        return modelreport.render(c, tab if tab in ("vs", "slips", "goals") else "vs", league_name)
+
     def _preport(self, c, rows, day, q):
         """One printable page: how APP, MARKET and the other lines have really done, and what the self-checks found."""
         ev = feedback.evaluate(c)
@@ -1536,7 +1540,7 @@ class App:
         pc = lambda a: "-" if a is None else f"{a * 100:.1f}%"
         f4 = lambda a: "-" if a is None else f"{a:.4f}"
         head = ("<h1><i>Performance</i> report</h1><p class='sub'>Made " + escape(day) + ". Every number below comes from predictions the app saved BEFORE the game, "
-                "graded against the real result.</p><p><button onclick='window.print()'>Print / save as PDF</button> <a href='/report.csv'>Download the graded games (CSV)</a></p>")
+                "graded against the real result.</p><p><a href='/modelreport'>Model vs Market, with charts →</a></p><p><button onclick='window.print()'>Print / save as PDF</button> <a href='/report.csv'>Download the graded games (CSV)</a></p>")
         if not ev["n"]:
             body = "<div class='card'><p class='mut'>No finished predictions yet. They appear here once games the app predicted have been played and you press Refresh data.</p></div>"
         else:
