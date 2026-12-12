@@ -159,7 +159,7 @@ OPENFOOTBALL_URL = "https://raw.githubusercontent.com/openfootball/football.json
 OPENFOOTBALL_CODE = {"E0": "en.1", "SP1": "es.1", "D1": "de.1", "I1": "it.1"}
 LEGACY_SOURCES = [{"name": "football-data results", "kind": "results_csv", "url": RESULTS_URL},
                   {"name": "football-data fixtures", "kind": "fixtures_csv", "url": FIXTURES_URL}]
-KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "vitibet": 4, "basketball": 5, "cups": 6, "espnleagues": 7, "fpl": 8, "sofascore": 9, "ainews": 10}   # results first: they teach us the team names
+KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "propline": 3, "vitibet": 4, "basketball": 5, "cups": 6, "espnleagues": 7, "fpl": 8, "sofascore": 9, "ainews": 10}   # results first: they teach us the team names
 
 
 def long_season(today: date) -> str:
@@ -195,7 +195,7 @@ def _span(dates: list) -> str:
     return f"{min(dates)} to {max(dates)}" if dates else "no dates"
 
 
-FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "vitibet", "cups", "espnleagues", "fpl", "sofascore", "ainews"}
+FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "propline", "vitibet", "cups", "espnleagues", "fpl", "sofascore", "ainews"}
 BASKETBALL_KINDS = {"basketball", "oddsapi", "vitibet"}
 
 
@@ -346,6 +346,26 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
             elif src["kind"] == "sofascore":
                 from scoresense import extlines
                 n, status, errs = extlines.run_sofascore(conn, fetch, today.isoformat())
+            elif src["kind"] == "propline":
+                from scoresense import extlines, propline
+                rows, status, errs = propline.run(conn, fetch, today.isoformat(), url=src["url"])
+                matched, missed = 0, []
+                for r in rows:
+                    canon(r)
+                    same = conn.execute("SELECT date FROM fixtures WHERE home=? AND away=? AND ABS(julianday(date)-julianday(?))<=1",
+                                        (r["home"], r["away"], r["date"])).fetchone()
+                    if not same:
+                        missed.append(f"{r['home']} v {r['away']}")
+                        continue
+                    matched += 1
+                    if r["all"]:
+                        extlines.record_probs(conn, "propline", same["date"], r["home"], r["away"], *r["all"])
+                    if r["pin"]:
+                        extlines.record_probs(conn, "pinnacle", same["date"], r["home"], r["away"], *r["pin"])
+                    if r["ou"] and not conn.execute("SELECT 1 FROM fixture_ou WHERE date=? AND home=? AND away=?", (same["date"], r["home"], r["away"])).fetchone():
+                        conn.execute("INSERT INTO fixture_ou VALUES (?,?,?,?,?)", (same["date"], r["home"], r["away"], r["ou"][0], r["ou"][1]))   # only fills a gap, never replaces football-data's
+                if rows:
+                    status += f" · {matched} matched to games you already list" + (f"; not matched (team names?): {', '.join(missed[:4])}{'…' if len(missed) > 4 else ''}" if missed else "")
             elif src["kind"] == "oddsapi":
                 from scoresense.oddsapi import run_oddsapi
                 rows, status, errs = run_oddsapi(conn, fetch, today.isoformat(), url=src["url"]) if football else ([], "football odds skipped (basketball refresh)", [])

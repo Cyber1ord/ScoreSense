@@ -9,11 +9,12 @@ KINDS = {"oddsapi": "Games and bookmaker odds (The Odds API, needs a free key)",
          "basketball": "Past basketball scores (ESPN, EuroLeague)", "cups": "European cup results for the Elo line (ESPN)",
          "fpl": "Premier League team news (Fantasy Premier League)", "espnleagues": "More leagues, games, results and odds (ESPN)",
          "sofascore": "Sofascore odds as another market line (unofficial feed, weighed by its own record)",
-         "ainews": "AI news check: a free Gemini model searches the latest team news (needs your free Gemini key)"}
+         "propline": "A second set of bookmaker odds (PropLine, needs a free key)", "ainews": "AI news check: a free Gemini model searches the latest team news (needs your free Gemini key)"}
 BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("football-data.co.uk fixtures", "fixtures_csv", FIXTURES_URL),
            ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL),
            ("The Odds API (games + odds, UEFA cups)", "oddsapi", "https://api.the-odds-api.com/v4"),
+           ("PropLine odds (free key, second opinion + Pinnacle)", "propline", "https://api.prop-line.com/v1"),
            ("Vitibet tips (third opinion)", "vitibet", "https://www.vitibet.com/index.php?clanek=quicktips&sekce=fotbal&lang=en"),
            ("European cup results (Elo line)", "cups", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("More leagues worldwide (ESPN)", "espnleagues", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
@@ -96,6 +97,9 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
             if isinstance(info, dict):
                 return f"failed: {info.get('message')}"
             return f"OK: key works, {sum(1 for s in info if str(s.get('key', '')).startswith('soccer'))} soccer competitions listed (this check costs no credits)"
+        if src["kind"] == "propline":
+            from scoresense import propline
+            return propline.probe(fetch_conn, fetch, src["url"])
         if src["kind"] == "vitibet":
             from scoresense import vitibet
             rows = vitibet.parse_tips(fetch(src["url"], headers={"User-Agent": "ScoreSense (personal use; fetched only when the user presses Refresh)"}))

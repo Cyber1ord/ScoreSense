@@ -20,8 +20,8 @@ def test_builtin_sources_are_seeded_once():
     c = conn()
     init_schema(c)
     names = [s["name"] for s in load_sources(c)]
-    assert len(names) == 11 and all(s["builtin"] for s in load_sources(c))
-    assert {s["kind"] for s in load_sources(c)} == {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "vitibet", "basketball", "cups", "fpl", "espnleagues", "sofascore", "ainews"}
+    assert len(names) == 12 and all(s["builtin"] for s in load_sources(c))
+    assert {s["kind"] for s in load_sources(c)} == {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "vitibet", "basketball", "cups", "fpl", "espnleagues", "sofascore", "ainews", "propline"}
 
 
 def test_add_toggle_delete_custom_source_but_never_delete_builtin():
@@ -33,7 +33,7 @@ def test_add_toggle_delete_custom_source_but_never_delete_builtin():
     delete_source(c, sid)
     builtin = load_sources(c)[0]["id"]
     delete_source(c, builtin)
-    assert len(load_sources(c)) == 11
+    assert len(load_sources(c)) == 12
 
 
 def test_add_source_rejects_bad_kind_and_url():

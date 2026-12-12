@@ -1164,3 +1164,11 @@ def test_start_and_closing_screens_carry_the_version_placeholder_and_the_app_fil
     kt = (root / "java" / "com" / "scoresense" / "app" / "MainActivity.kt").read_text()
     assert 'showAsset("splash.html")' in kt and 'showAsset("goodbye.html")' in kt and '.replace("{{VERSION}}"' in kt
     assert "100" in kt and "versionCode buildNumber" not in kt          # build = versionCode - 100, matching 'def buildNumber = 100 + run number' in build.gradle
+
+
+def test_propline_key_card_saves_the_key_and_never_prints_it_whole(served):
+    _, port, _ = served
+    assert "PropLine key" in get(port, "/settings")[1] and "PropLine odds" in get(port, "/settings")[1]
+    post_form(port, "/setting", {"propline_key": "plk_abcd5678"})
+    body = get(port, "/settings")[1]
+    assert "ends …5678" in body and "plk_abcd5678" not in body

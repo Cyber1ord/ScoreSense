@@ -988,6 +988,14 @@ class App:
                    + (f"<p>Key saved (ends …{escape(key[-4:])}). Credits used this month: {escape(used)} of 500.</p>" if key else "<p class='mut'>No key saved yet.</p>")
                    + "<form method='post' action='/setting' class='row'><input name='oddsapi_key' placeholder='paste key here' style='width:320px'>"
                    "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
+        pk = get_setting(c, "propline_key")
+        plused = get_setting(c, f"pl_calls_{day}", "0")
+        plcard = ("<div class='card'><h3>PropLine key (a second set of bookmaker odds)</h3><p class='mut'>Free key from prop-line.com (no card needed): 1,000 requests a day. "
+                  "The app keeps its odds as a separate line beside the bookmaker line, and Pinnacle's line on its own if your key returns it. "
+                  "Press Test on the PropLine source below to see which leagues, bookmakers and markets your key really gets. The key stays on this phone.</p>"
+                  + (f"<p>Key saved (ends …{escape(pk[-4:])}). Requests used today: {escape(plused)} of 1,000.</p>" if pk else "<p class='mut'>No key saved yet.</p>")
+                  + "<form method='post' action='/setting' class='row'><input name='propline_key' placeholder='paste key here' style='width:320px'>"
+                  "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         ck = get_setting(c, "claude_key")
         rd = get_setting(c, "slip_reader", "auto")
         ropts = "".join(f"<option value='{v}'{' selected' if v == rd else ''}>{t}</option>" for v, t in (("auto", "Automatic (phone reader first; if it finds nothing, a key reader below)"), ("phone", "Phone reader only (free, offline)"), ("gemini", "Gemini only (free key, needs internet)"), ("claude", "Claude only (paid key, needs internet)")))
@@ -1047,7 +1055,7 @@ class App:
                 + group("Menu and refresh", "other pages, refresh buttons", f"{menu}{every}", True)
                 + group("My model prediction mode", "own, balanced or market-led", modecard)
                 + group("Slip screenshot readers", "phone, Gemini, Claude", f"{readercard}{geminicard}{claudecard}")
-                + group("Data sources", "odds key, sources, add a source", f"{keycard}{cards}{add}")
+                + group("Data sources", "odds key, sources, add a source", f"{keycard}{plcard}{cards}{add}")
                 + group("Team name fixes", "when two sources spell a team differently", fix))
 
     def handle_post(self, path, form):
@@ -1079,6 +1087,9 @@ class App:
                 if "oddsapi_key" in form:
                     set_setting(c, "oddsapi_key", one("oddsapi_key").strip())
                     self._set_message("API key saved. Press Refresh data to load games and odds.")
+                if "propline_key" in form:
+                    set_setting(c, "propline_key", one("propline_key").strip())
+                    self._set_message("PropLine key saved. Press Test on the PropLine source to see what it returns, then Refresh data.")
                 if one("slip_reader") in ("auto", "phone", "gemini", "claude"):
                     set_setting(c, "slip_reader", one("slip_reader"))
                 if "gemini_key" in form:
