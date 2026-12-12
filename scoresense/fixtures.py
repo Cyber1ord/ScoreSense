@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import elo as elomod, feedback, fpl as fplmod, mymodel, risk, signals, vitibet
+from scoresense import elo as elomod, extlines, feedback, fpl as fplmod, mymodel, risk, signals, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share, ranked
 
@@ -45,6 +45,8 @@ def fixture_rows(conn, today: str) -> list:
         full = pd.read_sql_query("SELECT * FROM matches WHERE league = ? AND date < ?", conn, params=(league, today), parse_dates=["date"])
         sig[league] = (signals.Logs(full), signals.league_base(full), len(full)) if len(full) else None
     rows = []
+    extlines.ensure(conn)
+    ext_w = extlines.scoreboard(conn)     # outside sources only count once their own record has earned it
     share = half_share(conn)
     elo_state = None   # club Elo ratings, built only if a game has no model (European cup nights)
     for f in fixtures:
@@ -94,10 +96,15 @@ def fixture_rows(conn, today: str) -> list:
             row["m_h"], row["m_d"], row["m_a"] = shin(f["odds_h"], f["odds_d"], f["odds_a"])   # Shin: fairer to long shots than even scaling
         else:
             row["m_h"] = row["m_d"] = row["m_a"] = None
+        fin = extlines.pooled(conn, f["date"], f["home"], f["away"], (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, ext_w)
+        row["market_pooled"] = bool(fin) and fin != ((row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None)
+        if fin:
+            row["m_h"], row["m_d"], row["m_a"] = fin
+        has_mkt = bool(row["odds"]) or bool(fin)
         ou = conn.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
         row["over25_mkt"] = mymodel.over_chance(ou["over_odds"], ou["under_odds"]) if ou else None
-        row["mine"] = mymodel.options(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, row["over25_mkt"])   # his kinds of pick, with chances
-        row["breakdown"] = mymodel.breakdown(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, row["over25_mkt"], cards)   # the expanded My model view
+        row["mine"] = mymodel.options(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if has_mkt else None, row["over25_mkt"])   # his kinds of pick, with chances
+        row["breakdown"] = mymodel.breakdown(grid, share, (row["m_h"], row["m_d"], row["m_a"]) if has_mkt else None, row["over25_mkt"], cards)   # the expanded My model view
         _rating_only_breakdown(row, share)
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None

@@ -105,6 +105,19 @@ def _paired_bars(rows):
     return out + "</svg>"
 
 
+def _sources_card(conn):
+    from scoresense import extlines
+    sb = extlines.scoreboard(conn)
+    if not sb:
+        return ("<div class='card'><h3>Outside market lines</h3><p class='mut'>Sofascore odds are saved for upcoming games when you press Refresh. "
+                f"A source joins the final market line only after {extlines.MIN_GAMES} finished games show it is accurate.</p></div>")
+    trs = "".join(f"<tr><td style='text-align:left'>{escape(k)}</td><td>{v['n']}</td><td>{v['ll']:.3f}</td><td>{'-' if v['main_ll'] is None else format(v['main_ll'], '.3f')}</td>"
+                  f"<td>{'waiting' if v['n'] < extlines.MIN_GAMES else format(v['weight'], '.2f')}</td></tr>" for k, v in sb.items())
+    return ("<div class='card'><h3>Outside market lines</h3><table class='pt'><tr><th style='text-align:left'>Source</th><th>Games</th><th>Its score</th><th>Main line</th><th>Weight</th></tr>"
+            + trs + "</table><p class='mut'>Lower score is better. The weight is its say in the final market line (0 to 1); it needs "
+            f"{extlines.MIN_GAMES} finished games first.</p></div>")
+
+
 def render(conn, tab, league_name=lambda s: s):
     pc = lambda a: "-" if a is None else f"{a * 100:.0f}%"
     tabs = "".join(f"<a href='/modelreport?tab={k}' class='chipb{' on' if tab == k else ''}' style='flex:1;text-align:center'>{t}</a>"
@@ -139,6 +152,7 @@ def render(conn, tab, league_name=lambda s: s):
                       + row("Over 2.5 goals", *g["o25"]) + row("Both teams score", *g["btts"]) + "</table>"
                       "<p class='mut'>These are the raw model lines. The My model page anchors goal lines to the bookmaker's over/under price when one exists.</p></div>")
     v = versus(conn)
+    out += _sources_card(conn)
     if not v["n"]:
         return out + ("<div class='card'><p class='mut'>Tracking began on 11 December. Every game the app predicts is saved with the bookmaker's odds, and it is graded here once played "
                       "(press Refresh data after games finish). The first results arrive within a few days.</p></div>"
