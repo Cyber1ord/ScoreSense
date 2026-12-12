@@ -91,3 +91,12 @@ def test_the_real_slips_are_seeded_once(tmp_path):
     full = [t for t in mypicks.tickets(c)]
     assert len(full) >= 35
     c.close()
+
+
+def test_a_slip_line_may_carry_its_result_so_the_graded_leg_trains_the_model_at_once(conn):
+    text = ("A v B | Both teams to score | Yes | 1.40 | Won\nC v D | Win/Draw/Win | Away | 1.32 | 80% | Lost\nE v F | Over 1.5 | Over 1.5 | 1.30\n"
+            "G v H | Over 1.5 | Over 1.5 | 1.30 | Maybe\n")
+    added, bad = mypicks.add_slip(conn, "T9", "11/12", text)
+    assert added == 3 and len(bad) == 1
+    got = {r["home"]: (r["result"], r["model_p"]) for r in conn.execute("SELECT home, result, model_p FROM my_picks WHERE ticket='T9'")}
+    assert got["A"] == ("Won", None) and got["C"] == ("Lost", 0.8) and got["E"] == ("Pending", None)

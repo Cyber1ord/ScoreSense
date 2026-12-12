@@ -128,6 +128,9 @@ def match_facts(comp, sides, hg, ag):
            "c_h": _stat(sides["home"], "wonCorners"), "c_a": _stat(sides["away"], "wonCorners"),
            "f_h": _stat(sides["home"], "foulsCommitted"), "f_a": _stat(sides["away"], "foulsCommitted"),
            "yc_h": None, "yc_a": None, "rc_h": None, "rc_a": None, "hthg": None, "htag": None}
+    if (out["sot_h"] or 0) + (out["sot_a"] or 0) == 0:   # ESPN fills 0 for leagues it keeps no shot stats for: that is "unknown", not "no shots"
+        for k in ("shots_h", "shots_a", "sot_h", "sot_a", "c_h", "c_a", "f_h", "f_a"):
+            out[k] = None
     details = comp.get("details")
     if not details:
         return out

@@ -54,7 +54,7 @@ class DixonColes:
         th, ta = hg.astype(float), ag.astype(float)
         if sot_weight > 0 and "sot_h" in df and df["sot_h"].notna().any():
             sh, sa = df["sot_h"].to_numpy(dtype=float), df["sot_a"].to_numpy(dtype=float)
-            ok = ~(np.isnan(sh) | np.isnan(sa))
+            ok = ~(np.isnan(sh) | np.isnan(sa)) & (np.nan_to_num(sh) + np.nan_to_num(sa) > 0)   # 0 shots on target for both sides is a feed filling a blank, not a real game
             conv = (hg[ok].sum() + ag[ok].sum()) / max(sh[ok].sum() + sa[ok].sum(), 1.0)   # goals per shot on target
             th = np.where(ok, (1 - sot_weight) * hg + sot_weight * conv * np.nan_to_num(sh), th)
             ta = np.where(ok, (1 - sot_weight) * ag + sot_weight * conv * np.nan_to_num(sa), ta)

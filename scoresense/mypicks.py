@@ -106,24 +106,35 @@ def parse_lines(text):
 def add_slip(conn, ticket, placed, text, chance_fn=None):
     """Adds the legs. chance_fn(home, away, market, pick) gives the chance My model had for a leg, kept so the app can learn from the result.
     Returns (picks added, lines that could not be read)."""
-    legs, bad, given = [], [], []
-    for line in (text or "").splitlines():       # a line may end with the My model chance it was picked from: ... | 1.08 | 82%
+    legs, bad, given, results = [], [], [], []
+    for line in (text or "").splitlines():       # after the price a line may carry the My model chance it was picked from (82%) and/or the result (Won / Lost)
         parts = [p.strip() for p in line.split("|")]
-        chance = None
-        if len(parts) == 5 and re.fullmatch(r"\d{1,3}(?:[.,]\d+)?\s*%?", parts[4]):
-            v = float(parts[4].rstrip("% ").replace(",", ".")) / 100
-            chance = v if 0 < v < 1 else None
-            if chance is not None:
-                line = " | ".join(parts[:4])
+        chance, result = None, "Pending"
+        tail = parts[4:]
+        for extra in tail:
+            if re.fullmatch(r"\d{1,3}(?:[.,]\d+)?\s*%?", extra):
+                v = float(extra.rstrip("% ").replace(",", ".")) / 100
+                if not 0 < v < 1:           # 150% is not a chance: leave the line as it is so it is reported
+                    tail = None
+                    break
+                chance = v
+            elif extra.lower() in ("won", "lost"):
+                result = extra.capitalize()
+            else:
+                tail = None
+                break
+        if tail:
+            line = " | ".join(parts[:4])
         one, b = parse_lines(line)
         legs += one
         bad += b
         given += [chance] * len(one)
+        results += [result] * len(one)
     added = 0
-    for (home, away, market, pick, odds), chance in zip(legs, given):
+    for (home, away, market, pick, odds), chance, result in zip(legs, given, results):
         mp = chance if chance is not None else (chance_fn(home, away, market, pick) if chance_fn else None)
         cur = conn.execute("INSERT OR IGNORE INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES (?,?,?,?,?,?,?,?,?,?,0,?)",
-                           (ticket, placed, placed, home, away, market, pick, odds, "", "Pending", mp))
+                           (ticket, placed, placed, home, away, market, pick, odds, "", result, mp))
         added += cur.rowcount
     conn.commit()
     return added, bad

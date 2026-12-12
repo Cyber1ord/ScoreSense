@@ -93,6 +93,21 @@ _PRICE = re.compile(r"(?<![\d.,])(\d{1,3}[.,]\d{2})(?![\d])")
 _NOT_TEAMS = ("pick", "market", "outcome", "ft score", "game id", "ticket", "total")
 
 
+_USABLE = re.compile(r"(?i)(home or draw|draw or away|home or away|home|draw|away|yes|no|(?:over|under)\s*\d(?:\.\d)?)")
+
+
+def _clean_pick(t):
+    t = re.sub(r"[✓✔✗✘×]+", "", t or "").strip()
+    t = re.sub(r"(?i)^(over|under)\s*0?5$", r"\1 0.5", t)
+    t = re.sub(r"(?i)^(over|under)\s*15$", r"\1 1.5", t)
+    t = re.sub(r"(?i)^(over|under)\s*25$", r"\1 2.5", t)
+    return t
+
+
+def _norm_pick(t):
+    return re.sub(r"[^a-z0-9.]+", "", t.lower())
+
+
 def parse_ticket(text):
     """SportyBet's Ticket Details page: each leg is 'Home vs Away', then Pick ... @odds, Market ..., Outcome ...
     Works whether the reader gives 'Pick Home @1.03' on one line or the labels and values in separate blocks, and when it garbles the @ sign."""
@@ -113,25 +128,42 @@ def parse_ticket(text):
             odds = f"{odds[0]}.{odds[1:]}"
         before = at[:hit.start()]
         found = re.search(r"\bpick\b\s*(.*)$", before, re.I)
-        pick = re.sub(r"[@©®\s]+$", "", (found.group(1) if found else before)).strip()
+        pick = _clean_pick(re.sub(r"[@©®\s]+$", "", (found.group(1) if found else before)).strip())
         oline = next((l for l in ch if re.match(r"^\W{0,3}\s*outcome\b", l, re.I)), None)
-        outcome = re.sub(r"^\W{0,3}\s*outcome\s*", "", oline, flags=re.I).strip() if oline else ""
-        if outcome:                                   # the Outcome line repeats the pick and is usually cleaner
-            pick = outcome
-            pick = re.sub(r"(?i)^(over|under)\s*0?5$", r"\1 0.5", pick)
-            pick = re.sub(r"(?i)^(over|under)\s*15$", r"\1 1.5", pick)
+        outcome = _clean_pick(re.sub(r"^\W{0,3}\s*outcome\s*", "", oline, flags=re.I).strip()) if oline else ""
+        achieved = any(re.search(r"(?i)\b(1up|2up|earlygoals|early goals)\s+achieved", l) for l in ch)   # paid out early: a win whatever the final score
+        use_outcome = False
+        if not _USABLE.fullmatch(pick) and _USABLE.fullmatch(outcome):   # the Pick line was garbled: the Outcome line is the next best text
+            pick, use_outcome = outcome, True
         known = re.search(r"(?i)\b(home or draw|draw or away|home or away|home|draw|away)\b\s*$", pick)
         if known and re.match(r"^\W*\w{0,4}\W*\w{0,5}\s+(home|draw|away)", pick, re.I):
             pick = known.group(0).strip() if known.group(0).lower() in ("home", "draw", "away") else pick[known.start():]
+        result = ""
+        if achieved:
+            result = "Won"
+        elif outcome and not use_outcome and _USABLE.fullmatch(outcome) and _USABLE.fullmatch(pick):
+            result = "Won" if _norm_pick(outcome) == _norm_pick(pick) else "Lost"
         rest = [l for l in ch[ch.index(at) + 1:] if l.lower() not in _LABELS]
         mline = next((l for l in ch if re.match(r"^\W{0,3}\s*market\b", l, re.I)), None)
-        market = re.sub(r"^\W{0,3}\s*market\s*", "", mline, flags=re.I).strip() if mline and mline.lower() != "market" else (rest[0] if rest else "")
+        market = re.sub(r"^\W{0,3}\s*market\s*", "", mline, flags=re.I).strip() if mline and mline.lower() != "market" else ""
         home, away = teams.group(1).strip(), teams.group(2).strip()
-        mapped = _ticket_market(market, pick, pick) if market else None
+        candidates = ([market] if market else []) + [l for l in ch if l is not at and not re.match(r"^\W{0,3}\s*(?:pick|outcome|ft score|game id|market tracker)", l, re.I)
+                                                      and not re.search(r"(?i)achieved|enjoy", l)] + ([rest[0]] if rest else [])
+        mapped, market_used = None, market
+        for cand in candidates:                       # the phone reader sometimes drops the Market line or moves its value: try every other line
+            cand = re.sub(r"^\W{0,3}\s*market\s*", "", cand, flags=re.I).strip()
+            got = _ticket_market(cand, pick, pick) if cand else None
+            if got and got[0]:
+                mapped, market_used = got, cand
+                break
+        if mapped and mapped[0] in ("Team over 0.5", "Team over 1.5"):   # snap a garbled team name ("Elche CEF") to the real one
+            name = re.sub(r"\s+(O0\.5|Over 1\.5)$", "", mapped[1])
+            snapped = _fix_team(name, home) if _sim(name, home) >= _sim(name, away) else _fix_team(name, away)
+            mapped = (mapped[0], mapped[1].replace(name, snapped, 1))
         if not mapped or not mapped[0]:
-            bad.append(f"{home} v {away}: market '{market or '?'}' is one I cannot enter, type it yourself")
+            bad.append(f"{home} v {away}: market '{market_used or '?'}' is one I cannot enter, type it yourself")
             continue
-        out.append(f"{home} v {away} | {mapped[0]} | {mapped[1]} | {odds}")
+        out.append(f"{home} v {away} | {mapped[0]} | {mapped[1]} | {odds}" + (f" | {result}" if result else ""))
     # a "Market ..." line whose teams the reader garbled: say so instead of silently dropping the leg
     seen = sum(1 for l in lines if re.match(r"^\W{0,3}\s*market\b", l, re.I))
     if seen > len(out) + len(bad):

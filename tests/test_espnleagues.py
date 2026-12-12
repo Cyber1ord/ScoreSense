@@ -87,3 +87,12 @@ def test_cups_and_extra_leagues_are_listed_once_and_named():
     for slug in ("uefa.champions", "eng.fa", "caf.champions", "conmebol.libertadores", "ksa.1", "crc.1", "usa.usl.l1"):
         assert slug in LEAGUES and league_label("EX:" + slug) == LEAGUES[slug]
     assert all(" · " in name for name in LEAGUES.values())
+
+
+def test_zero_filled_shot_stats_are_dropped_as_unknown():
+    from scoresense.espnleagues import match_facts
+    side = lambda: {"team": {"id": "1"}, "statistics": [{"name": "totalShots", "displayValue": "0"}, {"name": "shotsOnTarget", "displayValue": "0"},
+                                                        {"name": "wonCorners", "displayValue": "0"}]}
+    sides = {"home": side(), "away": side()}
+    f = match_facts({}, sides, 2, 1)
+    assert f["sot_h"] is None and f["shots_a"] is None and f["c_h"] is None

@@ -81,3 +81,18 @@ def test_exact_gradient_matches_numeric_gradient():
     exact = captured["fun"](x)[1]
     numeric = approx_fprime(x, lambda v: captured["fun"](v)[0], 1e-6)
     assert np.allclose(exact, numeric, atol=1e-4, rtol=1e-4)
+
+
+def test_blank_shot_stats_filled_with_zeros_do_not_shrink_the_goals_the_model_expects():
+    import numpy as np, pandas as pd
+    rng = np.random.default_rng(3)
+    teams = [f"T{i}" for i in range(8)]
+    rows = []
+    for d in range(160):
+        h, a = rng.choice(8, 2, replace=False)
+        rows.append(dict(date=pd.Timestamp("2026-01-01") + pd.Timedelta(days=d), home=teams[h], away=teams[a],
+                         hg=int(rng.poisson(1.2)), ag=int(rng.poisson(0.9)), sot_h=0, sot_a=0))   # a feed that fills 0 for "unknown"
+    df = pd.DataFrame(rows)
+    m = DixonColes().fit(df, as_of=df["date"].max() + pd.Timedelta(days=1), half_life_days=240, ridge=3.0)
+    goals = DixonColes().fit(df.drop(columns=["sot_h", "sot_a"]), as_of=df["date"].max() + pd.Timedelta(days=1), half_life_days=240, ridge=3.0)
+    assert abs(m.base - goals.base) < 1e-6 and abs(m.home_adv - goals.home_adv) < 1e-6
