@@ -70,6 +70,7 @@ def fixture_rows(conn, today: str) -> list:
             cards = signals.cards_mean(logs, f["home"], f["away"], when)
             row["cards_mean"] = cards
         row["ai_scale"] = None
+        kh0, ka0 = kh, ka      # the expected-goals scales before the AI news touched them
         if ai_news:
             fh, fa = ainews.goal_factors(ai_news["home_n"], ai_news["away_n"])
             kh, ka = kh * fh, ka * fa
@@ -78,6 +79,10 @@ def fixture_rows(conn, today: str) -> list:
         grid = model.score_grid(f["home"], f["away"], scale_h=kh, scale_a=ka) if model else None
         mk = markets(grid) if model else None
         row["markets"] = mk
+        row["noai"] = None     # what the app model would have said without the AI news (only kept when the news changed the numbers)
+        if mk and row["ai_scale"]:
+            m0 = markets(model.score_grid(f["home"], f["away"], scale_h=kh0, scale_a=ka0))
+            row["noai"] = (m0["h"], m0["d"], m0["a"])
         row["elo"] = None
         if mk is None:
             if elo_state is None:
@@ -150,6 +155,7 @@ def fixture_rows(conn, today: str) -> list:
             _save_prediction_once(conn, row)
             feedback.save_market(conn, row)
             feedback.save_goals(conn, row, grid)
+            feedback.save_noai(conn, row)
         rows.append(row)
     conn.commit()
     return rows

@@ -1052,7 +1052,7 @@ def test_model_report_tabs_render_and_slips_compare_with_results(served):
     body = get(port, "/modelreport")[1]
     assert "Earlier offline test" in body                                   # no graded games yet: says so and shows the earlier test
     assert "Opening line or closing line?" in body and "Extra signals on top of the market" in body and "Where the market looked weakest" in body
-    assert "OFF: it has not yet beaten the market" in body
+    assert "OFF: it has not yet beaten the market" in body and "Is the AI news helping the app model?" in body and "No finished game yet" in body
     assert "/modelreport" in get(port, "/report")[1]
 
 
@@ -1136,3 +1136,21 @@ def test_browser_page_is_a_fallback_and_results_stay_reachable(served):
     st, body = get(port, "/browser")[:2]
     assert st == 200 and "Android app" in body and "Traceback" not in body
     assert get(port, "/results")[0] == 200 and "Settings" in get(port, "/results")[1]
+
+
+def test_settings_shows_the_version_and_it_matches_the_android_version_name(served):
+    import re
+    from pathlib import Path
+    from scoresense import version
+    _, port, _ = served
+    body = get(port, "/settings")[1]
+    assert f"ScoreSense {version.VERSION}" in body and "dev build" in body          # no BUILD file when running from source
+    gradle = (Path(__file__).resolve().parent.parent / "android" / "app" / "build.gradle").read_text()
+    assert re.search(r'versionName "' + re.escape(version.VERSION) + '"', gradle)     # the phone's app info and the Settings line must agree
+
+
+def test_version_label_uses_the_build_number_when_the_build_server_wrote_one(tmp_path, monkeypatch):
+    from scoresense import version
+    monkeypatch.setattr(version, "__file__", str(tmp_path / "version.py"))
+    (tmp_path / "BUILD").write_text("57\n")
+    assert version.label() == f"ScoreSense {version.VERSION} · build 57"

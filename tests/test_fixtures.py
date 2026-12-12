@@ -189,3 +189,55 @@ def test_thin_leagues_get_a_stronger_pull_towards_average_than_deep_ones():
     from scoresense.fixtures import ridge_for
     assert ridge_for(300) == 3.0 and ridge_for(999) == 3.0      # tuned on 2,382 real games from the extra leagues: log loss 1.0409 -> 1.0330
     assert ridge_for(1000) == 1e-3 and ridge_for(5000) == 1e-3  # leagues with years of results keep the setting tuned on them
+
+
+def test_ai_news_keeps_a_no_ai_line_beside_the_ai_line_only_for_games_it_changed(conn):
+    from scoresense import ainews
+    ainews.ensure(conn)
+    conn.execute("INSERT INTO ai_news VALUES (?,?,?,?,?,?,?,?,?)", ("2025-06-01", "Strong", "Weak", '["A","B"]', "[]", 2, 0, "two out", TODAY))
+    conn.commit()
+    rows = fixture_rows(conn, TODAY)
+    strong = next(r for r in rows if r["home"] == "Strong")
+    saved = conn.execute("SELECT * FROM pred_noai").fetchall()
+    assert len(saved) == 1 and saved[0]["home"] == "Strong"                    # the Madrid game, untouched by news, keeps nothing
+    s = saved[0]
+    assert s["ai_h"] == pytest.approx(strong["p_h"]) and s["no_h"] > s["ai_h"]     # without the news the home chance was higher
+    assert s["ai_h"] + s["ai_d"] + s["ai_a"] == pytest.approx(1.0) and s["no_h"] + s["no_d"] + s["no_a"] == pytest.approx(1.0)
+    fixture_rows(conn, TODAY)                                                  # a second look must not overwrite the first record
+    assert conn.execute("SELECT COUNT(*) FROM pred_noai").fetchone()[0] == 1
+
+
+def _noai_games(conn, n, ai_better):
+    """n finished games where the news changed the numbers: the app's line with AI is closer to (ai_better) or further from the real result."""
+    from scoresense import feedback
+    good, bad = (0.6, 0.25, 0.15), (0.4, 0.3, 0.3)
+    for i in range(n):
+        day = f"2024-01-{1 + i % 28:02d}"; home, away = f"H{i}", f"A{i}"
+        ai, no = (good, bad) if ai_better else (bad, good)
+        conn.execute("INSERT INTO pred_noai VALUES (?,?,?,?,?,?,?,?,?,?,?)", (day, home, away, *ai, *no, 0.95, 1.01))
+        conn.execute("INSERT INTO pred_market VALUES (?,?,?,?,?,?,?,?)", (day, home, away, 0.5, 0.27, 0.23, "low", 0))
+        conn.execute("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES (?,?,?,?,?,?,?)", (day, "E0", "2324", home, away, 2, 0))
+    conn.commit()
+
+
+def test_ai_effect_scores_with_ai_without_ai_and_market_on_the_same_games(conn):
+    from scoresense import feedback
+    assert feedback.ai_effect(conn)["n"] == 0
+    _noai_games(conn, 5, True)
+    e = feedback.ai_effect(conn)
+    assert e["n"] == 5 and e["n_mkt"] == 5
+    assert e["ai"] < e["no"] and e["d_ai_no"][0] < 0                             # home win happened: the higher home chance scored better
+    assert e["ai_hit"] == e["no_hit"] == 1.0 and e["mkt"] == pytest.approx(-__import__("math").log(0.5))
+
+
+def test_ai_card_waits_for_enough_games_and_then_says_helping_or_hurting(conn):
+    from scoresense import modelreport
+    assert "No finished game yet" in modelreport._ai_card(conn)
+    _noai_games(conn, 5, True)
+    assert "Too early" in modelreport._ai_card(conn)
+    conn.execute("DELETE FROM pred_noai"); conn.execute("DELETE FROM pred_market"); conn.execute("DELETE FROM matches WHERE season='2324'"); conn.commit()
+    _noai_games(conn, 140, True)
+    assert "HELPING" in modelreport._ai_card(conn)
+    conn.execute("DELETE FROM pred_noai"); conn.execute("DELETE FROM pred_market"); conn.execute("DELETE FROM matches WHERE season='2324'"); conn.commit()
+    _noai_games(conn, 140, False)
+    assert "HURTING" in modelreport._ai_card(conn)

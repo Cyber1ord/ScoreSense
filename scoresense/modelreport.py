@@ -123,6 +123,37 @@ WEAK_OFFLINE = [("Paraguay Primera", 89, -0.0146, 0.0506), ("Ecuador Serie A", 1
                 ("Argentina Primera Nacional", 486, -0.0009, 0.0200), ("Colombia Primera A", 173, -0.0003, 0.0365)]
 
 
+AI_MIN = 100      # flagged games needed before the card gives a verdict
+
+
+def _ai_card(conn):
+    """Does the AI news make the app model better than it was without it, and than the market? Only games where the news changed the numbers count."""
+    e = feedback.ai_effect(conn)
+    head = "<div class='card'><h3>Is the AI news helping the app model?</h3>"
+    if not e["n"]:
+        return head + ("<p class='mut'>No finished game yet where the AI news changed the app model's numbers. For each such game the app now keeps two lines "
+                       "(with the AI news and without it) and the market's line, so this card can compare them. It needs a Gemini key and the AI news source turned on.</p></div>")
+    m, ci = e["d_ai_no"]
+    rows = [("App model with AI news", e["ai"], e["ai_hit"]), ("App model without AI news", e["no"], e["no_hit"])]
+    if e["n_mkt"]:
+        rows.append((f"Market (on the {e['n_mkt']} games that have a price)", e["mkt"], e["mkt_hit"]))
+    trs = "".join(f"<tr><td style='text-align:left'>{n}</td><td>{l:.4f}</td><td>{h * 100:.1f}%</td></tr>" for n, l, h in rows)
+    if e["n"] < AI_MIN:
+        verdict = f"Too early: {e['n']} finished games so far, a verdict needs {AI_MIN}."
+    elif m + ci < 0:
+        verdict = "The AI news is HELPING the app model: it scores better with it than without it."
+    elif m - ci > 0:
+        verdict = "The AI news is HURTING the app model: it scores worse with it. Consider the Settings mode that ignores it."
+    else:
+        verdict = "No clear effect yet: with and without the AI news are too close to tell apart."
+    line = f"<p class='mut'>With AI minus without AI: <b>{m:+.4f}</b> ±{ci:.4f} log-loss (negative = the AI helped). "
+    if e["n_mkt"]:
+        m2, c2 = e["d_ai_mkt"]
+        line += f"With AI minus market: <b>{m2:+.4f}</b> ±{c2:.4f} (negative = the app beat the market on these games)."
+    return (head + f"<p><b>{verdict}</b></p><table class='pt'><tr><th style='text-align:left'>{e['n']} finished games the news changed</th><th>Log-loss</th><th>Right</th></tr>"
+            + trs + "</table>" + line + "</p></div>")
+
+
 def _edge_cards(conn, v, league_name):
     """Extra signals, line movement and where the market is weakest. Each says plainly whether it has earned a say."""
     from scoresense import extlines, residual
@@ -154,6 +185,7 @@ def _edge_cards(conn, v, league_name):
                f"<p class='mut'>Needs about 400 finished games with bookmaker prices before the test can run ({ev.get('games', 0)} so far).</p>")
             + f"<p class='mut'>AI news check: {ai_all} games read, {ai_n} finished and graded (it joins the test after {residual.MIN_FEAT} graded games). "
             "Meanwhile it shows on the game card and feeds the risk rating.</p></div>")
+    out += _ai_card(conn)
     rows = sorted([r for r in v["leagues"] if r["n"] >= 30], key=lambda r: r["app"] - r["mkt"])[:5]
     if rows:
         trs = "".join(f"<tr><td style='text-align:left'>{escape(league_name(r['league']))}</td><td>{r['n']}</td><td>{r['app'] - r['mkt']:+.3f}</td></tr>" for r in rows)

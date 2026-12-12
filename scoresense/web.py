@@ -12,7 +12,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, sort_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
+from scoresense import version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -993,6 +993,7 @@ class App:
         def group(title, note, inner, open_=False):
             return f"<details class='cg'{' open' if open_ else ''}><summary><b>{title}</b> <span class='mut'>· {note}</span></summary>{inner}</details>"
         return ("<h1><i>Settings</i></h1><p class='sub'>Tap a group to open it. Nothing is downloaded until you press Refresh data.</p>"
+                f"<p class='mut' id='ver'>{escape(version.label())}</p>"
                 + group("Menu and refresh", "other pages, refresh buttons", f"{menu}{every}", True)
                 + group("My model prediction mode", "own, balanced or market-led", modecard)
                 + group("Slip screenshot readers", "phone, Gemini, Claude", f"{readercard}{geminicard}{claudecard}")
