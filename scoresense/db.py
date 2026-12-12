@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS predictions (
     made_at TEXT, fixture_date TEXT, league TEXT, home TEXT, away TEXT,
     p_h REAL, p_d REAL, p_a REAL, model_version TEXT
 );
+-- Lookups made once per upcoming game (league history, each team's last game, the saved prediction): without these each one reads the whole table.
+CREATE INDEX IF NOT EXISTS matches_league_date ON matches (league, date);
+CREATE INDEX IF NOT EXISTS matches_home_date ON matches (home, date);
+CREATE INDEX IF NOT EXISTS matches_away_date ON matches (away, date);
+CREATE INDEX IF NOT EXISTS predictions_game ON predictions (fixture_date, home, away);
 """
 
 

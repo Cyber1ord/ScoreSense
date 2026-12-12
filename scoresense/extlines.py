@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS line_hist (
     source TEXT, date TEXT, home TEXT, away TEXT, p_h REAL, p_d REAL, p_a REAL, fetched TEXT
 );
 CREATE INDEX IF NOT EXISTS line_hist_ix ON line_hist (source, date, home, away);
+CREATE INDEX IF NOT EXISTS line_hist_game ON line_hist (date, home, away);
 """
 SPLIT = 0.08           # sources are "split" on a game when their chances for the favourite are this far apart
 MIN_GAMES = 150        # a source must have this many finished, graded games before it counts

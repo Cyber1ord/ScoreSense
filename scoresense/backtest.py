@@ -46,6 +46,29 @@ def shin(odds_h: float, odds_d: float, odds_a: float) -> tuple:
     return float(h), float(d), float(a)
 
 
+def shin_many(odds, iters=60):
+    """shin() for many games at once, as a list of (h, d, a) tuples. The same answer (to ~1e-12) without a separate root-find per game:
+    the sum of the chances falls as z grows, so halving the bracket [0, 0.4] sixty times pins z down for every game together."""
+    q = 1.0 / np.asarray(odds, dtype=float).reshape(-1, 3)
+    if not len(q):
+        return []
+    total = q.sum(1, keepdims=True)
+    margin = total[:, 0] > 1.0
+
+    def chances(z):
+        return (np.sqrt(z * z + 4 * (1 - z) * q * q / total) - z) / (2 * (1 - z))
+
+    lo, hi = np.zeros((len(q), 1)), np.full((len(q), 1), 0.4)
+    for _ in range(iters):
+        mid = (lo + hi) / 2
+        over = chances(mid).sum(1, keepdims=True) > 1.0     # chances still add to more than 1: z must be larger
+        lo, hi = np.where(over, mid, lo), np.where(over, hi, mid)
+    p = chances((lo + hi) / 2)
+    p = np.where(margin[:, None], p, q)          # no margin to remove: plain scaling, as in shin()
+    p = p / p.sum(1, keepdims=True)
+    return [tuple(float(v) for v in row) for row in p]
+
+
 def rps(p: np.ndarray, outcome_index: np.ndarray) -> np.ndarray:
     """Ranked probability score per match (lower is better). A near miss (home vs draw) costs less than a far one.
 

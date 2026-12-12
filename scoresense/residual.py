@@ -7,7 +7,7 @@ import math
 import numpy as np
 from scipy.optimize import minimize
 
-from scoresense.backtest import shin
+from scoresense.backtest import shin_many
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sig_log (day TEXT, home TEXT, away TEXT, feat TEXT, value REAL, UNIQUE(day, home, away, feat));
@@ -60,9 +60,10 @@ def dataset(conn):
     for r in conn.execute("SELECT day, home, away, feat, value FROM sig_log"):
         log.setdefault((r[0], r[1], r[2]), {})[r[3]] = r[4]
     out = []
-    for r in conn.execute("SELECT date, home, away, hg, ag, odds_h, odds_d, odds_a FROM matches WHERE hg IS NOT NULL AND odds_h IS NOT NULL "
-                          "AND odds_d IS NOT NULL AND odds_a IS NOT NULL ORDER BY date"):
-        k = shin(r["odds_h"], r["odds_d"], r["odds_a"])
+    games = conn.execute("SELECT date, home, away, hg, ag, odds_h, odds_d, odds_a FROM matches WHERE hg IS NOT NULL AND odds_h IS NOT NULL "
+                         "AND odds_d IS NOT NULL AND odds_a IS NOT NULL ORDER BY date").fetchall()
+    probs = shin_many([(r["odds_h"], r["odds_d"], r["odds_a"]) for r in games])   # all games at once: one root-find per game was the slow part
+    for r, k in zip(games, probs):
         res = 0 if r["hg"] > r["ag"] else 1 if r["hg"] == r["ag"] else 2
         out.append((r["date"], k, res, feats(rest.get((r["home"], r["date"])), rest.get((r["away"], r["date"]))), log.get((r["date"], r["home"], r["away"]), {})))
     return out
@@ -146,9 +147,10 @@ def state(conn):
         return ({"n": 0, "gain": 0.0, "ci": 0.0, "live": False, "features": list(BASE), "games": 0}, None, None)
 
 
-def adjust(conn, k, rh, ra, extra=None):
-    """The market chances (h, d, a) after the correction, or unchanged while it has not proven itself."""
-    ev, W, mk = state(conn)
+def adjust(conn, k, rh, ra, extra=None, st=None):
+    """The market chances (h, d, a) after the correction, or unchanged while it has not proven itself.
+    st: a state(conn) already fetched (fixture_rows asks once for all its games instead of once per game)."""
+    ev, W, mk = st if st is not None else state(conn)
     if not ev["live"] or W is None or not k or k[0] is None:
         return tuple(k) if k else k
     x = np.array(feats(rh, ra) + [(extra or {}).get(f, 0.0) for f in ev["features"][len(BASE):]])

@@ -6,11 +6,11 @@ import time
 from datetime import date, datetime, timedelta
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, quote, urlencode, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
-from scoresense.fixtures import fixture_rows, sort_rows
+from scoresense.fixtures import fixture_rows
 from scoresense.loader import LEAGUE_NAMES, refresh
 from scoresense import version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
@@ -18,10 +18,6 @@ from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_s
 
 LEAGUES = LEAGUE_NAMES
 DISCLAIMER = "Predictions are statistical estimates, never guarantees. Adults 18+. Please gamble responsibly."
-COLS = [("1", "h"), ("X", "d"), ("2", "a"), ("1X", "dc_1x"), ("12", "dc_12"), ("X2", "dc_x2"),
-        ("DNB 1", "dnb_h"), ("DNB 2", "dnb_a"), ("O2.5", "over25"), ("BTTS", "btts")]
-SORTS = {"time": "Kick-off time", "top": "Top pick chance", "gap": "Top pick vs market", "h": "Home win",
-         "d": "Draw", "a": "Away win", "over25": "Over 2.5 goals", "btts": "Both teams score"}
 MAX_DAY_TABS = 400
 
 
@@ -207,38 +203,8 @@ def tag(pos, rest):
     return escape(" · ".join(bits))
 
 
-def gap_text(gap):
-    if gap is None:
-        return '<span class="mut">no market odds</span>'
-    return f'<span class="{"pos" if gap >= 0 else "neg"}">{gap:+.0f} pts vs market</span>'
-
-
 def chips(form):
     return "".join(f'<span class="chip {escape(c)}">{escape(c)}</span>' for c in form) or '<span class="mut">no games</span>'
-
-
-def match_card(r):
-    warn = " ⚠" if r["unseen"] else ""
-    mk = r["markets"]
-    j = agree.football(r)
-    head = (f"<div class='top'><span>{escape(league_name(r['league']))}{ag_badge(j)}</span>"
-            f"<span>{escape(r['date'])} · {escape(r['time'] or '')}</span></div>"
-            f"<div class='teams'><b>{escape(r['home'])}</b>{warn} <span>{tag(r['pos_h'], r['rest_h'])}</span><br>"
-            f"<b>{escape(r['away'])}</b> <span>{tag(r['pos_a'], r['rest_a'])}</span></div>")
-    if mk is None:
-        return f"<div class='match'{ag_attrs(j)}>{head}<p class='mut'>No model data yet. Press Refresh data.</p></div>"
-    best = r["top"]
-    odds = r.get("odds")
-    line = {k: r[f"m_{k}"] for k in "hda"} if odds and r.get("m_h") is not None else mk      # the bar shows the market when there are odds
-    bar = "".join(f"<div class='{k}' style='width:{line[k] * 100:.0f}%'>{pct(line[k])}</div>" for k in "hda")
-    if odds and r.get("m_h") is not None:
-        pick = (f"<div>Market pick: <b>{PICK_NAME[best]}</b> {pct(line[best])} · odds {odds[best]:.2f} · "
-                f"<span class='mut'>APP gives {pct(mk[best])}</span></div>")
-    else:
-        pick = f"<div>Model pick: <b>{PICK_NAME[best]}</b> {pct(mk[best])} · {gap_text(r['gap_top'])}</div>"
-    more = "".join(f"<div class='{'top' if key == best else ''}'>{label}<b>{pct(mk[key])}</b></div>" for label, key in COLS)
-    return (f"<div class='match'{ag_attrs(j)}>{head}<div class='bar'>{bar}</div><div class='mut'>1 home · X draw · 2 away</div>{pick}"
-            f"<details><summary>More markets</summary><div class='mk'>{more}</div></details></div>")
 
 
 def mchances(r):
@@ -361,10 +327,6 @@ def profile_html(p):
                   for g in p["next"]) or "<p class='mut'>No upcoming games in the data we hold. Injuries, lineups and news arrive in a later step.</p>"
     return (f"<div class='cards'>{kp}</div><div class='card'><p>Last 5: {chips(p['form'])}</p><table class='sp'><tr><th></th><th>W</th>"
             f"<th>D</th><th>L</th><th>Goals for</th><th>Goals against</th></tr>{split}</table><p><b>Next games</b></p>{nxt}</div>")
-
-
-def stat(k, v, note="", y=True):
-    return f"<div class='card'><div class='k'>{k}</div><div class='v{' y' if y else ''}'>{v}</div><div class='mut'>{note}</div></div>"
 
 
 def period_chips(code, custom, name="when"):
@@ -625,27 +587,6 @@ class App:
 
     def _phome(self, c, rows, day, q):
         return self._pmymodel(c, rows, day, q)
-
-    def _phome_old(self, c, rows, day, q):
-        week_end = (date.fromisoformat(day) + timedelta(days=7)).isoformat()
-        priced = [r for r in rows if r["markets"] and r["odds"] and not r["unseen"]]
-        status = "".join(
-            f"<div class='pick'><span>{escape(LEAGUES.get(l, l))}</span><span class='mut'>{n} past matches · to {escape(last)}</span></div>"
-            for l, n, last in c.execute("SELECT league, COUNT(*), MAX(date) FROM matches GROUP BY league ORDER BY league")
-        ) or "<p class='mut'>No past matches yet. Press Refresh data (needs internet).</p>"
-        up = "".join(match_card(r) for r in rows[:5]) or "<div class='msg'>No upcoming fixtures yet. Press Refresh data, then check <a href='/settings'>Settings</a> to see what each data source found.</div>"
-        return (f"<h1>Hello. <i>Matchday</i></h1><p class='sub'>Your fixtures and predictions at a glance.</p><div class='cards'>"
-                + stat("Fixtures today", sum(r["date"] == day for r in rows), "From downloaded data")
-                + stat("Next 7 days", sum(r["date"] <= week_end for r in rows), "Matches coming up")
-                + stat("With real odds", len(priced), "Usable in a slip")
-                + stat("Live now", 0, "Live mode comes later", False) + "</div>"
-                "<div class='two'><div class='card'><h3>Quick slip</h3><p class='mut'>Pick the odds you want; the rest is in Build a slip.</p>"
-                "<form method='get' action='/slip'><input type='hidden' name='run' value='1'><div class='row'>"
-                "<div><label class='f'>Target odds</label><input name='target' value='5' size='6'></div>"
-                "<div><label class='f'>Style</label><select name='risk'><option>safe</option><option selected>balanced</option>"
-                "<option>adventurous</option></select></div><button class='go'>Build</button></div></form></div>"
-                f"<div class='card'><h3>Data</h3><p class='mut'>What the model learned from.</p>{status}</div></div>"
-                f"<h2>Upcoming fixtures <a href='/fixtures' style='font-size:14px'>All fixtures</a></h2>{up}")
 
     def _pfixtures(self, c, rows, day, q, home="/fixtures"):
         dates = sorted({r["date"] for r in rows})[:MAX_DAY_TABS]   # the tab strip scrolls sideways

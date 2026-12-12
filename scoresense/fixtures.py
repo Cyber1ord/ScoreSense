@@ -29,13 +29,14 @@ def fixture_rows(conn, today: str) -> list:
     fixtures = conn.execute("SELECT * FROM fixtures WHERE date >= ? ORDER BY date, time, league", (today,)).fetchall()
     models = {}
     hl = feedback.half_life(conn)
+    histories = {}
     for league in {f["league"] for f in fixtures}:
-        history = _history(conn, league, today)
+        history = histories[league] = _history(conn, league, today)
         models[league] = DixonColes().fit(history, as_of=pd.Timestamp(today), half_life_days=hl, ridge=ridge_for(len(history))) if len(history) else None
 
     recent = {}
     for league in models:
-        h = _history(conn, league, today)
+        h = histories[league]
         cut = pd.Timestamp(today) - pd.Timedelta(days=365)
         h = h[h["date"] >= cut]
         recent[league] = pd.concat([h["home"], h["away"]]).value_counts().to_dict()
@@ -51,6 +52,7 @@ def fixture_rows(conn, today: str) -> list:
     elo_state = None   # club Elo ratings, built only if a game has no model (European cup nights)
     mode = _my_mode(conn)
     w_mkt = MODE_W[mode]
+    res_state = residual.state(conn)        # once for all games (each call counts the whole results table)
     if w_mkt is None:                       # learned blend: the weights are whatever the results have supported
         w_mkt = 1.0 - stack.model_weight(conn)[0]
     for f in fixtures:
@@ -121,7 +123,7 @@ def fixture_rows(conn, today: str) -> list:
         row["lines"] = extlines.disagreement(conn, f["date"], f["home"], f["away"], main_line)
         row["split"] = bool(row["lines"] and row["lines"]["split"])
         row["move"] = extlines.movement(conn, f["date"], f["home"], f["away"])
-        row["ai"] = ainews.for_game(conn, f["date"], f["home"], f["away"])
+        row["ai"] = ai_news
         extra = {}
         if f["league"] == "E0":
             extra["fpl_diff"] = fplmod.missing_points(conn, f["away"]) - fplmod.missing_points(conn, f["home"])
@@ -130,7 +132,7 @@ def fixture_rows(conn, today: str) -> list:
         if row["ai"]:
             extra["ai_diff"] = row["ai"]["away_n"] - row["ai"]["home_n"]
         # the correction (rest days, absentees, AI news) reaches the percentages only once its own walk-forward test has beaten the market
-        base_mkt = residual.adjust(conn, (row["m_h"], row["m_d"], row["m_a"]), row["rest_h"], row["rest_a"], extra) if has_mkt and row["m_h"] is not None else None
+        base_mkt = residual.adjust(conn, (row["m_h"], row["m_d"], row["m_a"]), row["rest_h"], row["rest_a"], extra, st=res_state) if has_mkt and row["m_h"] is not None else None
         # My model's own view: with a score grid it uses the app's model (plus the AI news) and, in "own" mode, ignores the price; no grid -> the price is all there is
         w_row = w_mkt if grid is not None else 1.0
         ou = conn.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
