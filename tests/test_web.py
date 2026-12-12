@@ -1061,7 +1061,7 @@ def test_model_report_slips_tab_shows_won_vs_expected(tmp_path):
     c.execute("DELETE FROM my_picks")
     for i, res in enumerate(["Won", "Won", "Lost"]):
         c.execute("INSERT INTO my_picks (ticket, placed, kick, home, away, market, pick, odds, result, model_p) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                  ("T1", "2026-12-01", "2026-12-02", f"H{i}", f"A{i}", "1X2", "Home", 1.5, res, 0.7))
+                  ("T1", "2026-12-01", "2026-12-02", f"H{i}", f"A{i}", "Win with 1UP", "Home", 1.5, res, 0.7))
     c.commit()
     s = modelreport.slips(c)
     assert s["n"] == 3 and abs(s["won"] - 2 / 3) < 1e-9 and abs(s["exp"] - 0.7) < 1e-9
