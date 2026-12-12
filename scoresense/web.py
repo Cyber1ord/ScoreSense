@@ -89,11 +89,11 @@ SOURCE_NAME = SOURCES
 NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/top", "Top picks", None), ("/tables", "Tables", None), ("/team", "Team profile", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
-       ("/report", "Report", "App"), ("/modelreport", "Model report", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
+       ("/report", "Report", "App"), ("/modelreport", "Model report", None), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
 # Phone bottom bar: five big targets. Everything else is under More (linked from My model and Settings).
 TABS = [("/", "🎯", "My model", ("/", "/mymodel")), ("/fixtures", "⚽", "Football", ("/fixtures", "/top", "/tables", "/team")),
-        ("/basketball", "🏀", "Basketball", ("/basketball",)), ("/results", "📊", "Results", ("/results",)),
-        ("/settings", "⚙", "Settings", ("/settings", "/more", "/how", "/live", "/report", "/modelreport", "/mypicks", "/slip"))]
+        ("/basketball", "🏀", "Basketball", ("/basketball",)), ("/browser", "🌐", "Browser", ("/browser",)),
+        ("/settings", "⚙", "Settings", ("/settings", "/more", "/how", "/live", "/results", "/report", "/modelreport", "/mypicks", "/slip"))]
 
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -531,7 +531,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile",
-                 "/live": "Live matches", "/more": "More", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/report": "Report", "/modelreport": "Model report", "/mypicks": "My picks"}
+                 "/live": "Live matches", "/more": "More", "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/report": "Report", "/modelreport": "Model report", "/mypicks": "My picks"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -1599,7 +1599,7 @@ class App:
     def _pmore(self, c, rows, day, q):
         """The rest of the menu, grouped, for the phone."""
         info = {"/top": "Clearest favourites of the next 3 days", "/tables": "League tables", "/team": "Form and numbers for one team",
-                "/modelreport": "My model vs Market, and your slips vs what the app expected", "/mypicks": "Your own slips: what really wins, and a ticket's real chance", "/how": "How the App and Market lines are made", "/settings": "Sources, odds key, team names, theme"}
+                "/modelreport": "My model vs Market, and your slips vs what the app expected", "/browser": "A web browser inside the app, beside your model", "/mypicks": "Your own slips: what really wins, and a ticket's real chance", "/how": "How the App and Market lines are made", "/settings": "Sources, odds key, team names, theme"}
         out = "<h1><i>More</i></h1>"
         group, cards = None, ""
         for path, name, g in NAV + [("", "", "END")]:
@@ -1622,6 +1622,11 @@ class App:
                 if table else "<div class='msg'>No table yet. Press Refresh data first.</div>")
         return ("<h1><i>Tables</i></h1><form class='row' method='get'>"
                 f"<select name='league' onchange='this.form.submit()'>{opts}</select></form>" + grid)
+
+    def _pbrowser(self, c, rows, day, q):
+        """The browser itself is part of the Android app (a second web view beside this one). This page only appears when the app could not open it."""
+        return ("<h1><i>Browser</i></h1><div class='card'><p>The in-app browser opens as a pane beside your pages in the Android app. Tap <b>Browser</b> in the bottom bar there.</p>"
+                "<p class='mut'>If you are seeing this page in the app, close and reopen ScoreSense so the new version loads. In a normal web browser there is nothing to open here.</p></div>")
 
     def _pmodelreport(self, c, rows, day, q):
         tab = q.get("tab", ["vs"])[0]

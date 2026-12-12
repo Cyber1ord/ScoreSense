@@ -1,7 +1,18 @@
 package com.scoresense.app
 
 import android.annotation.SuppressLint
+import android.content.res.Configuration
 import android.graphics.Color
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.os.Bundle
 import android.os.Handler
 import android.graphics.BitmapFactory
@@ -25,6 +36,18 @@ import com.chaquo.python.android.AndroidPlatform
 
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
+    // In-app browser: a second web view beside the app's own pages (stacked in portrait, side by side in landscape), or full screen.
+    private lateinit var root: LinearLayout
+    private lateinit var bpane: LinearLayout
+    private lateinit var bweb: WebView
+    private lateinit var divider: LinearLayout
+    private lateinit var addr: EditText
+    private lateinit var fullBar: LinearLayout
+    private var appPort = 0
+    private var browserOpen = false
+    private var browserFull = false
+    private var appShare = 0.5f          // share of the screen the app's own pages keep in split view
+    private var browserStarted = false
     private var leaving = false
     private var historyCleared = false
     private val startedAt = System.currentTimeMillis()
@@ -53,9 +76,164 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun landscape(): Boolean = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    private fun label(text: String, onTap: () -> Unit): TextView = TextView(this).apply {
+        this.text = text
+        setTextColor(Color.parseColor("#eeeeee"))
+        textSize = 12f
+        gravity = Gravity.CENTER
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        setOnClickListener { onTap() }
+    }
+
+    /** Typed address or search words -> a page address. */
+    private fun toUrl(raw: String): String {
+        val t = raw.trim()
+        if (t.isEmpty()) return "https://www.google.com"
+        if (t.startsWith("http://") || t.startsWith("https://")) return t
+        val looksLikeSite = !t.contains(" ") && t.contains(".")
+        return if (looksLikeSite) "https://$t" else "https://www.google.com/search?q=" + Uri.encode(t)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildBrowser() {
+        bweb = WebView(this)
+        bweb.setBackgroundColor(Color.WHITE)
+        bweb.settings.javaScriptEnabled = true
+        bweb.settings.domStorageEnabled = true
+        bweb.settings.allowFileAccess = false            // the browser may open websites only, never files on the phone
+        bweb.settings.setSupportZoom(true)
+        bweb.settings.builtInZoomControls = true
+        bweb.settings.displayZoomControls = false
+        bweb.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                val u = request?.url?.toString() ?: return false
+                return !(u.startsWith("http://") || u.startsWith("https://"))      // anything but a web address (app links, file:) is refused
+            }
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                if (url != null && !addr.hasFocus()) addr.setText(url)
+            }
+        }
+        bweb.webChromeClient = WebChromeClient()
+        val back = label("‹") { if (bweb.canGoBack()) bweb.goBack() }
+        val fwd = label("›") { if (bweb.canGoForward()) bweb.goForward() }
+        val reload = label("⟳") { bweb.reload() }
+        addr = EditText(this).apply {
+            setSingleLine(true)
+            setTextColor(Color.parseColor("#dddddd"))
+            setHintTextColor(Color.parseColor("#888888"))
+            hint = "Search or type a web address"
+            textSize = 13f
+            setBackgroundColor(Color.parseColor("#101010"))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            imeOptions = EditorInfo.IME_ACTION_GO
+            setOnEditorActionListener { v, actionId, event ->
+                if (actionId == EditorInfo.IME_ACTION_GO || (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER)) {
+                    bweb.loadUrl(toUrl(v.text.toString()))
+                    v.clearFocus()
+                    (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
+                    true
+                } else false
+            }
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#1c1c1c"))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            addView(back); addView(fwd)
+            addView(addr, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(reload)
+        }
+        bpane = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(bweb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        // the strip between the two panes: drag the grip to resize, or tap Full / Close
+        val grip = View(this).apply { setBackgroundColor(Color.parseColor("#555555")) }
+        divider = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#101010"))
+            visibility = View.GONE
+        }
+        fullBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor("#1c1c1c"))
+            visibility = View.GONE
+            for ((name, path) in listOf("🎯 My model" to "/", "⚽ Football" to "/fixtures", "🏀 Basketball" to "/basketball", "⚙ Settings" to "/settings")) {
+                addView(label(name) { browserFull = false; applyLayout(); web.loadUrl("http://127.0.0.1:$appPort$path") }, LinearLayout.LayoutParams(0, dp(48), 1f))
+            }
+            addView(label("⧉ Split") { browserFull = false; applyLayout() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        divider.addView(label("⛶ Full") { browserFull = true; applyLayout() })
+        divider.addView(grip, LinearLayout.LayoutParams(dp(44), dp(4)).apply { setMargins(dp(14), 0, dp(14), 0) })
+        divider.addView(label("✕ Close") { closeBrowser() })
+        divider.setOnTouchListener { v, e ->
+            if (e.action == MotionEvent.ACTION_MOVE || e.action == MotionEvent.ACTION_DOWN) {
+                val loc = IntArray(2); root.getLocationOnScreen(loc)
+                val frac = if (landscape()) (e.rawX - loc[0]) / root.width else (e.rawY - loc[1]) / root.height
+                appShare = frac.coerceIn(0.2f, 0.8f)
+                applyLayout()
+            }
+            true
+        }
+    }
+
+    /** Sizes the panes for the current state: app only, split (stacked or side by side), or browser full screen. */
+    private fun applyLayout() {
+        val land = landscape()
+        root.orientation = if (land) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        fun lp(weight: Float) = if (land) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight)
+                                else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, weight)
+        if (!browserOpen) {
+            bpane.visibility = View.GONE; divider.visibility = View.GONE; fullBar.visibility = View.GONE
+            web.visibility = View.VISIBLE
+            web.layoutParams = lp(1f)
+        } else if (browserFull) {
+            web.visibility = View.GONE; divider.visibility = View.GONE
+            bpane.visibility = View.VISIBLE; fullBar.visibility = View.VISIBLE
+            bpane.layoutParams = lp(1f)
+            fullBar.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48))
+        } else {
+            fullBar.visibility = View.GONE
+            web.visibility = View.VISIBLE; bpane.visibility = View.VISIBLE; divider.visibility = View.VISIBLE
+            web.layoutParams = lp(appShare)
+            bpane.layoutParams = lp(1f - appShare)
+            divider.layoutParams = if (land) LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.MATCH_PARENT) else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34))
+        }
+        root.requestLayout()
+    }
+
+    private fun openBrowser() {
+        browserOpen = true
+        browserFull = false
+        applyLayout()
+        if (!browserStarted) {
+            browserStarted = true
+            bweb.loadUrl("https://www.google.com")
+        }
+    }
+
+    private fun closeBrowser() {
+        browserOpen = false
+        browserFull = false
+        applyLayout()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::root.isInitialized) applyLayout()
+    }
+
     private fun leave() {   // closing screen, then close
         if (leaving) return
         leaving = true
+        browserOpen = false; browserFull = false; applyLayout()
         web.loadUrl("file:///android_asset/goodbye.html")
         Handler(Looper.getMainLooper()).postDelayed({ finish() }, 1800)
     }
@@ -67,6 +245,14 @@ class MainActivity : ComponentActivity() {
         web.setBackgroundColor(Color.parseColor("#1c1c1c"))
         web.settings.javaScriptEnabled = true
         web.webViewClient = object : WebViewClient() {   // keeps every link and redirect inside the app
+            override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                val u = request?.url
+                if (u != null && u.host == "127.0.0.1" && u.path == "/browser") {     // the bottom bar's Browser tab opens the native browser pane
+                    runOnUiThread { openBrowser() }
+                    return true
+                }
+                return false
+            }
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (!historyCleared && url != null && url.startsWith("http://127.0.0.1")) {
                     historyCleared = true
@@ -85,11 +271,22 @@ class MainActivity : ComponentActivity() {
             }
         }
         web.loadUrl("file:///android_asset/splash.html")   // startup screen
-        setContentView(web)
+        buildBrowser()
+        root = LinearLayout(this)
+        root.setBackgroundColor(Color.parseColor("#1c1c1c"))
+        root.addView(web)
+        root.addView(divider)
+        root.addView(bpane)
+        root.addView(fullBar)
+        setContentView(root)
+        applyLayout()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (leaving) return
-                if (web.canGoBack()) web.goBack() else leave()
+                if (browserOpen && bpane.visibility == View.VISIBLE && bweb.canGoBack()) bweb.goBack()
+                else if (!browserFull && web.canGoBack()) web.goBack()
+                else if (browserOpen) closeBrowser()
+                else leave()
             }
         })
         Thread {
@@ -97,6 +294,7 @@ class MainActivity : ComponentActivity() {
             val port = Python.getInstance().getModule("android_entry").callAttr("start", filesDir.absolutePath).toInt()
             val wait = 2200 - (System.currentTimeMillis() - startedAt)   // show the startup screen for at least 2 seconds
             if (wait > 0) Thread.sleep(wait)
+            appPort = port
             runOnUiThread { web.loadUrl("http://127.0.0.1:$port/") }
         }.start()
     }

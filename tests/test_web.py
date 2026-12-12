@@ -92,12 +92,12 @@ def test_home_is_my_model_and_the_football_list_moved_to_fixtures(served):
     assert "viewport" in body and "streamlit" not in body.lower() and "Predictions are statistical estimates" in body
 
 
-def test_bottom_tabs_are_my_model_football_basketball_results_settings(served):
+def test_bottom_tabs_are_my_model_football_basketball_browser_settings(served):
     _, port, _ = served
     body = get(port, "/")[1]
     tabs = body[body.index("<nav class='tabs'>"):body.index("</nav>", body.index("<nav class='tabs'>"))]
     labels = re.findall(r"</span>([^<]+)</a>", tabs)
-    assert labels == ["My model", "Football", "Basketball", "Results", "Settings"]
+    assert labels == ["My model", "Football", "Basketball", "Browser", "Settings"]
     assert "href='/' " in tabs or "href='/'>" in tabs
     assert "Slip<" not in tabs and "More<" not in tabs
     assert "class='tab on'" in tabs.split("Football")[0]        # My model is the active tab on the home page
@@ -1129,3 +1129,10 @@ def test_agreement_ignores_goal_market_keys_in_the_model_dict():
     r = {"m_h": .5, "m_d": .3, "m_a": .2, "markets": {"h": .5, "d": .3, "a": .2, "dc_12": .74, "over25": .9}}
     j = agree.football(r)
     assert j["status"] == "agree" and j["favs"]["My model"][0] == "h"
+
+
+def test_browser_page_is_a_fallback_and_results_stay_reachable(served):
+    _, port, _ = served
+    st, body = get(port, "/browser")[:2]
+    assert st == 200 and "Android app" in body and "Traceback" not in body
+    assert get(port, "/results")[0] == 200 and "Settings" in get(port, "/results")[1]
