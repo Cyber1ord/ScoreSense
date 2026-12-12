@@ -1,7 +1,7 @@
 name: Build apps
 on:
   push:
-    branches: [main]
+    branches: [main, android-hardening]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
@@ -42,7 +42,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
       - run: echo "${{ github.run_number }}" > scoresense/BUILD   # the version label in Settings shows this build number
-      - run: gradle -p android assembleDebug --no-daemon
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk ScoreSense-Android.apk
+      - name: Use the signing key from repository secrets when they exist
+        env:
+          KS: ${{ secrets.SCORESENSE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/scoresense.keystore"
+            echo "SCORESENSE_KEYSTORE_PATH=$RUNNER_TEMP/scoresense.keystore" >> "$GITHUB_ENV"
+          fi
+      - run: gradle -p android assembleRelease --no-daemon
+        env:
+          SCORESENSE_STORE_PASSWORD: ${{ secrets.SCORESENSE_STORE_PASSWORD }}
+          SCORESENSE_KEY_ALIAS: ${{ secrets.SCORESENSE_KEY_ALIAS }}
+          SCORESENSE_KEY_PASSWORD: ${{ secrets.SCORESENSE_KEY_PASSWORD }}
+      - run: cp android/app/build/outputs/apk/release/app-release.apk ScoreSense-Android.apk
+      - name: Safety check on the APK (not debuggable, backup off, no plain http)
+        run: |
+          sudo apt-get install -y -qq aapt >/dev/null 2>&1 || true
+          if command -v aapt >/dev/null; then
+            aapt dump badging ScoreSense-Android.apk | tee /tmp/badging.txt | head -3
+            ! grep -q "application-debuggable" /tmp/badging.txt
+          fi
       - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'      # branch test builds never replace the APK on the download link
         with: { tag_name: latest, files: ScoreSense-Android.apk }

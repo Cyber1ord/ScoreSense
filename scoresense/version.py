@@ -1,7 +1,7 @@
 """The app's version, shown in Settings. The number is bumped by hand when something people notice changes; the build number is written by the build server."""
 from pathlib import Path
 
-VERSION = "0.5.1"
+VERSION = "0.6"
 
 
 def build_number() -> str:

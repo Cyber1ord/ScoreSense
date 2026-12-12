@@ -14,7 +14,7 @@ android {
         minSdk 24
         targetSdk 34
         versionCode buildNumber   // always higher than the build before, so Android treats it as an update
-        versionName "0.5.1"   // keep equal to VERSION in scoresense/version.py (a test checks)
+        versionName "0.6"   // keep equal to VERSION in scoresense/version.py (a test checks)
         ndk { abiFilters "arm64-v8a", "x86_64" }
     }
     // One permanent key for every build. Without it each build is signed with a new random key and Android refuses to update the app on the phone.
@@ -24,6 +24,24 @@ android {
             storePassword "scoresense-pass"
             keyAlias "scoresense"
             keyPassword "scoresense-pass"
+        }
+    }
+    // The release build is signed with the SAME permanent key, so it installs over the current app. If the repository has the secrets
+    // SCORESENSE_KEYSTORE_B64 (not used here), SCORESENSE_STORE_PASSWORD, SCORESENSE_KEY_ALIAS and SCORESENSE_KEY_PASSWORD the workflow writes
+    // the key file from them and the committed copy is no longer needed.
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("SCORESENSE_KEYSTORE_PATH") ?: "scoresense.keystore")
+            storePassword System.getenv("SCORESENSE_STORE_PASSWORD") ?: "scoresense-pass"
+            keyAlias System.getenv("SCORESENSE_KEY_ALIAS") ?: "scoresense"
+            keyPassword System.getenv("SCORESENSE_KEY_PASSWORD") ?: "scoresense-pass"
+        }
+    }
+    buildTypes {
+        release {
+            debuggable false          // no remote inspection of the app's pages, no adb run-as copy of its data
+            minifyEnabled false
+            signingConfig signingConfigs.release
         }
     }
     compileOptions {

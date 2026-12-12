@@ -1,4 +1,5 @@
 """ScoreSense screen as plain HTML served from this computer only (no browser engine tricks, no Streamlit)."""
+import hmac
 import inspect
 import json
 import threading
@@ -6,7 +7,7 @@ import time
 from datetime import date, datetime, timedelta
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
 from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
@@ -1786,6 +1787,7 @@ class App:
 
 class Handler(BaseHTTPRequestHandler):
     app = None
+    token = None
 
     def log_message(self, *a):
         pass
@@ -1793,6 +1795,32 @@ class Handler(BaseHTTPRequestHandler):
     def _ok_host(self):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
         if host in ("127.0.0.1", "localhost", "::1"):
+            return True
+        self._send(403, "text/plain", "forbidden")
+        return False
+
+    def _cookie_ok(self):
+        want = self.token
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "ss" and hmac.compare_digest(v.encode(), want.encode()):
+                return True
+        return False
+
+    def _authed(self):
+        """On the phone the app starts the server with a random token and opens the first page with ?k=token; the server then sets a strict
+        cookie and every later request must carry it, so another app on the phone that finds the port gets nothing. No token set (Mac, tests) = no check."""
+        if not self.token:
+            return True
+        if self.command == "GET":
+            u = urlparse(self.path)
+            k = parse_qs(u.query).get("k", [""])[0]
+            if k and hmac.compare_digest(k.encode(), self.token.encode()):
+                rest = urlencode([(a, b) for a, b in parse_qsl(u.query) if a != "k"])
+                self._send(302, "text/plain", "", {"Location": u.path + ("?" + rest if rest else ""),
+                                                   "Set-Cookie": f"ss={self.token}; Path=/; HttpOnly; SameSite=Strict"})
+                return False
+        if self._cookie_ok():
             return True
         self._send(403, "text/plain", "forbidden")
         return False
@@ -1828,7 +1856,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if not self._ok_host():
+        if not self._ok_host() or not self._authed():
             return
         u = urlparse(self.path)
         if u.path == "/health":
@@ -1850,7 +1878,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, "text/plain", "not found")
 
     def do_POST(self):
-        if not self._ok_host() or not self._same_origin():
+        if not self._ok_host() or not self._authed() or not self._same_origin():
             return
         n = int(self.headers.get("Content-Length") or 0)
         self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
@@ -1884,6 +1912,6 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, "text/plain", "not found")
 
 
-def make_server(app, host="127.0.0.1", port=0):
-    handler = type("BoundHandler", (Handler,), {"app": app})
+def make_server(app, host="127.0.0.1", port=0, token=None):
+    handler = type("BoundHandler", (Handler,), {"app": app, "token": token})
     return ThreadingHTTPServer((host, port), handler)

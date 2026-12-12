@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var addr: EditText
     private lateinit var fullBar: LinearLayout
     private var appPort = 0
+    private val token: String = java.security.SecureRandom().let { r -> ByteArray(24).also { r.nextBytes(it) } }.joinToString("") { "%02x".format(it) }   // new secret every launch: only this app's pages can talk to the local server
     private var browserOpen = false
     private var browserFull = false
     private var appShare = 0.5f          // share of the screen the app's own pages keep in split view
@@ -105,6 +106,8 @@ class MainActivity : ComponentActivity() {
         bweb.settings.javaScriptEnabled = true
         bweb.settings.domStorageEnabled = true
         bweb.settings.allowFileAccess = false            // the browser may open websites only, never files on the phone
+        bweb.settings.allowContentAccess = false
+        bweb.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         bweb.settings.setSupportZoom(true)
         bweb.settings.builtInZoomControls = true
         bweb.settings.displayZoomControls = false
@@ -258,12 +261,16 @@ class MainActivity : ComponentActivity() {
         web.settings.javaScriptEnabled = true
         web.webViewClient = object : WebViewClient() {   // keeps every link and redirect inside the app
             override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
-                val u = request?.url
-                if (u != null && u.host == "127.0.0.1" && u.path == "/browser") {     // the bottom bar's Browser tab opens the native browser pane
+                val u = request?.url ?: return true
+                if (u.host == "127.0.0.1" && u.path == "/browser") {     // the bottom bar's Browser tab opens the native browser pane
                     runOnUiThread { openBrowser() }
                     return true
                 }
-                return false
+                if (u.host == "127.0.0.1" || u.scheme == "file" || u.scheme == "about" || u.scheme == "data") return false
+                // any other website opens in the browser pane, never in the app's own view (which can reach the OCR bridge and the local server)
+                val s = u.scheme
+                if (s == "http" || s == "https") runOnUiThread { openBrowser(); bweb.loadUrl(u.toString()) }
+                return true
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (!historyCleared && url != null && url.startsWith("http://127.0.0.1")) {
@@ -273,6 +280,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         web.settings.domStorageEnabled = true
+        web.settings.allowContentAccess = false
+        web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         web.addJavascriptInterface(OcrBridge(), "AndroidOCR")
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
@@ -303,11 +312,11 @@ class MainActivity : ComponentActivity() {
         })
         Thread {
             if (!Python.isStarted()) Python.start(AndroidPlatform(this))
-            val port = Python.getInstance().getModule("android_entry").callAttr("start", filesDir.absolutePath).toInt()
+            val port = Python.getInstance().getModule("android_entry").callAttr("start", filesDir.absolutePath, token).toInt()
             val wait = 2200 - (System.currentTimeMillis() - startedAt)   // show the startup screen for at least 2 seconds
             if (wait > 0) Thread.sleep(wait)
             appPort = port
-            runOnUiThread { web.loadUrl("http://127.0.0.1:$port/") }
+            runOnUiThread { web.loadUrl("http://127.0.0.1:$port/?k=$token") }
         }.start()
     }
 }
