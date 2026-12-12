@@ -39,12 +39,13 @@ def _opt(family, label, p, src):
     return {"family": family, "label": label, "p": float(p), "src": src}
 
 
-def options(grid, share, market=None, over25=None):
+def options(grid, share, market=None, over25=None, w_market=None):
     """Every pick of his kinds for one match, with its chance. grid = score grid (home goals down the rows) or None;
     market = fair (home, draw, away) chances from the bookmaker odds, or None.
     over25 = the bookmaker's Over 2.5 chance, or None: goal picks are then scaled to agree with that line (it was clearly
     better than the grid alone: +0.007 log loss on Over 1.5, +0.003 on a team to score)."""
     res = mypicks.F_RESULT
+    wm = W_MARKET if w_market is None else w_market      # 1 = the market's chances, 0 = the app's own, between = a mix
     if grid is None and market is None:
         return []
     out = []
@@ -67,7 +68,7 @@ def options(grid, share, market=None, over25=None):
         app = sum(probs[k][0] for k in keys) if grid is not None else None
         mkt = sum(probs[k][1] for k in keys) if market is not None else None
         if app is not None and mkt is not None:
-            return (1 - W_MARKET) * app + W_MARKET * mkt, ("Market" if W_MARKET >= 1 else "App + Market")
+            return (1 - wm) * app + wm * mkt, ("Market" if wm >= 1 else "App" if wm <= 0 else "App + Market")
         return (app, "App") if app is not None else (mkt, "Market")
     for label, keys in (("Home win", "h"), ("Away win", "a"), ("Home or draw", "hd"), ("Draw or away", "da"), ("Home or away", "ha")):
         p, src = mix(keys)
@@ -148,11 +149,11 @@ def _groups_from_line_only(market, over25):
                       _row("Over 2.5 goals", poisson_over(tot, 3), "Market"), _row("Over 3.5 goals", poisson_over(tot, 4), src)]}]
 
 
-def breakdown(grid, share, market=None, over25=None, cards=None):
+def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None):
     """The expanded view of a match: every option grouped, each with a chance. Result chances are the market's when there
     is one. Goal chances come from the score grid, scaled to the bookmaker's over/under 2.5 line when there is one.
     1UP, win-either-half and the half chances are estimates the model has not been backtested on."""
-    res = [_row(o["label"], o["p"], o["src"]) for o in options(grid, share, market, over25) if o["family"] == mypicks.F_RESULT]
+    res = [_row(o["label"], o["p"], o["src"]) for o in options(grid, share, market, over25, w_market) if o["family"] == mypicks.F_RESULT]
     if not res:
         return []
     by = {r["label"]: r["p"] for r in res}

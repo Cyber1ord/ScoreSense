@@ -944,6 +944,14 @@ class App:
         readercard = ("<div class='card'><h3>Slip screenshot reader</h3><p class='mut'>The phone reader runs on this phone and costs nothing, but it can misread, so check every line. "
                       "Claude reads more accurately.</p><form method='post' action='/setting' class='row'>"
                       f"<select name='slip_reader'>{ropts}</select><button class='go'>Save</button></form></div><div style='height:14px'></div>")
+        mode = get_setting(c, "my_mode", "learned")
+        modecard = ("<div class='card'><h3>How My model makes its prediction</h3><p class='mut'>Learned blend: the app weighs its own model (with the AI news check and what it learned from your slips) against the market's price, "
+                    "and the weights are set by which did better on finished games, not by who disagrees. Own only and Market-led are fixed settings if you prefer them. "
+                    "In tests the market's price alone scored about 0.02 better on win/draw/win than the app's own model.</p><form method='post' action='/setting' class='row'><select name='my_mode'>"
+                    + "".join(f"<option value='{v}'{' selected' if v == mode else ''}>{t}</option>" for v, t in (("learned", "Learned blend (recommended): weights set by the results, from every source"), ("own", "Own model + AI only (the market is shown beside it)"),
+                                                                                                            ("balanced", "Balanced: half own model, half market"),
+                                                                                                            ("market", "Market-led: the bookmaker's chances")))
+                    + "</select><button class='go'>Save</button></form></div><div style='height:14px'></div>")
         gk = get_setting(c, "gemini_key")
         geminicard = ("<div class='card'><h3>Gemini key (free: reads slip screenshots and the AI news check)</h3><p class='mut'>Free. Sign in at aistudio.google.com with a Google account, press Get API key, copy it here. "
                       "Google's free plan may use what you send to improve its products, and it has daily limits. The picture is sent only when you press the button, and you check every line before it is saved.</p>"
@@ -986,6 +994,7 @@ class App:
             return f"<details class='cg'{' open' if open_ else ''}><summary><b>{title}</b> <span class='mut'>· {note}</span></summary>{inner}</details>"
         return ("<h1><i>Settings</i></h1><p class='sub'>Tap a group to open it. Nothing is downloaded until you press Refresh data.</p>"
                 + group("Menu and refresh", "other pages, refresh buttons", f"{menu}{every}", True)
+                + group("My model prediction mode", "own, balanced or market-led", modecard)
                 + group("Slip screenshot readers", "phone, Gemini, Claude", f"{readercard}{geminicard}{claudecard}")
                 + group("Data sources", "odds key, sources, add a source", f"{keycard}{cards}{add}")
                 + group("Team name fixes", "when two sources spell a team differently", fix))
@@ -1027,6 +1036,10 @@ class App:
                 if "claude_key" in form:
                     set_setting(c, "claude_key", one("claude_key").strip())
                     self._set_message("Claude key saved. You can now read slip screenshots in My picks.")
+                if one("my_mode") in ("learned", "own", "balanced", "market"):
+                    set_setting(c, "my_mode", one("my_mode"))
+                    self._page_cache.clear() if hasattr(self, "_page_cache") else None
+                    self._set_message("My model mode saved.")
                 if one("theme") in ("yellow", "green"):
                     set_setting(c, "theme", one("theme"))
             elif path == "/mypicks/add":

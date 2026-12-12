@@ -133,10 +133,47 @@ def test_headline_pick_follows_the_market_when_there_are_odds(conn):
 def test_rows_use_the_over_under_line_for_goal_picks(conn):
     base = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
     conn.execute("INSERT INTO fixture_ou VALUES (?,?,?,?,?)", (base["date"], "Strong", "Weak", 1.30, 3.40))
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('my_mode', 'market')")
     conn.commit()
     row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
     o15 = {o["label"]: o for o in row["mine"]}["Over 1.5 goals"]
     assert o15["src"] == "App + O/U line"
+
+
+def test_default_is_the_learned_blend_and_the_market_stays_beside_it(conn):
+    """Learned blend (default): mostly the market until the app's own record says otherwise, with a real share for its own model and the AI news."""
+    from scoresense import stack
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    lrn = {o["label"]: o for o in row["mine"]}["Home win"]
+    w = stack.model_weight(conn)[0]
+    assert lrn["src"] == "App + Market" and lrn["p"] == pytest.approx((1 - w) * row["m_h"] + w * row["markets"]["h"], abs=1e-9)
+    assert 0.0 < w < 0.5
+
+
+def test_my_model_own_mode_is_its_own_prediction_and_the_market_stays_beside_it(conn):
+    """Own mode: result chances come from the app's score grid, not the bookmaker's price; the market is still shown in m_h/m_d/m_a."""
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('my_mode', 'own')"); conn.commit()
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    res = {o["label"]: o for o in row["mine"]}["Home win"]
+    assert res["src"] == "App" and res["p"] == pytest.approx(row["markets"]["h"], abs=1e-9)
+    assert row["m_h"] is not None and abs(res["p"] - row["m_h"]) > 1e-6          # a different number from the market's
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('my_mode', 'balanced')"); conn.commit()
+    bal = {o["label"]: o for o in next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")["mine"]}["Home win"]
+    assert bal["src"] == "App + Market" and min(res["p"], row["m_h"]) - 1e-9 <= bal["p"] <= max(res["p"], row["m_h"]) + 1e-9
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('my_mode', 'market')"); conn.commit()
+    mk = {o["label"]: o for o in next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")["mine"]}["Home win"]
+    assert mk["src"] == "Market" and mk["p"] == pytest.approx(row["m_h"], abs=1e-9)
+
+
+def test_ai_news_scales_expected_goals_and_shows_on_the_row(conn):
+    from scoresense import ainews
+    base = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    ainews.ensure(conn)
+    conn.execute("INSERT INTO ai_news VALUES (?,?,?,?,?,?,?,?,?)", (base["date"], "Strong", "Weak", '["A","B","C"]', "[]", 3, 0, "three out", TODAY))
+    conn.commit()
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert row["ai_scale"] is not None and row["ai_scale"][0] < 1.0 <= row["ai_scale"][1]
+    assert row["markets"]["h"] < base["markets"]["h"]                       # home missing three starters: its own chance drops
 
 
 def test_a_game_with_only_a_rating_still_gets_a_weak_result_line():

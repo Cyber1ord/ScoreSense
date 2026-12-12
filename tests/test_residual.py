@@ -79,3 +79,20 @@ def test_risk_counts_ai_news_and_split_sources():
     quiet = risk.assess(base)["score"]
     hot = risk.assess(dict(base, ai={"home_n": 3, "away_n": 1, "home_out": [], "away_out": [], "note": ""}, split=True))
     assert hot["score"] >= quiet + 3 and any("AI news check" in r for r in hot["reasons"]) and any("split" in r for r in hot["reasons"])
+
+
+def test_goal_factors_are_neutral_without_absences_and_capped():
+    assert ainews.goal_factors(0, 0) == (1.0, 1.0)
+    h, a = ainews.goal_factors(3, 0)
+    assert h < 1.0 and a > 1.0 and abs(h - (1 - 3 * ainews.PER_PLAYER)) < 1e-9
+    assert ainews.goal_factors(9, 0) == ainews.goal_factors(4, 0)
+
+
+def test_learned_weight_starts_at_the_offline_prior_and_follows_the_record(tmp_path):
+    from scoresense import stack
+    c = db(tmp_path)
+    assert stack.model_weight(c)[:2] == (stack.PRIOR_MODEL_WEIGHT, 0)
+    good_app = [{"p_h": .9, "p_d": .05, "p_a": .05, "m_h": .4, "m_d": .3, "m_a": .3, "res": 0}] * 40      # the app's own chance was far closer to what happened
+    assert stack.fit(good_app)[0] == 1.0
+    good_mkt = [{"p_h": .1, "p_d": .1, "p_a": .8, "m_h": .6, "m_d": .2, "m_a": .2, "res": 0}] * 40
+    assert stack.fit(good_mkt)[0] == 0.0

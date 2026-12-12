@@ -97,3 +97,15 @@ def for_game(conn, day, home, away):
     if not r:
         return None
     return {"home_out": json.loads(r["home_out"] or "[]"), "away_out": json.loads(r["away_out"] or "[]"), "home_n": r["home_n"], "away_n": r["away_n"], "note": r["note"]}
+
+
+PER_PLAYER = 0.025      # a starter missing cuts his team's expected goals by about this much; the other side gains a fraction of it
+OPP_GAIN = 0.01
+MAX_COUNT = 4
+
+
+def goal_factors(home_out, away_out):
+    """(home scale, away scale) for expected goals from how many key players each side is missing. These sizes are a sensible prior, NOT fitted:
+    the Model report grades the games these were used on, and a proven version of this correction replaces the prior as results come in."""
+    ho, ao = min(max(home_out, 0), MAX_COUNT), min(max(away_out, 0), MAX_COUNT)
+    return (1 - PER_PLAYER * ho) * (1 + OPP_GAIN * ao), (1 - PER_PLAYER * ao) * (1 + OPP_GAIN * ho)

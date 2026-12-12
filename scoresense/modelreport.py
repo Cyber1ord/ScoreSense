@@ -136,6 +136,10 @@ def _edge_cards(conn, v, league_name):
     else:
         out += ("<div class='card'><h3>Opening line or closing line?</h3><p class='mut'>Needs finished games that have both the opening and the closing bookmaker price "
                 "(football-data leagues). It fills in after Refresh data. The app now keeps every price each source shows, so movement is tracked from today.</p></div>")
+    from scoresense import stack
+    wm, wn, how = stack.model_weight(conn)
+    out += (f"<div class='card'><h3>How My model weighs its sources (learned blend)</h3><p class='mut'>Market price <b>{(1 - wm) * 100:.0f}%</b> · own model with AI news and your slips <b>{wm * 100:.0f}%</b>. "
+            f"Source of the weights: {how}. They move toward whichever did better on finished games; Settings has fixed modes if you prefer one.</p></div>")
     ev, _, _ = residual.state(conn)
     try:
         ai_n = conn.execute("SELECT COUNT(*) FROM sig_log s JOIN matches m ON m.home=s.home AND m.away=s.away AND m.date=s.day WHERE s.feat='ai_diff' AND m.hg IS NOT NULL").fetchone()[0]
