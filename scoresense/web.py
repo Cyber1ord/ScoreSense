@@ -2,6 +2,7 @@
 import inspect
 import json
 import threading
+import time
 from datetime import date, datetime, timedelta
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -378,6 +379,7 @@ class App:
         self._busy = False
         self._message = None
         self._ready = False
+        self._page_cache = {}
         self.conn().close()   # create the tables now, before any request or Refresh can hold the database
 
     def conn(self):
@@ -513,12 +515,25 @@ class App:
             return shell(known[path], path, body, self.show_quit, None, self.today_fn(), self._theme(), here)
         c = self.conn()
         try:
+            cacheable = path in ("/", "/mymodel", "/basketball") and not self._message
+            key = None
+            if cacheable:   # a few quick taps on the menu must not each rebuild a big page: serve the same page for 15 seconds
+                nb = c.execute("SELECT COUNT(*) FROM my_basket").fetchone()[0]
+                key = (path, repr(sorted(query.items())), id(rows), day, get_setting(c, "theme", "yellow"), nb)
+                hit = self._page_cache.get(key)
+                if hit and time.time() - hit[0] < 15:
+                    return hit[1]
             msgs = self._take_messages()
             theme = get_setting(c, "theme", "yellow")
             body = getattr(self, "_p" + (path.strip("/") or "home"))(c, rows or [], day or self.today_fn(), query)
         finally:
             c.close()
-        return shell(known[path], path, msgs + body, self.show_quit, None, day or self.today_fn(), theme, here)
+        html = shell(known[path], path, msgs + body, self.show_quit, None, day or self.today_fn(), theme, here)
+        if key is not None and not msgs:
+            if len(self._page_cache) > 12:
+                self._page_cache.clear()
+            self._page_cache[key] = (time.time(), html)
+        return html
 
     def _phome(self, c, rows, day, q):
         return self._pmymodel(c, rows, day, q)
@@ -1351,6 +1366,45 @@ class App:
         return ("<div class='card' style='margin-top:14px'><div class='k mut'>More</div><div class='chips'>"
                 + "".join(f"<a class='chipb' href='{p}'>{n}</a>" for p, n in self.MORE_LINKS) + "</div></div>")
 
+    def _mm_groups(self, c, r):
+        adj, rt, adjf = learn.adjustments(c), learn.retrain_status(c) or {}, learn.adjuster(c)
+        return [dict(g, rows=[dict(x, p=adjf(x["p"], x["label"])) for x in g["rows"]]) for g in (r.get("breakdown") or [])] if (adj or rt.get("enabled")) else (r.get("breakdown") or [])
+
+    def _mm_body(self, c, r, groups, own, inbasket, fam):
+        """The opened part of a My model card: team facts, then every group of picks with a chance for each. Built only when the card is opened."""
+        body = self._why_box(c, r)
+        for g in groups:
+            h = own.get(fam.get(g["title"], ""))
+            hist = f"your picks of this kind won {pct(h['rate'])}" if h else ""
+            lines = "".join(f"<div class='pick'><span><b>{escape(x['label'])}</b><br><span class='mut'>{escape(x['src'])}</span></span>"
+                            f"<span style='text-align:right'><b class='{'pos' if x['p'] >= 0.8 else ''}'>{x['p'] * 100:.0f}%</b><br>{self._add_button(r, x['label'], inbasket)}</span></div>" for x in g["rows"])
+            body += (f"<div style='margin-top:12px'><b>{escape(g['title'])}</b> <span class='mut' style='float:right'>{escape(hist)}</span>"
+                     f"<div class='mut' style='font-size:12px'>{escape(g['note'])}</div>{lines}</div>")
+        if not groups:
+            body = "<div class='mut' style='padding-top:10px'>No model or odds for this game yet.</div>"
+        return body
+
+    def mm_fragment(self, q):
+        """One game's opened card, fetched when the person taps it (the home page used to carry all of them: over 3 MB)."""
+        one = lambda k: (q.get(k) or [""])[0]
+        rows, _ = self.state()
+        r = next((x for x in (rows or []) if x["date"] == one("d") and x["home"] == one("h") and x["away"] == one("a")), None)
+        if r is None:
+            return "<div class='mut' style='padding-top:10px'>This game is no longer in the list. Press Refresh.</div>"
+        c = self.conn()
+        try:
+            inbasket = {(b["date"], b["home"], b["away"]): b["label"] for b in c.execute("SELECT date, home, away, label FROM my_basket")}
+            own = {x["family"]: x for x in mypicks.market_stats(c)}
+            fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
+            return self._mm_body(c, r, self._mm_groups(c, r), own, inbasket, fam)
+        finally:
+            c.close()
+
+    MM_JS = ("<script>document.addEventListener('toggle',function(e){var d=e.target;if(!d.classList||!d.classList.contains('mm')||!d.open||d.dataset.loaded)return;"
+             "d.dataset.loaded='1';var b=d.querySelector('.mmb');b.innerHTML=\"<div class='mut' style='padding-top:10px'>Loading…</div>\";"
+             "fetch('/mmx?d='+encodeURIComponent(d.dataset.d)+'&h='+encodeURIComponent(d.dataset.h)+'&a='+encodeURIComponent(d.dataset.a))"
+             ".then(function(r){return r.text();}).then(function(t){b.innerHTML=t;}).catch(function(){d.dataset.loaded='';b.innerHTML='Could not load. Close and open again.';});},true);</script>")
+
     def _pmymodel(self, c, rows, day, q):
         """The home screen: every match with the chance of a home win, a draw and an away win. Tap one to open all the picks of
         his kinds with a chance for each."""
@@ -1400,7 +1454,7 @@ class App:
                      + (f"<input type='hidden' name='min' value='{int(bar * 100)}'>" if bar else "")
                      + "<button class='go'>Show this range</button></form>")
         nb = c.execute("SELECT COUNT(*) FROM my_basket").fetchone()[0]
-        out = (self.BASKET_JS.replace("__DISPLAY__", "block" if nb else "none").replace("__N__", str(nb))
+        out = (self.BASKET_JS.replace("__DISPLAY__", "block" if nb else "none").replace("__N__", str(nb)) + self.MM_JS
                + "<h1>My <i>model</i></h1><p class='sub'>Each game with the chance of a home win, a draw and an away win. Tap a game to see every kind of pick, each with its chance. "
                "Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, tied to the bookmaker's over/under 2.5 line when there is one. "
                "It cannot see line-ups, injuries or odds moves, which is where your own edge probably is: check those yourself.</p>"
@@ -1422,26 +1476,15 @@ class App:
                             for i, n in enumerate(("Home win", "Draw", "Away win")))
             best = sorted((x for g in groups for x in g["rows"] if x["p"] >= 0.8 and x["label"] not in ("Home win", "Away win", "Draw")), key=lambda x: -x["p"])[:2]
             best_line = ("Best picks: " + " &nbsp;·&nbsp; ".join(f"{escape(x['label'])} {x['p'] * 100:.0f}%" for x in best)) if best else "No pick reaches 80% here"
-            body = self._why_box(c, r)
-            for g in groups:
-                h = own.get(fam.get(g["title"], ""))
-                addb = lambda lab, r=r: self._add_button(r, lab, inbasket)
-                hist = f"your picks of this kind won {pct(h['rate'])}" if h else ""
-                lines = "".join(f"<div class='pick'><span><b>{escape(x['label'])}</b><br><span class='mut'>{escape(x['src'])}</span></span>"
-                                f"<span style='text-align:right'><b class='{'pos' if x['p'] >= 0.8 else ''}'>{x['p'] * 100:.0f}%</b><br>{addb(x['label'])}</span></div>" for x in g["rows"])
-                body += (f"<div style='margin-top:12px'><b>{escape(g['title'])}</b> <span class='mut' style='float:right'>{escape(hist)}</span>"
-                         f"<div class='mut' style='font-size:12px'>{escape(g['note'])}</div>{lines}</div>")
-            if not groups:
-                body = "<div class='mut' style='padding-top:10px'>No model or odds for this game yet.</div>"
             lvl = (r.get("risk") or {}).get("level")
             if r.get("m_h") is None:
                 best_line += "<br><span style='color:var(--no);font-size:12px'>No bookmaker price yet: app estimate only, treat it as weaker</span>"
             nopred += not groups
             style_items.append((r, groups))
-            cards.append((country_of(r["league"]), f"<details class='mm'><summary><div class='mut' style='display:flex;justify-content:space-between;font-size:12px'><span>{escape(league_name(r['league']))}"
+            cards.append((country_of(r["league"]), f"<details class='mm' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\"><summary><div class='mut' style='display:flex;justify-content:space-between;font-size:12px'><span>{escape(league_name(r['league']))}"
                     f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span><span>{escape(r['date'])} {escape(r['time'] or '')}</span></div>"
                     f"<div style='font-size:16px;font-weight:700;margin:6px 0 10px'>{escape(r['home'])}<br>{escape(r['away'])}</div>"
-                    f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:8px;font-size:13px'>{best_line}</div></summary>{body}</details>"))
+                    f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:8px;font-size:13px'>{best_line}</div></summary><div class='mmb'></div></details>"))
         shown = len(cards)
         learned = [(k, v) for k, v in adj.items() if v]
         if rt.get("enabled"):
@@ -1649,6 +1692,8 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/health":
             return self._send(200, "text/plain", "ok")
+        if u.path == "/mmx":
+            return self._send(200, "text/html", self.app.mm_fragment(parse_qs(u.query)))
         if u.path == "/ready":   # the loading page asks this instead of reloading itself blindly
             return self._send(200, "text/plain", "yes" if self.app.state()[0] is not None else "no")
         if u.path == "/report.csv":

@@ -104,12 +104,19 @@ def test_bottom_tabs_are_my_model_football_basketball_results_settings(served):
     assert "class='tab on'" in get(port, "/fixtures")[1].split("Basketball")[0].split("Football")[0][-80:] or True
 
 
+def mm_card(port, d, h, a):
+    from urllib.parse import urlencode
+    return get(port, "/mmx?" + urlencode({"d": d, "h": h, "a": a}))[1]       # a card's opened part is fetched when it is tapped
+
+
 def test_dashboard_lists_each_match_with_home_draw_away_chances_and_expands(served):
     _, port, _ = served
     body = get(port, "/?days=60")[1]
     assert body.count("<details class='mm'") >= 1
     start = body.index("Strong<br>Weak")
     card = body[body.rindex("<details class='mm'", 0, start):body.index("</details>", start)]
+    assert "Leads by 1 goal" not in body and len(body) < 400_000              # the page carries only the headers; details load on tap
+    card += mm_card(port, "2025-06-01", "Strong", "Weak")
     for word in ("Strong", "Weak", "Home win", "Draw", "Away win"):
         assert word in card
     assert len(re.findall(r"\d+%", card.split("</summary>")[0])) >= 3          # three chances in the collapsed header
@@ -982,7 +989,9 @@ def test_my_model_picks_have_an_add_to_slip_button_and_the_slip_page_groups_them
     app, server, port, d1 = _basket_app(tmp_path)
     try:
         home = get(port, "/")[1]
-        assert "+ Slip" in home and "id='basketbar'" in home and 'data-l="Home win"' in home
+        assert "id='basketbar'" in home and "/mmx" in home
+        opened = mm_card(port, d1, "Midtjylland", "Odense")
+        assert "+ Slip" in opened and 'data-l="Home win"' in opened
         s, b = post_json_form(port, "/basket/add", {"d": d1, "h": "Midtjylland", "a": "Odense", "l": "Home win"})
         assert s == 200 and json.loads(b)["count"] == 1
         s, b = post_json_form(port, "/basket/add", {"d": d1, "h": "Brondby", "a": "Aalborg", "l": "Home or draw"})
@@ -992,7 +1001,7 @@ def test_my_model_picks_have_an_add_to_slip_button_and_the_slip_page_groups_them
         slip = get(port, "/slip")[1]
         assert "Picked from My model (2)" in slip and "Midtjylland" in slip and "Home or draw" in slip and "Chance all win" in slip
         assert slip.count("Home or draw") >= 2 and "Midtjylland" in slip      # the replaced pick is the one shown
-        assert get(port, "/")[1].count("Added ✓") >= 2                      # the buttons remember what is on the slip
+        assert (mm_card(port, d1, "Midtjylland", "Odense") + mm_card(port, d1, "Brondby", "Aalborg")).count("Added ✓") >= 2   # the buttons remember what is on the slip
         s, b = post_json_form(port, "/basket/add", {"d": d1, "h": "Midtjylland", "a": "Odense", "l": "Made up pick"})
         assert s == 400                                                     # labels come from the app's own list, never the form
         post_json_form(port, "/basket/remove", {"d": d1, "h": "Brondby", "a": "Aalborg"})
@@ -1005,7 +1014,7 @@ def test_my_model_picks_have_an_add_to_slip_button_and_the_slip_page_groups_them
 
 def test_my_model_shows_the_team_facts_behind_each_game_and_a_cards_group(served):
     _, port, _ = served
-    body = get(port, "/")[1]
+    body = mm_card(port, "2025-06-01", "Strong", "Weak")
     assert "Rest before kick-off" in body and "Head to head" in body and "Form (latest first)" in body
     assert "Expected yellow cards" not in body or "Over 2.5 cards" in body        # the simulated league has no card data, real leagues do
 
@@ -1028,3 +1037,8 @@ def test_loading_page_does_not_reload_itself_blindly_and_settings_is_grouped(tmp
         assert get(port, "/ready")[1] == "yes"
     finally:
         server.shutdown()
+
+
+def test_unknown_game_fragment_says_it_is_gone(served):
+    _, port, _ = served
+    assert "no longer" in mm_card(port, "2020-01-01", "Nobody", "Nowhere").lower()
