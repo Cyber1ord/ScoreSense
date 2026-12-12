@@ -8,6 +8,7 @@ from math import erf, sqrt
 
 import numpy as np
 import pandas as pd
+from scipy import sparse
 
 TIRED_DAYS = 1   # played yesterday (rest of 1 day or less) counts as a back-to-back
 
@@ -47,21 +48,23 @@ class BasketModel:
         ai = g["away"].map(self.index).to_numpy()
         tired_h = (g["rest_h"].fillna(9) <= TIRED_DAYS).to_numpy(float)
         tired_a = (g["rest_a"].fillna(9) <= TIRED_DAYS).to_numpy(float)
-        # columns: mu, home edge, tired, attack[k], defence[k]; two rows per game (home points, away points)
-        X = np.zeros((2 * n, 3 + 2 * k))
+        # columns: mu, home edge, tired, attack[k], defence[k]; two rows per game (home points, away points). Sparse: a big league
+        # (hundreds of teams, thousands of games) would need a huge dense table, far too slow and heavy for a phone.
         y = np.concatenate([g["hp"].to_numpy(float), g["ap"].to_numpy(float)])
         r = np.arange(n)
-        X[:, 0] = 1
-        X[r, 1], X[n + r, 1] = 0.5, -0.5
-        X[r, 2], X[n + r, 2] = tired_h, tired_a
-        X[r, 3 + hi], X[n + r, 3 + ai] = 1, 1                        # attack of the team scoring
-        X[r, 3 + k + ai], X[n + r, 3 + k + hi] = -1, -1              # defence of the team conceding (+ = leaks points)
+        rows = np.concatenate([np.tile(np.arange(2 * n), 3), r, n + r, r, n + r])
+        cols = np.concatenate([np.zeros(2 * n, int), np.ones(2 * n, int), np.full(2 * n, 2, int),
+                               3 + hi, 3 + ai, 3 + k + ai, 3 + k + hi])
+        vals = np.concatenate([np.ones(2 * n), np.concatenate([np.full(n, 0.5), np.full(n, -0.5)]), np.concatenate([tired_h, tired_a]),
+                               np.ones(2 * n), -np.ones(2 * n)])
+        X = sparse.csr_matrix((vals, (rows, cols)), shape=(2 * n, 3 + 2 * k))
         W = np.concatenate([w, w])
         pen = np.zeros(3 + 2 * k)
         pen[:3] = (1e-6, 1e-6, 5.0)   # a tiny anchor keeps the fit solvable; the back-to-back effect is shrunk towards 0
         pen[3:] = self.ridge
-        A = X.T @ (X * W[:, None]) + np.diag(pen)
-        beta = np.linalg.solve(A, X.T @ (W * y))
+        Xt = X.T.tocsr()
+        A = (Xt @ X.multiply(W[:, None]).tocsr()).toarray() + np.diag(pen)
+        beta = np.linalg.solve(A, Xt @ (W * y))
         self.mu, self.home_edge, self.rest_pen = float(beta[0]), float(beta[1]), float(beta[2])
         self.off, self.dfn = beta[3:3 + k], beta[3 + k:]
         pred = X @ beta

@@ -380,6 +380,7 @@ class App:
         self._message = None
         self._ready = False
         self._page_cache = {}
+        self._bb_key, self._bb_mine = None, {}
         self.conn().close()   # create the tables now, before any request or Refresh can hold the database
 
     def conn(self):
@@ -528,6 +529,9 @@ class App:
             body = getattr(self, "_p" + (path.strip("/") or "home"))(c, rows or [], day or self.today_fn(), query)
         finally:
             c.close()
+        if path in ("/results", "/settings"):
+            body = ("<a class='card' style='display:block;margin:10px 0;border-color:var(--acc)' href='/modelreport'><b>📈 Model report</b>"
+                    "<div class='mut'>My model vs Market, and your slips vs what the app expected</div></a>") + body
         html = shell(known[path], path, msgs + body, self.show_quit, None, day or self.today_fn(), theme, here)
         if key is not None and not msgs:
             if len(self._page_cache) > 12:
@@ -1168,8 +1172,12 @@ class App:
         except Exception:
             pass
         games.sort(key=lambda g: (g["date"], g["time"] or "", g["league"]))
-        try:
-            mine = bball.predict_upcoming(c, day)
+        try:      # the app's lines are refitted only when the stored games change (a big league takes a while on a phone)
+            n_ = [c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("bb_games", "viti_bb", "bb_odds")]
+            key = (day, *n_)
+            if self._bb_key != key:
+                self._bb_mine, self._bb_key = bball.predict_upcoming(c, day), key
+            mine = self._bb_mine
         except Exception:
             mine = {}
         leagues = sorted({g["league"] for g in games})

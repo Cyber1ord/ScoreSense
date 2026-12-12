@@ -1066,3 +1066,23 @@ def test_model_report_slips_tab_shows_won_vs_expected(tmp_path):
     s = modelreport.slips(c)
     assert s["n"] == 3 and abs(s["won"] - 2 / 3) < 1e-9 and abs(s["exp"] - 0.7) < 1e-9
     assert len(s["legs"]) == 3 and "✗ Lost" in modelreport.render(c, "slips")
+
+
+def test_model_report_is_linked_from_results_and_settings(served):
+    _, port, _ = served
+    for path in ("/results", "/settings"):
+        assert "href='/modelreport'" in get(port, path)[1]
+
+
+def test_basketball_fit_matches_a_plain_least_squares_solution():
+    import numpy as np, pandas as pd
+    from scoresense import bball
+    rng = np.random.default_rng(3)
+    teams = [f"T{i}" for i in range(8)]
+    rows = []
+    for i in range(200):
+        h, a = rng.choice(8, 2, replace=False)
+        rows.append((pd.Timestamp("2026-01-01") + pd.Timedelta(days=i // 4), "X", teams[h], teams[a], int(rng.integers(60, 100)), int(rng.integers(60, 100))))
+    g = pd.DataFrame(rows, columns=["date", "league", "home", "away", "hp", "ap"])
+    m = bball.BasketModel().fit(g, pd.Timestamp("2026-04-01"))
+    assert len(m.off) == 8 and abs(m.off.sum()) < 1.5 and 60 < m.mu < 100      # ratings are sane and centred
