@@ -118,6 +118,50 @@ def _sources_card(conn):
             f"{extlines.MIN_GAMES} finished games first.</p></div>")
 
 
+# Earlier offline test (2,858 finished games): model log-loss minus Market log-loss per league, with the 95% interval. Negative = model better.
+WEAK_OFFLINE = [("Paraguay Primera", 89, -0.0146, 0.0506), ("Ecuador Serie A", 142, -0.0090, 0.0400), ("Uruguay Primera", 120, -0.0068, 0.0449),
+                ("Argentina Primera Nacional", 486, -0.0009, 0.0200), ("Colombia Primera A", 173, -0.0003, 0.0365)]
+
+
+def _edge_cards(conn, v, league_name):
+    """Extra signals, line movement and where the market is weakest. Each says plainly whether it has earned a say."""
+    from scoresense import extlines, residual
+    out = ""
+    ov = extlines.open_vs_close(conn)
+    if ov:
+        out += ("<div class='card'><h3>Opening line or closing line?</h3>"
+                + _bar_chart([("Closing", ov["close"], "#4ade80"), ("Opening", ov["open"], "#ffd400"), ("Middle", ov["mid"], "#7aa2ff")])
+                + f"<p class='mut'>{ov['n']} finished games with both bookmaker prices (lower is better). The closing price is normally the sharper one; "
+                "the app saves every price a source shows so the same test runs on its other lines too.</p></div>")
+    else:
+        out += ("<div class='card'><h3>Opening line or closing line?</h3><p class='mut'>Needs finished games that have both the opening and the closing bookmaker price "
+                "(football-data leagues). It fills in after Refresh data. The app now keeps every price each source shows, so movement is tracked from today.</p></div>")
+    ev, _, _ = residual.state(conn)
+    try:
+        ai_n = conn.execute("SELECT COUNT(*) FROM sig_log s JOIN matches m ON m.home=s.home AND m.away=s.away AND m.date=s.day WHERE s.feat='ai_diff' AND m.hg IS NOT NULL").fetchone()[0]
+        ai_all = conn.execute("SELECT COUNT(*) FROM sig_log WHERE feat='ai_diff'").fetchone()[0]
+    except Exception:
+        ai_n = ai_all = 0
+    status = "ON: it beat the market in the walk-forward test" if ev["live"] else "OFF: it has not yet beaten the market, so it does not touch the percentages"
+    out += ("<div class='card'><h3>Extra signals on top of the market</h3>"
+            f"<p class='mut'>Rest days, Premier League absentees and the AI news check, tested as a correction to the market line. Status: <b>{status}</b>.</p>"
+            + (f"<p class='mut'>Walk-forward test on {ev['n']} games: {ev['gain']:+.4f} ±{ev['ci']:.4f} log-loss against the market "
+               f"(needs {residual.MIN_TEST} games and the low end above zero).</p>" if ev["n"] else
+               f"<p class='mut'>Needs about 400 finished games with bookmaker prices before the test can run ({ev.get('games', 0)} so far).</p>")
+            + f"<p class='mut'>AI news check: {ai_all} games read, {ai_n} finished and graded (it joins the test after {residual.MIN_FEAT} graded games). "
+            "Meanwhile it shows on the game card and feeds the risk rating.</p></div>")
+    rows = sorted([r for r in v["leagues"] if r["n"] >= 30], key=lambda r: r["app"] - r["mkt"])[:5]
+    if rows:
+        trs = "".join(f"<tr><td style='text-align:left'>{escape(league_name(r['league']))}</td><td>{r['n']}</td><td>{r['app'] - r['mkt']:+.3f}</td></tr>" for r in rows)
+        out += ("<div class='card'><h3>Where the market is weakest (live)</h3><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>Model minus Market</th></tr>"
+                + trs + "</table><p class='mut'>Negative means My model scored better than the market there.</p></div>")
+    trs = "".join(f"<tr><td style='text-align:left'>{n}</td><td>{g}</td><td>{d:+.3f}</td><td>±{c:.3f}</td></tr>" for n, g, d, c in WEAK_OFFLINE)
+    out += ("<div class='card'><h3>Where the market looked weakest (earlier test)</h3><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>Model minus Market</th><th>95%</th></tr>"
+            + trs + "</table><p class='mut'>In these five smaller leagues the model was level with the market, but the range always includes zero, so it is not proven better anywhere. "
+            "It never beat the market clearly in any league.</p></div>")
+    return out
+
+
 def render(conn, tab, league_name=lambda s: s):
     pc = lambda a: "-" if a is None else f"{a * 100:.0f}%"
     tabs = "".join(f"<a href='/modelreport?tab={k}' class='chipb{' on' if tab == k else ''}' style='flex:1;text-align:center'>{t}</a>"
@@ -153,8 +197,9 @@ def render(conn, tab, league_name=lambda s: s):
                       "<p class='mut'>These are the raw model lines. The My model page anchors goal lines to the bookmaker's over/under price when one exists.</p></div>")
     v = versus(conn)
     out += _sources_card(conn)
+    edge = _edge_cards(conn, v, league_name)
     if not v["n"]:
-        return out + ("<div class='card'><p class='mut'>Tracking began on 11 December. Every game the app predicts is saved with the bookmaker's odds, and it is graded here once played "
+        return out + edge + ("<div class='card'><p class='mut'>Tracking began on 11 December. Every game the app predicts is saved with the bookmaker's odds, and it is graded here once played "
                       "(press Refresh data after games finish). The first results arrive within a few days.</p></div>"
                       "<div class='card'><h3>Earlier offline test</h3><p class='mut'>2,858 finished games in 15 leagues, Market odds against the raw model, same games:</p>"
                       + _bar_chart([("Market", 1.0234, "#4ade80"), ("My model", 1.0637, "#ffd400"), ("Coin toss", COIN, "#555")])
@@ -169,4 +214,4 @@ def render(conn, tab, league_name=lambda s: s):
             + _calib_chart(v["app_bins"], v["mkt_bins"]) + "</div>")
     trs = "".join(f"<tr><td style='text-align:left'>{escape(league_name(r['league']))}</td><td>{r['n']}</td><td>{r['app']:.3f}</td><td>{r['mkt']:.3f}</td><td>{r['best']}</td></tr>" for r in v["leagues"])
     out += ("<div class='card'><h3>By league</h3><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>Model</th><th>Market</th><th>Best</th></tr>" + trs + "</table></div>")
-    return out
+    return out + edge

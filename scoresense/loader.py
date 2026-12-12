@@ -159,7 +159,7 @@ OPENFOOTBALL_URL = "https://raw.githubusercontent.com/openfootball/football.json
 OPENFOOTBALL_CODE = {"E0": "en.1", "SP1": "es.1", "D1": "de.1", "I1": "it.1"}
 LEGACY_SOURCES = [{"name": "football-data results", "kind": "results_csv", "url": RESULTS_URL},
                   {"name": "football-data fixtures", "kind": "fixtures_csv", "url": FIXTURES_URL}]
-KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "vitibet": 4, "basketball": 5, "cups": 6, "espnleagues": 7, "fpl": 8, "sofascore": 9}   # results first: they teach us the team names
+KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "vitibet": 4, "basketball": 5, "cups": 6, "espnleagues": 7, "fpl": 8, "sofascore": 9, "ainews": 10}   # results first: they teach us the team names
 
 
 def long_season(today: date) -> str:
@@ -195,7 +195,7 @@ def _span(dates: list) -> str:
     return f"{min(dates)} to {max(dates)}" if dates else "no dates"
 
 
-FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "vitibet", "cups", "espnleagues", "fpl", "sofascore"}
+FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "vitibet", "cups", "espnleagues", "fpl", "sofascore", "ainews"}
 BASKETBALL_KINDS = {"basketball", "oddsapi", "vitibet"}
 
 
@@ -339,6 +339,10 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 if not errs:
                     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('espn_facts_v1', '1')")
                 report.rows_added += n_res
+            elif src["kind"] == "ainews":
+                from scoresense import ainews, slipread
+                row = conn.execute("SELECT value FROM settings WHERE key='gemini_key'").fetchone()
+                n, status, errs = ainews.run(conn, slipread._default_post, today.isoformat(), (row[0] if row else "").strip())
             elif src["kind"] == "sofascore":
                 from scoresense import extlines
                 n, status, errs = extlines.run_sofascore(conn, fetch, today.isoformat())

@@ -81,3 +81,37 @@ def test_each_source_keeps_its_own_line_and_vitibet_chances_are_normalised(tmp_p
     assert set(rows) == {"espn", "oddsapi", "vitibet"}
     assert abs(rows["vitibet"]["p_h"] - 0.5) < 1e-9 and abs(rows["espn"]["p_h"] + rows["espn"]["p_d"] + rows["espn"]["p_a"] - 1) < 1e-9
     assert rows["espn"]["p_h"] != rows["oddsapi"]["p_h"]
+
+
+def test_history_keeps_changed_prices_only_and_movement_reports_the_biggest_mover(tmp_path):
+    c = db(tmp_path)
+    extlines.record_probs(c, "vitibet", "2026-12-13", "A", "B", 0.50, 0.25, 0.25, "2026-12-11")
+    extlines.record_probs(c, "vitibet", "2026-12-13", "A", "B", 0.501, 0.25, 0.249, "2026-12-12")      # moved less than 0.3 points: not kept
+    extlines.record_probs(c, "vitibet", "2026-12-13", "A", "B", 0.58, 0.22, 0.20, "2026-12-13")
+    assert c.execute("SELECT COUNT(*) FROM line_hist").fetchone()[0] == 2
+    mv = extlines.movement(c, "2026-12-13", "A", "B")
+    assert mv["outcome"] == 0 and abs(mv["from"] - 0.50) < 1e-9 and abs(mv["to"] - 0.58) < 1e-9
+    assert extlines.movement(c, "2026-12-13", "X", "Y") is None
+
+
+def test_disagreement_flags_split_sources_and_the_outlier(tmp_path):
+    c = db(tmp_path)
+    for src, p in (("espn", (0.50, 0.26, 0.24)), ("vitibet", (0.62, 0.20, 0.18))):
+        extlines.record_probs(c, src, "2026-12-13", "A", "B", *p)
+    d = extlines.disagreement(c, "2026-12-13", "A", "B", (0.51, 0.26, 0.23))
+    assert d["n"] == 3 and d["fav"] == 0 and d["split"] and abs(d["spread"] - 0.12) < 1e-9
+    assert d["outlier"][0] == "vitibet" and d["outlier"][2] > 0.06
+    agree = extlines.disagreement(c, "2026-12-14", "A", "B", (0.5, 0.25, 0.25))
+    assert agree is None                                                                # a single line cannot disagree with itself
+    extlines.record_probs(c, "espn", "2026-12-14", "A", "B", 0.51, 0.25, 0.24)
+    assert extlines.disagreement(c, "2026-12-14", "A", "B", (0.5, 0.25, 0.25))["split"] is False
+
+
+def test_open_vs_close_grades_both_prices(tmp_path):
+    c = db(tmp_path)
+    assert extlines.open_vs_close(c) is None
+    c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag, odds_h, odds_d, odds_a, op_h, op_d, op_a) "
+              "VALUES ('2026-12-01','E0','2627','A','B',2,0,1.5,4.0,6.0,2.5,3.5,3.0)")
+    c.commit()
+    r = extlines.open_vs_close(c)
+    assert r["n"] == 1 and r["close"] < r["open"]            # a home win: the closing price had backed it more

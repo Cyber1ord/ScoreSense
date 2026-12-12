@@ -1049,7 +1049,10 @@ def test_model_report_tabs_render_and_slips_compare_with_results(served):
     for tab in ("vs", "slips", "goals"):
         st, body = get(port, "/modelreport?tab=" + tab)[:2]
         assert st == 200 and "Model" in body and "Traceback" not in body
-    assert "Earlier offline test" in get(port, "/modelreport")[1]         # no graded games yet: says so and shows the earlier test
+    body = get(port, "/modelreport")[1]
+    assert "Earlier offline test" in body                                   # no graded games yet: says so and shows the earlier test
+    assert "Opening line or closing line?" in body and "Extra signals on top of the market" in body and "Where the market looked weakest" in body
+    assert "OFF: it has not yet beaten the market" in body
     assert "/modelreport" in get(port, "/report")[1]
 
 
@@ -1105,7 +1108,7 @@ def test_filter_buttons_and_agreement_badges_on_my_model_football_and_basketball
     _, port, _ = served
     for path in ("/", "/fixtures", "/basketball"):
         body = get(port, path)[1]
-        assert "id='fbar'" in body and "All agree" in body and "Differ" in body, path
+        assert "id='fbar'" in body and "All agree" in body and "Differ" in body and "Sources split" in body, path
     assert "data-ag=" in get(port, "/?days=60")[1]
     assert "data-ag=" in get(port, "/fixtures")[1]
 

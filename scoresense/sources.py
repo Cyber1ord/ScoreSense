@@ -8,7 +8,8 @@ KINDS = {"oddsapi": "Games and bookmaker odds (The Odds API, needs a free key)",
          "openfootball": "Upcoming games (openfootball JSON)", "vitibet": "Vitibet quick tips (its own chances and picks)",
          "basketball": "Past basketball scores (ESPN, EuroLeague)", "cups": "European cup results for the Elo line (ESPN)",
          "fpl": "Premier League team news (Fantasy Premier League)", "espnleagues": "More leagues, games, results and odds (ESPN)",
-         "sofascore": "Sofascore odds as another market line (unofficial feed, weighed by its own record)"}
+         "sofascore": "Sofascore odds as another market line (unofficial feed, weighed by its own record)",
+         "ainews": "AI news check: a free Gemini model searches the latest team news (needs your free Gemini key)"}
 BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("football-data.co.uk fixtures", "fixtures_csv", FIXTURES_URL),
            ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL),
@@ -17,6 +18,7 @@ BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("European cup results (Elo line)", "cups", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("More leagues worldwide (ESPN)", "espnleagues", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("Sofascore odds (outside market line)", "sofascore", "https://api.sofascore.com/api/v1"),
+           ("AI news check (free Gemini key)", "ainews", "https://generativelanguage.googleapis.com/v1beta"),
            ("Premier League team news (FPL)", "fpl", "https://fantasy.premierleague.com/api/bootstrap-static/"),
            ("Basketball scores (NBA, WNBA, NCAA, EuroLeague, EuroCup)", "basketball", "https://site.api.espn.com/apis/site/v2/sports/basketball")]
 
@@ -117,6 +119,9 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
             from scoresense import extlines
             ev = extlines.parse_sofa_events(fetch(f"{extlines.SOFA}/sport/football/scheduled-events/{today.isoformat()}", headers=extlines.UA))
             return f"OK: Sofascore answers ({len(ev)} games listed today). Odds are read for games we already list when you press Refresh"
+        if src["kind"] == "ainews":
+            has = bool(get_setting(fetch_conn, "gemini_key")) if fetch_conn is not None else False
+            return "OK: a Gemini key is saved. Team news is read for the next 2 days when you press Refresh" if has else "needs a free Gemini key: add it in Settings (Gemini key card)"
         if src["kind"] == "fpl":
             from scoresense import fpl
             rows = fpl.parse(fetch(src["url"], headers=fpl.UA))

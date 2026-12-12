@@ -15,7 +15,9 @@ def _fav(p):
 def football(r):
     ops = {"Market": ({"h": r["m_h"], "d": r["m_d"], "a": r["m_a"]} if r.get("m_h") is not None else None),
            "My model": r.get("markets"), "Vitibet": r.get("viti")}
-    return judge({k: v for k, v in ops.items() if v and _fav(v)}, ("h", "d", "a"))
+    out = judge({k: v for k, v in ops.items() if v and _fav(v)}, ("h", "d", "a"))
+    out["split"] = bool(r.get("split"))
+    return out
 
 
 def basketball(ph_market, ph_app, ph_viti):

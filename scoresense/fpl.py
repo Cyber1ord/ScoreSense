@@ -55,3 +55,12 @@ def team_news(conn, team, limit=5):
     except Exception:
         return []
     return rows
+
+
+def missing_points(conn, team):
+    """How much of a club's scoring is flagged as out or doubtful: the flagged players' season points, in hundreds (a rough size of the loss)."""
+    try:
+        r = conn.execute("SELECT COALESCE(SUM(points),0) FROM fpl_news WHERE team=? AND (chance IS NULL OR chance < 75) AND minutes > 0", (team,)).fetchone()
+        return (r[0] or 0) / 100.0
+    except Exception:
+        return 0.0

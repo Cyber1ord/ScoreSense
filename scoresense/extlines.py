@@ -14,7 +14,12 @@ CREATE TABLE IF NOT EXISTS ext_lines (
     source TEXT, date TEXT, home TEXT, away TEXT, p_h REAL, p_d REAL, p_a REAL, fetched TEXT,
     UNIQUE(source, date, home, away)
 );
+CREATE TABLE IF NOT EXISTS line_hist (
+    source TEXT, date TEXT, home TEXT, away TEXT, p_h REAL, p_d REAL, p_a REAL, fetched TEXT
+);
+CREATE INDEX IF NOT EXISTS line_hist_ix ON line_hist (source, date, home, away);
 """
+SPLIT = 0.08           # sources are "split" on a game when their chances for the favourite are this far apart
 MIN_GAMES = 150        # a source must have this many finished, graded games before it counts
 SHARPNESS = 30.0       # how fast the weight falls as a source's log-loss gets worse than the main line's
 UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ScoreSense/1.0", "Accept": "application/json"}
@@ -97,6 +102,7 @@ def record_probs(conn, source, day, home, away, ph, pd_, pa, fetched=None):
             t = ph + pd_ + pa
             ensure(conn)
             conn.execute("INSERT OR REPLACE INTO ext_lines VALUES (?,?,?,?,?,?,?,?)", (source, day, home, away, ph / t, pd_ / t, pa / t, fetched or date.today().isoformat()))
+            _hist(conn, source, day, home, away, ph / t, pd_ / t, pa / t, fetched or date.today().isoformat())
     except Exception:
         pass
 
@@ -104,6 +110,16 @@ def record_probs(conn, source, day, home, away, ph, pd_, pa, fetched=None):
 def save_line(conn, source, day, home, away, odds, fetched):
     ph, pd_, pa = shin(*odds)
     conn.execute("INSERT OR REPLACE INTO ext_lines VALUES (?,?,?,?,?,?,?,?)", (source, day, home, away, ph, pd_, pa, fetched))
+    _hist(conn, source, day, home, away, ph, pd_, pa, fetched)
+
+
+def _hist(conn, source, day, home, away, ph, pd_, pa, fetched):
+    """Keep every price a source has shown for a game (only when it changed), so the opening and the closing price can both be graded."""
+    last = conn.execute("SELECT p_h, p_d, p_a FROM line_hist WHERE source=? AND date=? AND home=? AND away=? ORDER BY rowid DESC LIMIT 1",
+                        (source, day, home, away)).fetchone()
+    if last and max(abs(last[0] - ph), abs(last[1] - pd_), abs(last[2] - pa)) < 0.003:
+        return
+    conn.execute("INSERT INTO line_hist VALUES (?,?,?,?,?,?,?,?)", (source, day, home, away, ph, pd_, pa, fetched))
 
 
 def run_sofascore(conn, fetch, today, days=3, max_odds_calls=120):
@@ -192,3 +208,74 @@ def pooled(conn, day, home, away, main, weights):
     logs = [sum(w * math.log(max(p[k], 1e-9)) for w, p in parts) / tw for k in range(3)]
     z = sum(math.exp(x) for x in logs)
     return tuple(math.exp(x) / z for x in logs)
+
+
+def disagreement(conn, day, home, away, main):
+    """How much the sources differ on one game. main is the main bookmaker (h, d, a) or None. Returns None with fewer than two lines, else
+    {"n": lines, "fav": 0/1/2, "spread": highest minus lowest chance for the favourite, "split": spread >= SPLIT,
+     "outlier": (source, its chance, gap to the others' middle) or None}. Only chances; nothing here says which source is right."""
+    lines = {}
+    if main and main[0] is not None:
+        lines["bookmaker"] = tuple(main)
+    try:
+        for r in conn.execute("SELECT source, p_h, p_d, p_a FROM ext_lines WHERE date=? AND home=? AND away=?", (day, home, away)):
+            lines[r[0]] = (r[1], r[2], r[3])
+    except Exception:
+        return None
+    if len(lines) < 2:
+        return None
+    mean = [sum(v[k] for v in lines.values()) / len(lines) for k in range(3)]
+    fav = max(range(3), key=lambda k: mean[k])
+    vals = {s: v[fav] for s, v in lines.items()}
+    spread = max(vals.values()) - min(vals.values())
+    out = None
+    if len(vals) >= 3:
+        srt = sorted(vals.values())
+        mid = srt[len(srt) // 2]
+        s, v = max(vals.items(), key=lambda kv: abs(kv[1] - mid))
+        rest = [x for k, x in vals.items() if k != s]
+        gap = v - sum(rest) / len(rest)
+        if abs(gap) >= SPLIT * 0.75:
+            out = (s, v, gap)
+    return {"n": len(lines), "fav": fav, "spread": spread, "split": spread >= SPLIT, "outlier": out, "by": vals}
+
+
+def movement(conn, day, home, away):
+    """First and latest price a source showed for a game, when it moved: the biggest mover as
+    {"source", "outcome" (0/1/2), "from", "to"}, else None."""
+    best = None
+    try:
+        rows = conn.execute("SELECT source, p_h, p_d, p_a FROM line_hist WHERE date=? AND home=? AND away=? ORDER BY rowid", (day, home, away)).fetchall()
+    except Exception:
+        return None
+    first, last = {}, {}
+    for r in rows:
+        first.setdefault(r[0], (r[1], r[2], r[3]))
+        last[r[0]] = (r[1], r[2], r[3])
+    for s, a in first.items():
+        b = last[s]
+        for k in range(3):
+            if best is None or abs(b[k] - a[k]) > abs(best["to"] - best["from"]):
+                best = {"source": s, "outcome": k, "from": a[k], "to": b[k]}
+    return best if best and abs(best["to"] - best["from"]) >= 0.02 else None
+
+
+def open_vs_close(conn):
+    """Finished games that have both the opening and the closing bookmaker price: the log-loss of each and of their middle.
+    Returns {"n", "open", "close", "mid"} (lower is better) or None when there are none."""
+    try:
+        rows = conn.execute("SELECT hg, ag, op_h, op_d, op_a, odds_h, odds_d, odds_a FROM matches WHERE hg IS NOT NULL AND op_h IS NOT NULL "
+                            "AND odds_h IS NOT NULL AND op_d IS NOT NULL AND op_a IS NOT NULL AND odds_d IS NOT NULL AND odds_a IS NOT NULL").fetchall()
+    except Exception:
+        return None
+    a = b = c = 0.0
+    n = 0
+    for r in rows:
+        res = 0 if r["hg"] > r["ag"] else 1 if r["hg"] == r["ag"] else 2
+        po, pc = shin(r["op_h"], r["op_d"], r["op_a"]), shin(r["odds_h"], r["odds_d"], r["odds_a"])
+        pm = [(x + y) / 2 for x, y in zip(po, pc)]
+        a += _ll(po, res)
+        b += _ll(pc, res)
+        c += _ll(pm, res)
+        n += 1
+    return {"n": n, "open": a / n, "close": b / n, "mid": c / n} if n else None

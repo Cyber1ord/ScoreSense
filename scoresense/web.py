@@ -115,6 +115,7 @@ nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var
 .mpane{display:none}.mpane.on{display:block}
 .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.po{display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--chip);border-radius:10px;padding:7px 9px;font-size:13px}.po .addb{margin-top:3px}
 .po .pr{text-align:right;white-space:nowrap}
+.ab.split{background:#2b2a4a;color:#b9b6ff}.srcbox{background:var(--chip);border-radius:9px;padding:6px 9px;margin-top:7px;font-size:12px;color:var(--mut)}.srcbox b{color:#eee}.srcbox .un{color:#b9b6ff}
 .cmpbar{display:flex;gap:6px;margin-top:8px}.cmpbar div{flex:1;background:var(--chip);border-radius:9px;padding:5px 7px;font-size:11px;color:var(--mut)}.cmpbar b{display:block;color:#eee;font-size:12.5px}
 .hdarow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.hda{border-radius:12px;padding:10px;text-align:center;background:var(--chip)}.hda span{display:block;font-size:12px;opacity:.8}.hda b{font-size:20px}.hda.top{background:#f3f7f4;color:#111}
 .safe{position:absolute;bottom:0}.note{color:var(--mut);font-size:12px;padding:16px 10px}
@@ -235,19 +236,19 @@ def mchances(r):
 
 
 def ag_attrs(j):
-    return f" data-ag=\"{j['status']}\" data-vd=\"{1 if j['viti_differs'] else 0}\""
+    return f" data-ag=\"{j['status']}\" data-vd=\"{1 if j['viti_differs'] else 0}\" data-sp=\"{1 if j.get('split') else 0}\""
 
 
 def ag_badge(j):
-    return {"differ": "<span class='ab differ'>⚡ differ</span>", "agree": "<span class='ab agree'>✓ agree</span>"}.get(j["status"], "")
+    return {"differ": "<span class='ab differ'>⚡ differ</span>", "agree": "<span class='ab agree'>✓ agree</span>"}.get(j["status"], "") + ("<span class='ab split'>⚖ split</span>" if j.get("split") else "")
 
 
 FILTER_BAR = ("<div class='fbar' id='fbar'><span class='fb on' data-k='all'>All <b></b></span><span class='fb' data-k='differ'>⚡ Differ <b></b></span>"
-              "<span class='fb' data-k='agree'>✓ All agree <b></b></span><span class='fb' data-k='viti'>Vitibet differs <b></b></span></div>"
+              "<span class='fb' data-k='agree'>✓ All agree <b></b></span><span class='fb' data-k='viti'>Vitibet differs <b></b></span><span class='fb' data-k='split'>⚖ Sources split <b></b></span></div>"
               "<div class='mut' style='font-size:12px;margin:-2px 2px 6px'>Differ: My model, the Market or Vitibet back a different result, or the Market and My model are over 8 points apart.</div>")
 FILTER_JS = ("<script>(function(){var bar=document.getElementById('fbar');if(!bar)return;"
              "function cards(){return document.querySelectorAll('[data-ag]');}"
-             "function ok(e,k){var a=e.dataset.ag;return k==='all'||(k==='differ'&&a==='differ')||(k==='agree'&&a==='agree')||(k==='viti'&&e.dataset.vd==='1');}"
+             "function ok(e,k){var a=e.dataset.ag;return k==='all'||(k==='differ'&&a==='differ')||(k==='agree'&&a==='agree')||(k==='viti'&&e.dataset.vd==='1')||(k==='split'&&e.dataset.sp==='1');}"
              "function count(){bar.querySelectorAll('.fb').forEach(function(b){var n=0;cards().forEach(function(e){if(ok(e,b.dataset.k))n++;});b.querySelector('b').textContent=n;});}"
              "function apply(k){bar.querySelectorAll('.fb').forEach(function(b){b.classList.toggle('on',b.dataset.k===k);});"
              "cards().forEach(function(e){e.style.display=ok(e,k)?'':'none';});"
@@ -944,7 +945,7 @@ class App:
                       "Claude reads more accurately.</p><form method='post' action='/setting' class='row'>"
                       f"<select name='slip_reader'>{ropts}</select><button class='go'>Save</button></form></div><div style='height:14px'></div>")
         gk = get_setting(c, "gemini_key")
-        geminicard = ("<div class='card'><h3>Gemini key (free reader for slip screenshots)</h3><p class='mut'>Free. Sign in at aistudio.google.com with a Google account, press Get API key, copy it here. "
+        geminicard = ("<div class='card'><h3>Gemini key (free: reads slip screenshots and the AI news check)</h3><p class='mut'>Free. Sign in at aistudio.google.com with a Google account, press Get API key, copy it here. "
                       "Google's free plan may use what you send to improve its products, and it has daily limits. The picture is sent only when you press the button, and you check every line before it is saved.</p>"
                       + (f"<p>Key saved (ends …{escape(gk[-4:])}).</p>" if gk else "<p class='mut'>No key saved yet.</p>")
                       + "<form method='post' action='/setting' class='row'><input name='gemini_key' placeholder='paste key here' style='width:320px'>"
@@ -1435,6 +1436,28 @@ class App:
             return "<div class='mut' style='padding-top:10px'>No model or odds for this game yet.</div>"
         j = agree.football(r)
         cmpbar = ("<div class='cmpbar'>" + "".join(f"<div>{escape(n)}<b>{PICK_SHORT.get(f, f)} {p * 100:.0f}%</b></div>" for n, (f, p) in j["favs"].items()) + "</div>") if j["favs"] else ""
+        extra = ""
+        ln = r.get("lines")
+        if ln:
+            nm = {"bookmaker": "Bookmaker"}
+            ks = "hda"[ln["fav"]]
+            parts = ", ".join(f"{escape(nm.get(s, s.title()))} <b>{v * 100:.0f}%</b>" for s, v in sorted(ln["by"].items(), key=lambda kv: -kv[1]))
+            tail = f" · <span class='un'>{'sources split by %.0f points' % (ln['spread'] * 100)}</span>" if ln["split"] else ""
+            if ln["outlier"]:
+                tail += f" · furthest from the rest: <b>{escape(nm.get(ln['outlier'][0], ln['outlier'][0].title()))}</b>"
+            extra += f"<div class='srcbox'>Sources on the favourite ({ks.upper()}): {parts}{tail}</div>"
+        mv = r.get("move")
+        if mv:
+            extra += (f"<div class='srcbox'>Line moved: {escape(mv['source'])} {PICK_SHORT.get('hda'[mv['outcome']], '')} "
+                      f"<b>{mv['from'] * 100:.0f}% → {mv['to'] * 100:.0f}%</b> since first seen</div>")
+        ai = r.get("ai")
+        if ai:
+            outs = ", ".join(escape(x) for x in ai["home_out"][:4]) or "none found"
+            outa = ", ".join(escape(x) for x in ai["away_out"][:4]) or "none found"
+            extra += (f"<div class='srcbox'><b>AI news check</b> (free Gemini model searching the web, not verified): "
+                      f"{escape(r['home'])} out: {outs} · {escape(r['away'])} out: {outa}"
+                      f"{' · ' + escape(ai['note']) if ai['note'] else ''}<br>Counted in the risk rating. It moves the percentages only once it has proven itself.</div>")
+        cmpbar += extra
         panes = {}
         for g in groups:
             h = own.get(fam.get(g["title"], ""))
