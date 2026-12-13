@@ -200,7 +200,12 @@ def _bt_card(conn):
            "<p class='mut'>Uses your Gemini key: asks for the news as it stood before each game, drops any answer that mentions the result, "
            "and checks whether the side with fewer key players missing did better than the bookmaker's price expected.</p>")
     if not t["asked"]:
-        return head + "<p class='mut'>Not run yet.</p>" + btn + "</div>"
+        try:
+            last = conn.execute("SELECT value FROM settings WHERE key='bt_last'").fetchone()
+        except Exception:
+            last = None
+        what = (f"<p class='mut'>No game has been read yet. Last try at {escape(last[0])}</p>" if last else "<p class='mut'>Not run yet.</p>")
+        return head + what + btn + "</div>"
     line = f"<p class='mut'>{t['asked']} games asked, {t['usable']} usable (the rest found nothing before the game, or leaked the result). {t['n']} of those had one side missing more key players.</p>"
     if not t["n"]:
         return head + line + btn + "</div>"

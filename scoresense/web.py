@@ -1159,7 +1159,10 @@ class App:
                 from scoresense import ainews, slipread
                 row = c.execute("SELECT value FROM settings WHERE key='gemini_key'").fetchone()
                 asked, ok, errs = ainews.backfill(c, slipread._default_post, (row[0] if row else "").strip(), self.today_fn())
-                self._set_message(f"News test: {asked} finished games asked, {ok} usable." + ("".join(" " + e for e in errs)), bool(errs))
+                msg = f"News test: {asked} finished games asked, {ok} usable." + ("".join(" " + e for e in errs))
+                c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bt_last', ?)", (datetime.now().strftime("%H:%M") + " " + msg,))
+                c.commit()
+                self._set_message(msg, bool(errs))
                 return "/modelreport"
             elif path == "/ask/track":
                 lg = one("league")

@@ -411,3 +411,9 @@ def test_news_429_is_not_hidden_by_a_later_404():
         assert False
     except ainews.RateLimited:
         pass
+
+
+def test_news_test_card_shows_last_failed_try(conn):
+    from scoresense import modelreport
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bt_last', '04:10 News test: 0 finished games asked, 0 usable. X v Y: limit')")
+    assert "Last try at 04:10" in modelreport._bt_card(conn)
