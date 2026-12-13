@@ -100,3 +100,15 @@ def _review(conn, day):
     if auto:
         conn.commit()
     return {"auto": auto, "guesses": guesses, "nohistory": nohist, "hidden": hidden}
+
+
+def same_game(h1, a1, h2, a2):
+    """Are these two listings the same game under different spellings? Both sides must match: the same name once FC / City / United are dropped,
+    or one name's words all inside the other's (Brighton / Brighton Hove Albion)."""
+    def side(x, y):
+        cx, cy = _core(x), _core(y)
+        if not cx or not cy:
+            return False
+        tx, ty = set(cx.split()), set(cy.split())
+        return cx == cy or tx <= ty or ty <= tx
+    return side(h1, h2) and side(a1, a2)

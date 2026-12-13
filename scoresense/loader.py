@@ -349,14 +349,29 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
             elif src["kind"] == "propline":
                 from scoresense import extlines, propline
                 rows, status, errs = propline.run(conn, fetch, today.isoformat(), url=src["url"])
-                matched, missed = 0, []
+                matched, missed, added = 0, [], 0
+                from scoresense import names as _names
+                from scoresense.fixtures import _team_league
                 for r in rows:
                     canon(r)
                     same = conn.execute("SELECT date FROM fixtures WHERE home=? AND away=? AND ABS(julianday(date)-julianday(?))<=1",
                                         (r["home"], r["away"], r["date"])).fetchone()
-                    if not same:
-                        missed.append(f"{r['home']} v {r['away']}")
-                        continue
+                    if not same:       # the same game under another spelling?
+                        for fx in conn.execute("SELECT date, home, away FROM fixtures WHERE ABS(julianday(date)-julianday(?))<=1", (r["date"],)).fetchall():
+                            if _names.same_game(r["home"], r["away"], fx["home"], fx["away"]):
+                                r["home"], r["away"], same = fx["home"], fx["away"], fx
+                                break
+                    if not same:       # PropLine lists a game we do not have: add it, with PropLine's own average prices
+                        if not r.get("odds"):
+                            missed.append(f"{r['home']} v {r['away']}")
+                            continue
+                        lg = propline.league_for(r.get("sport"))
+                        if lg.startswith("OA:"):       # unmapped competition: use the league both teams play in, when they share one
+                            lh, la = _team_league(conn, r["home"]), _team_league(conn, r["away"])
+                            lg = lh if lh and lh == la and not str(lh).startswith(("EX:", "OA:")) else lg
+                        added += save("fixtures", [dict(date=r["date"], time=r["time"], league=lg, home=r["home"], away=r["away"],
+                                                        odds_h=r["odds"][0], odds_d=r["odds"][1], odds_a=r["odds"][2])])
+                        same = {"date": r["date"]}
                     matched += 1
                     if r["all"]:
                         extlines.record_probs(conn, "propline", same["date"], r["home"], r["away"], *r["all"])
@@ -365,7 +380,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                     if r["ou"] and not conn.execute("SELECT 1 FROM fixture_ou WHERE date=? AND home=? AND away=?", (same["date"], r["home"], r["away"])).fetchone():
                         conn.execute("INSERT INTO fixture_ou VALUES (?,?,?,?,?)", (same["date"], r["home"], r["away"], r["ou"][0], r["ou"][1]))   # only fills a gap, never replaces football-data's
                 if rows:
-                    status += f" · {matched} matched to games you already list" + (f"; not matched (team names?): {', '.join(missed[:4])}{'…' if len(missed) > 4 else ''}" if missed else "")
+                    status += f" · {matched - added} matched to games you already list, {added} new games added" + (f"; not matched (team names?): {', '.join(missed[:4])}{'…' if len(missed) > 4 else ''}" if missed else "")
             elif src["kind"] == "oddsapi":
                 from scoresense.oddsapi import run_oddsapi
                 rows, status, errs = run_oddsapi(conn, fetch, today.isoformat(), url=src["url"]) if football else ([], "football odds skipped (basketball refresh)", [])

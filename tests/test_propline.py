@@ -91,7 +91,7 @@ def test_run_stops_on_a_refused_key_without_leaking_it_and_respects_the_daily_ca
     assert rows == [] and any("daily request limit" in e for e in errs)
 
 
-def test_refresh_adds_lines_only_to_games_already_listed_and_only_fills_a_missing_goals_price():
+def test_refresh_adds_lines_to_listed_games_and_only_fills_a_missing_goals_price():
     c = connect(":memory:"); init_schema(c)
     set_setting(c, "propline_key", KEY)
     c.execute("INSERT INTO fixtures VALUES ('2099-01-10','15:00','E0','Man City','Tottenham',1.5,4.5,6.5)")
@@ -106,7 +106,7 @@ def test_refresh_adds_lines_only_to_games_already_listed_and_only_fills_a_missin
     assert set(lines) == {"propline", "pinnacle"} and abs(lines["pinnacle"]["p_h"] + lines["pinnacle"]["p_d"] + lines["pinnacle"]["p_a"] - 1) < 1e-9
     assert c.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE home='Man City'").fetchone()[:] == (1.725, 2.15)     # filled in
     assert c.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE home='Fulham'").fetchone()[:] == (1.9, 1.95)          # not replaced
-    assert c.execute("SELECT COUNT(*) FROM fixtures").fetchone()[0] == 2                                                       # no fixture was created
+    assert c.execute("SELECT COUNT(*) FROM fixtures").fetchone()[0] == 2                                                       # nothing new to add: both games were listed
 
 
 def test_probe_reports_books_markets_and_pinnacle_and_says_when_there_is_no_key():
@@ -119,3 +119,30 @@ def test_probe_reports_books_markets_and_pinnacle_and_says_when_there_is_no_key(
     out = propline.probe(c, fetch)
     assert out.startswith("OK") and "2 soccer competitions" in out and "Pinnacle: yes" in out and "Betmgm" in out and "totals" in out
     assert KEY not in propline.probe(c, lambda u, headers=None: (_ for _ in ()).throw(RuntimeError(f"500 error {KEY}")))
+
+
+def test_refresh_adds_games_propline_lists_that_the_app_does_not_have_without_duplicating_respelt_ones():
+    c = connect(":memory:"); init_schema(c)
+    set_setting(c, "propline_key", KEY)
+    c.execute("INSERT INTO fixtures VALUES ('2099-01-10','17:30','E0','Fulham FC','Brentford City',2.4,3.3,3.0)")      # the same game as PropLine's Fulham v Brentford, other spelling
+    c.commit()
+    events = {"soccer_epl": SAMPLE,
+              "soccer_brazil_campeonato": json.dumps([game("Flamengo", "Santos", FUTURE, {"betmgm": (1.8, 3.5, 4.4, None, None), "pinnacle": (1.9, 3.5, 4.2, None, None)})])}
+
+    def fetch(url, headers=None):
+        if url.endswith("/sports"):
+            return json.dumps([{"key": k} for k in events])
+        return events[url.split("/sports/")[1].split("/")[0]]
+    refresh(c, leagues=("E0",), seasons=("2526",), fetch=fetch, sources=[{"name": "p", "kind": "propline", "url": "https://x/v1"}])
+    got = {(r["home"], r["away"]): r for r in c.execute("SELECT * FROM fixtures")}
+    assert ("Man City", "Tottenham") in got and got[("Man City", "Tottenham")]["league"] == "E0"               # new game, league from the competition
+    assert got[("Man City", "Tottenham")]["odds_h"] == 1.475 and got[("Man City", "Tottenham")]["odds_a"] == 6.25   # PropLine's own average price, nothing invented
+    assert got[("Flamengo", "Santos")]["league"] == "OA:Brazil Campeonato" and got[("Flamengo", "Santos")]["odds_h"] == 1.85   # odds only, average of two books
+    assert ("Fulham", "Brentford") not in got and len([k for k in got if "Fulham" in k[0]]) == 1                # not added twice
+    assert c.execute("SELECT COUNT(*) FROM ext_lines WHERE home='Flamengo' AND source='pinnacle'").fetchone()[0] == 1
+
+
+def test_league_for_maps_known_competitions_and_names_the_rest():
+    assert propline.league_for("soccer_epl") == "E0" and propline.league_for("soccer_la_liga") == "SP1"
+    assert propline.league_for("soccer_uefa_champs_league") == "OA:UEFA Champions League"
+    assert propline.league_for("soccer_japan_j_league") == "OA:Japan J League"
