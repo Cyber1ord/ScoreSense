@@ -1427,7 +1427,9 @@ class App:
 
     def _pbasketball(self, c, rows, day, q):
         """Basketball: the app's own points model (where it has past scores for both teams) beside Vitibet's tips, and how each has done."""
-        games = [g for g in vitibet.graded_basket(c) if g["final"] is None and g["date"] >= day]
+        every = vitibet.graded_basket(c)
+        games = [g for g in every if g["final"] is None and g["date"] >= day]
+        games += [g for g in every if g["final"] is not None and g["date"] == day]       # today's played games: they go into the Finished group
         try:      # games only the bookmaker lists (Vitibet down or silent about them) still get a card
             for o in c.execute("SELECT date, league, home, away FROM bb_odds WHERE date >= ?", (day,)).fetchall():
                 if not any(g["date"] == o["date"] and bball.find_team(g["home"], {o["home"]}) and bball.find_team(g["away"], {o["away"]}) for g in games):
@@ -1435,6 +1437,16 @@ class App:
                                   "tip": None, "idx": None, "pts_h": None, "pts_a": None, "final": None, "odds_only": True})
         except Exception:
             pass
+        try:      # a result the odds feed or Vitibet has not caught up with yet: the stored scores of today's games
+            today_scores = c.execute("SELECT home, away, hp, ap FROM bb_games WHERE date=? AND hp IS NOT NULL", (day,)).fetchall()
+        except Exception:
+            today_scores = []
+        for g in games:
+            if g["final"] is None and g["date"] == day:
+                for t in today_scores:
+                    if bball.find_team(g["home"], {t["home"]}) and bball.find_team(g["away"], {t["away"]}):
+                        g["final"] = (t["hp"], t["ap"])
+                        break
         games.sort(key=lambda g: (g["date"], g["time"] or "", g["league"]))
         try:      # the app's lines are refitted only when the stored games change (a big league takes a while on a phone)
             n_ = [c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("bb_games", "viti_bb", "bb_odds")]
@@ -1449,7 +1461,7 @@ class App:
         lg = lg if lg in leagues else ""
         only = q.get("model", [""])[0] == "1"
         opts = "<option value=''>All leagues</option>" + "".join(f"<option value=\"{escape(k)}\"{' selected' if k == lg else ''}>{escape(k)}</option>" for k in leagues)
-        cards, nothing = [], 0
+        cards, fcards, fright, fwrong, nothing = [], [], 0, 0, 0
         for g in games:
             m = mine.get((g["date"], g["home"], g["away"]))
             if (lg and g["league"] != lg) or (only and not m):
@@ -1474,11 +1486,26 @@ class App:
             vp = None if g.get("odds_only") or g.get("p1") is None or g.get("p2") is None or not (g["p1"] + g["p2"]) else g["p1"] / (g["p1"] + g["p2"])
             j = agree.basketball(self._bb_market_p(c, g), m["p_home"] if m else None, vp)
             vline = "" if g.get("odds_only") else f"<div class='mut'>Vitibet tip <b>{escape(g['tip'] or '-')}</b> · INDEX {'-' if g['idx'] is None else format(g['idx'], '+.2f')}</div>"
-            cards.append((bb_country(g["league"]), f"<div class='card'{ag_attrs(j)}><b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b>{ag_badge(j)}<div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>"
+            res_line = ""
+            if g["final"] is not None:
+                fh, fa = g["final"]
+                won = "h" if fh > fa else "a" if fa > fh else "d"
+                pm = self._bb_market_p(c, g)
+                if pm is None:
+                    sv = c.execute("SELECT p_home FROM bb_pred WHERE date=? AND home=? AND away=?", (g["date"], g["home"], g["away"])).fetchone()
+                    pm = sv[0] if sv else vp
+                pk = None if pm is None else "h" if pm >= 0.5 else "a"
+                tail = "" if pk is None else (f" · picked {'Home' if pk == 'h' else 'Away'} · <b style='color:var(--ok)'>right</b>" if pk == won
+                                              else f" · picked {'Home' if pk == 'h' else 'Away'} · <b style='color:var(--no)'>wrong</b>")
+                fright += pk is not None and pk == won
+                fwrong += pk is not None and pk != won
+                res_line = f"<div style='font-size:13px;margin:4px 0'><b>Final {fh}-{fa}</b>{tail}</div>"
+            (fcards if g["final"] is not None else cards).append((bb_country(g["league"]), f"<div class='card'{ag_attrs(j)}><b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b>{ag_badge(j)}<div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>{res_line}"
                       f"<table class='pt'><tr><th></th><th>Home</th><th>Away</th><th>Score</th></tr>{mk_row}{m_row}{v_row}</table>{extra}{vline}</div>"))
-        if cards:
-            counter = counter_card(len(cards), len({c_ for c_, _ in cards}))
-            cards = FILTER_BAR + counter + country_groups(cards, lambda g: "".join(g)) + FILTER_JS
+        if cards or fcards:
+            counter = counter_card(len(cards) + len(fcards), len({c_ for c_, _ in cards + fcards}))
+            cards = (FILTER_BAR + counter + status_groups(country_groups(cards, lambda g: "".join(g)), len(cards),
+                                                          country_groups(fcards, lambda g: "".join(g), controls=False), len(fcards), fright, fwrong) + FILTER_JS)
         else:
             cards = FILTER_BAR + "<div class='msg'>No basketball games to show. Press Refresh data (internet needed).</div>" + FILTER_JS
         sm = vitibet.summary_basket(vitibet.graded_basket(c))

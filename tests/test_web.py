@@ -1286,3 +1286,19 @@ def test_played_games_move_into_a_collapsed_finished_group_on_both_pages(tmp_pat
             assert body.index("Final 2-0") > body.index("<b>Finished</b>"), url   # the played game sits inside Finished
     finally:
         server.shutdown()
+
+
+def test_basketball_games_played_today_go_into_a_collapsed_finished_group(served):
+    from scoresense import vitibet
+    from scoresense.db import connect
+    app, port, _ = served
+    c = connect(app.db_path)
+    base = {"date": TODAY, "time": "20:00", "league": "Spain: ACB", "fid": "1", "idx": 1.0, "p1": .7, "px": .0, "p2": .3, "tip": "1", "pts": (90, 80), "final": None}
+    vitibet.save_basket(c, [dict(base, home="Done Home", away="Done Away"), dict(base, home="Later Home", away="Later Away", fid="2")])
+    vitibet.save_basket(c, [dict(base, home="Done Home", away="Done Away", final=(95, 88))])      # the first game finishes
+    c.commit(); c.close()
+    body = get(port, "/basketball")[1]
+    assert "<details class='sg' open><summary><b>Upcoming</b>" in body
+    assert "<details class='sg'><summary><b>Finished</b>" in body
+    assert "Final 95-88" in body and "1 right, 0 wrong" in body
+    assert body.index("Final 95-88") > body.index("<b>Finished</b>") > body.index("Later Home")
