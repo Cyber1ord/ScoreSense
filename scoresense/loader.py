@@ -344,8 +344,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 report.rows_added += n_res
             elif src["kind"] == "ainews":
                 from scoresense import ainews, slipread
-                row = conn.execute("SELECT value FROM settings WHERE key='gemini_key'").fetchone()
-                n, status, errs = ainews.run(conn, slipread._default_post, today.isoformat(), (row[0] if row else "").strip())
+                n, status, errs = ainews.run(conn, slipread._default_post, today.isoformat(), ainews.keys_from(conn))
             elif src["kind"] == "sofascore":
                 from scoresense import extlines
                 n, status, errs = extlines.run_sofascore(conn, fetch, today.isoformat())

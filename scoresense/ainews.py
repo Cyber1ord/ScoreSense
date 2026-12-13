@@ -45,7 +45,7 @@ def parse(text):
             "note": str(d.get("note") or "")[:200], "found": bool(d.get("found", True))}
 
 
-def ask(fx, key, post):
+def ask_gemini(fx, key, post):
     """One game through Gemini (with Google Search switched on). post(url, headers, body) -> reply text."""
     body = json.dumps({"contents": [{"parts": [{"text": PROMPT.format(**fx)}]}], "tools": [{"google_search": {}}],
                        "generationConfig": {"temperature": 0.0}}).encode()
@@ -77,11 +77,93 @@ def ask(fx, key, post):
     raise ValueError(f"unreadable answer ({last})")
 
 
+UA = {"User-Agent": "ProofPick/0.8", "Content-Type": "application/json"}      # some hosts refuse the default Python agent
+TAVILY_URL = "https://api.tavily.com/search"
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
+LIMIT_CODES = ("429", "432", "433")      # too many requests / plan credits used up (Tavily uses 432 and 433)
+SEARCH_NOTE = ("You cannot browse. Use ONLY the search results below; if they do not clearly name players who are out or doubtful, "
+               "say so and set found to false. Never invent names.\n\nSearch results:\n{results}")
+
+
+def norm(key):
+    """A plain Gemini key (older callers) or a dict of keys -> {"gemini":..., "tavily":..., "groq":...} with empty ones left out."""
+    d = {"gemini": key} if isinstance(key, str) else dict(key or {})
+    return {k: v.strip() for k, v in d.items() if isinstance(v, str) and v.strip()}
+
+
+def keys_from(conn):
+    from scoresense.sources import get_setting
+    return norm({k: get_setting(conn, f"{k}_key") for k in ("gemini", "tavily", "groq")})
+
+
+def ask_search(fx, keys, post):
+    """Tavily finds the articles, a free Groq model reads them. Raises RateLimited when either free plan is used up."""
+    q = f"{fx['home']} vs {fx['away']} {fx['league']} team news injuries suspensions {fx['day']}"
+    try:
+        found = json.loads(post(TAVILY_URL, dict(UA, Authorization="Bearer " + keys["tavily"]),
+                                json.dumps({"query": q, "search_depth": "basic", "max_results": 6}).encode()))
+    except Exception as e:
+        if any(c in str(e) for c in LIMIT_CODES):
+            raise RateLimited("Tavily's free credits are used up for now")
+        raise
+    items = [x for x in (found.get("results") or []) if x.get("content")]
+    if not items:
+        return {"home_out": [], "away_out": [], "home_key": 0, "away_key": 0, "note": "no news found", "found": False}
+    results = "\n".join(f"- {str(x.get('title', ''))[:120]}: {str(x.get('content', ''))[:500]}" for x in items[:6])
+    prompt = PROMPT.format(**fx) + "\n\n" + SEARCH_NOTE.format(results=results)
+    last, limited = None, False
+    for model in GROQ_MODELS:
+        try:
+            body = json.dumps({"model": model, "temperature": 0, "messages": [{"role": "user", "content": prompt}]}).encode()
+            reply = json.loads(post(GROQ_URL, dict(UA, Authorization="Bearer " + keys["groq"]), body))
+            return parse(reply["choices"][0]["message"]["content"])
+        except (KeyError, IndexError, ValueError) as e:
+            last = e
+            break
+        except Exception as e:
+            last = e
+            if "429" in str(e):
+                limited = True
+                continue
+            if "404" in str(e):
+                continue
+            raise
+    if limited:
+        raise RateLimited("Groq's free limit is used up for now")
+    raise ValueError(f"unreadable answer from Groq ({last})")
+
+
+def ask(fx, key, post):
+    """One game: Tavily + Groq first when both keys are saved, Gemini otherwise or when the first pair is out of free allowance."""
+    keys = norm(key)
+    limited, last = False, None
+    if keys.get("tavily") and keys.get("groq"):
+        try:
+            return ask_search(fx, keys, post)
+        except RateLimited:
+            limited = True
+        except Exception as e:
+            last = e
+    if keys.get("gemini"):
+        try:
+            return ask_gemini(fx, keys["gemini"], post)
+        except RateLimited:
+            limited = True
+        except Exception as e:
+            last = e
+    if limited:
+        raise RateLimited("The free limit is used up on every provider with a key")
+    if last:
+        raise last
+    raise ValueError("needs a free key: Tavily + Groq, or Gemini (Settings)")
+
+
 def run(conn, post, today, key, days=2, limit=14):
     """Read the news for the next few days' games that have not been read yet. Returns (games saved, status, errors)."""
     ensure(conn)
-    if not key:
-        return 0, "needs a free Gemini key (Settings)", []
+    if not norm(key):
+        return 0, "needs a free key (Settings): Tavily + Groq, or Gemini", []
     fixtures = conn.execute("SELECT date, league, home, away FROM fixtures WHERE date BETWEEN ? AND date(?, '+%d day') ORDER BY date, time" % days, (today, today)).fetchall()
     done, errs, saved = 0, [], 0
     for f in fixtures:
@@ -153,8 +235,8 @@ def leaked(r):
 def backfill(conn, post, key, today, limit=8, days=75, sleep=None):
     """Ask the news question, pre-match wording, for finished games that have a bookmaker price and have not been asked yet. Returns (asked, usable, errors)."""
     conn.executescript(BT_SCHEMA)
-    if not key:
-        return 0, 0, ["needs a free Gemini key (Settings)"]
+    if not norm(key):
+        return 0, 0, ["needs a free key (Settings): Tavily + Groq, or Gemini"]
     games = conn.execute("SELECT date, league, home, away FROM matches WHERE hg IS NOT NULL AND odds_h IS NOT NULL AND league NOT LIKE 'EX:%' "
                          "AND date >= date(?, ?) AND date < ? AND NOT EXISTS (SELECT 1 FROM ai_bt b WHERE b.day=matches.date AND b.home=matches.home AND b.away=matches.away) "
                          "ORDER BY date DESC LIMIT ?", (today, f"-{days} day", today, limit)).fetchall()
@@ -173,7 +255,7 @@ def backfill(conn, post, key, today, limit=8, days=75, sleep=None):
                 sleep(WAIT_AFTER_LIMIT)                   # one patient retry
                 r = ask_bt(fx, key, post)
         except RateLimited:
-            errs.append("Gemini's free limit is used up for now. Wait a few minutes and press the button again: what was saved is kept.")
+            errs.append("The free limit is used up for now on every provider you added a key for. Wait a few minutes (or until tomorrow) and press the button again: what was saved is kept.")
             break
         except Exception as e:
             errs.append(f"{g['home']} v {g['away']}: {e}")

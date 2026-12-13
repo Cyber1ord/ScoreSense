@@ -169,7 +169,7 @@ def _ai_card(conn):
     head = "<div class='card'><h3>Is the AI news helping the app model?</h3>"
     if not e["n"]:
         return head + ("<p class='mut'>No finished game yet where the AI news changed the app model's numbers. For each such game the app now keeps two lines "
-                       "(with the AI news and without it) and the market's line, so this card can compare them. It needs a Gemini key and the AI news source turned on.</p></div>")
+                       "(with the AI news and without it) and the market's line, so this card can compare them. It needs a free key (Tavily + Groq, or Gemini) and the AI news source turned on.</p></div>")
     m, ci = e["d_ai_no"]
     rows = [("App model with AI news", e["ai"], e["ai_hit"]), ("App model without AI news", e["no"], e["no_hit"])]
     if e["n_mkt"]:
@@ -197,7 +197,7 @@ def _bt_card(conn):
     t = ainews.backtest(conn)
     head = "<div class='card'><h3>News test on finished games</h3>"
     btn = ("<form method='post' action='/ainews/backtest'><button class='go'>Test the AI news on 8 more finished games</button></form>"
-           "<p class='mut'>Uses your Gemini key: asks for the news as it stood before each game, drops any answer that mentions the result, "
+           "<p class='mut'>Uses your free keys (Tavily + Groq first, then Gemini): asks for the news as it stood before each game, drops any answer that mentions the result, "
            "and checks whether the side with fewer key players missing did better than the bookmaker's price expected.</p>")
     if not t["asked"]:
         try:

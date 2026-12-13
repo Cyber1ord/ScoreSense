@@ -124,8 +124,11 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
             ev = extlines.parse_sofa_events(fetch(f"{extlines.SOFA}/sport/football/scheduled-events/{today.isoformat()}", headers=extlines.UA))
             return f"OK: Sofascore answers ({len(ev)} games listed today). Odds are read for games we already list when you press Refresh"
         if src["kind"] == "ainews":
-            has = bool(get_setting(fetch_conn, "gemini_key")) if fetch_conn is not None else False
-            return "OK: a Gemini key is saved. Team news is read for the next 2 days when you press Refresh" if has else "needs a free Gemini key: add it in Settings (Gemini key card)"
+            from scoresense import ainews
+            ks = ainews.keys_from(fetch_conn) if fetch_conn is not None else {}
+            has = bool(ks.get("gemini") or (ks.get("tavily") and ks.get("groq")))
+            return ("OK: a free key is saved (" + ("Tavily + Groq" if ks.get("tavily") and ks.get("groq") else "Gemini")
+                    + "). Team news is read for the next 2 days when you press Refresh") if has else "needs a free key: Tavily + Groq, or Gemini (Settings)"
         if src["kind"] == "fpl":
             from scoresense import fpl
             rows = fpl.parse(fetch(src["url"], headers=fpl.UA))

@@ -1032,7 +1032,7 @@ def test_loading_page_does_not_reload_itself_blindly_and_settings_is_grouped(tmp
         assert 'http-equiv="refresh"' not in loading and "/ready" in loading and "menu below" in loading
         assert "<nav class='tabs'>" in loading     # the menu is on the loading page too, so a tap can leave it
         page = get(port, "/settings")[1]
-        for title in ("Menu and refresh", "Slip screenshot readers", "Data sources", "Team name fixes"):
+        for title in ("Menu and refresh", "Slip readers and AI news keys", "Data sources", "Team name fixes"):
             assert f"<b>{title}</b>" in page
         assert page.count("<details class='cg'") >= 4
         app.start_compute()

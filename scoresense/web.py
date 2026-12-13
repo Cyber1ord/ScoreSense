@@ -1050,6 +1050,16 @@ class App:
                       + (f"<p>Key saved (ends …{escape(gk[-4:])}).</p>" if gk else "<p class='mut'>No key saved yet.</p>")
                       + "<form method='post' action='/setting' class='row'><input name='gemini_key' placeholder='paste key here' style='width:320px'>"
                       "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
+        def newskey(name, title, blurb, field):
+            k = get_setting(c, field)
+            return (f"<div class='card'><h3>{title}</h3><p class='mut'>{blurb}</p>"
+                    + (f"<p>Key saved (ends …{escape(k[-4:])}).</p>" if k else "<p class='mut'>No key saved yet.</p>")
+                    + f"<form method='post' action='/setting' class='row'><input name='{field}' placeholder='paste key here' style='width:320px'>"
+                    "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
+        newscard = (newskey("tavily", "Tavily key (free: finds the team news for the AI news check)",
+                            "Free, no card: 1,000 searches a month. Sign up at app.tavily.com and copy the API key here. Used together with the Groq key below; the news check tries this pair first and Gemini when it is out of allowance.", "tavily_key")
+                    + newskey("groq", "Groq key (free: reads the news Tavily finds)",
+                              "Free, no card. Sign up at console.groq.com, press API Keys, create one and copy it here. Free plans have daily limits.", "groq_key"))
         claudecard = ("<div class='card'><h3>Claude key (reads slip screenshots)</h3><p class='mut'>Optional. With your own key from console.anthropic.com the app can read a "
                       "screenshot of a slip into picks, which you check before they are saved. It costs a little per picture and needs internet. The picture is sent only when you press the button.</p>"
                       + (f"<p>Key saved (ends …{escape(ck[-4:])}).</p>" if ck else "<p class='mut'>No key saved yet.</p>")
@@ -1095,7 +1105,7 @@ class App:
                 f"<p class='mut' id='ver'>{escape(version.label())}</p>"
                 + group("Menu and refresh", "other pages, refresh buttons", f"{menu}{every}", True)
                 + group("My model prediction mode", "own, balanced or market-led", modecard)
-                + group("Slip screenshot readers", "phone, Gemini, Claude", f"{readercard}{geminicard}{claudecard}")
+                + group("Slip readers and AI news keys", "phone, Gemini, Tavily, Groq, Claude", f"{readercard}{geminicard}{newscard}{claudecard}")
                 + group("Data sources", "odds key, sources, add a source", f"{keycard}{plcard}{cards}{add}")
                 + group("Team name fixes", "when two sources spell a team differently", fix))
 
@@ -1136,6 +1146,10 @@ class App:
                 if "gemini_key" in form:
                     set_setting(c, "gemini_key", one("gemini_key").strip())
                     self._set_message("Gemini key saved. You can now read slip screenshots in My picks.")
+                for fld in ("tavily_key", "groq_key"):
+                    if fld in form:
+                        set_setting(c, fld, one(fld).strip())
+                        self._set_message(f"{fld.split('_')[0].title()} key saved. The AI news check now uses it.")
                 if "claude_key" in form:
                     set_setting(c, "claude_key", one("claude_key").strip())
                     self._set_message("Claude key saved. You can now read slip screenshots in My picks.")
@@ -1157,8 +1171,7 @@ class App:
                 self._slip_post(c, path, form, one)
             elif path == "/ainews/backtest":
                 from scoresense import ainews, slipread
-                row = c.execute("SELECT value FROM settings WHERE key='gemini_key'").fetchone()
-                asked, ok, errs = ainews.backfill(c, slipread._default_post, (row[0] if row else "").strip(), self.today_fn())
+                asked, ok, errs = ainews.backfill(c, slipread._default_post, ainews.keys_from(c), self.today_fn())
                 msg = f"News test: {asked} finished games asked, {ok} usable." + ("".join(" " + e for e in errs))
                 c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bt_last', ?)", (datetime.now().strftime("%H:%M") + " " + msg,))
                 c.commit()

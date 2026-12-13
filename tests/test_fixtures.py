@@ -417,3 +417,54 @@ def test_news_test_card_shows_last_failed_try(conn):
     from scoresense import modelreport
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bt_last', '04:10 News test: 0 finished games asked, 0 usable. X v Y: limit')")
     assert "Last try at 04:10" in modelreport._bt_card(conn)
+
+
+def _fx():
+    return {"home": "A", "away": "B", "league": "E0", "day": "2026-12-20"}
+
+
+def _search_post(groq_status=None, tavily_status=None, seen=None):
+    import json as _j
+    def post(url, headers, body):
+        if seen is not None:
+            seen.append(url)
+        if "tavily" in url:
+            if tavily_status:
+                raise Exception(tavily_status)
+            return _j.dumps({"results": [{"title": "Team news", "content": "A will miss Smith (knee)."}]}).encode()
+        if "groq" in url:
+            if groq_status:
+                raise Exception(groq_status)
+            txt = '{"home_out": ["Smith (knee)"], "away_out": [], "home_key": 1, "away_key": 0, "note": "n", "found": true}'
+            return _j.dumps({"choices": [{"message": {"content": txt}}]}).encode()
+        return _j.dumps({"candidates": [{"content": {"parts": [{"text": '{"home_out": [], "away_out": [], "home_key": 0, "away_key": 0, "note": "g", "found": true}'}]}}]}).encode()
+    return post
+
+
+def test_news_uses_tavily_and_groq_first():
+    from scoresense import ainews
+    seen = []
+    r = ainews.ask(_fx(), {"tavily": "t", "groq": "g", "gemini": "k"}, _search_post(seen=seen))
+    assert r["home_key"] == 1 and all("generativelanguage" not in u for u in seen)
+
+
+def test_news_falls_back_to_gemini_when_groq_is_limited():
+    from scoresense import ainews
+    r = ainews.ask(_fx(), {"tavily": "t", "groq": "g", "gemini": "k"}, _search_post(groq_status="HTTP Error 429: Too Many Requests"))
+    assert r["note"] == "g"
+
+
+def test_news_limit_reported_only_when_every_provider_is_limited():
+    from scoresense import ainews
+    import pytest
+    with pytest.raises(ainews.RateLimited):
+        ainews.ask(_fx(), {"tavily": "t", "groq": "g"}, _search_post(tavily_status="HTTP Error 432: credits"))
+    with pytest.raises(ValueError):
+        ainews.ask(_fx(), {}, _search_post())
+
+
+def test_news_keys_saved_in_settings_are_read(conn):
+    from scoresense import ainews
+    for k, v in (("tavily_key", " t "), ("groq_key", "g")):
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", (k, v))
+    assert ainews.keys_from(conn) == {"tavily": "t", "groq": "g"}
