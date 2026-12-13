@@ -233,6 +233,8 @@ def _hda(res):
 
 def rev_badge(r):
     rv = r.get("rev")
+    if rv and rv.get("new_today"):
+        return "<span class='ab rev'>● new today</span>"
     return "<span class='ab rev'>↻ revised</span>" if rv and rv["n"] > 1 else ""
 
 
@@ -251,10 +253,10 @@ def rev_box(r):
     rv = r.get("rev")
     if not rv:
         return ""
-    rows = "".join(f"<tr><td style='text-align:left'>{'Original' if h['rev'] == 1 else 'Revision ' + str(h['rev'])}<div class='mut'>{_when(h['at'])}</div></td>"
+    rows = "".join(f"<tr><td style='text-align:left'>{('Daily analysis' if h['kind'] == 'daily' else 'New') if h['rev'] > 1 else 'First prediction'}<div class='mut'>{_when(h['at'])}{' · locked' if rv.get('daily') is h else ''}</div></td>"
                    f"<td>{_hda(h['res'])}</td><td style='text-align:left'>{escape(h['reason'])}</td></tr>" for h in rv["history"])
-    note = ("The first prediction is the one graded in the Model report. Later ones are added only when the favourite changes or a chance moves 5 points or more."
-            if rv["n"] > 1 else "This prediction is locked: Refresh data will not change it unless the favourite flips or a chance moves 5 points or more.")
+    note = ("The first look each day is that day's locked prediction. Later ones that day are marked New, and are added only when the favourite changes or a chance moves 5 points or more."
+            if rv["n"] > 1 else "This prediction is locked for today: Refresh data will not change it unless the favourite flips or a chance moves 5 points or more. Tomorrow's first look makes a fresh one.")
     return (f"<div class='srcbox'><b>Prediction history</b><table class='pt' style='margin-top:6px'>{rows}</table><div class='mut' style='font-size:12px;margin-top:4px'>{note}</div></div>")
 
 

@@ -6,6 +6,7 @@ import math
 from datetime import datetime
 
 REVISE_POINTS = 5.0      # percentage points
+DAILY = "Daily analysis"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS pred_rev (
     date TEXT, home TEXT, away TEXT, rev INTEGER, made_at TEXT, res TEXT, snap TEXT, ctx TEXT, reason TEXT,
@@ -78,7 +79,12 @@ def apply(conn, row, now=None):
     else:
         last = revs[-1]
         old_res = tuple(json.loads(last["res"]))
-        if changed(old_res, res):
+        today = now[:10]
+        if last["made_at"][:10] < today:          # the first look on a new day: a fresh prediction, whether or not anything moved. This is the day's locked one
+            why = DAILY + (": " + reason(json.loads(last["ctx"] or "{}"), row, old_res, res) if changed(old_res, res) else "")
+            save(last["rev"] + 1, why)
+            revs = list(revs) + [{"rev": last["rev"] + 1, "made_at": now, "res": json.dumps(res), "snap": None, "ctx": "{}", "reason": why}]
+        elif changed(old_res, res):               # later the same day: an extra entry, marked new
             why = reason(json.loads(last["ctx"] or "{}"), row, old_res, res)
             save(last["rev"] + 1, why)
             revs = list(revs) + [{"rev": last["rev"] + 1, "made_at": now, "res": json.dumps(res), "snap": None, "ctx": "{}", "reason": why}]
@@ -87,7 +93,19 @@ def apply(conn, row, now=None):
     first, latest = revs[0], revs[-1]
     row["rev"] = {"n": len(revs), "first": tuple(json.loads(first["res"])), "first_at": first["made_at"], "latest": tuple(json.loads(latest["res"])),
                   "latest_at": latest["made_at"], "reason": latest["reason"],
-                  "history": [{"rev": r["rev"], "at": r["made_at"], "res": tuple(json.loads(r["res"])), "reason": r["reason"]} for r in revs]}
+                  "history": [{"rev": r["rev"], "at": r["made_at"], "res": tuple(json.loads(r["res"])), "reason": r["reason"],
+                               "kind": "daily" if r["rev"] == 1 or r["reason"].startswith(DAILY) else "new"} for r in revs]}
+    row["rev"]["daily"] = locked_for_day(row["rev"]["history"], now[:10])
+    row["rev"]["new_today"] = sum(1 for h in row["rev"]["history"] if h["kind"] == "new" and h["at"][:10] == now[:10])
+
+
+def locked_for_day(history, day):
+    """The day's locked prediction: the daily entry made on that day, or the latest daily one before it."""
+    best = None
+    for h in history:
+        if h["kind"] == "daily" and h["at"][:10] <= day:
+            best = h
+    return best
 
 
 def effect(conn):

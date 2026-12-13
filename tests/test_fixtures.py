@@ -306,6 +306,25 @@ def test_revision_card_and_card_text_appear_only_when_a_game_was_revised(conn):
     assert web.rev_badge(first) == "" and web.rev_line(first) == "" and "locked" in web.rev_box(first)
     conn.execute("UPDATE fixtures SET odds_h=2.6, odds_d=3.4, odds_a=2.9 WHERE home='Strong' AND date='2025-06-01'"); conn.commit()
     new = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
-    assert "revised" in web.rev_badge(new) and "Revised" in web.rev_line(new) and "bookmaker prices moved" in web.rev_line(new)
+    assert "new today" in web.rev_badge(new) and "Revised" in web.rev_line(new) and "bookmaker prices moved" in web.rev_line(new)
     box = web.rev_box(new)
     assert "Original" in box and "Revision 2" in box and "graded" in box
+
+
+def test_first_look_of_a_new_day_adds_a_locked_daily_entry_and_later_real_changes_are_marked_new(conn):
+    from scoresense import lock
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    conn.execute("UPDATE pred_rev SET made_at='2000-01-01T08:00' WHERE home='Strong'"); conn.commit()      # that first look was on an earlier day
+    nxt = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")                              # nothing moved, but it is a new day
+    h = nxt["rev"]["history"]
+    assert nxt["rev"]["n"] == 2 and h[1]["kind"] == "daily" and h[1]["reason"].startswith("Daily analysis") and nxt["rev"]["daily"] is not None
+    assert nxt["rev"]["daily"]["rev"] == 2 and nxt["rev"]["new_today"] == 0
+    conn.execute("UPDATE fixtures SET odds_h=2.6, odds_d=3.4, odds_a=2.9 WHERE home='Strong' AND date='2025-06-01'"); conn.commit()
+    later = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert later["rev"]["n"] == 3 and later["rev"]["history"][2]["kind"] == "new" and later["rev"]["new_today"] == 1
+    assert later["rev"]["daily"]["rev"] == 2                       # the morning one stays the locked one for the day
+    assert first_kind(row) == "daily"
+
+
+def first_kind(row):
+    return row["rev"]["history"][0]["kind"]
