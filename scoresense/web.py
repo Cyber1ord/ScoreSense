@@ -114,15 +114,59 @@ def tally(rows, scores):
     return right, wrong
 
 
-def status_groups(up_html, n_up, fin_html, n_fin, right=0, wrong=0, fin_open=False):
-    """Two collapsible blocks: Upcoming (open) and Finished (closed unless asked), each with its game count."""
-    out = ""
-    if n_up:
-        out += f"<details class='sg' open><summary><b>Upcoming</b><span class='mut'> · {n_up} game{'s' if n_up != 1 else ''}</span></summary>{up_html}</details>"
+def fav_set(conn):
+    """{(date, home, away)} of the games the person starred."""
+    try:
+        return {(r[0], r[1], r[2]) for r in conn.execute("SELECT date, home, away FROM fav_games")}
+    except Exception:
+        return set()
+
+
+def star(favs, r_or_key):
+    """The tappable star of one game. r_or_key is a (date, home, away) tuple."""
+    d, h, a = r_or_key
+    on = (d, h, a) in favs
+    return (f"<span class='star{' on' if on else ''}' data-d=\"{escape(d)}\" data-h=\"{escape(h)}\" data-a=\"{escape(a)}\" role='button' aria-label='Favourite'>"
+            f"{'★' if on else '☆'}</span>")
+
+
+def kicked_off(date_, time_, day, now_hm=None):
+    """True for a game dated today whose kick-off time has passed (so it is under way or finished, with no result saved yet)."""
+    if date_ != day or not time_:
+        return False
+    return time_[:5] <= (now_hm or datetime.now().strftime("%H:%M"))
+
+
+SG_JS = ("<script>(function(){if(window.__sg)return;window.__sg=1;"
+         "function refresh(w){var fo=w.classList.contains('favonly');w.querySelectorAll('.cgf,details.cg').forEach(function(g){"
+         "g.style.display=(!fo||g.querySelector('.isfav'))?'':'none';});}"
+         "document.addEventListener('click',function(e){var s=e.target.closest&&e.target.closest('.star');"
+         "if(s){e.preventDefault();e.stopPropagation();var on=!s.classList.contains('on');s.classList.toggle('on',on);s.textContent=on?'\u2605':'\u2606';"
+         "var g=s.closest('.fgame');if(g)g.classList.toggle('isfav',on);var w=s.closest('.sgw');if(w)refresh(w);"
+         "var x=new XMLHttpRequest();x.open('POST','/fav');x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');"
+         "x.send('d='+encodeURIComponent(s.dataset.d)+'&h='+encodeURIComponent(s.dataset.h)+'&a='+encodeURIComponent(s.dataset.a)+'&on='+(on?1:0));return;}"
+         "var b=e.target.closest&&e.target.closest('.sfb');if(!b)return;var w=b.closest('.sgw');"
+         "if(b.dataset.k==='fin'){var f=w.querySelector('.sfin');var open=f.style.display==='none';f.style.display=open?'':'none';"
+         "b.firstChild.textContent=(open?'Hide':'Show')+' finished';b.classList.toggle('on',open);}"
+         "else{w.classList.toggle('favonly');b.classList.toggle('on');refresh(w);}});})();</script>")
+
+
+def status_groups(up_html, n_up, fin_html, n_fin, right=0, wrong=0, fin_open=False, aw_html="", n_aw=0):
+    """One 'Show finished' bar (finished games open above the rest), a 'Kicked off, awaiting result' group, then the upcoming games, and a Favourites filter."""
+    if not (n_up or n_fin or n_aw):
+        return ""
+    plural = lambda n: f"{n} game{'s' if n != 1 else ''}"
+    fbtn = (f"<button type='button' class='sfb{' on' if fin_open else ''}' data-k='fin'><span>{'Hide' if fin_open else 'Show'} finished</span> ({n_fin})</button>" if n_fin else "")
+    bar = f"<div class='sfbar'>{fbtn}<button type='button' class='sfb' data-k='fav'><span>★ Favourites</span></button></div>"
+    out = f"<div class='sgw'>{bar}"
     if n_fin:
         score = f" · {right} right, {wrong} wrong" if right + wrong else ""
-        out += (f"<details class='sg'{' open' if fin_open else ''}><summary><b>Finished</b><span class='mut'> · {n_fin} game{'s' if n_fin != 1 else ''}{score}</span></summary>{fin_html}</details>")
-    return out
+        out += (f"<div class='sfin' style='display:{'' if fin_open else 'none'}'><div class='sgh'><b>Finished</b><span class='mut'> · {plural(n_fin)}{score}</span></div>{fin_html}</div>")
+    if n_aw:
+        out += f"<div class='sgh'><b>Kicked off, awaiting result</b><span class='mut'> · {plural(n_aw)}</span></div>{aw_html}"
+    if n_up:
+        out += f"<div class='sgh'><b>Upcoming</b><span class='mut'> · {plural(n_up)}</span></div>{up_html}"
+    return out + "</div>" + SG_JS
 
 
 def enough_data(r):
@@ -168,6 +212,12 @@ nav.side{width:230px;flex:none;background:var(--panel);border-right:1px solid va
 .grp{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:14px 10px 6px}
 nav.side a.item{display:block;padding:10px 12px;border-radius:10px;color:#cfcfcf;margin:2px 0}
 nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var(--accbd)}
+.sgh{margin:14px 0 4px;font-size:15px}.sfbar{display:flex;gap:8px;margin:10px 0 2px}.sfb{flex:1;padding:10px 12px;border-radius:10px;background:var(--chip);border:1px solid var(--line);color:#ddd;font-size:14px;font-weight:700;cursor:pointer}.sfb.on{background:var(--acc);color:var(--on)}
+.star{font-size:20px;color:var(--mut);cursor:pointer;padding:0 6px 0 2px;user-select:none}.star.on{color:var(--acc)}
+.lgh{display:flex;justify-content:space-between;background:var(--chip);color:var(--mut);font-size:12px;padding:5px 10px;border-radius:8px;margin:8px 0 2px}
+.crow{display:flex;align-items:center;gap:8px}.crow .ct{width:42px;font-size:12px;color:var(--mut);flex:none}.crow .cteams{flex:1;min-width:0;font-size:14px;line-height:1.35}.crow .cteams b{color:var(--acc)}.crow .cr{text-align:right;flex:none;min-width:70px}
+.cchip{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:5px;background:var(--accbg);color:var(--acc);margin-bottom:2px}.cchip.g{background:var(--chip);color:var(--mut)}
+.csc{font-weight:700;font-size:14px}.cok{font-size:11px;padding:1px 6px;border-radius:5px;background:var(--okbg);color:var(--ok)}.cno{font-size:11px;padding:1px 6px;border-radius:5px;background:var(--nobg);color:var(--no)}
 .sg{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:4px 12px;background:var(--card)}.sg>summary{cursor:pointer;padding:10px 0;font-size:17px;color:var(--fg)}.sg[open]>summary{border-bottom:1px solid var(--line);margin-bottom:6px}
 .cg{margin-top:10px;border:1px solid var(--line);border-radius:14px;padding:4px 12px;background:var(--card)}.cg>summary{cursor:pointer;padding:10px 0;font-size:16px}.cg[open]>summary{border-bottom:1px solid var(--line);margin-bottom:6px}
 .mm{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}.mm summary{list-style:none;cursor:pointer}.mm summary::-webkit-details-marker{display:none}
@@ -350,7 +400,7 @@ FILTER_JS = ("<script>(function(){var bar=document.getElementById('fbar');if(!ba
              "function count(){bar.querySelectorAll('.fb').forEach(function(b){var n=0;cards().forEach(function(e){if(ok(e,b.dataset.k))n++;});b.querySelector('b').textContent=n;});}"
              "function apply(k){bar.querySelectorAll('.fb').forEach(function(b){b.classList.toggle('on',b.dataset.k===k);});"
              "cards().forEach(function(e){e.style.display=ok(e,k)?'':'none';});"
-             "document.querySelectorAll('details.cg').forEach(function(g){var any=false;g.querySelectorAll('[data-ag]').forEach(function(e){if(e.style.display!=='none')any=true;});"
+             "document.querySelectorAll('details.cg,.cgf').forEach(function(g){var any=false;g.querySelectorAll('[data-ag]').forEach(function(e){if(e.style.display!=='none')any=true;});"
              "g.style.display=any?'':'none';if(k!=='all'&&any)g.open=true;});}"
              "bar.addEventListener('click',function(e){var b=e.target.closest('.fb');if(b)apply(b.dataset.k);});count();})();</script>")
 
@@ -375,7 +425,7 @@ def sel_key(r):
     return f"{r['date']}|{r['home']}|{r['away']}"
 
 
-def match_row(r, href="#", selected=False):
+def match_row(r, href="#", selected=False, favs=None):
     """One match card: the bookmakers' chances (MARKET) and the app's own (APP), whether they agree, and the goals line."""
     mk = r["markets"]
     ag = agree_state(r)
@@ -388,7 +438,9 @@ def match_row(r, href="#", selected=False):
         over = ("Over 2.5", mk["over25"]) if mk["over25"] >= 0.5 else ("Under 2.5", 1 - mk["over25"])
         btts = ("Both score", mk["btts"]) if mk["btts"] >= 0.5 else ("Both score: no", 1 - mk["btts"])
         goals = f"<div class='gl'>Goals: {over[0]} {pct(over[1])} · {btts[0]} {pct(btts[1])}</div>"
-    return (f"<a class='mc{' sel' if selected else ''}' href='{escape(href)}'{ag_attrs(agree.football(r))}><div class='mh'><span><span class='t'>{escape(r['time'] or '')}</span>"
+    key = (r["date"], r["home"], r["away"])
+    st = star(favs, key) if favs is not None else ""
+    return (f"<a class='mc fgame{' sel' if selected else ''}{' isfav' if favs and key in favs else ''}' href='{escape(href)}'{ag_attrs(agree.football(r))}><div class='mh'><span>{st}<span class='t'>{escape(r['time'] or '')}</span>"
             f"<b>{escape(r['home'])}{' ⚠' if r['unseen'] else ''} – {escape(r['away'])}</b></span>{tagh}</div>"
             + _line("MARKET", mchances(r), "no odds yet")
             + _line("APP", mk, "no model for this competition")
@@ -704,27 +756,36 @@ class App:
             fin_sc = finished_scores(c, [r for r in shown if r["date"] == d_], day)
             fin_keys = set(fin_sc)
 
-            def block(only_finished, controls):
+            now_hm = datetime.now().strftime("%H:%M")
+            favs = fav_set(c)
+
+            def state_of(r):
+                if (r["date"], r["home"], r["away"]) in fin_keys:
+                    return "fin"
+                return "aw" if kicked_off(r["date"], r["time"], day, now_hm) else "up"
+
+            def block(want, controls):
                 parts = []
                 for code in every:
-                    lr = sorted([r for r in shown if r["league"] == code and r["date"] == d_ and ((r["date"], r["home"], r["away"]) in fin_keys) == only_finished],
-                                key=lambda r: r["time"] or "")
+                    lr = sorted([r for r in shown if r["league"] == code and r["date"] == d_ and state_of(r) == want], key=lambda r: r["time"] or "")
                     if lr:
                         parts.append((country_of(code), (code, lr)))
                 return parts, country_groups(
                     parts,
                     lambda g: "".join(f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(
-                        (result_line(r, fin_sc[(r["date"], r["home"], r["away"])]) if only_finished else "")
-                        + match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked)) for r in lr) for code, lr in g),
+                        (result_line(r, fin_sc[(r["date"], r["home"], r["away"])]) if want == "fin" else "")
+                        + match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked), favs) for r in lr) for code, lr in g),
                     lambda c_, g: picked is not None and any(r is picked for _, lr in g for r in lr), controls)
 
-            up_parts, up_html = block(False, True)
-            fin_parts, fin_html = block(True, False)
+            up_parts, up_html = block("up", True)
+            aw_parts, aw_html = block("aw", False)
+            fin_parts, fin_html = block("fin", False)
             n_up = sum(len(lr) for _, (_, lr) in up_parts)
+            n_aw = sum(len(lr) for _, (_, lr) in aw_parts)
             n_fin = sum(len(lr) for _, (_, lr) in fin_parts)
             fin_rows = [r for _, (_, lr) in fin_parts for r in lr]
             rt, wr = tally(fin_rows, fin_sc)
-            body += status_groups(up_html, n_up, fin_html, n_fin, rt, wr, picked is not None and any(r is picked for r in fin_rows))
+            body += status_groups(up_html, n_up, fin_html, n_fin, rt, wr, picked is not None and any(r is picked for r in fin_rows), aw_html, n_aw)
         if not body:
             body = "<div class='msg'>No matches for this day. Press Refresh data, then check <a href='/settings'>Settings</a> to see what each source found.</div>"
         here = base(sel=sel_key(picked)) if picked else base()
@@ -1267,6 +1328,24 @@ class App:
             return nxt   # back to the page the person was on
         return "/slip" if path.startswith("/slip") else "/mypicks" if path.startswith("/mypicks") else "/settings"
 
+    def handle_fav(self, form):
+        """Star or un-star one game."""
+        one = lambda k: (form.get(k) or [""])[0]
+        d, h, a = one("d"), one("h"), one("a")
+        if not (d and h and a):
+            return 400, {"error": "Missing game."}
+        c = self.conn()
+        try:
+            if one("on") == "1":
+                c.execute("INSERT OR IGNORE INTO fav_games (date, home, away) VALUES (?,?,?)", (d, h, a))
+            else:
+                c.execute("DELETE FROM fav_games WHERE date=? AND home=? AND away=?", (d, h, a))
+            c.commit()
+            self._page_cache.clear()
+            return 200, {"count": c.execute("SELECT COUNT(*) FROM fav_games").fetchone()[0]}
+        finally:
+            c.close()
+
     def handle_basket(self, path, form):
         """Add to / remove from / clear the slip of picks chosen on My model. The label and the chance come from the app's own rows, never from the form."""
         one = lambda k: (form.get(k) or [""])[0]
@@ -1461,7 +1540,8 @@ class App:
         lg = lg if lg in leagues else ""
         only = q.get("model", [""])[0] == "1"
         opts = "<option value=''>All leagues</option>" + "".join(f"<option value=\"{escape(k)}\"{' selected' if k == lg else ''}>{escape(k)}</option>" for k in leagues)
-        cards, fcards, fright, fwrong, nothing = [], [], 0, 0, 0
+        cards, fcards, acards, fright, fwrong, nothing = [], [], [], 0, 0, 0
+        favs = fav_set(c)
         for g in games:
             m = mine.get((g["date"], g["home"], g["away"]))
             if (lg and g["league"] != lg) or (only and not m):
@@ -1500,12 +1580,15 @@ class App:
                 fright += pk is not None and pk == won
                 fwrong += pk is not None and pk != won
                 res_line = f"<div style='font-size:13px;margin:4px 0'><b>Final {fh}-{fa}</b>{tail}</div>"
-            (fcards if g["final"] is not None else cards).append((bb_country(g["league"]), f"<div class='card'{ag_attrs(j)}><b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b>{ag_badge(j)}<div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>{res_line}"
+            gkey = (g["date"], g["home"], g["away"])
+            is_aw = g["final"] is None and kicked_off(g["date"], g["time"], day)
+            (fcards if g["final"] is not None else acards if is_aw else cards).append((bb_country(g["league"]), f"<div class='card fgame{' isfav' if gkey in favs else ''}'{ag_attrs(j)}>{star(favs, gkey)}<b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b>{ag_badge(j)}<div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>{res_line}"
                       f"<table class='pt'><tr><th></th><th>Home</th><th>Away</th><th>Score</th></tr>{mk_row}{m_row}{v_row}</table>{extra}{vline}</div>"))
-        if cards or fcards:
-            counter = counter_card(len(cards) + len(fcards), len({c_ for c_, _ in cards + fcards}))
+        if cards or fcards or acards:
+            counter = counter_card(len(cards) + len(fcards) + len(acards), len({c_ for c_, _ in cards + fcards + acards}))
             cards = (FILTER_BAR + counter + status_groups(country_groups(cards, lambda g: "".join(g)), len(cards),
-                                                          country_groups(fcards, lambda g: "".join(g), controls=False), len(fcards), fright, fwrong) + FILTER_JS)
+                                                          country_groups(fcards, lambda g: "".join(g), controls=False), len(fcards), fright, fwrong, False,
+                                                          country_groups(acards, lambda g: "".join(g), controls=False), len(acards)) + FILTER_JS)
         else:
             cards = FILTER_BAR + "<div class='msg'>No basketball games to show. Press Refresh data (internet needed).</div>" + FILTER_JS
         sm = vitibet.summary_basket(vitibet.graded_basket(c))
@@ -1843,7 +1926,8 @@ class App:
                "<details class='cg' style='margin:6px 0'><summary class='mut'>How to read this page</summary><p class='sub'>Each game with the chance of a home win, a draw and an away win. "
                "Tap a game for every kind of pick, each with its chance. Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, "
                "tied to the bookmaker's over/under 2.5 line when there is one. It cannot see line-ups, injuries or odds moves: check those yourself.</p></details>")
-        cards, fcards, nopred, thin, style_items = [], [], 0, 0, []
+        cards, fcards, acards, nopred, thin, style_items = [], [], [], 0, 0, []
+        favs = fav_set(c)
         fin_sc = finished_scores(c, [r for r in rows if first <= r["date"] <= last], day)
         fin_rows = []
         for r in rows:
@@ -1871,12 +1955,30 @@ class App:
             if score:
                 fin_rows.append(r)
             j = agree.football(r)
-            (fcards if score else cards).append((country_of(r["league"]), f"<details class='mm' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\"{ag_attrs(j)}><summary>"
-                    f"<div class='mut' style='display:flex;justify-content:space-between;font-size:11.5px'><span>{escape(league_name(r['league']))}{ag_badge(j)}{rev_badge(r)}"
-                    f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span><span>{escape(r['date'][5:])} {escape(r['time'] or '')}</span></div>"
-                    f"<div style='font-size:15px;font-weight:700;margin:3px 0 7px;color:var(--acc)'>{escape(r['home'])} v {escape(r['away'])}</div>{result_line(r, score) if score else ''}{rev_line(r)}"
-                    f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:6px;font-size:12px'>{best_line}</div></summary><div class='mmb'></div></details>"))
-        shown = len(cards) + len(fcards)
+            key = (r["date"], r["home"], r["away"])
+            mk_ = r.get("markets")
+            chips_ = ""
+            if top >= 0:
+                chips_ += f"<span class='cchip'>{'HDA'[top]} {hda[top] * 100:.0f}%</span><br>"
+            if mk_ and mk_.get("over25") is not None:
+                o_ = mk_["over25"]
+                chips_ += f"<span class='cchip g'>{'O2.5' if o_ >= 0.5 else 'U2.5'} {max(o_, 1 - o_) * 100:.0f}%</span>"
+            if score:
+                won_ = 0 if score[0] > score[1] else 2 if score[0] < score[1] else 1
+                k_ = pick_index(r)
+                chips_ = (f"<span class='csc'>{score[0]} - {score[1]}</span>" + ("" if k_ is None else
+                          f"<br><span class='{'cok' if k_ == won_ else 'cno'}'>{'right' if k_ == won_ else 'wrong'}</span>"))
+            hm = f"<b>{escape(r['home'])}</b>" if top == 0 else escape(r["home"])
+            aw_ = f"<b>{escape(r['away'])}</b>" if top == 2 else escape(r["away"])
+            tags = f"{ag_badge(j)}{rev_badge(r)}{' · risk ' + escape(str(lvl)) if lvl else ''}"
+            tag_line = f"<div class='mut' style='font-size:11.5px;margin:2px 0 0 52px'>{tags}</div>" if tags.strip() else ""
+            is_aw = (not score) and kicked_off(r["date"], r["time"], day)
+            html_ = (f"<details class='mm fgame{' isfav' if key in favs else ''}' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\"{ag_attrs(j)}><summary>"
+                     f"<div class='crow'>{star(favs, key)}<span class='ct'>{'FT' if score else escape(r['time'] or '-')}</span>"
+                     f"<div class='cteams'>{hm}<br>{aw_}</div><div class='cr'>{chips_}</div></div>{tag_line}{rev_line(r)}</summary>"
+                     f"<div class='mut cbest' style='margin:6px 0;font-size:12px'>{best_line}</div><div class='mmb'></div></details>")
+            (fcards if score else acards if is_aw else cards).append((country_of(r["league"]), (league_name(r["league"]), html_)))
+        shown = len(cards) + len(fcards) + len(acards)
         learned = [(k, v) for k, v in adj.items() if v]
         if rt.get("enabled"):
             out += (f"<div class='mut' style='font-size:13px;margin:6px 0'>Retrained on your {rt['n']} graded legs. On {rt['holdout']} it had not seen, its average error fell from "
@@ -1896,9 +1998,16 @@ class App:
                     f"<div class='mut' style='font-size:13px'>{shown} game{'s' if shown != 1 else ''} on {dd.strftime('%a %d %b')}{note}</div>")
         if shown:
             out += self._style_card(c, style_items, own, fam, inbasket)
-            out += counter_card(shown, len({c_ for c_, _ in cards + fcards}), (f" · {thin} more upcoming game{'s' if thin != 1 else ''} without enough data are on the Football page" if thin else ""))
+            out += counter_card(shown, len({c_ for c_, _ in cards + fcards + acards}), (f" · {thin} more upcoming game{'s' if thin != 1 else ''} without enough data are on the Football page" if thin else ""))
             rt, wr = tally(fin_rows, fin_sc)
-            out += status_groups(country_groups(cards, lambda g: "".join(g)), len(cards), country_groups(fcards, lambda g: "".join(g), controls=False), len(fcards), rt, wr)
+
+            def by_league(g):
+                by = {}
+                for ln, h_ in g:
+                    by.setdefault(ln, []).append(h_)
+                return "".join(f"<div class='cgf'><div class='lgh'><span>{escape(ln)}</span><span>{len(hs)}</span></div>{''.join(hs)}</div>" for ln, hs in sorted(by.items()))
+            grp = lambda items, ctl=True: country_groups(items, by_league, lambda c_, g: True, ctl)
+            out += status_groups(grp(cards), len(cards), grp(fcards, False), len(fcards), rt, wr, False, grp(acards, False), len(acards))
         if not shown:
             out += "<div class='msg'>No match has a pick that reaches that chance in this period. Lower the bar, look further ahead, or press Refresh data.</div>"
         return out + FILTER_JS + "<p class='mut'>Chances are estimates, never guarantees. 1UP, win-either-half and both-halves chances are new estimates not yet backtested. A ticket with several picks wins only when every pick wins: see My picks for the real chance.</p>" + self._more_links()
@@ -2177,6 +2286,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(status, "application/json", json.dumps(payload))
         if path in ("/basket/add", "/basket/remove", "/basket/clear"):
             status, payload = self.app.handle_basket(path, parse_qs(self._body))
+            return self._send(status, "application/json", json.dumps(payload))
+        if path == "/fav":
+            status, payload = self.app.handle_fav(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))
         if path == "/mypicks/read":
             status, payload = self.app.handle_read(parse_qs(self._body))

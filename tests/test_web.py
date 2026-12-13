@@ -83,7 +83,7 @@ def test_health(served):
 def test_home_is_my_model_and_the_football_list_moved_to_fixtures(served):
     _, port, _ = served
     status, body, _ = get(port, "/")
-    assert status == 200 and "class='mm'" in body and "Strong" in body
+    assert status == 200 and "class='mm fgame'" in body and "Strong" in body
     assert "class='mc" not in body
     status, fb, _ = get(port, "/fixtures")
     assert status == 200 and "class='mc" in fb and "Strong" in fb and "MARKET" in fb
@@ -112,14 +112,14 @@ def mm_card(port, d, h, a):
 def test_dashboard_lists_each_match_with_home_draw_away_chances_and_expands(served):
     _, port, _ = served
     body = get(port, "/?days=60")[1]
-    assert body.count("<details class='mm'") >= 1
-    start = body.index("<details class='mm' data-d=\"2025-06-01\" data-h=\"Strong\"")
-    card = body[body.rindex("<details class='mm'", 0, start):body.index("</details>", start)]
+    assert body.count("<details class='mm fgame'") >= 1
+    start = body.index("<details class='mm fgame' data-d=\"2025-06-01\" data-h=\"Strong\"")
+    card = body[body.rindex("<details class='mm fgame'", 0, start):body.index("</details>", start)]
     assert "1UP and 2UP" not in body and len(body) < 400_000              # the page carries only the headers; details load on tap
     card += mm_card(port, "2025-06-01", "Strong", "Weak")
     for word in ("Strong", "Weak", "Home win", "Draw", "Away win"):
         assert word in card
-    assert len(re.findall(r"\d+%", card.split("</summary>")[0])) >= 3          # three chances in the collapsed header
+    assert len(re.findall(r"\d+%", card.split("</summary>")[0])) >= 2          # the pick chip and the over/under chip in the compact row
     for title in ("Result", "1UP and 2UP", "Team to score", "Clean sheet and win to nil", "Match goals", "Halves", "Team to score by half"):
         assert title in card
     assert "Home leads by 1 at any time" in card and "Home wins either half" in card and "Estimate" in card
@@ -129,9 +129,9 @@ def test_dashboard_lists_each_match_with_home_draw_away_chances_and_expands(serv
 
 def test_dashboard_filter_keeps_only_matches_with_a_pick_at_the_bar(served):
     _, port, _ = served
-    allm = get(port, "/?days=60")[1].count("<details class='mm'")
+    allm = get(port, "/?days=60")[1].count("<details class='mm fgame'")
     hi = get(port, "/?days=60&min=99")[1]
-    assert hi.count("<details class='mm'") < allm or "No match has a pick" in hi
+    assert hi.count("<details class='mm fgame'") < allm or "No match has a pick" in hi
 
 
 def test_top_picks_tables_and_how_it_works_pages(served):
@@ -1270,20 +1270,21 @@ def test_played_games_move_into_a_collapsed_finished_group_on_both_pages(tmp_pat
     seed(path)
     c = connect(path)
     c.execute("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", (TODAY, "13:00", "E0", "Strong", "Mid2", 1.5, 4.2, 7.0))
-    c.execute("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", (TODAY, "20:00", "E0", "Mid1", "Weak", 2.2, 3.3, 3.2))
+    c.execute("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", (TODAY, "23:58", "E0", "Mid1", "Weak", 2.2, 3.3, 3.2))
     c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag, odds_h, odds_d, odds_a, odds_src) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
               (TODAY, "E0", "2425", "Strong", "Mid2", 2, 0, 1.5, 4.2, 7.0, "PSC"))
     c.commit(); c.close()
     app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
     app.start_compute(); wait_ready(app)
     try:
-        for url in ("/", f"/fixtures?d={TODAY}"):
+        for url, final_text in (("/", "2 - 0"), (f"/fixtures?d={TODAY}", "Final 2-0")):
             body = get(port, url)[1]
-            assert "<details class='sg' open><summary><b>Upcoming</b>" in body, url
-            fin = body[body.index("<summary><b>Finished</b>") - 40:]
-            assert "<details class='sg'>" in fin[:60], url                   # closed unless asked
-            assert "Final 2-0" in body and "1 right, 0 wrong" in body, url
-            assert body.index("Final 2-0") > body.index("<b>Finished</b>"), url   # the played game sits inside Finished
+            assert "<button type='button' class='sfb' data-k='fin'><span>Show finished</span> (1)</button>" in body, url   # one bar, closed
+            fin_at = body.index("<div class='sfin' style='display:none'>")                                             # hidden until tapped
+            up_at = body.index("<b>Upcoming</b>")
+            assert fin_at < body.index(final_text, fin_at) < up_at, url        # the played game sits in the finished block, above the upcoming list
+            assert "1 right, 0 wrong" in body[fin_at:up_at], url
+            assert body.index("Mid1", up_at) > up_at, url                      # the upcoming game stays below it
     finally:
         server.shutdown()
 
@@ -1293,12 +1294,37 @@ def test_basketball_games_played_today_go_into_a_collapsed_finished_group(served
     from scoresense.db import connect
     app, port, _ = served
     c = connect(app.db_path)
-    base = {"date": TODAY, "time": "20:00", "league": "Spain: ACB", "fid": "1", "idx": 1.0, "p1": .7, "px": .0, "p2": .3, "tip": "1", "pts": (90, 80), "final": None}
+    base = {"date": TODAY, "time": "23:58", "league": "Spain: ACB", "fid": "1", "idx": 1.0, "p1": .7, "px": .0, "p2": .3, "tip": "1", "pts": (90, 80), "final": None}
     vitibet.save_basket(c, [dict(base, home="Done Home", away="Done Away"), dict(base, home="Later Home", away="Later Away", fid="2")])
     vitibet.save_basket(c, [dict(base, home="Done Home", away="Done Away", final=(95, 88))])      # the first game finishes
     c.commit(); c.close()
     body = get(port, "/basketball")[1]
-    assert "<details class='sg' open><summary><b>Upcoming</b>" in body
-    assert "<details class='sg'><summary><b>Finished</b>" in body
-    assert "Final 95-88" in body and "1 right, 0 wrong" in body
-    assert body.index("Final 95-88") > body.index("<b>Finished</b>") > body.index("Later Home")
+    assert "<span>Show finished</span> (1)" in body
+    fin_at, up_at = body.index("<div class='sfin' style='display:none'>"), body.index("<b>Upcoming</b>")
+    assert fin_at < body.index("Final 95-88") < up_at < body.index("Later Home")
+    assert "1 right, 0 wrong" in body[fin_at:up_at]
+
+
+def test_kicked_off_games_without_a_result_get_their_own_group_and_stars_are_saved(tmp_path):
+    from scoresense.db import connect
+    path = str(tmp_path / "aw.db")
+    seed(path)
+    c = connect(path)
+    c.execute("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", (TODAY, "00:00", "E0", "Weak", "Mid2", 2.0, 3.3, 3.8))
+    c.execute("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", (TODAY, "23:59", "E0", "Mid1", "Weak", 2.2, 3.3, 3.2))
+    c.commit(); c.close()
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        body = get(port, "/")[1]
+        aw_at, up_at = body.index("Kicked off, awaiting result"), body.index("<b>Upcoming</b>")
+        assert aw_at < body.index("Mid2", aw_at) < up_at < body.index("Mid1", up_at)      # kicked off, nothing saved yet: its own group above Upcoming
+        assert "class='star'" in body
+        status, _, _ = post_form(port, "/fav", {"d": TODAY, "h": "Weak", "a": "Mid2", "on": "1"})
+        assert status == 200
+        body = get(port, "/")[1]
+        assert "class='star on'" in body and "isfav" in body                              # the star is kept and shows on reload
+        post_form(port, "/fav", {"d": TODAY, "h": "Weak", "a": "Mid2", "on": "0"})
+        assert "class='star on'" not in get(port, "/")[1]
+    finally:
+        server.shutdown()
