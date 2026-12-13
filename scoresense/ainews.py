@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS ai_news (
 );
 """
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-MODELS = ("gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash")
+MODELS = ("gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash", "gemini-2.5-flash")
 PROMPT = ("Football match: {home} (home) v {away} (away), {league}, on {day}. Search the web for the latest team news. "
           "List only players who are OUT or doubtful for this game (injury, suspension, illness) and how many of them are regular first-team starters. "
           "Do not guess; if you find nothing reliable say so. Reply with JSON only: "
@@ -49,7 +49,7 @@ def ask(fx, key, post):
     """One game through Gemini (with Google Search switched on). post(url, headers, body) -> reply text."""
     body = json.dumps({"contents": [{"parts": [{"text": PROMPT.format(**fx)}]}], "tools": [{"google_search": {}}],
                        "generationConfig": {"temperature": 0.0}}).encode()
-    last = None
+    last, limited, missing = None, False, 0
     for model in MODELS:
         try:
             reply = json.loads(post(URL.format(model=model), {"x-goog-api-key": key, "Content-Type": "application/json"}, body))
@@ -58,15 +58,22 @@ def ask(fx, key, post):
         except (KeyError, IndexError, ValueError) as e:
             last = e
             if "404" in str(last) or "not found" in str(last).lower():
+                missing += 1
                 continue
             break
         except Exception as e:      # network or quota
             last = e
+            if "429" in str(e):
+                limited = True
+            if "404" in str(e):
+                missing += 1
             if "404" in str(e) or "429" in str(e):      # not found, or this model's free limit is used up: each model has its own allowance, so try the next
                 continue
             raise
-    if "429" in str(last):
+    if limited:      # one model out of quota is the real story, even when a later, retired model answered 404
         raise RateLimited("Gemini's free limit is used up for now")
+    if missing >= len(MODELS):
+        raise ValueError("Gemini says none of the model names the app tries exist any more (404). The app needs an update.")
     raise ValueError(f"unreadable answer ({last})")
 
 

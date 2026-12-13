@@ -398,3 +398,16 @@ def test_history_shows_today_first_and_a_same_data_daily_entry_does_not_look_lik
     assert "Earlier days (1)" in box and box.index("Daily analysis") < box.index("Earlier days (1)")
     again = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")    # a refresh with the same data
     assert again["rev"]["n"] == 2 and conn.execute("SELECT COUNT(*) FROM pred_rev WHERE home='Strong'").fetchone()[0] == 2
+
+
+def test_news_429_is_not_hidden_by_a_later_404():
+    from scoresense import ainews
+    def post(url, headers, body):
+        if "2.5-flash" in url:
+            raise Exception("HTTP Error 404: Not Found")
+        raise Exception("HTTP Error 429: Too Many Requests")
+    try:
+        ainews.ask({"home": "A", "away": "B", "league": "E0", "day": "2026-12-20"}, "k", post)
+        assert False
+    except ainews.RateLimited:
+        pass
