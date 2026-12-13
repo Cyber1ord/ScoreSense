@@ -1323,6 +1323,32 @@ class App:
                     self._set_message("That result is not one I know.", True)
             elif path in ("/slip/add", "/slip/remove", "/slip/clear", "/slip/fill"):
                 self._slip_post(c, path, form, one)
+            elif path == "/tuning/run":
+                from scoresense import tuner
+                if tuner.state(c).startswith("running") and getattr(self, "_tuning", None) is not None and self._tuning.is_alive():
+                    self._set_message("The tuning test is already running.")
+                else:
+                    tuner.set_state(c, "running starting…")
+                    self._tuning = threading.Thread(target=self._tune_job, args=(str(self.today_fn()),), daemon=True)
+                    self._tuning.start()
+                    self._set_message("Tuning test started. It runs in the background; open this page again in a few minutes.")
+                return "/modelreport"
+            elif path == "/tuning/apply":
+                from scoresense import tuner
+                t = tuner.latest(c)
+                try:
+                    hl = float(one("half_life"))
+                except ValueError:
+                    hl = None
+                base = next((r for r in (t or {"rows": []})["rows"] if r["is_base"]), None)
+                ok = base and hl is not None and any(r["param"] == "half_life_days" and r["value"] == hl and tuner.worth(base["ll"] - r["ll"], r["better"], r["leagues"]) for r in t["rows"])
+                if ok:
+                    set_setting(c, feedback.HALF_LIFE_KEY, str(hl))
+                    self._page_cache.clear()
+                    self._set_message(f"Fade speed set to {hl:.0f} days. Press Refresh data to apply it to the games.")
+                else:
+                    self._set_message("That setting is not one the test found worth switching to.", True)
+                return "/modelreport"
             elif path == "/ainews/backtest":
                 from scoresense import ainews, slipread
                 asked, ok, errs = ainews.backfill(c, slipread._default_post, ainews.keys_from(c), self.today_fn())
@@ -1349,6 +1375,17 @@ class App:
         if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt and "\n" not in nxt and "\r" not in nxt:
             return nxt   # back to the page the person was on
         return "/slip" if path.startswith("/slip") else "/mypicks" if path.startswith("/mypicks") else "/settings"
+
+    def _tune_job(self, today):
+        from scoresense import tuner
+        c = self.conn()
+        try:
+            run_id = tuner.run(c, today, progress=lambda d, n: tuner.set_state(c, f"running {d} of {n} steps"))
+            tuner.set_state(c, "Finished." if run_id else "Not enough recent games to test (needs about 300 earlier games per league).")
+        except Exception as e:
+            tuner.set_state(c, f"Stopped: {e}")
+        finally:
+            c.close()
 
     def handle_search(self, q):
         rows, day = self.state()
@@ -2328,7 +2365,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/mypicks/read":
             status, payload = self.app.handle_read(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))
-        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track", "/ainews/backtest"):
+        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track", "/ainews/backtest", "/tuning/run", "/tuning/apply"):
             try:
                 where = self.app.handle_post(path, parse_qs(self._body))
             except Exception as e:

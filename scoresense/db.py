@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS my_basket (
     date TEXT, time TEXT, league TEXT, home TEXT, away TEXT, label TEXT, kind TEXT, chance REAL, src TEXT, added_at TEXT,
     UNIQUE(date, home, away)
 );
+CREATE TABLE IF NOT EXISTS tune_runs (
+    run TEXT, param TEXT, value REAL, ll REAL, n INTEGER, better INTEGER, leagues INTEGER, base_ll REAL, is_base INTEGER
+);
 CREATE TABLE IF NOT EXISTS fav_games (
     date TEXT, home TEXT, away TEXT,
     UNIQUE(date, home, away)

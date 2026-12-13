@@ -1347,3 +1347,31 @@ def test_search_bar_is_on_every_page_and_finds_teams_games_settings_and_picks(se
     assert found("a") == {} and found("zzzzqq") == {}                                                # one letter: nothing; nonsense: nothing
     items = _json.loads(get(port, "/search?q=strong")[1])["groups"]
     assert any(i["u"].startswith("/team?team=Strong") for g in items for i in g["items"])
+
+
+def test_tuning_card_runs_in_the_background_and_only_switches_a_setting_that_earned_it(served):
+    import time as _time
+    from scoresense import tuner
+    from scoresense.db import connect
+    app, port, _ = served
+    page = get(port, "/modelreport")[1]
+    assert "Tuning the app model (report only)" in page and "Run the tuning test" in page
+    status, _, _ = post_form(port, "/tuning/run", {})
+    assert status in (200, 303)
+    for _i in range(100):                                   # the job ends with "Finished." or a plain reason
+        c = connect(app.db_path); st = tuner.state(c); c.close()
+        if not st.startswith("running"):
+            break
+        _time.sleep(0.2)
+    assert st and not st.startswith("running")
+    c = connect(app.db_path)
+    c.execute("DELETE FROM tune_runs")
+    rows = [("r", "now", 240.0, 1.0000, 300, 0, 3, 1.0000, 1), ("r", "half_life_days", 150.0, 0.9950, 300, 3, 3, 1.0000, 0), ("r", "half_life_days", 400.0, 0.9995, 300, 1, 3, 1.0000, 0)]
+    c.executemany("INSERT INTO tune_runs VALUES (?,?,?,?,?,?,?,?,?)", rows); c.commit(); c.close()
+    page = get(port, "/modelreport")[1]
+    assert "Old games count half after 150 days" in page and "worth a look" in page and "no clear gain" in page
+    assert page.count("name='half_life'") == 1                                   # only the version that earned it gets a button
+    post_form(port, "/tuning/apply", {"half_life": "400"})                       # 400 did not earn it
+    c = connect(app.db_path); assert c.execute("SELECT value FROM settings WHERE key='dc_half_life'").fetchone() is None; c.close()
+    post_form(port, "/tuning/apply", {"half_life": "150"})
+    c = connect(app.db_path); assert c.execute("SELECT value FROM settings WHERE key='dc_half_life'").fetchone()[0] == "150.0"; c.close()

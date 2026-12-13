@@ -221,6 +221,39 @@ def _bt_card(conn):
             f"at not losing than the bookmaker expected.</p>" + line + btn + "</div>")
 
 
+def _tune_card(conn):
+    """Tuning of the app model: report only. A version is only called worth a look when it gains enough in total and in most of the leagues tested."""
+    from scoresense import tuner
+    st = tuner.state(conn)
+    head = "<div class='card'><h3>Tuning the app model (report only)</h3>"
+    btn = ("<form method='post' action='/tuning/run'><button class='go'>Run the tuning test</button></form>"
+           "<p class='mut'>Replays the last 120 days game by game on the busiest leagues, changing one setting at a time. It runs in the background and can take several minutes on the phone: "
+           "leave the app open, then come back to this page. Nothing changes unless you press a button below a result.</p>")
+    if st.startswith("running"):
+        return head + f"<p><b>Running… {escape(st[8:])}</b></p><p class='mut'>Open this page again in a minute to see how far it got. If it says this for a long time, the app was probably closed meanwhile: press the button to start again.</p>" + btn + "</div>"
+    t = tuner.latest(conn)
+    tail = f"<p class='mut'>{escape(st)}</p>" if st and not t else ""
+    if not t:
+        return head + "<p class='mut'>Not run yet.</p>" + tail + btn + "</div>"
+    base = next(r for r in t["rows"] if r["is_base"])
+    trs = ""
+    for r in t["rows"]:
+        gain = base["ll"] - r["ll"]
+        if r["is_base"]:
+            trs += f"<tr><td style='text-align:left'><b>{escape(tuner.label('now', 0))}</b></td><td>{r['ll']:.4f}</td><td>-</td><td>-</td><td></td></tr>"
+            continue
+        ok = tuner.worth(gain, r["better"], r["leagues"])
+        use = ("<form method='post' action='/tuning/apply'><input type='hidden' name='half_life' value='%g'><button>Use this</button></form>" % r["value"]
+               if ok and r["param"] == "half_life_days" else "")
+        trs += (f"<tr><td style='text-align:left'>{escape(tuner.label(r['param'], r['value']))}</td><td>{r['ll']:.4f}</td><td class='{'g' if gain > 0 else 'o'}'>{-gain:+.4f}</td>"
+                f"<td>{r['better']} of {r['leagues']}</td><td>{'worth a look' if ok else 'no clear gain'}{use}</td></tr>")
+    hl = next((r for r in t["rows"] if r["is_base"]), None)
+    return (head + f"<p class='mut'>Run {escape(t['run'][:16].replace('T', ' '))}: {base['n']} games replayed in {base['leagues']} leagues. Log loss: lower is better; the change is against today's settings.</p>"
+            "<table class='pt'><tr><th style='text-align:left'>Version</th><th>Log loss</th><th>Change</th><th>Better in</th><th>Verdict</th></tr>" + trs + "</table>"
+            f"<p class='mut'>'Worth a look' needs a gain of at least {tuner.MIN_GAIN} and a win in most leagues. Smaller gaps are noise at this size. Only the fade speed can be switched here; the other two settings are for you and me to decide together.</p>"
+            + tail + btn + "</div>")
+
+
 def _rev_card(conn):
     """When a prediction was revised before kickoff, did the revision score better than the first one?"""
     from scoresense import lock
@@ -328,7 +361,7 @@ def render(conn, tab, league_name=lambda s: s):
     out += _sources_card(conn)
     edge = _edge_cards(conn, v, league_name)
     if not v["n"]:
-        return out + edge + ("<div class='card'><p class='mut'>Tracking began on 11 December. Every game the app predicts is saved with the bookmaker's odds, and it is graded here once played "
+        return out + edge + _tune_card(conn) + ("<div class='card'><p class='mut'>Tracking began on 11 December. Every game the app predicts is saved with the bookmaker's odds, and it is graded here once played "
                       "(press Refresh data after games finish). The first results arrive within a few days.</p></div>"
                       "<div class='card'><h3>Earlier offline test</h3><p class='mut'>2,858 finished games in 15 leagues, Market odds against the raw model, same games:</p>"
                       + _bar_chart([("Market", 1.0234, "#4ade80"), ("My model", 1.0637, "#ffd400"), ("Coin toss", COIN, "#555")])
@@ -343,4 +376,4 @@ def render(conn, tab, league_name=lambda s: s):
             + _calib_chart(v["app_bins"], v["mkt_bins"]) + "</div>")
     trs = "".join(f"<tr><td style='text-align:left'>{escape(league_name(r['league']))}</td><td>{r['n']}</td><td>{r['app']:.3f}</td><td>{r['mkt']:.3f}</td><td>{r['best']}</td></tr>" for r in v["leagues"])
     out += ("<div class='card'><h3>By league</h3><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>Model</th><th>Market</th><th>Best</th></tr>" + trs + "</table></div>")
-    return out + edge
+    return out + edge + _tune_card(conn)
