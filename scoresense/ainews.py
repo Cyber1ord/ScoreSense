@@ -26,6 +26,9 @@ class RateLimited(Exception):
     """Gemini said 'too many requests' on every model."""
 
 
+# The free plans allow only a few dozen searches a day, so the news is read for the biggest competitions only:
+# the top 11 European leagues and the two UEFA cups.
+PRIORITY = ("E0", "SP1", "D1", "I1", "F1", "N1", "P1", "B1", "SC0", "T1", "G1", "OA:UEFA Champions League", "OA:UEFA Europa League")
 PACE = 7.0           # seconds between questions: the free plan allows only a handful a minute
 WAIT_AFTER_LIMIT = 25.0
 
@@ -164,7 +167,9 @@ def run(conn, post, today, key, days=2, limit=14):
     ensure(conn)
     if not norm(key):
         return 0, "needs a free key (Settings): Tavily + Groq, or Gemini", []
-    fixtures = conn.execute("SELECT date, league, home, away FROM fixtures WHERE date BETWEEN ? AND date(?, '+%d day') ORDER BY date, time" % days, (today, today)).fetchall()
+    marks = ",".join("?" * len(PRIORITY))
+    fixtures = conn.execute("SELECT date, league, home, away FROM fixtures WHERE date BETWEEN ? AND date(?, '+%d day') AND league IN (%s) "
+                            "ORDER BY date, time" % (days, marks), (today, today, *PRIORITY)).fetchall()
     done, errs, saved = 0, [], 0
     for f in fixtures:
         if conn.execute("SELECT 1 FROM ai_news WHERE day=? AND home=? AND away=? AND fetched=?", (f["date"], f["home"], f["away"], today)).fetchone():

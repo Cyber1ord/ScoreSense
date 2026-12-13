@@ -468,3 +468,19 @@ def test_news_keys_saved_in_settings_are_read(conn):
     for k, v in (("tavily_key", " t "), ("groq_key", "g")):
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", (k, v))
     assert ainews.keys_from(conn) == {"tavily": "t", "groq": "g"}
+
+
+def test_news_is_read_only_for_the_priority_competitions(conn):
+    from scoresense import ainews
+    asked = []
+    def post(url, headers, body):
+        import json as _j
+        asked.append(_j.loads(body)["query"] if "tavily" in url else None)
+        if "tavily" in url:
+            return _j.dumps({"results": [{"title": "t", "content": "c"}]}).encode()
+        return _j.dumps({"choices": [{"message": {"content": '{"home_out": [], "away_out": [], "home_key": 0, "away_key": 0, "note": "n", "found": true}'}}]}).encode()
+    conn.execute("DELETE FROM fixtures")
+    for lg, h in (("E0", "Arsenal"), ("E1", "Leeds"), ("OA:UEFA Champions League", "Benfica"), ("OA:Brazil Serie A", "Santos")):
+        conn.execute("INSERT INTO fixtures (date,time,league,home,away) VALUES ('2025-05-15','20:00',?,?,'Z')", (lg, h))
+    saved, _, _ = ainews.run(conn, post, "2025-05-15", {"tavily": "t", "groq": "g"})
+    assert saved == 2 and not any("Leeds" in (q or "") or "Santos" in (q or "") for q in asked)
