@@ -306,7 +306,7 @@ def test_revision_card_and_card_text_appear_only_when_a_game_was_revised(conn):
     assert web.rev_badge(first) == "" and web.rev_line(first) == "" and "locked" in web.rev_box(first)
     conn.execute("UPDATE fixtures SET odds_h=2.6, odds_d=3.4, odds_a=2.9 WHERE home='Strong' AND date='2025-06-01'"); conn.commit()
     new = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
-    assert "new today" in web.rev_badge(new) and "Revised" in web.rev_line(new) and "bookmaker prices moved" in web.rev_line(new)
+    assert "new today" in web.rev_badge(new) and "Changed" in web.rev_line(new) and "bookmaker prices moved" in web.rev_line(new)
     box = web.rev_box(new)
     assert "First prediction" in box and "New" in box and "locked" in box
 
@@ -384,3 +384,17 @@ def test_news_test_slows_down_retries_once_and_stops_cleanly_when_the_free_limit
     assert any("free limit" in e for e in errs) and "429" not in " ".join(errs)
     assert ainews.WAIT_AFTER_LIMIT in pauses and pauses.count(ainews.PACE) >= 1
     assert conn.execute("SELECT COUNT(*) FROM ai_bt").fetchone()[0] == 1          # what was done is kept
+
+
+def test_history_shows_today_first_and_a_same_data_daily_entry_does_not_look_like_a_revision(conn):
+    from scoresense import web
+    next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    conn.execute("UPDATE pred_rev SET made_at='2000-01-01T08:00' WHERE home='Strong'"); conn.commit()
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")     # a new day, same numbers
+    assert row["rev"]["n"] == 2
+    assert web.rev_badge(row) == "" and web.rev_line(row) == ""                    # nothing was revised
+    box = web.rev_box(row)
+    assert "Prediction history · today" in box and "Daily analysis" in box and "locked" in box
+    assert "Earlier days (1)" in box and box.index("Daily analysis") < box.index("Earlier days (1)")
+    again = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")    # a refresh with the same data
+    assert again["rev"]["n"] == 2 and conn.execute("SELECT COUNT(*) FROM pred_rev WHERE home='Strong'").fetchone()[0] == 2

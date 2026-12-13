@@ -238,33 +238,46 @@ def _hda(res):
     return " / ".join(f"{n} {p * 100:.0f}%" for n, p in zip(("Home", "Draw", "Away"), res))
 
 
+def _moved(rv):
+    """Did the numbers really change between the first and the latest kept prediction (not just a new daily entry with the same data)?"""
+    return lock.changed(rv["first"], rv["latest"])
+
+
 def rev_badge(r):
     rv = r.get("rev")
     if rv and rv.get("new_today"):
         return "<span class='ab rev'>● new today</span>"
-    return "<span class='ab rev'>↻ revised</span>" if rv and rv["n"] > 1 else ""
+    return "<span class='ab rev'>↻ revised</span>" if rv and rv["n"] > 1 and _moved(rv) else ""
 
 
 def rev_line(r):
-    """A short line under the game name when the prediction was revised: what it was, what it is, and why."""
+    """A short line under the game name when the prediction really changed: what it was, what it is, and why. Nothing when a refresh gave the same data."""
     rv = r.get("rev")
-    if not rv or rv["n"] < 2:
+    if not rv or rv["n"] < 2 or not _moved(rv):
         return ""
     a, b = rv["first"], rv["latest"]
     pick = lambda res: ("Home", "Draw", "Away")[max(range(3), key=lambda i: res[i])]
     move = f"{pick(a)} {max(a) * 100:.0f}% → {pick(b)} {max(b) * 100:.0f}%"
-    return f"<div class='revline'>↻ Revised {_when(rv['latest_at'])}: {move}. {escape(rv['reason'])}.</div>"
+    return f"<div class='revline'>↻ Changed {_when(rv['latest_at'])}: {move}. {escape(rv['reason'])}.</div>"
 
 
 def rev_box(r):
+    """Prediction history: TODAY's entries are what show. Earlier days are kept underneath, closed. A refresh with the same data adds nothing."""
     rv = r.get("rev")
     if not rv:
         return ""
-    rows = "".join(f"<tr><td style='text-align:left'>{('Daily analysis' if h['kind'] == 'daily' else 'New') if h['rev'] > 1 else 'First prediction'}<div class='mut'>{_when(h['at'])}{' · locked' if rv.get('daily') is h else ''}</div></td>"
-                   f"<td>{_hda(h['res'])}</td><td style='text-align:left'>{escape(h['reason'])}</td></tr>" for h in rv["history"])
-    note = ("The first look each day is that day's locked prediction. Later ones that day are marked New, and are added only when the favourite changes or a chance moves 5 points or more."
-            if rv["n"] > 1 else "This prediction is locked for today: Refresh data will not change it unless the favourite flips or a chance moves 5 points or more. Tomorrow's first look makes a fresh one.")
-    return (f"<div class='srcbox'><b>Prediction history</b><table class='pt' style='margin-top:6px'>{rows}</table><div class='mut' style='font-size:12px;margin-top:4px'>{note}</div></div>")
+    today = rv["latest_at"][:10]
+    row = lambda h: (f"<tr><td style='text-align:left'>{('Daily analysis' if h['kind'] == 'daily' else 'New') if h['rev'] > 1 else 'First prediction'}"
+                     f"<div class='mut'>{_when(h['at'])}{' · locked' if rv.get('daily') is h else ''}</div></td>"
+                     f"<td>{_hda(h['res'])}</td><td style='text-align:left'>{escape(h['reason'])}</td></tr>")
+    now = [h for h in rv["history"] if h["at"][:10] == today]
+    old = [h for h in rv["history"] if h["at"][:10] != today]
+    earlier = (f"<details style='margin-top:6px'><summary class='mut' style='cursor:pointer'>Earlier days ({len(old)})</summary>"
+               f"<table class='pt' style='margin-top:6px'>{''.join(row(h) for h in old)}</table></details>") if old else ""
+    note = ("The first look each day is that day's locked prediction. Later ones that day are marked New, and are added only when the favourite changes or a chance moves 5 points or more. "
+            "A refresh with the same numbers adds nothing.")
+    return (f"<div class='srcbox'><b>Prediction history · today</b><table class='pt' style='margin-top:6px'>{''.join(row(h) for h in now)}</table>"
+            f"{earlier}<div class='mut' style='font-size:12px;margin-top:4px'>{note}</div></div>")
 
 
 def ag_badge(j):
@@ -1511,9 +1524,10 @@ class App:
                  f"so these are picks with a chance of {prof['floor'] * 100:.0f}% or more." if prof["n"] else
                  f"No graded slips yet, so these are picks with a chance of {prof['floor'] * 100:.0f}% or more in the kinds the app offers.")
         more = (f"<details><summary class='mut' style='cursor:pointer;padding:8px 0'>Show {len(rest)} more</summary>" + "".join(one(o) for o in rest) + "</details>") if rest else ""
-        return (f"<div class='card' style='margin:12px 0'><h3 style='margin:0'>Your style · {len(picks)} pick{'s' if len(picks) != 1 else ''}</h3>"
+        return (f"<details class='card' style='margin:12px 0'><summary style='cursor:pointer;list-style:none'><h3 style='margin:0;display:inline'>Your style · {len(picks)} pick{'s' if len(picks) != 1 else ''}</h3>"
+                f" <span class='mut' style='font-size:12px'>tap to open</span></summary>"
                 f"<div class='mut' style='font-size:13px;margin:4px 0 8px'>{basis} Best chance first. Check the form before you choose.</div>"
-                + "".join(one(o) for o in top) + more + "</div>")
+                + "".join(one(o) for o in top) + more + "</details>")
 
     def _learning_card(self, c):
         rep = learn.report(c)
