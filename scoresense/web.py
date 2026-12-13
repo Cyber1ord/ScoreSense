@@ -532,7 +532,8 @@ if(j.lines)j.lines.split('\n').forEach(function(l){if(all.indexOf(l)<0)all.push(
 function readOne(img){var usePhone=window.AndroidOCR&&(READER==='auto'||READER==='phone');
 if(!usePhone&&READER==='phone')throw new Error('The phone reader is only in the Android app. Pick Gemini or Claude in Settings.');
 if(!usePhone)return viaKey(img);
-return phone(crop(img,0,img.height)).then(function(t){raw.textContent=t;return post('/mypicks/parse','text='+encodeURIComponent(t));}).then(function(j){return(!j.lines&&READER==='auto'&&HASKEY)?viaKey(img):j;});}
+return phone(crop(img,0,img.height)).then(function(t){var ps=t.split('\u0001');raw.textContent=ps.join('\n---- read row by row ----\n');
+return Promise.all(ps.map(function(x){return post('/mypicks/parse','text='+encodeURIComponent(x));})).then(function(js){var best=js[0],sc=function(j){var n=(j.lines||'').split('\n').filter(Boolean);return n.length*10+n.filter(function(l){return/\| (Won|Lost)/.test(l);}).length;};js.forEach(function(j){if(sc(j)>sc(best))best=j;});return best;});}).then(function(j){return(!j.lines&&READER==='auto'&&HASKEY)?viaKey(img):j;});}
 f.onchange=async function(){var ta=document.querySelector('textarea[name=picks]'),note='';box.style.display='none';
 for(var n=0;n<f.files.length;n++){m.textContent='Reading '+(n+1)+' of '+f.files.length+'...';
 try{var img=await loadImg(f.files[n]);var j=await readOne(img);if(j.lines)ta.value=(ta.value?ta.value+'\n':'')+j.lines;

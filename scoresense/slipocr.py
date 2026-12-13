@@ -113,6 +113,36 @@ def _norm_pick(t):
     return re.sub(r"[^a-z0-9.]+", "", t.lower())
 
 
+_FT = re.compile(r"ft\s*score\D{0,3}(\d{1,2})\s*[:\-]\s*(\d{1,2})", re.I)
+_LABEL_LINE = re.compile(r"^\W{0,3}\s*(?:pick|market|outcome|ft score|game id|market tracker)\b", re.I)
+
+
+def _settle(market, pick, home, away, hg, ag):
+    """'Won' or 'Lost' for a full-time market from the final score, or '' when the market cannot be settled from the score alone."""
+    total, p = hg + ag, re.sub(r"\s+", " ", pick.strip()).lower()
+    if market == "Win/Draw/Win":
+        ok = {"home": hg > ag, "draw": hg == ag, "away": hg < ag}.get(p)
+    elif market == "Double chance":
+        ok = {"home or draw": hg >= ag, "draw or away": hg <= ag, "home or away": hg != ag}.get(p)
+    elif market == "Match over 0.5":
+        ok = total > 0
+    elif market in ("Over 1.5", "Over 2.5", "Over 3.5", "Over 4.5"):
+        ok = total > float(market.split()[1])
+    elif market in ("Under 1.5", "Under 2.5", "Under 3.5"):
+        ok = total < float(market.split()[1])
+    elif market == "Both teams to score":
+        ok = {"yes": hg > 0 and ag > 0, "no": hg == 0 or ag == 0}.get(p)
+    elif market in ("Team over 0.5", "Team over 1.5"):
+        t = re.match(r"^(.+?)\s+(?:O0\.5|Over 1\.5)$", pick.strip())
+        if not t:
+            return ""
+        goals = hg if _sim(t.group(1), home) >= _sim(t.group(1), away) else ag
+        ok = goals > (0 if market.endswith("0.5") else 1)
+    else:
+        return ""
+    return "" if ok is None else "Won" if ok else "Lost"
+
+
 def parse_ticket(text):
     """SportyBet's Ticket Details page: each leg is 'Home vs Away', then Pick ... @odds, Market ..., Outcome ...
     Works whether the reader gives 'Pick Home @1.03' on one line or the labels and values in separate blocks, and when it garbles the @ sign."""
@@ -148,6 +178,10 @@ def parse_ticket(text):
             result = "Won"
         elif outcome and not use_outcome and _USABLE.fullmatch(outcome) and _USABLE.fullmatch(pick):
             result = "Won" if _norm_pick(outcome) == _norm_pick(pick) else "Lost"
+        if not result and not use_outcome and not outcome and _USABLE.fullmatch(pick):       # labels and values came in separate blocks: the last plain value is the Outcome
+            plain = [_clean_pick(l) for l in ch if l is not at and not _LABEL_LINE.match(l) and _USABLE.fullmatch(_clean_pick(l)) and l.lower() not in _LABELS]
+            if plain:
+                result = "Won" if _norm_pick(plain[-1]) == _norm_pick(pick) else "Lost"
         rest = [l for l in ch[ch.index(at) + 1:] if l.lower() not in _LABELS]
         mline = next((l for l in ch if re.match(r"^\W{0,3}\s*market\b", l, re.I)), None)
         market = re.sub(r"^\W{0,3}\s*market\s*", "", mline, flags=re.I).strip() if mline and mline.lower() != "market" else ""
@@ -168,6 +202,9 @@ def parse_ticket(text):
         if not mapped or not mapped[0]:
             bad.append(f"{home} v {away}: market '{market_used or '?'}' is one I cannot enter, type it yourself")
             continue
+        ft = next((_FT.search(l) for l in [lines[i - 1]] + ch if _FT.search(l)), None)
+        if not result and ft:                          # no Outcome line (or not readable): settle from the final score where the market allows
+            result = _settle(mapped[0], mapped[1], home, away, int(ft.group(1)), int(ft.group(2)))
         kk = _KICK.search(lines[i - 1]) if i > 0 and _GAME.match(lines[i - 1].lstrip("©®@ ")) else None      # the "Game ID: 123 | 12/12 20:45" line just above the teams
         out.append(f"{home} v {away} | {mapped[0]} | {mapped[1]} | {odds}" + (f" | {result}" if result else "") + (f" | kick {kk.group(1)} {kk.group(2)}" if kk else ""))
     # a "Market ..." line whose teams the reader garbled: say so instead of silently dropping the leg

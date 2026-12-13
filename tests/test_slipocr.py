@@ -111,8 +111,8 @@ def test_reads_the_ticket_when_the_reader_lists_labels_and_values_in_separate_bl
     text = ("Game ID: 29159 | 10/12 21:00\nBenfica vs OFI Crete\nFT Score 6:1\nPick\nMarket\nOutcome\nHome @1.03\n1X2 - 1UP\nHome\n"
             "Game ID: 28920 | 10/12 21:00\nLevski Sofia vs Lillestrom SK\nPick\nMarket\nOutcome\nHome or Draw @1,14\nDouble Chance - 1UP\nHome or Draw\n")
     lines, bad = slipocr.parse(text)
-    assert _nokick(lines).splitlines() == ["Benfica v OFI Crete | Win with 1UP | Home | 1.03",
-                                  "Levski Sofia v Lillestrom SK | Double chance 1UP | Home or Draw | 1.14"]   # labels apart from values: no result is guessed
+    assert _nokick(lines).splitlines() == ["Benfica v OFI Crete | Win with 1UP | Home | 1.03 | Won",
+                                  "Levski Sofia v Lillestrom SK | Double chance 1UP | Home or Draw | 1.14 | Won"]   # labels apart from values: the last plain value is the Outcome, equal to the Pick = won
     assert not bad
 
 
@@ -315,3 +315,33 @@ def test_kick_off_time_on_a_line_is_stored_and_a_bookings_leg_is_accepted():
     assert (r["kick"], r["market"], r["result"]) == ("12/12 20:45", "Bookings over 2.5", "Won")
     n, bad = mypicks.add_slip(c, "T2", "12/12", "A v B | Over 1.5 | Over 1.5 | 1.30")
     assert c.execute("SELECT kick FROM my_picks WHERE ticket='T2'").fetchone()["kick"] == "12/12"        # no time given: as before
+
+
+TEN_LEGS = [
+    ("Game ID: 13439 | 12/12 16:00", "Liverpool vs Leeds United", "FT Score 0:0 | Match Tracker", "Over 0.5 @1.50", "Liverpool Over/Under", "Under 0.5"),
+    ("Game ID: 27464 | 12/12 18:30", "Man City vs Chelsea", "FT Score 3:3 | Match Tracker", "Home or Away @1.24", "Double Chance", None),
+    ("Game ID: 13772 | 12/12 20:45", "Como 1907 vs Bologna", "FT Score 2:1 | Match Tracker", "Over 1.5 @1.22 ✓", "Over/Under - Early Goals", "Over 1.5"),
+    ("Game ID: 35717 | 12/12 17:00", "Al Nassr Club vs Al-Shabab FC (SA)", "FT Score 2:1 | Match Tracker", "Home @1.27 ✓", "1X2 - 1UP", "Home"),
+]
+
+
+def _ticket(separate):
+    out = []
+    for gid, teams, ft, pick, market, outcome in TEN_LEGS:
+        out += [gid, teams, ft]
+        if separate:
+            out += ["Pick", "Market"] + (["Outcome"] if outcome else []) + [pick, market] + ([outcome] if outcome else [])
+        else:
+            out += [f"Pick {pick}", f"Market {market}"] + ([f"Outcome {outcome}"] if outcome else [])
+    return "\n".join(out)
+
+
+def test_ticket_result_is_outcome_against_pick_whatever_the_layout_and_the_score_settles_a_missing_outcome():
+    for separate in (False, True):
+        lines, bad = slipocr.parse(_ticket(separate))
+        rows = {l.split(" | ")[0]: l.split(" | ") for l in lines.splitlines()}
+        assert not bad
+        assert rows["Liverpool v Leeds United"][4] == "Lost"                       # pick Over 0.5, outcome Under 0.5
+        assert rows["Como 1907 v Bologna"][4] == "Won"                              # outcome equals pick
+        assert rows["Man City v Chelsea"][4] == "Lost"                              # no Outcome line: 3-3 is not a Home or Away result
+        assert rows["Al Nassr Club v Al-Shabab FC (SA)"][4] == "Won"

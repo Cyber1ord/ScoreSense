@@ -69,12 +69,30 @@ class MainActivity : ComponentActivity() {
                 val bytes = Base64.decode(dataUrl.substringAfter(","), Base64.DEFAULT)
                 val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return reply("", "That picture could not be opened.")
                 TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(InputImage.fromBitmap(bmp, 0))
-                    .addOnSuccessListener { reply(it.text, null) }
+                    .addOnSuccessListener { reply(it.text + "\u0001" + rowText(it), null) }
                     .addOnFailureListener { reply("", "The phone could not read that picture. Pick Claude in Settings, or type the legs.") }
             } catch (e: Exception) {
                 reply("", "The phone could not read that picture.")
             }
         }
+    }
+
+    /** The same text rebuilt row by row (a label and its value that sit side by side become one line), because the reader otherwise lists a column of labels apart from the column of values. */
+    private fun rowText(t: com.google.mlkit.vision.text.Text): String {
+        class Piece(val top: Int, val bottom: Int, val left: Int, val text: String)
+        val pieces = t.textBlocks.flatMap { b -> b.lines.mapNotNull { l -> l.boundingBox?.let { Piece(it.top, it.bottom, it.left, l.text) } } }
+            .sortedBy { (it.top + it.bottom) / 2 }
+        val rows = mutableListOf<MutableList<Piece>>()
+        for (p in pieces) {
+            val row = rows.lastOrNull()
+            if (row != null) {
+                val first = row[0]
+                val gap = Math.abs((p.top + p.bottom) / 2 - (first.top + first.bottom) / 2)
+                if (gap <= 0.6 * Math.max(p.bottom - p.top, first.bottom - first.top)) { row.add(p); continue }
+            }
+            rows.add(mutableListOf(p))
+        }
+        return rows.joinToString("\n") { r -> r.sortedBy { it.left }.joinToString(" ") { it.text } }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
