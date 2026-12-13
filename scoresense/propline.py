@@ -80,7 +80,7 @@ def soccer_keys(text):
 
 
 def _get(fetch, url, key):
-    return fetch(url, headers={"X-API-Key": key, "User-Agent": "ScoreSense"})
+    return fetch(url, headers={"X-API-Key": key, "User-Agent": "ProofPick"})
 
 
 def run(conn, fetch, today, url=BASE):

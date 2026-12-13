@@ -18,19 +18,19 @@ jobs:
       - run: python tools/make_icon.py
       - run: python tools/freeze.py
       - name: Start check
-        run: SCORESENSE_HOME="$(mktemp -d)" dist/ScoreSense.app/Contents/MacOS/ScoreSense --selftest | grep "SELFTEST OK"
+        run: SCORESENSE_HOME="$(mktemp -d)" dist/ProofPick.app/Contents/MacOS/ProofPick --selftest | grep "SELFTEST OK"
       - name: Oldest macOS each file needs (must be 12 or lower for Monterey)
         run: |
-          find dist/ScoreSense.app -type f \( -name "*.so" -o -name "*.dylib" -o -perm -u+x \) | while read f; do
+          find dist/ProofPick.app -type f \( -name "*.so" -o -name "*.dylib" -o -perm -u+x \) | while read f; do
             m=$(otool -l "$f" 2>/dev/null | awk '/minos/{print $2} /LC_VERSION_MIN_MACOSX/{getline; getline; print $2}' | head -1)
             [ -n "$m" ] && echo "$m $f"
           done | sort -Vr | head -15
       - name: Make dmg
         run: |
-          mkdir stage && cp -R dist/ScoreSense.app stage/ && ln -s /Applications stage/Applications
-          hdiutil create -volname ScoreSense -srcfolder stage -ov -format UDZO ScoreSense-Mac-Intel.dmg
+          mkdir stage && cp -R dist/ProofPick.app stage/ && ln -s /Applications stage/Applications
+          hdiutil create -volname ProofPick -srcfolder stage -ov -format UDZO ProofPick-Mac-Intel.dmg
       - uses: softprops/action-gh-release@v2
-        with: { tag_name: latest, files: ScoreSense-Mac-Intel.dmg }
+        with: { tag_name: latest, files: ProofPick-Mac-Intel.dmg }
   android:
     runs-on: ubuntu-latest
     steps:
@@ -55,14 +55,14 @@ jobs:
           SCORESENSE_STORE_PASSWORD: ${{ secrets.SCORESENSE_STORE_PASSWORD }}
           SCORESENSE_KEY_ALIAS: ${{ secrets.SCORESENSE_KEY_ALIAS }}
           SCORESENSE_KEY_PASSWORD: ${{ secrets.SCORESENSE_KEY_PASSWORD }}
-      - run: cp android/app/build/outputs/apk/release/app-release.apk ScoreSense-Android.apk
+      - run: cp android/app/build/outputs/apk/release/app-release.apk ProofPick-Android.apk
       - name: Safety check on the APK (not debuggable, backup off, no plain http)
         run: |
           sudo apt-get install -y -qq aapt >/dev/null 2>&1 || true
           if command -v aapt >/dev/null; then
-            aapt dump badging ScoreSense-Android.apk | tee /tmp/badging.txt | head -3
+            aapt dump badging ProofPick-Android.apk | tee /tmp/badging.txt | head -3
             ! grep -q "application-debuggable" /tmp/badging.txt
           fi
       - uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/main'      # branch test builds never replace the APK on the download link
-        with: { tag_name: latest, files: ScoreSense-Android.apk }
+        with: { tag_name: latest, files: ProofPick-Android.apk }

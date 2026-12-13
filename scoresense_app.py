@@ -1,4 +1,4 @@
-"""ScoreSense desktop app: a native window (pywebview) showing the local screen server.
+"""ProofPick desktop app: a native window (pywebview) showing the local screen server.
 
   python scoresense_app.py              open the window
   python scoresense_app.py --selftest   start the server, fetch the page, print OK, exit (used by build checks)
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from scoresense.web import App, make_server
 
-DATA = Path(os.environ.get("SCORESENSE_HOME") or Path.home() / "Library" / "Application Support" / "ScoreSense")
+DATA = Path(os.environ.get("SCORESENSE_HOME") or Path.home() / "Library" / "Application Support" / "ProofPick")
 
 
 def start_server(db_path, on_quit=None):
@@ -33,7 +33,7 @@ def selftest() -> int:
         import time
         time.sleep(0.2)
     import webview  # the window library must load in the packaged app too
-    ok = "ScoreSense" in page and "Press Refresh data" in page
+    ok = "ProofPick" in page and "Press Refresh data" in page
     print("SELFTEST", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -41,7 +41,7 @@ def selftest() -> int:
 def alert(message):
     import subprocess
     msg = message.replace('"', "'")[:400]
-    subprocess.run(["osascript", "-e", f'display dialog "{msg}" with title "ScoreSense" buttons {{"OK"}} icon stop'], check=False)
+    subprocess.run(["osascript", "-e", f'display dialog "{msg}" with title "ProofPick" buttons {{"OK"}} icon stop'], check=False)
 
 
 def main() -> int:
@@ -54,7 +54,7 @@ def main() -> int:
         import traceback
         text = traceback.format_exc()
         (DATA / "log.txt").write_text(text)
-        alert("ScoreSense could not start.\n\n" + text.strip().splitlines()[-1] + f"\n\nDetails: {DATA}/log.txt")
+        alert("ProofPick could not start.\n\n" + text.strip().splitlines()[-1] + f"\n\nDetails: {DATA}/log.txt")
         return 1
 
 
@@ -62,7 +62,7 @@ def run_window() -> int:
     import webview
     holder = {}
     app, server, url = start_server(DATA / "scoresense.db", on_quit=lambda: holder["w"].destroy())
-    holder["w"] = webview.create_window("ScoreSense", url, width=1300, height=900, background_color="#1c1c1c")
+    holder["w"] = webview.create_window("ProofPick", url, width=1300, height=900, background_color="#1c1c1c")
     webview.start()
     return 0
 

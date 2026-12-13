@@ -1,4 +1,4 @@
-# ScoreSense (working name)
+# ProofPick (working name)
 
 Football predictions for the Premier League, La Liga, Bundesliga and Serie A.
 It learns team strength from past results, gives win/draw/loss chances and other markets,
@@ -12,7 +12,7 @@ simulated games, not real matches.
 ## Quick start (Mac)
 
 1. Install Python 3.11 from python.org (once).
-2. Unzip this folder, then **right-click `Start ScoreSense.command` and choose Open** (the first time, macOS asks
+2. Unzip this folder, then **right-click `Start ProofPick.command` and choose Open** (the first time, macOS asks
    to confirm because the file came from the internet). It sets everything up and opens the app in your browser.
 3. Click **Refresh data** in the app (needs internet).
 
@@ -65,10 +65,10 @@ confidence tiers, track-record page.
 
 ## Install the apps
 
-Push a tag like `v0.1` (or run "Build apps" by hand on GitHub). It builds `ScoreSense-Mac-Intel.dmg` and
-`ScoreSense-Android.apk` and puts both on the repo's Releases page.
+Push a tag like `v0.1` (or run "Build apps" by hand on GitHub). It builds `ProofPick-Mac-Intel.dmg` and
+`ProofPick-Android.apk` and puts both on the repo's Releases page.
 
-- Mac (Intel): open the .dmg, drag ScoreSense to Applications. First open: right-click, Open (the app is not signed).
+- Mac (Intel): open the .dmg, drag ProofPick to Applications. First open: right-click, Open (the app is not signed).
 - Android: open the .apk on the phone and allow "install unknown apps" when asked.
 
 Run from source: `python scoresense_app.py` (needs `pip install -r requirements-app.txt`).

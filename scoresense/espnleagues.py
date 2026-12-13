@@ -9,7 +9,7 @@ from datetime import datetime
 from scipy.optimize import brentq
 
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
-UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ScoreSense/1.0"}
+UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ProofPick/1.0"}
 LEAGUES = {   # ESPN slug -> name. Leagues football-data.co.uk already covers (England 1-5, Spain/Germany/Italy/France top two, Scotland top two...) are not repeated.
     "aus.1": "Australia · A-League", "den.1": "Denmark · Superliga", "den.2": "Denmark · 1st Division", "swe.1": "Sweden · Allsvenskan",
     "swe.2": "Sweden · Superettan", "nor.1": "Norway · Eliteserien", "nor.2": "Norway · 1. divisjon", "fin.1": "Finland · Veikkausliiga",

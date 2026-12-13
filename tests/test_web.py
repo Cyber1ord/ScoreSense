@@ -1147,7 +1147,7 @@ def test_settings_shows_the_version_and_it_matches_the_android_version_name(serv
     from scoresense import version
     _, port, _ = served
     body = get(port, "/settings")[1]
-    assert f"ScoreSense {version.VERSION}" in body and "dev build" in body          # no BUILD file when running from source
+    assert f"ProofPick {version.VERSION}" in body and "dev build" in body          # no BUILD file when running from source
     gradle = (Path(__file__).resolve().parent.parent / "android" / "app" / "build.gradle").read_text()
     assert re.search(r'versionName "' + re.escape(version.VERSION) + '"', gradle)     # the phone's app info and the Settings line must agree
 
@@ -1156,7 +1156,7 @@ def test_version_label_uses_the_build_number_when_the_build_server_wrote_one(tmp
     from scoresense import version
     monkeypatch.setattr(version, "__file__", str(tmp_path / "version.py"))
     (tmp_path / "BUILD").write_text("57\n")
-    assert version.label() == f"ScoreSense {version.VERSION} · build 57"
+    assert version.label() == f"ProofPick {version.VERSION} · build 57"
 
 
 def test_start_and_closing_screens_carry_the_version_placeholder_and_the_app_fills_it_in():

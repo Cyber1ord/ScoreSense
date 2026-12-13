@@ -10,7 +10,8 @@ def test_icon_has_ball_ring_and_clear_corners():
     im = draw_icon(200)
     assert im.size == (200, 200)
     assert im.getpixel((2, 2))[3] == 0                      # rounded corner is see-through
-    assert im.getpixel((120, 65))[:3] == YELLOW[:3]         # ball
+    assert im.getpixel((70, 70))[:3] == YELLOW[:3]         # ball
+    assert im.getpixel((88, 98))[:3] == (28, 28, 28)        # the bold check mark (the proof) in dark on the ball
     column = [im.getpixel((100, y))[:3] for y in range(5, 40)]
     assert GREEN[:3] in column                              # top of the green ring
 

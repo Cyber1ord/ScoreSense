@@ -14,4 +14,4 @@ def build_number() -> str:
 
 def label() -> str:
     b = build_number()
-    return f"ScoreSense {VERSION}" + (f" · build {b}" if b else " · dev build")
+    return f"ProofPick {VERSION}" + (f" · build {b}" if b else " · dev build")

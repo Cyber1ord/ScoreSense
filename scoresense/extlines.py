@@ -23,7 +23,7 @@ CREATE INDEX IF NOT EXISTS line_hist_game ON line_hist (date, home, away);
 SPLIT = 0.08           # sources are "split" on a game when their chances for the favourite are this far apart
 MIN_GAMES = 150        # a source must have this many finished, graded games before it counts
 SHARPNESS = 30.0       # how fast the weight falls as a source's log-loss gets worse than the main line's
-UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ScoreSense/1.0", "Accept": "application/json"}
+UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ProofPick/1.0", "Accept": "application/json"}
 SOFA = "https://api.sofascore.com/api/v1"
 
 

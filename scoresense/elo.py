@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS cup_games (
 """
 ESPN_SOCCER = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 CUPS = {"UCL": "uefa.champions", "UEL": "uefa.europa", "UECL": "uefa.europa.conf"}
-UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ScoreSense/1.0"}
+UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ProofPick/1.0"}
 
 
 CUP_ALIASES = {"Athletic Club": "Ath Bilbao", "Borussia Mönchengladbach": "M'gladbach", "FC Cologne": "FC Koln", "Internazionale": "Inter",

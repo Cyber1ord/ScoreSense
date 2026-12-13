@@ -196,7 +196,7 @@ def _bt_card(conn):
     from scoresense import ainews
     t = ainews.backtest(conn)
     head = "<div class='card'><h3>News test on finished games</h3>"
-    btn = ("<form method='post' action='/ainews/backtest'><button class='go'>Test the AI news on 15 more finished games</button></form>"
+    btn = ("<form method='post' action='/ainews/backtest'><button class='go'>Test the AI news on 8 more finished games</button></form>"
            "<p class='mut'>Uses your Gemini key: asks for the news as it stood before each game, drops any answer that mentions the result, "
            "and checks whether the side with fewer key players missing did better than the bookmaker's price expected.</p>")
     if not t["asked"]:

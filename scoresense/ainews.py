@@ -22,6 +22,14 @@ PROMPT = ("Football match: {home} (home) v {away} (away), {league}, on {day}. Se
           '{{"home_out": ["name (reason)"], "away_out": ["name (reason)"], "home_key": 0, "away_key": 0, "note": "one short sentence", "found": true}}')
 
 
+class RateLimited(Exception):
+    """Gemini said 'too many requests' on every model."""
+
+
+PACE = 7.0           # seconds between questions: the free plan allows only a handful a minute
+WAIT_AFTER_LIMIT = 25.0
+
+
 def ensure(conn):
     conn.executescript(SCHEMA)
 
@@ -54,9 +62,11 @@ def ask(fx, key, post):
             break
         except Exception as e:      # network or quota
             last = e
-            if "404" in str(e):
+            if "404" in str(e) or "429" in str(e):      # not found, or this model's free limit is used up: each model has its own allowance, so try the next
                 continue
             raise
+    if "429" in str(last):
+        raise RateLimited("Gemini's free limit is used up for now")
     raise ValueError(f"unreadable answer ({last})")
 
 
@@ -133,7 +143,7 @@ def leaked(r):
     return bool(LEAK.search(text))
 
 
-def backfill(conn, post, key, today, limit=15, days=75):
+def backfill(conn, post, key, today, limit=8, days=75, sleep=None):
     """Ask the news question, pre-match wording, for finished games that have a bookmaker price and have not been asked yet. Returns (asked, usable, errors)."""
     conn.executescript(BT_SCHEMA)
     if not key:
@@ -141,11 +151,23 @@ def backfill(conn, post, key, today, limit=15, days=75):
     games = conn.execute("SELECT date, league, home, away FROM matches WHERE hg IS NOT NULL AND odds_h IS NOT NULL AND league NOT LIKE 'EX:%' "
                          "AND date >= date(?, ?) AND date < ? AND NOT EXISTS (SELECT 1 FROM ai_bt b WHERE b.day=matches.date AND b.home=matches.home AND b.away=matches.away) "
                          "ORDER BY date DESC LIMIT ?", (today, f"-{days} day", today, limit)).fetchall()
+    import time
+    sleep = sleep or time.sleep
     asked = usable = 0
     errs = []
-    for g in games:
+    for i, g in enumerate(games):
+        if i:
+            sleep(PACE)                                   # slow down so the free limit is not hit
+        fx = {"home": g["home"], "away": g["away"], "league": g["league"], "day": g["date"]}
         try:
-            r = ask_bt({"home": g["home"], "away": g["away"], "league": g["league"], "day": g["date"]}, key, post)
+            try:
+                r = ask_bt(fx, key, post)
+            except RateLimited:
+                sleep(WAIT_AFTER_LIMIT)                   # one patient retry
+                r = ask_bt(fx, key, post)
+        except RateLimited:
+            errs.append("Gemini's free limit is used up for now. Wait a few minutes and press the button again: what was saved is kept.")
+            break
         except Exception as e:
             errs.append(f"{g['home']} v {g['away']}: {e}")
             if len(errs) >= 3:

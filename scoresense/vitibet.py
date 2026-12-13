@@ -69,7 +69,7 @@ def add_missing_fixtures(conn, rows):
 def run_vitibet(conn, fetch):
     """Download today's tips. Returns (rows, status, errors); the caller names and saves the rows."""
     try:
-        html = fetch(URL, headers={"User-Agent": "ScoreSense (personal use; fetched only when the user presses Refresh)"})
+        html = fetch(URL, headers={"User-Agent": "ProofPick (personal use; fetched only when the user presses Refresh)"})
     except Exception as err:
         return [], "failed", [f"{URL}: {err}"]
     rows = parse_tips(html)
@@ -211,7 +211,7 @@ def parse_basket(html):
 
 def run_basket(conn, fetch):
     try:
-        html = fetch(BASKET_URL, headers={"User-Agent": "ScoreSense (personal use; fetched only when the user presses Refresh)"})
+        html = fetch(BASKET_URL, headers={"User-Agent": "ProofPick (personal use; fetched only when the user presses Refresh)"})
     except Exception as err:
         return [], "failed", [f"{BASKET_URL}: {err}"]
     rows = parse_basket(html)

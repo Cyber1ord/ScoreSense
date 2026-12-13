@@ -4,5 +4,5 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "ScoreSense"
+rootProject.name = "ProofPick"
 include ":app"

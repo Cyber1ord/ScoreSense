@@ -1,4 +1,4 @@
-"""ScoreSense screen as plain HTML served from this computer only (no browser engine tricks, no Streamlit)."""
+"""ProofPick screen as plain HTML served from this computer only (no browser engine tricks, no Streamlit)."""
 import hmac
 import inspect
 import json
@@ -380,16 +380,16 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", t
     theme_btn = (f"<form method='post' action='/setting' style='display:inline'><input type='hidden' name='theme' value='{other}'>"
                  f"<input type='hidden' name='next' value=\"{escape(here)}\"><button>{other.title()} theme</button></form> ")
     quit_btn = ("<form method='post' action='/quit' style='display:inline' onsubmit=\"fetch('/quit',{method:'POST'});"
-                "document.body.innerHTML='<p style=padding:20px>ScoreSense stopped. You can close this window.</p>';return false\">"
+                "document.body.innerHTML='<p style=padding:20px>ProofPick stopped. You can close this window.</p>';return false\">"
                 "<button>Quit</button></form>" if show_quit else "")
     scope, label = refresh_scope(here)
     refresh_btn = (f"<form method='post' action='/refresh' style='display:inline'><input type='hidden' name='scope' value='{scope}'>"
                    f"<input type='hidden' name='next' value=\"{escape(here)}\"><button class='go'>{label}</button></form>")
     return (f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f"{meta}<title>ScoreSense</title><style>{CSS}</style></head><body class='{'green' if theme == 'green' else 'yellow'}'><div class='app'>"
+            f"{meta}<title>ProofPick</title><style>{CSS}</style></head><body class='{'green' if theme == 'green' else 'yellow'}'><div class='app'>"
             f"<div class='scrim' onclick=\"document.body.classList.remove('nav-open')\"></div>"
             f"<nav class='side'><button class='navtog' aria-label='Menu' onclick=\"document.body.classList.toggle('nav-open')\">☰</button><div class='logo'>Score<b>Sense</b></div>{items}"
-            f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ScoreSense never places bets or holds money.</div></nav>"
+            f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ProofPick never places bets or holds money.</div></nav>"
             f"<nav class='tabs'>{tabs}</nav>"
             f"<div class='main'><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
             f"<div>{theme_btn}{refresh_btn} {quit_btn}</div></header>"
@@ -1762,7 +1762,7 @@ class App:
     def _pbrowser(self, c, rows, day, q):
         """The browser itself is part of the Android app (a second web view beside this one). This page only appears when the app could not open it."""
         return ("<h1><i>Browser</i></h1><div class='card'><p>The in-app browser opens as a pane beside your pages in the Android app. Tap <b>Browser</b> in the bottom bar there.</p>"
-                "<p class='mut'>If you are seeing this page in the app, close and reopen ScoreSense so the new version loads. In a normal web browser there is nothing to open here.</p></div>")
+                "<p class='mut'>If you are seeing this page in the app, close and reopen ProofPick so the new version loads. In a normal web browser there is nothing to open here.</p></div>")
 
     def _pmodelreport(self, c, rows, day, q):
         tab = q.get("tab", ["vs"])[0]

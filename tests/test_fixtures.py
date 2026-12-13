@@ -363,3 +363,24 @@ def test_news_backtest_drops_answers_that_leak_the_result_and_grades_the_rest_ag
     assert ainews.backfill(conn, post, "key", "2025-06-30")[0] == 0          # nothing is asked twice
     assert ainews.backfill(conn, post, "", "2025-06-30")[2]                 # no key: says so, asks nothing
     assert "News test on finished games" in modelreport._bt_card(conn) and "Too early" in modelreport._bt_card(conn)
+
+
+def test_news_test_slows_down_retries_once_and_stops_cleanly_when_the_free_limit_is_used_up(conn):
+    import json as _json
+    from scoresense import ainews
+    conn.execute("DELETE FROM matches"); conn.commit()
+    _bt_games(conn, 3)
+    ok = _json.dumps({"candidates": [{"content": {"parts": [{"text": _json.dumps({"home_out": [], "away_out": [], "home_key": 0, "away_key": 1, "note": "One out.", "found": True})}]}}]})
+    state = {"n": 0}
+    pauses = []
+
+    def post(url, headers, body):
+        state["n"] += 1
+        if state["n"] <= 3 or state["n"] > 4:      # calls 1-3: every model says 429 on the first game, then it works; later (calls 5+): limit again
+            raise RuntimeError("HTTP Error 429: Too Many Requests")
+        return ok
+    asked, usable, errs = ainews.backfill(conn, post, "key", "2025-06-30", sleep=pauses.append)
+    assert asked == 1 and usable == 1                          # first game got through after the patient retry
+    assert any("free limit" in e for e in errs) and "429" not in " ".join(errs)
+    assert ainews.WAIT_AFTER_LIMIT in pauses and pauses.count(ainews.PACE) >= 1
+    assert conn.execute("SELECT COUNT(*) FROM ai_bt").fetchone()[0] == 1          # what was done is kept

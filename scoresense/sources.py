@@ -102,7 +102,7 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
             return propline.probe(fetch_conn, fetch, src["url"])
         if src["kind"] == "vitibet":
             from scoresense import vitibet
-            rows = vitibet.parse_tips(fetch(src["url"], headers={"User-Agent": "ScoreSense (personal use; fetched only when the user presses Refresh)"}))
+            rows = vitibet.parse_tips(fetch(src["url"], headers={"User-Agent": "ProofPick (personal use; fetched only when the user presses Refresh)"}))
             return f"OK: {len(rows)} football tips for games still to be played" if rows else "OK but no tips on the page right now"
         if src["kind"] == "basketball":
             import json

@@ -1,4 +1,4 @@
-"""ScoreSense icon: a yellow football inside a green ring, 1X2 underneath, on dark gray. Drawn with Pillow."""
+"""ProofPick icon: a yellow ball marked with a bold check (the proof) inside a green ring, PROOF underneath, on dark gray. Drawn with Pillow."""
 from PIL import Image, ImageDraw, ImageFont
 
 DARK, GREEN, YELLOW = (28, 28, 28, 255), (31, 211, 110, 255), (255, 212, 0, 255)
@@ -22,15 +22,18 @@ def draw_icon(size=1024, rounded=True):
     d.ellipse((cx - 35 * k, cy - 35 * k, cx + 35 * k, cy + 35 * k), outline=GREEN, width=max(2, round(3.2 * k)))
     d.ellipse((cx - 23 * k, cy - 23 * k, cx + 23 * k, cy + 23 * k), fill=YELLOW)
     pt = lambda p: (cx + p[0] * k, cy + p[1] * k)
-    d.polygon([pt(p) for p in PENTAGON], fill=DARK)
-    for a, b in SPOKES:
-        d.line([pt(a), pt(b)], fill=DARK, width=round(2.6 * k))
+    # the proof: a bold check mark
+    tick = [pt((-13, 1)), pt((-4, 10)), pt((14, -12))]
+    d.line(tick, fill=DARK, width=round(7.5 * k), joint="curve")
+    for x, y in (tick[0], tick[-1]):
+        r = 3.75 * k
+        d.ellipse((x - r, y - r, x + r, y + r), fill=DARK)
     font = None
     for name in FONTS:
         try:
-            font = ImageFont.truetype(name, round(15 * k))
+            font = ImageFont.truetype(name, round(13 * k))
             break
         except OSError:
             continue
-    d.text((50 * k, 91 * k), "1X2", fill=GREEN, font=font or ImageFont.load_default(round(15 * k)), anchor="mm")
+    d.text((50 * k, 91 * k), "PROOF", fill=GREEN, font=font or ImageFont.load_default(round(13 * k)), anchor="mm")
     return img.resize((size, size), Image.LANCZOS)

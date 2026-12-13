@@ -5,7 +5,7 @@ import json
 from scoresense.elo import Names
 
 URL = "https://fantasy.premierleague.com/api/bootstrap-static/"
-UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ScoreSense/1.0"}
+UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ProofPick/1.0"}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS fpl_news (
     team TEXT, player TEXT, status TEXT, chance INTEGER, news TEXT, points INTEGER, minutes INTEGER, saved_at TEXT

@@ -13,7 +13,7 @@ ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball"
 ESPN_LEAGUES = {"NBA": "nba", "WNBA": "wnba"}
 EURO = "https://api-live.euroleague.net/v2/competitions/{code}/seasons/{code}{year}/games"
 EURO_LEAGUES = {"EuroLeague": "E", "EuroCup": "U"}
-UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ScoreSense/1.0"}   # ESPN refuses unusual long agent strings
+UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ProofPick/1.0"}   # ESPN refuses unusual long agent strings
 
 
 # Clubs change their sponsor names from season to season: fold the old names into the current one so a team keeps its history.

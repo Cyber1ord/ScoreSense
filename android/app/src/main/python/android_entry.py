@@ -1,4 +1,4 @@
-"""Starts the ScoreSense screen server inside the Android app. Returns the port to show."""
+"""Starts the ProofPick screen server inside the Android app. Returns the port to show."""
 import threading
 
 from scoresense.web import App, make_server

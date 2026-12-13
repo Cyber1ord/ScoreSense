@@ -22,7 +22,7 @@
 - Dixon-Coles time-decay half-life: 180 days. New or unseen teams start from a below-average prior.
 - Benchmark: margin-removed market closing odds.
 - Not in stage 1: basketball, live mode, Sources page, team profiles, confidence tiers, ML layer.
-- Original branding. Working name "ScoreSense". Disclaimer text on every page: "Predictions are statistical estimates, never guarantees. Adults 18+. Please gamble responsibly."
+- Original branding. Working name "ProofPick". Disclaimer text on every page: "Predictions are statistical estimates, never guarantees. Adults 18+. Please gamble responsibly."
 
 ## Review Focus
 

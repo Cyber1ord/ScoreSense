@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds ScoreSense.app and ScoreSense.dmg on THIS Mac, then installs the app. Run once (10 to 15 minutes, a few minutes).
+# Builds ProofPick.app and ProofPick.dmg on THIS Mac, then installs the app. Run once (10 to 15 minutes, a few minutes).
 cd "$(dirname "$0")" || exit 1
 say()  { echo; echo "==> $1"; }
 fail() { echo; echo "STOPPED: $1"; echo "Take a screenshot of this window and send it to Claude. Press Enter to close."; read -r; exit 1; }
@@ -23,22 +23,22 @@ python tools/make_icon.py || fail "Icon step failed."
 
 say "4/6 Packaging the app (the slow part, 5 to 10 minutes)"
 python tools/freeze.py || fail "Packaging failed."
-[ -d dist/ScoreSense.app ] || fail "The app was not created."
+[ -d dist/ProofPick.app ] || fail "The app was not created."
 
 say "5/6 Checking the app starts before installing it"
 export SCORESENSE_HOME="$(mktemp -d)"
-dist/ScoreSense.app/Contents/MacOS/ScoreSense --selftest 2>&1 | grep -q "SELFTEST OK" || fail "The packaged app did not start."
+dist/ProofPick.app/Contents/MacOS/ProofPick --selftest 2>&1 | grep -q "SELFTEST OK" || fail "The packaged app did not start."
 echo "Start check passed."
 unset SCORESENSE_HOME
 
 say "6/6 Installing"
 DEST=/Applications
 [ -w "$DEST" ] || { DEST="$HOME/Applications"; mkdir -p "$DEST"; }
-rm -rf "$DEST/ScoreSense.app" && cp -R dist/ScoreSense.app "$DEST/" || fail "Could not copy the app to $DEST."
-STAGE="$(mktemp -d)"; cp -R dist/ScoreSense.app "$STAGE/"; ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname ScoreSense -srcfolder "$STAGE" -ov -format UDZO "$HOME/Desktop/ScoreSense.dmg" \
-  && echo "Installer disk image saved on your Desktop: ScoreSense.dmg"
+rm -rf "$DEST/ProofPick.app" && cp -R dist/ProofPick.app "$DEST/" || fail "Could not copy the app to $DEST."
+STAGE="$(mktemp -d)"; cp -R dist/ProofPick.app "$STAGE/"; ln -s /Applications "$STAGE/Applications"
+hdiutil create -quiet -volname ProofPick -srcfolder "$STAGE" -ov -format UDZO "$HOME/Desktop/ProofPick.dmg" \
+  && echo "Installer disk image saved on your Desktop: ProofPick.dmg"
 
-echo; echo "DONE. ScoreSense is installed in $DEST. Opening it now."
-open "$DEST/ScoreSense.app"
+echo; echo "DONE. ProofPick is installed in $DEST. Opening it now."
+open "$DEST/ProofPick.app"
 sleep 3
