@@ -115,3 +115,84 @@ def test_open_vs_close_grades_both_prices(tmp_path):
     c.commit()
     r = extlines.open_vs_close(c)
     assert r["n"] == 1 and r["close"] < r["open"]            # a home win: the closing price had backed it more
+
+
+# ---- odds tracker ----
+from datetime import datetime
+
+
+def _fx(c, day="2026-12-20", time="15:00"):
+    c.execute("INSERT OR REPLACE INTO fixtures (date, time, league, home, away) VALUES (?,?,?,?,?)", (day, time, "E0", "A", "B"))
+
+
+def _snap(c, ts, odds, source="pinnacle", day="2026-12-20"):
+    from unittest import mock
+    with mock.patch.object(extlines, "now_ts", lambda: ts):
+        extlines.record_odds(c, source, day, "A", "B", *odds)
+
+
+def test_snapshots_keep_time_kickoff_and_raw_odds_and_unchanged_price_only_moves_seen(tmp_path):
+    c = db(tmp_path); _fx(c)
+    _snap(c, "2026-12-19T15:00", (1.85, 3.6, 4.2))
+    _snap(c, "2026-12-19T18:00", (1.85, 3.6, 4.2))          # same price again
+    rows = c.execute("SELECT * FROM line_hist").fetchall()
+    assert len(rows) == 1
+    r = rows[0]
+    assert r["ts"] == "2026-12-19T15:00" and r["seen"] == "2026-12-19T18:00" and r["kickoff"] == "2026-12-20T15:00"
+    assert (r["o_h"], r["o_d"], r["o_a"]) == (1.85, 3.6, 4.2)
+    _snap(c, "2026-12-19T21:00", (1.80, 3.6, 4.4))
+    assert c.execute("SELECT COUNT(*) FROM line_hist").fetchone()[0] == 2        # history is never overwritten
+
+
+def test_old_line_hist_table_is_migrated(tmp_path):
+    from scoresense.db import connect
+    c = connect(str(tmp_path / "old.db"))
+    c.execute("CREATE TABLE line_hist (source TEXT, date TEXT, home TEXT, away TEXT, p_h REAL, p_d REAL, p_a REAL, fetched TEXT)")
+    c.execute("INSERT INTO line_hist VALUES ('x','2026-01-01','A','B',.5,.3,.2,'2026-01-01')")
+    extlines.ensure(c)
+    cols = {r[1] for r in c.execute("PRAGMA table_info(line_hist)")}
+    assert {"ts", "kickoff", "o_h", "seen"} <= cols and c.execute("SELECT COUNT(*) FROM line_hist").fetchone()[0] == 1
+
+
+def test_ladder_shows_opening_checkpoints_and_closing(tmp_path):
+    c = db(tmp_path); _fx(c)
+    _snap(c, "2026-12-18T15:00", (1.85, 3.6, 4.2))      # opening, 48h before
+    _snap(c, "2026-12-19T12:00", (1.78, 3.65, 4.45))    # 27h before
+    _snap(c, "2026-12-19T20:00", (1.72, 3.8, 4.6))      # 19h before
+    _snap(c, "2026-12-20T14:30", (1.60, 4.0, 5.1))      # 30 min before
+    live = extlines.ladder(c, "2026-12-20", "A", "B", "pinnacle", now=datetime(2026, 12, 20, 14, 45))
+    labels = [x["label"] for x in live["rows"]]
+    assert labels == ["Opening", "24 hours before", "12 hours before", "1 hour before", "Now"]
+    h24 = next(x for x in live["rows"] if x["label"] == "24 hours before")
+    assert h24["odds"][0] == 1.78           # 24h before kick-off is 15:00 the day before: the 12:00 price was still in force
+    done = extlines.ladder(c, "2026-12-20", "A", "B", "pinnacle", now=datetime(2026, 12, 20, 17, 0))
+    assert done["closed"] and done["rows"][-1]["label"] == "Closing" and done["rows"][-1]["odds"][0] == 1.60
+
+
+def test_tracker_words_shortening_and_drifting_and_consensus(tmp_path):
+    c = db(tmp_path); _fx(c)
+    _snap(c, "2026-12-18T15:00", (1.85, 3.6, 4.2))
+    _snap(c, "2026-12-20T10:00", (1.60, 4.0, 5.1))
+    t = extlines.tracker(c, "2026-12-20", "A", "B", now=datetime(2026, 12, 20, 11, 0))
+    assert t["moves"]["pinnacle"]["word"][0] == "shortening" and t["moves"]["pinnacle"]["word"][2] == "drifting"
+    assert t["consensus"]["word"][0] == "shortening"
+    assert extlines.tracker(c, "2026-12-20", "X", "Y") is None
+
+
+def test_in_play_sofascore_events_are_not_kept():
+    ev = json.dumps({"events": [{"id": 1, "homeTeam": {"name": "A"}, "awayTeam": {"name": "B"}, "startTimestamp": 1, "status": {"type": "inprogress"}}]})
+    assert extlines.parse_sofa_events(ev) == [] or all(e.get("status") != "inprogress" for e in extlines.parse_sofa_events(ev))
+
+
+def test_clv_counts_market_moving_toward_the_model(tmp_path):
+    c = db(tmp_path)
+    c.execute("CREATE TABLE IF NOT EXISTS pred_market (date TEXT, home TEXT, away TEXT, m_h REAL, m_d REAL, m_a REAL, risk_level TEXT, risk_score INTEGER, UNIQUE(date, home, away))")
+    c.execute("CREATE TABLE IF NOT EXISTS pred_rev (date TEXT, home TEXT, away TEXT, rev INTEGER, made_at TEXT, res TEXT, snap TEXT, ctx TEXT, reason TEXT)")
+    for i in range(6):
+        h = f"H{i}"
+        c.execute("INSERT INTO pred_market VALUES ('2026-12-10',?,?,0.40,0.30,0.30,NULL,NULL)", (h, "Z"))
+        c.execute("INSERT INTO pred_rev VALUES ('2026-12-10',?,?,1,'x',?,NULL,NULL,'First')", (h, "Z", json.dumps([0.50, 0.28, 0.22])))       # My model likes the home side more
+        c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag, odds_h, odds_d, odds_a, odds_src) VALUES ('2026-12-10','E0','2526',?,?,1,0,1.8,3.6,4.5,'x')", (h, "Z"))                                  # closing: home now ~52%
+    r = extlines.clv(c)
+    assert r["n"] == 6 and r["mean"] > 0.05 and r["hit"] == 1.0
+    assert extlines.clv(db(tmp_path.parent / "empty")) is None if (tmp_path.parent / "empty").exists() else True

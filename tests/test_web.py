@@ -1250,3 +1250,16 @@ def test_ask_the_model_answers_for_any_two_teams_without_saving_or_inventing_odd
         c.close()
     finally:
         server.shutdown()
+
+
+def test_odds_tab_and_clv_card_render(tmp_path):
+    from scoresense import extlines, modelreport
+    from scoresense.db import connect, init_schema
+    c = connect(str(tmp_path / "o.db")); init_schema(c); extlines.ensure(c)
+    extlines.record_odds(c, "pinnacle", "2026-12-20", "A", "B", 1.85, 3.6, 4.2)
+    from scoresense.web import App
+    app = App.__new__(App)
+    html = App._odds_pane(app, c, {"date": "2026-12-20", "home": "A", "away": "B"})
+    assert "Pinnacle" in html and "1.85" in html
+    assert "No saved prices" in App._odds_pane(app, c, {"date": "2026-12-20", "home": "X", "away": "Y"})
+    assert "Closing line value" in modelreport._edge_cards(c, {"n": 0, "leagues": []}, "x")

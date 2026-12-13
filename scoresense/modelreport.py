@@ -243,6 +243,18 @@ def _edge_cards(conn, v, league_name):
     else:
         out += ("<div class='card'><h3>Opening line or closing line?</h3><p class='mut'>Needs finished games that have both the opening and the closing bookmaker price "
                 "(football-data leagues). It fills in after Refresh data. The app now keeps every price each source shows, so movement is tracked from today.</p></div>")
+    cv = extlines.clv(conn)
+    if cv and cv["n"] >= 5:
+        sure = cv["mean"] - cv["ci"] > 0
+        word = ("The market moved toward My model more often than away: a sign it sees something early." if sure else
+                "The market moved against My model" if cv["mean"] + cv["ci"] < 0 else "No clear sign yet either way.")
+        out += ("<div class='card'><h3>Closing line value (does the market move toward My model?)</h3>"
+                f"<p><b>{word}</b></p><p class='mut'>{cv['n']} finished games where My model disagreed with the market at prediction time. "
+                f"Average move toward My model by the close <b>{cv['mean'] * 100:+.2f}</b> points ±{cv['ci'] * 100:.2f}; the market moved toward it in {cv['hit'] * 100:.0f}% of games. "
+                "A check on the model, not a bet signal; it needs a few hundred games to mean much.</p></div>")
+    else:
+        out += ("<div class='card'><h3>Closing line value (does the market move toward My model?)</h3><p class='mut'>Needs finished games where the price at prediction time "
+                f"and the closing price are both saved ({cv['n'] if cv else 0} so far). It fills in as games finish.</p></div>")
     from scoresense import stack
     wm, wn, how = stack.model_weight(conn)
     out += (f"<div class='card'><h3>How My model weighs its sources (learned blend)</h3><p class='mut'>Market price <b>{(1 - wm) * 100:.0f}%</b> · own model with AI news and your slips <b>{wm * 100:.0f}%</b>. "

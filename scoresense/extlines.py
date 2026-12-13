@@ -4,7 +4,7 @@ have finished to show how accurate it really is next to the main bookmaker line;
 and graded but not used. The blend is a weighted geometric mean (log-pool) renormalised to sum to 1."""
 import json
 import math
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from scoresense import bball
 from scoresense.backtest import shin
@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS ext_lines (
 CREATE TABLE IF NOT EXISTS line_hist (
     source TEXT, date TEXT, home TEXT, away TEXT, p_h REAL, p_d REAL, p_a REAL, fetched TEXT
 );
+CREATE TABLE IF NOT EXISTS snap_runs (
+    source TEXT, run_at TEXT, games INTEGER, requests INTEGER
+);
 CREATE INDEX IF NOT EXISTS line_hist_ix ON line_hist (source, date, home, away);
 CREATE INDEX IF NOT EXISTS line_hist_game ON line_hist (date, home, away);
 """
@@ -27,8 +30,28 @@ UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ProofPick/1.0", "Accept": "
 SOFA = "https://api.sofascore.com/api/v1"
 
 
+NEW_COLS = (("ts", "TEXT"), ("kickoff", "TEXT"), ("o_h", "REAL"), ("o_d", "REAL"), ("o_a", "REAL"), ("seen", "TEXT"))      # added later: old rows keep NULLs
+
+
 def ensure(conn):
     conn.executescript(SCHEMA)
+    have = {r[1] for r in conn.execute("PRAGMA table_info(line_hist)")}
+    for name, kind in NEW_COLS:
+        if name not in have:
+            conn.execute(f"ALTER TABLE line_hist ADD COLUMN {name} {kind}")
+
+
+def now_ts():
+    return datetime.now().isoformat(timespec="minutes")
+
+
+def log_run(conn, source, games, requests=0):
+    """Note that a source was checked, even when nothing moved, so 'no change since then' can be told apart from 'never looked'."""
+    try:
+        ensure(conn)
+        conn.execute("INSERT INTO snap_runs VALUES (?,?,?,?)", (source, now_ts(), int(games), int(requests)))
+    except Exception:
+        pass
 
 
 def dec(v):
@@ -50,7 +73,7 @@ def parse_sofa_events(text):
     for e in (json.loads(text).get("events") or []):
         try:
             st = (e.get("status") or {}).get("type", "")
-            if st in ("finished", "canceled", "postponed"):
+            if st not in ("notstarted", ""):       # in-play prices are not pre-match prices: never keep them
                 continue
             out.append((e["id"], e["homeTeam"]["name"], e["awayTeam"]["name"], e.get("startTimestamp")))
         except (KeyError, TypeError):
@@ -111,16 +134,29 @@ def record_probs(conn, source, day, home, away, ph, pd_, pa, fetched=None):
 def save_line(conn, source, day, home, away, odds, fetched):
     ph, pd_, pa = shin(*odds)
     conn.execute("INSERT OR REPLACE INTO ext_lines VALUES (?,?,?,?,?,?,?,?)", (source, day, home, away, ph, pd_, pa, fetched))
-    _hist(conn, source, day, home, away, ph, pd_, pa, fetched)
+    _hist(conn, source, day, home, away, ph, pd_, pa, fetched, odds)
 
 
-def _hist(conn, source, day, home, away, ph, pd_, pa, fetched):
-    """Keep every price a source has shown for a game (only when it changed), so the opening and the closing price can both be graded."""
-    last = conn.execute("SELECT p_h, p_d, p_a FROM line_hist WHERE source=? AND date=? AND home=? AND away=? ORDER BY rowid DESC LIMIT 1",
+def _hist(conn, source, day, home, away, ph, pd_, pa, fetched, odds=None):
+    """Keep every price a source has shown for a game, with the time it was seen, how long before kick-off, and the decimal odds when there are
+    any. A price that has not moved is not stored again: the row's 'seen' time is moved forward instead, so history stays small but nothing is lost.
+    Rows are never deleted or changed otherwise."""
+    ensure(conn)
+    ts = now_ts()
+    last = conn.execute("SELECT rowid, p_h, p_d, p_a, o_h, o_d, o_a FROM line_hist WHERE source=? AND date=? AND home=? AND away=? ORDER BY rowid DESC LIMIT 1",
                         (source, day, home, away)).fetchone()
-    if last and max(abs(last[0] - ph), abs(last[1] - pd_), abs(last[2] - pa)) < 0.003:
-        return
-    conn.execute("INSERT INTO line_hist VALUES (?,?,?,?,?,?,?,?)", (source, day, home, away, ph, pd_, pa, fetched))
+    if last:
+        same = max(abs(last[1] - ph), abs(last[2] - pd_), abs(last[3] - pa)) < 0.003
+        if odds and last[4]:
+            same = same and max(abs(last[4] - odds[0]), abs(last[5] - odds[1]), abs(last[6] - odds[2])) < 0.02
+        if same:
+            conn.execute("UPDATE line_hist SET seen=? WHERE rowid=?", (ts, last[0]))
+            return
+    fx = conn.execute("SELECT time FROM fixtures WHERE date=? AND home=? AND away=?", (day, home, away)).fetchone()
+    kick = f"{day}T{fx[0]}" if fx and fx[0] else None
+    o = tuple(odds) if odds else (None, None, None)
+    conn.execute("INSERT INTO line_hist (source, date, home, away, p_h, p_d, p_a, fetched, ts, kickoff, o_h, o_d, o_a, seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                 (source, day, home, away, ph, pd_, pa, fetched, ts, kick, *o, ts))
 
 
 def run_sofascore(conn, fetch, today, days=3, max_odds_calls=120):
@@ -156,6 +192,7 @@ def run_sofascore(conn, fetch, today, days=3, max_odds_calls=120):
             if odds:
                 save_line(conn, "sofascore", day, ch, ca, odds, today)
                 saved += 1
+    log_run(conn, "sofascore", saved, calls)
     conn.commit()
     return saved, f"{saved} Sofascore lines saved ({seen} games seen, {calls} odds calls)", errs[:5]
 
@@ -280,3 +317,128 @@ def open_vs_close(conn):
         c += _ll(pm, res)
         n += 1
     return {"n": n, "open": a / n, "close": b / n, "mid": c / n} if n else None
+
+
+# ---- Odds tracker: opening, now, closing, movement, consensus, CLV ----
+PREFER = ("pinnacle", "propline", "football-data", "oddsapi", "espn", "sofascore", "vitibet")      # the sharpest, then the broadest, shown first
+CHECKPOINTS = ((24, "24 hours before"), (12, "12 hours before"), (1, "1 hour before"))
+
+
+def _rows(conn, day, home, away, source):
+    ensure(conn)
+    return conn.execute("SELECT * FROM line_hist WHERE source=? AND date=? AND home=? AND away=? ORDER BY rowid", (source, day, home, away)).fetchall()
+
+
+def _kick(rows):
+    for r in rows:
+        if r["kickoff"]:
+            try:
+                return datetime.fromisoformat(r["kickoff"])
+            except ValueError:
+                return None
+    return None
+
+
+def _price(r):
+    return {"p": (r["p_h"], r["p_d"], r["p_a"]), "odds": (r["o_h"], r["o_d"], r["o_a"]) if r["o_h"] else None, "ts": r["ts"], "seen": r["seen"]}
+
+
+def ladder(conn, day, home, away, source, now=None):
+    """One source's price for a game at the usual checkpoints: opening, 24h / 12h / 1h before kick-off, now (or closing once kick-off has passed).
+    A checkpoint shows the price that was in force then (the last one saved at or before it). Rows with no time (older data) only give opening and latest."""
+    rows = _rows(conn, day, home, away, source)
+    if not rows:
+        return None
+    now = now or datetime.now()
+    kick = _kick(rows)
+    out = [dict(label="Opening", **_price(rows[0]))]
+    if kick:
+        for hrs, label in CHECKPOINTS:
+            at = kick - timedelta(hours=hrs)
+            if at > now:
+                continue
+            inforce = [r for r in rows if r["ts"] and datetime.fromisoformat(r["ts"]) <= at]
+            if inforce:
+                out.append(dict(label=label, **_price(inforce[-1])))
+        before = [r for r in rows if r["ts"] and datetime.fromisoformat(r["ts"]) <= kick]
+        if kick <= now and before:
+            out.append(dict(label="Closing", **_price(before[-1])))
+            return {"source": source, "kickoff": kick, "rows": out, "closed": True}
+    out.append(dict(label="Now", **_price(rows[-1])))
+    return {"source": source, "kickoff": kick, "rows": out, "closed": False}
+
+
+def _arrow(delta):
+    return "shortening" if delta > 0.004 else "drifting" if delta < -0.004 else "steady"      # a bigger chance = a shorter price
+
+
+def tracker(conn, day, home, away, now=None):
+    """Everything the game card shows about price movement: a ladder per source (the sharpest first), each source's movement in chance points and
+    shortening / drifting for home, draw and away, and the consensus movement across the sources that moved."""
+    ensure(conn)
+    srcs = [r[0] for r in conn.execute("SELECT DISTINCT source FROM line_hist WHERE date=? AND home=? AND away=?", (day, home, away))]
+    srcs.sort(key=lambda s: PREFER.index(s) if s in PREFER else 99)
+    ladders, moves = [], {}
+    for s in srcs:
+        lad = ladder(conn, day, home, away, s, now)
+        if not lad:
+            continue
+        a, b = lad["rows"][0]["p"], lad["rows"][-1]["p"]
+        d = tuple(b[k] - a[k] for k in range(3))
+        moves[s] = {"delta": d, "word": tuple(_arrow(x) for x in d), "n": len(lad["rows"])}
+        ladders.append(lad)
+    cons = None
+    moved = [m["delta"] for m in moves.values() if m["n"] >= 2]
+    if moved:
+        cd = tuple(sum(m[k] for m in moved) / len(moved) for k in range(3))
+        cons = {"delta": cd, "word": tuple(_arrow(x) for x in cd), "sources": len(moved)}
+    return {"ladders": ladders, "moves": moves, "consensus": cons} if ladders else None
+
+
+def closing_price(conn, r):
+    """The closing price (home, draw, away chances) of a finished game row from `matches`: football-data's closing odds, else the last saved Pinnacle
+    / any source price before kick-off. r needs date, home, away and the match's odds columns. None when there is none."""
+    if r["odds_h"] and r["odds_d"] and r["odds_a"]:
+        return shin(r["odds_h"], r["odds_d"], r["odds_a"])
+    for s in PREFER:
+        lad = ladder(conn, r["date"], r["home"], r["away"], s, now=datetime.max)
+        if lad and lad["closed"]:
+            return lad["rows"][-1]["p"]
+    return None
+
+
+def clv(conn):
+    """Closing line value of My model: on each finished game the outcome where My model differed most from the market at prediction time; did the
+    market then move toward it by the close? Score = (close - market then) in chance points, signed so that moving toward My model is positive.
+    Returns {"n", "mean", "ci", "hit"} (hit = share of games the market moved toward My model) or None."""
+    try:
+        rows = conn.execute("SELECT r.res, p.m_h, p.m_d, p.m_a, x.date, x.home, x.away, x.odds_h, x.odds_d, x.odds_a FROM pred_rev r "
+                            "JOIN pred_market p ON p.date=r.date AND p.home=r.home AND p.away=r.away "
+                            "JOIN matches x ON x.home=r.home AND x.away=r.away AND x.date BETWEEN date(r.date,'-1 day') AND date(r.date,'+1 day') "
+                            "WHERE r.rev=1 AND x.hg IS NOT NULL AND p.m_h IS NOT NULL").fetchall()
+    except Exception:
+        return None
+    d = []
+    for r in rows:
+        close = closing_price(conn, r)
+        if not close:
+            continue
+        mine, then = json.loads(r["res"]), (r["m_h"], r["m_d"], r["m_a"])
+        k = max(range(3), key=lambda i: abs(mine[i] - then[i]))
+        if abs(mine[k] - then[k]) < 0.01:           # My model had no real opinion against the market here
+            continue
+        sign = 1.0 if mine[k] > then[k] else -1.0
+        d.append(sign * (close[k] - then[k]))
+    n = len(d)
+    if not n:
+        return None
+    m = sum(d) / n
+    sd = math.sqrt(sum((x - m) ** 2 for x in d) / (n - 1)) if n > 1 else 0.0
+    return {"n": n, "mean": m, "ci": 1.96 * sd / math.sqrt(n), "hit": sum(1 for x in d if x > 0) / n}
+
+
+def latest(conn, source, day, home, away):
+    """The latest chances a source has shown for a game, or None."""
+    ensure(conn)
+    r = conn.execute("SELECT p_h, p_d, p_a FROM ext_lines WHERE source=? AND date=? AND home=? AND away=?", (source, day, home, away)).fetchone()
+    return (r[0], r[1], r[2]) if r else None

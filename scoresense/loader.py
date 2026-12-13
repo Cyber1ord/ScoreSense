@@ -288,6 +288,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                         errs.append(f"{url}: {e}")
                 status = f"{parsed} played matches read"
             elif src["kind"] == "fixtures_csv":
+                from scoresense import extlines
                 rows = parse_fixtures_csv(fetch(src["url"]))
                 ours = [f for f in rows if f["league"] in leagues]
                 ou = [(f.pop("ou_over", None), f.pop("ou_under", None)) for f in ours]   # kept in their own table
@@ -299,8 +300,10 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                     conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=?",
                                  (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], f["home"], f["away"]))
                     if f["odds_h"]:
+                        conn.execute("INSERT OR REPLACE INTO fixture_odds_src VALUES (?,?,?,?)", (f["date"], f["home"], f["away"], "football-data"))
                         from scoresense import extlines
                         extlines.record_odds(conn, "football-data", f["date"], f["home"], f["away"], f["odds_h"], f["odds_d"], f["odds_a"])
+                extlines.log_run(conn, "football-data", sum(1 for f in ours if f["odds_h"]))
                 fixtures += ours
                 up = [f for f in ours if f["date"] >= today.isoformat()]
                 status = f"{len(rows)} rows, {len(ours)} in your leagues, {len(up)} upcoming ({_span([f['date'] for f in ours])})"
@@ -379,6 +382,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                         extlines.record_probs(conn, "pinnacle", same["date"], r["home"], r["away"], *r["pin"])
                     if r["ou"] and not conn.execute("SELECT 1 FROM fixture_ou WHERE date=? AND home=? AND away=?", (same["date"], r["home"], r["away"])).fetchone():
                         conn.execute("INSERT INTO fixture_ou VALUES (?,?,?,?,?)", (same["date"], r["home"], r["away"], r["ou"][0], r["ou"][1]))   # only fills a gap, never replaces football-data's
+                extlines.log_run(conn, "propline", len(rows), 0)
                 if rows:
                     status += f" · {matched - added} matched to games you already list, {added} new games added" + (f"; not matched (team names?): {', '.join(missed[:4])}{'…' if len(missed) > 4 else ''}" if missed else "")
             elif src["kind"] == "oddsapi":
@@ -397,8 +401,11 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                                         (r["home"], r["away"], r["date"])).fetchone()   # already known from another source
                     day_ = r["date"]
                     if same and r["odds_h"]:
-                        conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE home=? AND away=? AND date=?",
-                                     (r["odds_h"], r["odds_d"], r["odds_a"], r["home"], r["away"], same["date"]))
+                        keep = conn.execute("SELECT 1 FROM fixture_odds_src WHERE date=? AND home=? AND away=? AND src='football-data'",
+                                            (same["date"], r["home"], r["away"])).fetchone()      # football-data's (Pinnacle) price stays the main line
+                        if not keep:
+                            conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE home=? AND away=? AND date=?",
+                                         (r["odds_h"], r["odds_d"], r["odds_a"], r["home"], r["away"], same["date"]))
                         day_ = same["date"]
                         from scoresense import extlines
                         extlines.record_odds(conn, "oddsapi", same["date"], r["home"], r["away"], r["odds_h"], r["odds_d"], r["odds_a"])

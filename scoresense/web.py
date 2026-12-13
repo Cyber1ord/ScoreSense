@@ -13,7 +13,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
+from scoresense import extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -1607,11 +1607,48 @@ class App:
             panes.setdefault(self.TABS_OF.get(g["title"], g["title"]), []).append(
                 f"<div style='margin-top:8px'><b>{escape(g['title'])}</b> <span class='mut' style='float:right;font-size:11px'>{escape(hist)}</span>"
                 f"<div class='mut' style='font-size:12px'>{escape(g['note'])}</div>{cells}</div>")
+        odds_pane = self._odds_pane(c, r)
+        if odds_pane:
+            panes["Odds"] = [odds_pane]
         panes["Facts"] = [self._why_box(c, r)]
         order = [t for t in self.TAB_ORDER if t in panes] + [t for t in panes if t not in self.TAB_ORDER and t != "Facts"] + ["Facts"]
         tabs = "".join(f"<span class='{'on' if i == 0 else ''}' data-t='{escape(t)}'>{escape(t)}</span>" for i, t in enumerate(order))
         body = "".join(f"<div class='mpane{' on' if i == 0 else ''}' data-t='{escape(t)}'>{''.join(panes[t])}</div>" for i, t in enumerate(order))
         return f"{cmpbar}<div class='mtabs'>{tabs}</div>{body}"
+
+    def _odds_pane(self, c, r):
+        """Price movement for one game, straight from the saved snapshots: one table per source with the price at opening, 24h, 12h and 1h before
+        kick-off, and now (or the close). Arrows: shortening = the chance went up, drifting = it went down."""
+        try:
+            t = extlines.tracker(c, r["date"], r["home"], r["away"])
+        except Exception:
+            return ""
+        if not t:
+            return ("<div class='mut' style='padding-top:10px'>No saved prices for this game yet. Every Refresh data saves the price each source shows, "
+                    "with the time, so the opening price and the movement build up from now.</div>")
+        arrow = {"shortening": "<b style='color:#4ade80'>▲ shortening</b>", "drifting": "<b style='color:#f87171'>▼ drifting</b>", "steady": "<span class='mut'>steady</span>"}
+        nm = lambda sname: {"bookmaker": "Bookmaker"}.get(sname, sname.title())
+        out = ""
+        for lad in t["ladders"]:
+            trs = ""
+            for row in lad["rows"]:
+                if row["odds"]:
+                    cells = "".join(f"<td>{o:.2f}<br><span class='mut'>{p * 100:.0f}%</span></td>" for o, p in zip(row["odds"], row["p"]))
+                else:
+                    cells = "".join(f"<td><span class='mut'>—</span><br>{p * 100:.0f}%</td>" for p in row["p"])
+                when = f"<br><span class='mut' style='font-size:10px'>{escape(row['ts'].replace('T', ' '))}</span>" if row["ts"] else ""
+                trs += f"<tr><td style='text-align:left'>{escape(row['label'])}{when}</td>{cells}</tr>"
+            mv = t["moves"][lad["source"]]
+            words = " · ".join(f"{k} {arrow[w]} {d * 100:+.1f}" for k, w, d in zip(("Home", "Draw", "Away"), mv["word"], mv["delta"])) if mv["n"] >= 2 else "<span class='mut'>only one price saved so far</span>"
+            out += (f"<div style='margin-top:8px'><b>{escape(nm(lad['source']))}</b>"
+                    f"<table class='pt2'><tr><th></th><th>Home</th><th>Draw</th><th>Away</th></tr>{trs}</table>"
+                    f"<div style='font-size:12px'>{words}</div></div>")
+        cons = t["consensus"]
+        if cons:
+            out += ("<div class='srcbox'>All sources together, "
+                    + " · ".join(f"{k} {arrow[w]} {d * 100:+.1f}" for k, w, d in zip(("Home", "Draw", "Away"), cons["word"], cons["delta"]))
+                    + f" ({cons['sources']} sources, chance points since opening)</div>")
+        return out
 
     def mm_fragment(self, q):
         """One game's opened card, fetched when the person taps it (the home page used to carry all of them: over 3 MB)."""

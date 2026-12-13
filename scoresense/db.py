@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS fixtures (
     odds_h REAL, odds_d REAL, odds_a REAL,
     UNIQUE(date, home, away)
 );
+CREATE TABLE IF NOT EXISTS fixture_odds_src (
+    date TEXT, home TEXT, away TEXT, src TEXT, UNIQUE(date, home, away)
+);
 CREATE TABLE IF NOT EXISTS aliases (
     alias TEXT PRIMARY KEY, canonical TEXT
 );

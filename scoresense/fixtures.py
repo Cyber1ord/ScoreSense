@@ -112,8 +112,13 @@ def fixture_rows(conn, today: str) -> list:
         fb = conn.execute("SELECT * FROM fixture_best WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
         bk = (fb["best_bk"] or "").split("|") if fb else []
         row["best"] = {k: (fb[f"best_{k}"], bk[i] if i < len(bk) else "") for i, k in enumerate("hda") if fb[f"best_{k}"]} if fb else {}
+        row["market_src"] = "Bookmaker"
         if row["odds"]:
             row["m_h"], row["m_d"], row["m_a"] = shin(f["odds_h"], f["odds_d"], f["odds_a"])   # Shin: fairer to long shots than even scaling
+            pin = extlines.latest(conn, "pinnacle", f["date"], f["home"], f["away"])         # Pinnacle is the sharpest price: it leads when we have it
+            if pin:
+                row["m_h"], row["m_d"], row["m_a"] = pin
+                row["market_src"] = "Pinnacle"
         else:
             row["m_h"] = row["m_d"] = row["m_a"] = None
         fin = extlines.pooled(conn, f["date"], f["home"], f["away"], (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, ext_w)
