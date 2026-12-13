@@ -50,7 +50,7 @@ def test_missing_numbers_are_none_not_nan_and_cards_need_enough_games():
     df["yc_h"] = np.nan
     df["yc_a"] = np.nan
     logs = S.Logs(df)
-    assert S.card_rate(logs, "A", pd.Timestamp("2026-06-01")) is None
+    assert S.cards_mean(logs, "A", "D", pd.Timestamp("2026-06-01")) is None
     assert S.cards_mean(S.Logs(games()), "A", "D", pd.Timestamp("2026-06-01")) is not None
 
 
@@ -89,3 +89,22 @@ def test_each_team_gets_its_own_expected_cards_and_the_two_add_up_to_the_game_to
     mh, ma = S.cards_team_means(logs, "A", "D", day)
     assert mh > 0 and ma > 0 and abs(mh + ma - S.cards_mean(logs, "A", "D", day)) < 1e-9
     assert S.cards_team_means(S.Logs(games().assign(yc_h=np.nan, yc_a=np.nan)), "A", "D", day) is None
+
+
+def test_blank_zero_counts_are_treated_as_missing_not_as_zero_corners_or_cards():
+    df = games().copy()
+    df.loc[df.index[:6], ["c_h", "c_a", "yc_h", "yc_a", "rc_h", "rc_a"]] = 0       # a source that stores "no data" as 0-0 and 0 cards
+    logs = S.Logs(df)
+    rec = logs.before("A", pd.Timestamp("2026-04-01"))[0]
+    assert rec["cf"] is None and rec["cards"] is None
+
+
+def test_corners_and_cards_are_the_league_average_plus_a_hard_shrunk_team_difference():
+    logs = S.Logs(games())
+    day = pd.Timestamp("2026-06-01")
+    base_h, base_a = logs.avg["c_h"], logs.avg["c_a"]
+    mh, ma = S.corners_team_means(logs, "A", "D", day)
+    assert abs(mh - base_h) < 1.0 and abs(ma - base_a) < 1.0                      # a big corner team moves it only a little: shrunk toward the average
+    assert S.corners_team_means(S.Logs(games().iloc[:4]), "A", "D", day) is None   # too few games
+    assert abs(sum(S.cards_team_means(logs, "A", "D", day)) - S.cards_mean(logs, "A", "D", day)) < 1e-9
+    assert S.corners_over(5.0, 4.5) < S.corners_over(5.0, 3.5) and S.corners_over(6.0, 4.5) > S.corners_over(5.0, 4.5)

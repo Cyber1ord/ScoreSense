@@ -99,8 +99,12 @@ def _pois(mean, k):
 
 
 def ever_leads_by_one(mean_for, mean_against, max_goals=14):
-    """Chance a team is ever one goal up (1UP), given each side's expected goals. The goals arrive as a Poisson number,
-    each one the team's with chance mean_for / (both), so this is a random walk that stops the first time it reaches +1."""
+    return ever_leads_by(mean_for, mean_against, 1, max_goals)
+
+
+def ever_leads_by(mean_for, mean_against, target=1, max_goals=14):
+    """Chance a team is ever `target` goals up (1UP, 2UP), given each side's expected goals. The goals arrive as a Poisson number,
+    each one the team's with chance mean_for / (both), so this is a random walk that stops the first time it reaches +target."""
     total = mean_for + mean_against
     if total <= 0:
         return 0.0
@@ -109,7 +113,7 @@ def ever_leads_by_one(mean_for, mean_against, max_goals=14):
     for n in range(1, max_goals + 1):
         nxt = {}
         for lead, pr in dist.items():
-            if lead + 1 == 1:
+            if lead + 1 == target:
                 hit_by_n += pr * p
             else:
                 nxt[lead + 1] = nxt.get(lead + 1, 0.0) + pr * p
@@ -149,7 +153,7 @@ def _groups_from_line_only(market, over25):
                       _row("Over 2.5 goals", poisson_over(tot, 3), "Market"), _row("Over 3.5 goals", poisson_over(tot, 4), src)]}]
 
 
-def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, cards_team=None):
+def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, cards_team=None, corners_team=None):
     """The expanded view of a match: every option grouped, each with a chance. Result chances are the market's when there
     is one. Goal chances come from the score grid, scaled to the bookmaker's over/under 2.5 line when there is one.
     1UP, win-either-half and the half chances are estimates the model has not been backtested on."""
@@ -172,12 +176,21 @@ def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, 
     tot = lh + la
     src = "App + O/U line" if over25 is not None else "App"
     est = "Estimate"
-    groups.append({"title": "Leads by 1 goal at any time (1UP)", "note": "Pays as soon as the team goes one goal up",
-                   "rows": [_row("Home leads by 1 at any time", ever_leads_by_one(lh, la), est),
-                            _row("Away leads by 1 at any time", ever_leads_by_one(la, lh), est)]})
-    groups.append({"title": "Team to score", "note": "Over 0.5 and over 1.5 for each team",
-                   "rows": [_row("Home team to score", poisson_over(lh, 1), src), _row("Away team to score", poisson_over(la, 1), src),
-                            _row("Home team over 1.5", poisson_over(lh, 2), src), _row("Away team over 1.5", poisson_over(la, 2), src)]})
+    pr = lambda name, hl, al: (name, hl, al)
+
+    def side_rows(fmt, fn, src_):
+        return [_row(fmt.format("Home"), fn(lh, la), src_), _row(fmt.format("Away"), fn(la, lh), src_)]
+    ts = []
+    pairs = []
+    for name, lab, fn, s_ in (("Scores (over 0.5)", "{} team to score", lambda a, b: poisson_over(a, 1), src), ("Over 1.5", "{} team over 1.5", lambda a, b: poisson_over(a, 2), src),
+                              ("Over 2.5", "{} team over 2.5", lambda a, b: poisson_over(a, 3), est), ("Under 1.5", "{} team under 1.5", lambda a, b: 1 - poisson_over(a, 2), src),
+                              ("Under 2.5", "{} team under 2.5", lambda a, b: 1 - poisson_over(a, 3), est)):
+        ts += side_rows(lab, fn, s_)
+        pairs.append(pr(name, lab.format("Home"), lab.format("Away")))
+    groups.append({"title": "Team to score", "note": "Goals for each team: over and under lines", "rows": ts, "pairs": pairs})
+    cs = side_rows("{} clean sheet", lambda a, b: math.exp(-b), est) + side_rows("{} win to nil", lambda a, b: (1 - math.exp(-a)) * math.exp(-b), est)
+    groups.append({"title": "Clean sheet and win to nil", "note": "Clean sheet = the other team does not score. Win to nil = wins and concedes none (estimates)", "rows": cs,
+                   "pairs": [pr("Clean sheet", "Home clean sheet", "Away clean sheet"), pr("Win to nil", "Home win to nil", "Away win to nil")]})
     goals = [_row("Over 0.5 goals", poisson_over(tot, 1), src), _row("Over 1.5 goals", poisson_over(tot, 2), src),
              _row("Over 2.5 goals", poisson_over(tot, 3), "Market" if over25 is not None else src), _row("Over 3.5 goals", poisson_over(tot, 4), src),
              _row("Over 4.5 goals", poisson_over(tot, 5), src),
@@ -194,22 +207,47 @@ def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, 
                             _row("Home wins either half", home_half, est), _row("Away wins either half", away_half, est),
                             _row("First half over 0.5", poisson_over(tot * first, 1), est), _row("First half over 1.5", poisson_over(tot * first, 2), est),
                             _row("Second half over 0.5", poisson_over(tot * second, 1), est), _row("Second half over 1.5", poisson_over(tot * second, 2), est)]})
+    th = side_rows("{} team to score in 1st half", lambda a, b: poisson_over(a * first, 1), est) + side_rows("{} team to score in 2nd half", lambda a, b: poisson_over(a * second, 1), est)
+    groups.append({"title": "Team to score by half", "note": "Each team scores at least one goal in that half (estimates)", "rows": th,
+                   "pairs": [pr("1st half", "Home team to score in 1st half", "Away team to score in 1st half"), pr("2nd half", "Home team to score in 2nd half", "Away team to score in 2nd half")]})
+    up = (side_rows("{} leads by 1 at any time", lambda a, b: ever_leads_by(a, b, 1), est) + side_rows("{} leads by 2 at any time", lambda a, b: ever_leads_by(a, b, 2), est))
+    groups.append({"title": "1UP and 2UP", "note": "Pays as soon as the team goes 1 or 2 goals up", "rows": up,
+                   "pairs": [pr("Leads by 1 (1UP)", "Home leads by 1 at any time", "Away leads by 1 at any time"), pr("Leads by 2 (2UP)", "Home leads by 2 at any time", "Away leads by 2 at any time")]})
     anchored = over25 is not None
     for g in groups[1:]:      # goal markets: pull the over-confident chances back (fitted on 3,055 finished games)
         if g["title"] != "Cards":
             for r in g["rows"]:
                 if r["src"] != "Market":
                     r["p"] = float(sidecal.calibrate(r["label"], r["p"], anchored))
+    by_l = {r["label"]: r for g in groups for r in g["rows"]}
+    for side, other in (("Home", "Away"), ("Away", "Home")):     # keep the clean sheet in step with the (calibrated) chance the other team scores
+        cs = 1 - by_l[f"{other} team to score"]["p"]
+        by_l[f"{side} clean sheet"]["p"] = cs
+        by_l[f"{side} win to nil"]["p"] = by_l[f"{side} team to score"]["p"] * cs
     if cards:
         from scoresense.signals import cards_over
         groups.append({"title": "Cards", "note": f"Expected yellow cards {cards:.1f} (reds count double), from both teams' recent cards",
                        "rows": [_row(f"Over {ln} cards", cards_over(cards, ln), "Team card rates (rough)") for ln in (2.5, 3.5, 4.5)]
                        + [_row(f"Under {ln} cards", 1 - cards_over(cards, ln), "Team card rates (rough)") for ln in (2.5, 3.5, 4.5)]})
         if cards_team:       # the same two options for each team on its own
-            rows = []
-            for side, m in zip(("Home", "Away"), cards_team):
-                for ln in (0.5, 1.5, 2.5):
-                    p = cards_over(m, ln)
-                    rows += [_row(f"{side} team over {ln} cards", p, "Team card rates (rough)"), _row(f"{side} team under {ln} cards", 1 - p, "Team card rates (rough)")]
-            groups.append({"title": "Team cards", "note": f"Expected yellow cards: home {cards_team[0]:.1f}, away {cards_team[1]:.1f} (a rough estimate, not backtested)", "rows": rows})
+            rows, pairs = [], []
+            for ln in (0.5, 1.5, 2.5):
+                for kind, fn in (("over", lambda m: cards_over(m, ln)), ("under", lambda m: 1 - cards_over(m, ln))):
+                    for side, m in zip(("Home", "Away"), cards_team):
+                        rows.append(_row(f"{side} team {kind} {ln} cards", fn(m), "Team card rates (rough)"))
+                    pairs.append(pr(f"{kind.capitalize()} {ln}", f"Home team {kind} {ln} cards", f"Away team {kind} {ln} cards"))
+            groups.append({"title": "Team cards", "note": f"Expected cards: home {cards_team[0]:.1f}, away {cards_team[1]:.1f} (league average plus a small team difference)", "rows": rows, "pairs": pairs})
+    if corners_team:
+        from scoresense.signals import corners_over
+        tot_c = corners_team[0] + corners_team[1]
+        crow = [_row(f"Over {ln} corners", corners_over(tot_c, ln), "Corner rates (rough)") for ln in (8.5, 9.5, 10.5)] + \
+               [_row(f"Under {ln} corners", 1 - corners_over(tot_c, ln), "Corner rates (rough)") for ln in (8.5, 9.5, 10.5)]
+        groups.append({"title": "Corners", "note": f"Expected corners in the game: {tot_c:.1f} (estimate)", "rows": crow})
+        rows, pairs = [], []
+        for ln in (3.5, 4.5, 5.5):
+            for kind, fn in (("over", lambda m: corners_over(m, ln)), ("under", lambda m: 1 - corners_over(m, ln))):
+                for side, m in zip(("Home", "Away"), corners_team):
+                    rows.append(_row(f"{side} team {kind} {ln} corners", fn(m), "Corner rates (rough)"))
+                pairs.append(pr(f"{kind.capitalize()} {ln}", f"Home team {kind} {ln} corners", f"Away team {kind} {ln} corners"))
+        groups.append({"title": "Team corners", "note": f"Expected corners: home {corners_team[0]:.1f}, away {corners_team[1]:.1f} (estimate, not a bookmaker line)", "rows": rows, "pairs": pairs})
     return groups

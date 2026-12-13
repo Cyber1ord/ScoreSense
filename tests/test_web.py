@@ -115,12 +115,12 @@ def test_dashboard_lists_each_match_with_home_draw_away_chances_and_expands(serv
     assert body.count("<details class='mm'") >= 1
     start = body.index("<details class='mm' data-d=\"2025-06-01\" data-h=\"Strong\"")
     card = body[body.rindex("<details class='mm'", 0, start):body.index("</details>", start)]
-    assert "Leads by 1 goal" not in body and len(body) < 400_000              # the page carries only the headers; details load on tap
+    assert "1UP and 2UP" not in body and len(body) < 400_000              # the page carries only the headers; details load on tap
     card += mm_card(port, "2025-06-01", "Strong", "Weak")
     for word in ("Strong", "Weak", "Home win", "Draw", "Away win"):
         assert word in card
     assert len(re.findall(r"\d+%", card.split("</summary>")[0])) >= 3          # three chances in the collapsed header
-    for title in ("Result", "Leads by 1 goal at any time (1UP)", "Team to score", "Match goals", "Halves"):
+    for title in ("Result", "1UP and 2UP", "Team to score", "Clean sheet and win to nil", "Match goals", "Halves", "Team to score by half"):
         assert title in card
     assert "Home leads by 1 at any time" in card and "Home wins either half" in card and "Estimate" in card
     assert get(port, "/?days=junk&min=junk")[0] == 200

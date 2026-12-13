@@ -112,6 +112,9 @@ nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var
 .mm{padding:10px 12px;margin-top:8px}.mm .hda{padding:6px 4px;border-radius:10px}.mm .hda b{font-size:17px}.mm .hdarow{gap:6px}
 .mtabs{display:flex;gap:4px;overflow-x:auto;margin:10px 0 6px}.mtabs span{white-space:nowrap;padding:6px 11px;border-radius:14px;background:var(--chip);font-size:12.5px;cursor:pointer}.mtabs .on{background:var(--acc);color:var(--on);font-weight:700}
 .mpane{display:none}.mpane.on{display:block}
+.pt2{width:100%;border-collapse:separate;border-spacing:0 5px;margin-top:6px}.pt2 th{font-size:11px;color:var(--mut);text-align:center;font-weight:600;overflow:hidden;text-overflow:ellipsis;max-width:90px;white-space:nowrap}
+.pt2 td{background:var(--chip);padding:7px 4px;font-size:13px;text-align:center}.pt2 td:first-child{text-align:left;border-radius:10px 0 0 10px;font-size:12.5px;width:34%;padding-left:9px}.pt2 td:last-child{border-radius:0 10px 10px 0}
+.pt2 b{font-size:15px}.pt2 b.pos{color:var(--acc)}.pt2 .pl{display:block;margin-top:2px}
 .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.po{display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--chip);border-radius:10px;padding:7px 9px;font-size:13px}.po .addb{margin-top:3px}
 .po .pr{text-align:right;white-space:nowrap}
 .ab.split{background:#2b2a4a;color:#b9b6ff}.srcbox{background:var(--chip);border-radius:9px;padding:6px 9px;margin-top:7px;font-size:12px;color:var(--mut)}.srcbox b{color:#eee}.srcbox .un{color:#b9b6ff}
@@ -1445,7 +1448,9 @@ class App:
         adj, rt, adjf = learn.adjustments(c), learn.retrain_status(c) or {}, learn.adjuster(c)
         return [dict(g, rows=[dict(x, p=adjf(x["p"], x["label"])) for x in g["rows"]]) for g in (r.get("breakdown") or [])] if (adj or rt.get("enabled")) else (r.get("breakdown") or [])
 
-    TABS_OF = {"Result": "Result", "Leads by 1 goal at any time (1UP)": "1UP", "Team to score": "Goals", "Match goals": "Goals", "Halves": "Halves", "Cards": "Cards"}
+    TABS_OF = {"Result": "Result", "Match goals": "Goals", "Team to score": "Teams", "Clean sheet and win to nil": "Teams", "Halves": "Halves", "Team to score by half": "Halves",
+               "1UP and 2UP": "UP", "Cards": "Cards", "Team cards": "Cards", "Corners": "Corners", "Team corners": "Corners"}
+    TAB_ORDER = ("Result", "Goals", "Teams", "Halves", "UP", "Cards", "Corners")
 
     def _mm_body(self, c, r, groups, own, inbasket, fam):
         """The opened part of a My model card, in tabs: Result, Goals, Halves, 1UP, Cards and Facts. Built only when the card is opened."""
@@ -1480,13 +1485,20 @@ class App:
         for g in groups:
             h = own.get(fam.get(g["title"], ""))
             hist = f"your picks of this kind won {pct(h['rate'])}" if h else ""
-            cells = "".join(f"<div class='po'><span><b>{escape(x['label'])}</b><br><span class='mut' style='font-size:11px'>{escape(x['src'])}</span></span>"
-                            f"<span class='pr'><b class='{'pos' if x['p'] >= 0.8 else ''}' style='font-size:16px'>{x['p'] * 100:.0f}%</b><br>{self._add_button(r, x['label'], inbasket)}</span></div>" for x in g["rows"])
+            by = {x["label"]: x for x in g["rows"]}
+            if g.get("pairs"):       # Home and Away side by side: one compact table, never a long list of boxes
+                trs = "".join(f"<tr><td>{escape(n)}</td>" + "".join(
+                    f"<td><b class='{'pos' if by[l]['p'] >= 0.8 else ''}'>{by[l]['p'] * 100:.0f}%</b><span class='pl'>{self._add_button(r, l, inbasket)}</span></td>"
+                    for l in (hl, al)) + "</tr>" for n, hl, al in g["pairs"] if hl in by and al in by)
+                cells = (f"<table class='pt2'><tr><th></th><th>{escape(r['home'])}</th><th>{escape(r['away'])}</th></tr>{trs}</table>")
+            else:
+                cells = "<div class='pgrid'>" + "".join(f"<div class='po'><span><b>{escape(x['label'])}</b><br><span class='mut' style='font-size:11px'>{escape(x['src'])}</span></span>"
+                                                       f"<span class='pr'><b class='{'pos' if x['p'] >= 0.8 else ''}' style='font-size:16px'>{x['p'] * 100:.0f}%</b><br>{self._add_button(r, x['label'], inbasket)}</span></div>" for x in g["rows"]) + "</div>"
             panes.setdefault(self.TABS_OF.get(g["title"], g["title"]), []).append(
                 f"<div style='margin-top:8px'><b>{escape(g['title'])}</b> <span class='mut' style='float:right;font-size:11px'>{escape(hist)}</span>"
-                f"<div class='mut' style='font-size:12px'>{escape(g['note'])}</div><div class='pgrid'>{cells}</div></div>")
+                f"<div class='mut' style='font-size:12px'>{escape(g['note'])}</div>{cells}</div>")
         panes["Facts"] = [self._why_box(c, r)]
-        order = [t for t in ("Result", "Goals", "Halves", "1UP", "Cards") if t in panes] + [t for t in panes if t not in ("Result", "Goals", "Halves", "1UP", "Cards", "Facts")] + ["Facts"]
+        order = [t for t in self.TAB_ORDER if t in panes] + [t for t in panes if t not in self.TAB_ORDER and t != "Facts"] + ["Facts"]
         tabs = "".join(f"<span class='{'on' if i == 0 else ''}' data-t='{escape(t)}'>{escape(t)}</span>" for i, t in enumerate(order))
         body = "".join(f"<div class='mpane{' on' if i == 0 else ''}' data-t='{escape(t)}'>{''.join(panes[t])}</div>" for i, t in enumerate(order))
         return f"{cmpbar}<div class='mtabs'>{tabs}</div>{body}"

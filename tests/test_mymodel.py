@@ -80,20 +80,20 @@ def groups_by_title(gs):
 
 def test_breakdown_groups_follow_the_approved_mockup():
     gs = mymodel.breakdown(grid(1.8, 0.9), 0.45)
-    assert [g["title"] for g in gs] == ["Result", "Leads by 1 goal at any time (1UP)", "Team to score", "Match goals", "Halves"]
+    assert [g["title"] for g in gs] == ["Result", "Team to score", "Clean sheet and win to nil", "Match goals", "Halves", "Team to score by half", "1UP and 2UP"]
     for g in gs:
         assert g["rows"] and all(0 < r["p"] < 1 and r["label"] and r["src"] for r in g["rows"])
 
 
 def test_one_up_is_the_chance_a_team_ever_leads_by_one():
-    g = by_label(groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45))["Leads by 1 goal at any time (1UP)"]["rows"])
+    g = by_label(groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45))["1UP and 2UP"]["rows"])
     home, away = g["Home leads by 1 at any time"]["p"], g["Away leads by 1 at any time"]["p"]
     final_home_win = by_label(mymodel.options(grid(1.8, 0.9), 0.45))["Home win"]["p"]
     assert home > final_home_win          # leading at any time is easier than winning
     assert home > away
     assert g["Home leads by 1 at any time"]["src"] == "Estimate"
     # a team that cannot score can never lead
-    z = by_label(groups_by_title(mymodel.breakdown(grid(0.0001, 1.0), 0.45))["Leads by 1 goal at any time (1UP)"]["rows"])
+    z = by_label(groups_by_title(mymodel.breakdown(grid(0.0001, 1.0), 0.45))["1UP and 2UP"]["rows"])
     assert z["Home leads by 1 at any time"]["p"] < 0.001
 
 
@@ -188,3 +188,50 @@ def test_cards_group_gives_home_and_away_team_over_and_under_and_game_under():
         assert rows[f"{side} team over 0.5 cards"]["p"] > rows[f"{side} team over 1.5 cards"]["p"] > rows[f"{side} team over 2.5 cards"]["p"]
     assert rows["Home team over 1.5 cards"]["p"] > rows["Away team over 1.5 cards"]["p"]          # the team with more cards expected
     assert abs(rows["Over 3.5 cards"]["p"] + rows["Under 3.5 cards"]["p"] - 1) < 1e-9
+
+
+def _all(**kw):
+    gs = groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45, cards=4.0, cards_team=(2.4, 1.6), corners_team=(5.6, 4.4), **kw))
+    return gs, by_label([r for g in gs.values() for r in g["rows"]])
+
+
+def test_every_home_option_has_an_away_twin_and_the_pairs_are_listed_for_the_side_by_side_table():
+    import re
+    gs, rows = _all()
+    sw = lambda l: re.sub(r"\b(Home|Away)\b", lambda m: "Away" if m.group() == "Home" else "Home", l)
+    for l in rows:
+        if re.search(r"\b(Home|Away)\b", l) and not re.search(r"or (draw|away)|Draw or", l, re.I):
+            assert sw(l) in rows, l
+    for g in gs.values():
+        for name, hl, al in g.get("pairs", []):
+            assert hl in rows and al in rows and sw(hl) == al
+
+
+def test_team_goal_lines_clean_sheets_and_team_halves_are_consistent():
+    gs, r = _all()
+    p = lambda l: r[l]["p"]
+    for side, other in (("Home", "Away"), ("Away", "Home")):
+        assert p(f"{side} team to score") > p(f"{side} team over 1.5") > p(f"{side} team over 2.5")
+        assert p(f"{side} team over 1.5") + p(f"{side} team under 1.5") == pytest.approx(1)
+        assert p(f"{side} team over 2.5") + p(f"{side} team under 2.5") == pytest.approx(1)
+        assert p(f"{side} clean sheet") == pytest.approx(1 - p(f"{other} team to score"), abs=0.03)       # calibration may nudge the scoring chance a little
+        assert 0 < p(f"{side} win to nil") < p(f"{side} clean sheet")
+        assert p(f"{side} team to score in 1st half") < p(f"{side} team to score") and p(f"{side} team to score in 2nd half") < p(f"{side} team to score")
+    assert p("Home team over 1.5") > p("Away team over 1.5") and p("Home clean sheet") > p("Away clean sheet")      # the weaker attack at the other end gives the home side the better clean sheet
+
+
+def test_two_up_is_rarer_than_one_up_and_corners_come_as_team_and_match_lines():
+    gs, r = _all()
+    for side in ("Home", "Away"):
+        assert 0 < r[f"{side} leads by 2 at any time"]["p"] < r[f"{side} leads by 1 at any time"]["p"]
+        assert r[f"{side} team over 4.5 corners"]["p"] + r[f"{side} team under 4.5 corners"]["p"] == pytest.approx(1)
+    assert r["Home team over 4.5 corners"]["p"] > r["Away team over 4.5 corners"]["p"]
+    assert r["Over 9.5 corners"]["p"] + r["Under 9.5 corners"]["p"] == pytest.approx(1)
+    assert "Corners" in gs and "Team corners" in gs and "Team cards" in gs
+
+
+def test_without_corner_data_there_is_no_corners_group_and_two_up_matches_a_direct_walk():
+    gs = groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45, cards=4.0))
+    assert "Corners" not in gs and "Team corners" not in gs
+    assert mymodel.ever_leads_by(1.8, 0.9, 2) < mymodel.ever_leads_by(1.8, 0.9, 1)
+    assert mymodel.ever_leads_by(1.8, 0.9, 1) == pytest.approx(mymodel.ever_leads_by_one(1.8, 0.9))
