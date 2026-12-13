@@ -109,3 +109,88 @@ def goal_factors(home_out, away_out):
     the Model report grades the games these were used on, and a proven version of this correction replaces the prior as results come in."""
     ho, ao = min(max(home_out, 0), MAX_COUNT), min(max(away_out, 0), MAX_COUNT)
     return (1 - PER_PLAYER * ho) * (1 + OPP_GAIN * ao), (1 - PER_PLAYER * ao) * (1 + OPP_GAIN * ho)
+
+
+# ---- Test on games that are already finished (a backtest of the news check) ----
+BT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ai_bt (
+    day TEXT, home TEXT, away TEXT, home_n INTEGER, away_n INTEGER, note TEXT, found INTEGER, usable INTEGER, why TEXT, fetched TEXT,
+    UNIQUE(day, home, away)
+);
+"""
+BT_PROMPT = ("Football match: {home} (home) v {away} (away), {league}, played on {day}. Pretend it is the MORNING of {day}, before kick-off. "
+             "Search for the team news that was published BEFORE {day}: who was out or doubtful (injury, suspension, illness) and how many of them were regular first-team starters. "
+             "Do NOT use match reports, the score, the result or anything published on or after {day}; if all you can find is after the game, answer found=false. "
+             "Reply with JSON only: "
+             '{{"home_out": ["name (reason)"], "away_out": ["name (reason)"], "home_key": 0, "away_key": 0, "note": "one short sentence", "found": true}}')
+# an answer that mentions a score or what happened in the game has seen the result: it cannot be used
+LEAK = re.compile(r"\b\d{1,2}\s*[-–:]\s*\d{1,2}\b|\b(won|win|wins|lost|loss|beat|beaten|defeat|defeated|drew|draw|victory|thrash\w*|scored|scorer|goals?|full[- ]time|final score|result|hat[- ]trick)\b", re.I)
+BT_MIN = 60      # games with a difference in missing key players before the test gives a verdict
+
+
+def leaked(r):
+    text = " ".join([r.get("note", "")] + list(r.get("home_out", [])) + list(r.get("away_out", [])))
+    return bool(LEAK.search(text))
+
+
+def backfill(conn, post, key, today, limit=15, days=75):
+    """Ask the news question, pre-match wording, for finished games that have a bookmaker price and have not been asked yet. Returns (asked, usable, errors)."""
+    conn.executescript(BT_SCHEMA)
+    if not key:
+        return 0, 0, ["needs a free Gemini key (Settings)"]
+    games = conn.execute("SELECT date, league, home, away FROM matches WHERE hg IS NOT NULL AND odds_h IS NOT NULL AND league NOT LIKE 'EX:%' "
+                         "AND date >= date(?, ?) AND date < ? AND NOT EXISTS (SELECT 1 FROM ai_bt b WHERE b.day=matches.date AND b.home=matches.home AND b.away=matches.away) "
+                         "ORDER BY date DESC LIMIT ?", (today, f"-{days} day", today, limit)).fetchall()
+    asked = usable = 0
+    errs = []
+    for g in games:
+        try:
+            r = ask_bt({"home": g["home"], "away": g["away"], "league": g["league"], "day": g["date"]}, key, post)
+        except Exception as e:
+            errs.append(f"{g['home']} v {g['away']}: {e}")
+            if len(errs) >= 3:
+                break
+            continue
+        asked += 1
+        bad = leaked(r)
+        ok = int(r["found"] and not bad)
+        why = "leaked the result" if bad else "nothing found before the game" if not r["found"] else ""
+        usable += ok
+        conn.execute("INSERT OR REPLACE INTO ai_bt VALUES (?,?,?,?,?,?,?,?,?,?)",
+                     (g["date"], g["home"], g["away"], r["home_key"], r["away_key"], r["note"], int(r["found"]), ok, why, today))
+    conn.commit()
+    return asked, usable, errs[:3]
+
+
+def ask_bt(fx, key, post):
+    global PROMPT
+    keep = PROMPT
+    PROMPT = BT_PROMPT
+    try:
+        return ask(fx, key, post)
+    finally:
+        PROMPT = keep
+
+
+def backtest(conn):
+    """Where one side had fewer key players missing, did that side avoid defeat more often than the bookmaker's price said it would?"""
+    import math
+    from scoresense.backtest import shin
+    conn.executescript(BT_SCHEMA)
+    tot = conn.execute("SELECT COUNT(*), SUM(usable) FROM ai_bt").fetchone()
+    rows = conn.execute("SELECT b.home_n, b.away_n, m.hg, m.ag, m.odds_h, m.odds_d, m.odds_a FROM ai_bt b JOIN matches m ON m.date=b.day AND m.home=b.home AND m.away=b.away "
+                        "WHERE b.usable=1 AND m.hg IS NOT NULL AND m.odds_h IS NOT NULL AND b.home_n != b.away_n").fetchall()
+    d = []
+    for r in rows:
+        ph, pd_, pa = shin(r["odds_h"], r["odds_d"], r["odds_a"])
+        home_better = r["home_n"] < r["away_n"]       # fewer of his key players missing
+        p_ok = (ph + pd_) if home_better else (pa + pd_)
+        a_ok = (r["hg"] >= r["ag"]) if home_better else (r["ag"] >= r["hg"])
+        d.append(float(a_ok) - p_ok)
+    n = len(d)
+    out = {"asked": tot[0] or 0, "usable": int(tot[1] or 0), "n": n}
+    if n:
+        m = sum(d) / n
+        sd = math.sqrt(sum((x - m) ** 2 for x in d) / (n - 1)) if n > 1 else 0.0
+        out.update({"edge": m, "ci": 1.96 * sd / math.sqrt(n)})
+    return out

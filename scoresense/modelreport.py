@@ -191,6 +191,31 @@ def _ai_card(conn):
             + trs + "</table>" + line + "</p></div>")
 
 
+def _bt_card(conn):
+    """The AI news tried on finished games (pre-match wording, answers that leak the result thrown out)."""
+    from scoresense import ainews
+    t = ainews.backtest(conn)
+    head = "<div class='card'><h3>News test on finished games</h3>"
+    btn = ("<form method='post' action='/ainews/backtest'><button class='go'>Test the AI news on 15 more finished games</button></form>"
+           "<p class='mut'>Uses your Gemini key: asks for the news as it stood before each game, drops any answer that mentions the result, "
+           "and checks whether the side with fewer key players missing did better than the bookmaker's price expected.</p>")
+    if not t["asked"]:
+        return head + "<p class='mut'>Not run yet.</p>" + btn + "</div>"
+    line = f"<p class='mut'>{t['asked']} games asked, {t['usable']} usable (the rest found nothing before the game, or leaked the result). {t['n']} of those had one side missing more key players.</p>"
+    if not t["n"]:
+        return head + line + btn + "</div>"
+    if t["n"] < ainews.BT_MIN:
+        verdict = f"Too early: {t['n']} games with a difference, a verdict needs {ainews.BT_MIN}."
+    elif t["edge"] - t["ci"] > 0:
+        verdict = "The news is finding something the price missed."
+    elif t["edge"] + t["ci"] < 0:
+        verdict = "The news points the wrong way: no use."
+    else:
+        verdict = "No clear edge: the price already knew what the news says."
+    return (head + f"<p><b>{verdict}</b></p><p>The side with fewer key players missing did <b>{t['edge'] * 100:+.1f}</b> points (±{t['ci'] * 100:.1f}) better "
+            f"at not losing than the bookmaker expected.</p>" + line + btn + "</div>")
+
+
 def _rev_card(conn):
     """When a prediction was revised before kickoff, did the revision score better than the first one?"""
     from scoresense import lock
@@ -237,6 +262,7 @@ def _edge_cards(conn, v, league_name):
             + f"<p class='mut'>AI news check: {ai_all} games read, {ai_n} finished and graded (it joins the test after {residual.MIN_FEAT} graded games). "
             "Meanwhile it shows on the game card and feeds the risk rating.</p></div>")
     out += _ai_card(conn)
+    out += _bt_card(conn)
     out += _rev_card(conn)
     rows = sorted([r for r in v["leagues"] if r["n"] >= 30], key=lambda r: r["app"] - r["mkt"])[:5]
     if rows:

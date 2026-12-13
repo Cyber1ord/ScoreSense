@@ -328,3 +328,38 @@ def test_first_look_of_a_new_day_adds_a_locked_daily_entry_and_later_real_change
 
 def first_kind(row):
     return row["rev"]["history"][0]["kind"]
+
+
+def _bt_games(conn, n):
+    for i in range(n):
+        conn.execute("INSERT INTO matches (date,league,season,home,away,hg,ag,odds_h,odds_d,odds_a) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                     (f"2025-05-{(i % 28) + 1:02d}", "E0", "2425", f"Bt{i}", f"Bu{i}", 2, 0, 2.0, 3.4, 3.8))
+    conn.commit()
+
+
+def test_news_backtest_drops_answers_that_leak_the_result_and_grades_the_rest_against_the_price(conn):
+    import json as _json
+    from scoresense import modelreport
+    from scoresense import ainews
+    conn.execute("DELETE FROM matches"); conn.commit()          # only the four games below
+    _bt_games(conn, 4)
+    calls = []
+    answers = iter([
+        {"home_out": [], "away_out": ["Star (injured)"], "home_key": 0, "away_key": 1, "note": "Away miss their striker.", "found": True},      # fine, home side better off
+        {"home_out": ["X (ill)"], "away_out": [], "home_key": 1, "away_key": 0, "note": "Home won 2-0 in the end.", "found": True},          # leaks the score
+        {"home_out": [], "away_out": [], "home_key": 0, "away_key": 0, "note": "Nothing found.", "found": False},                          # nothing before the game
+        {"home_out": ["Y (banned)"], "away_out": [], "home_key": 1, "away_key": 0, "note": "Home lose a defender.", "found": True},         # fine, away side better off
+    ])
+
+    def post(url, headers, body):
+        calls.append(body)
+        return _json.dumps({"candidates": [{"content": {"parts": [{"text": _json.dumps(next(answers))}]}}]})
+    asked, usable, errs = ainews.backfill(conn, post, "key", "2025-06-30")
+    assert (asked, usable, errs) == (4, 2, []) and b"BEFORE" in calls[0] and b"MORNING" in calls[0]
+    t = ainews.backtest(conn)
+    assert t["asked"] == 4 and t["usable"] == 2 and t["n"] == 2
+    # home side better off won 2-0 (not lost: +), away side better off lost (not-lose missed: -); the price expected roughly half and half
+    assert -1 < t["edge"] < 1
+    assert ainews.backfill(conn, post, "key", "2025-06-30")[0] == 0          # nothing is asked twice
+    assert ainews.backfill(conn, post, "", "2025-06-30")[2]                 # no key: says so, asks nothing
+    assert "News test on finished games" in modelreport._bt_card(conn) and "Too early" in modelreport._bt_card(conn)

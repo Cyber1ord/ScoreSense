@@ -1142,6 +1142,12 @@ class App:
                     self._set_message("That result is not one I know.", True)
             elif path in ("/slip/add", "/slip/remove", "/slip/clear", "/slip/fill"):
                 self._slip_post(c, path, form, one)
+            elif path == "/ainews/backtest":
+                from scoresense import ainews, slipread
+                row = c.execute("SELECT value FROM settings WHERE key='gemini_key'").fetchone()
+                asked, ok, errs = ainews.backfill(c, slipread._default_post, (row[0] if row else "").strip(), self.today_fn())
+                self._set_message(f"News test: {asked} finished games asked, {ok} usable." + ("".join(" " + e for e in errs)), bool(errs))
+                return "/modelreport"
             elif path == "/ask/track":
                 lg = one("league")
                 if lg and one("home") and one("away") and one("date"):
@@ -2004,7 +2010,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/mypicks/read":
             status, payload = self.app.handle_read(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))
-        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track"):
+        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track", "/ainews/backtest"):
             try:
                 where = self.app.handle_post(path, parse_qs(self._body))
             except Exception as e:
