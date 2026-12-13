@@ -345,3 +345,15 @@ def test_ticket_result_is_outcome_against_pick_whatever_the_layout_and_the_score
         assert rows["Como 1907 v Bologna"][4] == "Won"                              # outcome equals pick
         assert rows["Man City v Chelsea"][4] == "Lost"                              # no Outcome line: 3-3 is not a Home or Away result
         assert rows["Al Nassr Club v Al-Shabab FC (SA)"][4] == "Won"
+
+
+def test_a_lost_or_garbled_market_line_is_worked_out_from_the_rest_of_the_leg():
+    text = ("Game ID: 13439 | 12/12 16:00\nLiverpool vs Leeds United\nFT Score 0:0 | Match Tracker\nPick Over 0.5 @1.50\nOutcome Under 0.5\nLiverpool Over/Under\n"
+            "Game ID: 35717 | 12/12 17:00\nAl Nassr Club vs Al-Shabab FC (SA)\nFT Score 2:1 | Match Tracker\nPick Home @1.27 ✓\nMarket 1v\nOutcome Home\n1UP achieved! Enjoy your early success!\n"
+            "Game ID: 35696 | 12/12 17:15\nPSG vs Paris FC\nFT Score 2:0 | Match Tracker\nPick Home @1.66 ✓\nMarket 1x\nOutcome Home\n")
+    lines, bad = slipocr.parse(text)
+    rows = {l.split(" | ")[0]: l.split(" | ") for l in lines.splitlines()}
+    assert not bad
+    assert rows["Liverpool v Leeds United"][1:5] == ["Team over 0.5", "Liverpool O0.5", "1.50", "Lost"]
+    assert rows["Al Nassr Club v Al-Shabab FC (SA)"][1] == "Win with 1UP" and rows["Al Nassr Club v Al-Shabab FC (SA)"][4] == "Won"
+    assert rows["PSG v Paris FC"][1] == "Win/Draw/Win"

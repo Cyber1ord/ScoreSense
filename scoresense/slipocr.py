@@ -113,6 +113,27 @@ def _norm_pick(t):
     return re.sub(r"[^a-z0-9.]+", "", t.lower())
 
 
+def _infer_market(pick, garbled, ch, near, home, away):
+    """(our market, our pick) from what is left of a leg whose Market line could not be read, or None. Careful: only the cases that cannot be mistaken for another market."""
+    p = re.sub(r"\s+", " ", pick.strip()).lower()
+    g = re.sub(r"[^a-z0-9]+", "", (garbled or "").lower())
+    if any(re.search(r"(?i)\b1up\s+achieved", l) for l in ch) and p in ("home", "draw", "away"):
+        return "Win with 1UP", pick
+    if any(re.search(r"(?i)\b2up\s+achieved", l) for l in ch) and p in ("home", "draw", "away"):
+        return "Win with 2UP", pick
+    if p in ("home or draw", "draw or away", "home or away"):
+        return ("Double chance 1UP" if g.endswith("1up") else "Double chance"), pick
+    if p in ("home", "draw", "away") and g.startswith("1") and len(g) <= 8 and "up" not in g:
+        return "Win/Draw/Win", pick
+    ou = re.match(r"^over (0\.5|1\.5)$", p)
+    if ou:                                       # a team's own total: a line elsewhere near the leg names the team ("Liverpool Over/Under")
+        for l in near:
+            t = re.match(r"^\W{0,3}\s*(?:market\s*)?(.+?)\s+over/under$", l.strip(), re.I)
+            if t and max(_sim(t.group(1), home), _sim(t.group(1), away)) >= 0.7:
+                return _ticket_market(l.strip().split(None, 1)[1] if re.match(r"(?i)^\W{0,3}\s*market\b", l) else l.strip(), pick, pick)
+    return None
+
+
 _FT = re.compile(r"ft\s*score\D{0,3}(\d{1,2})\s*[:\-]\s*(\d{1,2})", re.I)
 _LABEL_LINE = re.compile(r"^\W{0,3}\s*(?:pick|market|outcome|ft score|game id|market tracker)\b", re.I)
 
@@ -199,6 +220,9 @@ def parse_ticket(text):
             name = re.sub(r"\s+(O0\.5|Over 1\.5)$", "", mapped[1])
             snapped = _fix_team(name, home) if _sim(name, home) >= _sim(name, away) else _fix_team(name, away)
             mapped = (mapped[0], mapped[1].replace(name, snapped, 1))
+        if not mapped or not mapped[0]:           # the Market line was lost or garbled: work it out from the pick and the rest of the leg
+            end = starts[n + 1] if n + 1 < len(starts) else len(lines)
+            mapped = _infer_market(pick, market_used, ch, lines[max(0, i - 2):end + 6], home, away)
         if not mapped or not mapped[0]:
             bad.append(f"{home} v {away}: market '{market_used or '?'}' is one I cannot enter, type it yourself")
             continue
