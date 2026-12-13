@@ -1263,3 +1263,26 @@ def test_odds_tab_and_clv_card_render(tmp_path):
     assert "Pinnacle" in html and "1.85" in html
     assert "No saved prices" in App._odds_pane(app, c, {"date": "2026-12-20", "home": "X", "away": "Y"})
     assert "Closing line value" in modelreport._edge_cards(c, {"n": 0, "leagues": []}, "x")
+
+
+def test_played_games_move_into_a_collapsed_finished_group_on_both_pages(tmp_path):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    c = connect(path)
+    c.execute("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", (TODAY, "13:00", "E0", "Strong", "Mid2", 1.5, 4.2, 7.0))
+    c.execute("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", (TODAY, "20:00", "E0", "Mid1", "Weak", 2.2, 3.3, 3.2))
+    c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag, odds_h, odds_d, odds_a, odds_src) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+              (TODAY, "E0", "2425", "Strong", "Mid2", 2, 0, 1.5, 4.2, 7.0, "PSC"))
+    c.commit(); c.close()
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        for url in ("/", f"/fixtures?d={TODAY}"):
+            body = get(port, url)[1]
+            assert "<details class='sg' open><summary><b>Upcoming</b>" in body, url
+            fin = body[body.index("<summary><b>Finished</b>") - 40:]
+            assert "<details class='sg'>" in fin[:60], url                   # closed unless asked
+            assert "Final 2-0" in body and "1 right, 0 wrong" in body, url
+            assert body.index("Final 2-0") > body.index("<b>Finished</b>"), url   # the played game sits inside Finished
+    finally:
+        server.shutdown()

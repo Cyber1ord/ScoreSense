@@ -53,7 +53,7 @@ def bb_country(league):
     return league or "Other"
 
 
-def country_groups(items, inner_of, opened=lambda c, group: False):
+def country_groups(items, inner_of, opened=lambda c, group: False, controls=True):
     """items = [(country, anything)], inner_of(group) -> html. One collapsible block per country, with its game count, alphabetical.
     Also the Expand all / Collapse all buttons."""
     by = {}
@@ -66,7 +66,63 @@ def country_groups(items, inner_of, opened=lambda c, group: False):
            "<button type='button' onclick=\"document.querySelectorAll('details.cg').forEach(function(d){d.open=false})\">Collapse all</button></div>")
     html = "".join(f"<details class='cg'{' open' if opened(c_, g) else ''}><summary><b>{escape(c_)}</b><span class='mut'> · {len(g)} game{'s' if len(g) != 1 else ''}</span></summary>{inner_of(g)}</details>"
                    for c_, g in sorted(by.items(), key=lambda kv: (kv[0] == "Other", kv[0])))
-    return ctl + html
+    return (ctl if controls else "") + html
+
+
+def finished_scores(conn, rows, day):
+    """{(date, home, away): (home goals, away goals)} for the listed games that have a saved result. Only games dated today or earlier can have one."""
+    out = {}
+    for r in rows:
+        if r["date"] > day:
+            continue
+        m = conn.execute("SELECT hg, ag FROM matches WHERE date=? AND home=? AND away=? AND hg IS NOT NULL", (r["date"], r["home"], r["away"])).fetchone()
+        if m:
+            out[(r["date"], r["home"], r["away"])] = (m[0], m[1])
+    return out
+
+
+def pick_index(r):
+    """The result the page favoured for a game: 0 home, 1 draw, 2 away (the market's when it has odds, else the model's), or None."""
+    hda = ([r["m_h"], r["m_d"], r["m_a"]] if r.get("m_h") is not None else [r["p_h"], r["p_d"], r["p_a"]] if r.get("p_h") is not None
+           else [r["elo"]["h"], r["elo"]["d"], r["elo"]["a"]] if r.get("elo") else None)
+    if not hda or hda[0] is None:
+        return None
+    return max(range(3), key=lambda i: hda[i])
+
+
+def result_line(r, score):
+    """'Final 2-1 · picked Home win · right' for a finished game."""
+    hg, ag = score
+    won = 0 if hg > ag else 2 if hg < ag else 1
+    k = pick_index(r)
+    names = ("Home win", "Draw", "Away win")
+    tail = "" if k is None else (f" · picked {names[k]} · <b style='color:var(--ok)'>right</b>" if k == won else f" · picked {names[k]} · <b style='color:var(--no)'>wrong</b>")
+    return f"<div style='font-size:13px;margin:4px 0'><b>Final {hg}-{ag}</b>{tail}</div>"
+
+
+def tally(rows, scores):
+    """(right, wrong) over the finished games that had a favoured result."""
+    right = wrong = 0
+    for r in rows:
+        sc = scores.get((r["date"], r["home"], r["away"]))
+        k = pick_index(r)
+        if sc is None or k is None:
+            continue
+        won = 0 if sc[0] > sc[1] else 2 if sc[0] < sc[1] else 1
+        right += k == won
+        wrong += k != won
+    return right, wrong
+
+
+def status_groups(up_html, n_up, fin_html, n_fin, right=0, wrong=0, fin_open=False):
+    """Two collapsible blocks: Upcoming (open) and Finished (closed unless asked), each with its game count."""
+    out = ""
+    if n_up:
+        out += f"<details class='sg' open><summary><b>Upcoming</b><span class='mut'> · {n_up} game{'s' if n_up != 1 else ''}</span></summary>{up_html}</details>"
+    if n_fin:
+        score = f" · {right} right, {wrong} wrong" if right + wrong else ""
+        out += (f"<details class='sg'{' open' if fin_open else ''}><summary><b>Finished</b><span class='mut'> · {n_fin} game{'s' if n_fin != 1 else ''}{score}</span></summary>{fin_html}</details>")
+    return out
 
 
 def enough_data(r):
@@ -112,6 +168,7 @@ nav.side{width:230px;flex:none;background:var(--panel);border-right:1px solid va
 .grp{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:14px 10px 6px}
 nav.side a.item{display:block;padding:10px 12px;border-radius:10px;color:#cfcfcf;margin:2px 0}
 nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var(--accbd)}
+.sg{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:4px 12px;background:var(--card)}.sg>summary{cursor:pointer;padding:10px 0;font-size:17px;color:var(--fg)}.sg[open]>summary{border-bottom:1px solid var(--line);margin-bottom:6px}
 .cg{margin-top:10px;border:1px solid var(--line);border-radius:14px;padding:4px 12px;background:var(--card)}.cg>summary{cursor:pointer;padding:10px 0;font-size:16px}.cg[open]>summary{border-bottom:1px solid var(--line);margin-bottom:6px}
 .mm{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}.mm summary{list-style:none;cursor:pointer}.mm summary::-webkit-details-marker{display:none}
 .fbar{display:flex;gap:6px;overflow-x:auto;margin:8px 0;padding-bottom:2px}.fb{white-space:nowrap;padding:7px 12px;border-radius:18px;background:var(--chip);border:1px solid var(--line);color:#ddd;font-size:13px;cursor:pointer}.fb.on{background:#f2f2f2;color:var(--on);font-weight:700}.fb b{color:var(--acc)}.fb.on b{color:var(--on)}
@@ -644,16 +701,30 @@ class App:
         for d_ in (sorted({r["date"] for r in shown}) if range_mode else [pick_day]):
             if range_mode:
                 body += f"<div class='lg' style='background:var(--accbg)'>{date.fromisoformat(d_).strftime('%A %d %B')}</div>"
-            parts = []
-            for code in every:
-                lr = sorted([r for r in shown if r["league"] == code and r["date"] == d_], key=lambda r: r["time"] or "")
-                if lr:
-                    parts.append((country_of(code), (code, lr)))
-            body += country_groups(
-                parts,
-                lambda g: "".join(f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(
-                    match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked)) for r in lr) for code, lr in g),
-                lambda c_, g: picked is not None and any(r is picked for _, lr in g for r in lr))
+            fin_sc = finished_scores(c, [r for r in shown if r["date"] == d_], day)
+            fin_keys = set(fin_sc)
+
+            def block(only_finished, controls):
+                parts = []
+                for code in every:
+                    lr = sorted([r for r in shown if r["league"] == code and r["date"] == d_ and ((r["date"], r["home"], r["away"]) in fin_keys) == only_finished],
+                                key=lambda r: r["time"] or "")
+                    if lr:
+                        parts.append((country_of(code), (code, lr)))
+                return parts, country_groups(
+                    parts,
+                    lambda g: "".join(f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(
+                        (result_line(r, fin_sc[(r["date"], r["home"], r["away"])]) if only_finished else "")
+                        + match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked)) for r in lr) for code, lr in g),
+                    lambda c_, g: picked is not None and any(r is picked for _, lr in g for r in lr), controls)
+
+            up_parts, up_html = block(False, True)
+            fin_parts, fin_html = block(True, False)
+            n_up = sum(len(lr) for _, (_, lr) in up_parts)
+            n_fin = sum(len(lr) for _, (_, lr) in fin_parts)
+            fin_rows = [r for _, (_, lr) in fin_parts for r in lr]
+            rt, wr = tally(fin_rows, fin_sc)
+            body += status_groups(up_html, n_up, fin_html, n_fin, rt, wr, picked is not None and any(r is picked for r in fin_rows))
         if not body:
             body = "<div class='msg'>No matches for this day. Press Refresh data, then check <a href='/settings'>Settings</a> to see what each source found.</div>"
         here = base(sel=sel_key(picked)) if picked else base()
@@ -1745,7 +1816,9 @@ class App:
                "<details class='cg' style='margin:6px 0'><summary class='mut'>How to read this page</summary><p class='sub'>Each game with the chance of a home win, a draw and an away win. "
                "Tap a game for every kind of pick, each with its chance. Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, "
                "tied to the bookmaker's over/under 2.5 line when there is one. It cannot see line-ups, injuries or odds moves: check those yourself.</p></details>")
-        cards, nopred, thin, style_items = [], 0, 0, []
+        cards, fcards, nopred, thin, style_items = [], [], 0, 0, []
+        fin_sc = finished_scores(c, [r for r in rows if first <= r["date"] <= last], day)
+        fin_rows = []
         for r in rows:
             if not (first <= r["date"] <= last):
                 continue
@@ -1767,13 +1840,16 @@ class App:
                 best_line += "<br><span style='color:var(--no);font-size:12px'>No bookmaker price yet: app estimate only, treat it as weaker</span>"
             nopred += not groups
             style_items.append((r, groups))
+            score = fin_sc.get((r["date"], r["home"], r["away"]))
+            if score:
+                fin_rows.append(r)
             j = agree.football(r)
-            cards.append((country_of(r["league"]), f"<details class='mm' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\"{ag_attrs(j)}><summary>"
+            (fcards if score else cards).append((country_of(r["league"]), f"<details class='mm' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\"{ag_attrs(j)}><summary>"
                     f"<div class='mut' style='display:flex;justify-content:space-between;font-size:11.5px'><span>{escape(league_name(r['league']))}{ag_badge(j)}{rev_badge(r)}"
                     f"{' · risk ' + escape(str(lvl)) if lvl else ''}</span><span>{escape(r['date'][5:])} {escape(r['time'] or '')}</span></div>"
-                    f"<div style='font-size:15px;font-weight:700;margin:3px 0 7px;color:var(--acc)'>{escape(r['home'])} v {escape(r['away'])}</div>{rev_line(r)}"
+                    f"<div style='font-size:15px;font-weight:700;margin:3px 0 7px;color:var(--acc)'>{escape(r['home'])} v {escape(r['away'])}</div>{result_line(r, score) if score else ''}{rev_line(r)}"
                     f"<div class='hdarow'>{boxes}</div><div class='mut' style='margin-top:6px;font-size:12px'>{best_line}</div></summary><div class='mmb'></div></details>"))
-        shown = len(cards)
+        shown = len(cards) + len(fcards)
         learned = [(k, v) for k, v in adj.items() if v]
         if rt.get("enabled"):
             out += (f"<div class='mut' style='font-size:13px;margin:6px 0'>Retrained on your {rt['n']} graded legs. On {rt['holdout']} it had not seen, its average error fell from "
@@ -1793,8 +1869,9 @@ class App:
                     f"<div class='mut' style='font-size:13px'>{shown} game{'s' if shown != 1 else ''} on {dd.strftime('%a %d %b')}{note}</div>")
         if shown:
             out += self._style_card(c, style_items, own, fam, inbasket)
-            out += counter_card(shown, len({c_ for c_, _ in cards}), (f" · {thin} more upcoming game{'s' if thin != 1 else ''} without enough data are on the Football page" if thin else ""))
-            out += country_groups(cards, lambda g: "".join(g))
+            out += counter_card(shown, len({c_ for c_, _ in cards + fcards}), (f" · {thin} more upcoming game{'s' if thin != 1 else ''} without enough data are on the Football page" if thin else ""))
+            rt, wr = tally(fin_rows, fin_sc)
+            out += status_groups(country_groups(cards, lambda g: "".join(g)), len(cards), country_groups(fcards, lambda g: "".join(g), controls=False), len(fcards), rt, wr)
         if not shown:
             out += "<div class='msg'>No match has a pick that reaches that chance in this period. Lower the bar, look further ahead, or press Refresh data.</div>"
         return out + FILTER_JS + "<p class='mut'>Chances are estimates, never guarantees. 1UP, win-either-half and both-halves chances are new estimates not yet backtested. A ticket with several picks wins only when every pick wins: see My picks for the real chance.</p>" + self._more_links()
