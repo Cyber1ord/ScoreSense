@@ -308,7 +308,7 @@ def test_revision_card_and_card_text_appear_only_when_a_game_was_revised(conn):
     new = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
     assert "new today" in web.rev_badge(new) and "Revised" in web.rev_line(new) and "bookmaker prices moved" in web.rev_line(new)
     box = web.rev_box(new)
-    assert "Original" in box and "Revision 2" in box and "graded" in box
+    assert "First prediction" in box and "New" in box and "locked" in box
 
 
 def test_first_look_of_a_new_day_adds_a_locked_daily_entry_and_later_real_changes_are_marked_new(conn):
