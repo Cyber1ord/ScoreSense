@@ -1328,3 +1328,22 @@ def test_kicked_off_games_without_a_result_get_their_own_group_and_stars_are_sav
         assert "class='star on'" not in get(port, "/")[1]
     finally:
         server.shutdown()
+
+
+def test_search_bar_is_on_every_page_and_finds_teams_games_settings_and_picks(served):
+    import json as _json
+    app, port, _ = served
+    for url in ("/", "/fixtures", "/settings", "/basketball"):
+        body = get(port, url)[1]
+        assert "id='sq'" in body and "placeholder='Search teams, games, settings" in body, url      # a permanent bar, in the top header
+    def found(q):
+        status, body, _ = get(port, "/search?q=" + q)
+        assert status == 200
+        return {g["g"]: [i["t"] for i in g["items"]] for g in _json.loads(body)["groups"]}
+    assert "Strong" in found("stro").get("Teams", [])
+    assert any("Strong" in t for t in found("strong").get("Games", []))
+    assert "Tavily key" in found("tavily").get("Pages and settings", [])
+    assert "Settings" in found("slip%20reader").get("Pages and settings", []) or "Slip reader" in found("slip%20reader").get("Pages and settings", [])
+    assert found("a") == {} and found("zzzzqq") == {}                                                # one letter: nothing; nonsense: nothing
+    items = _json.loads(get(port, "/search?q=strong")[1])["groups"]
+    assert any(i["u"].startswith("/team?team=Strong") for g in items for i in g["items"])

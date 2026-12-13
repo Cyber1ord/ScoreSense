@@ -18,6 +18,7 @@ from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
+from scoresense import search as search_mod
 DISCLAIMER = "Predictions are statistical estimates, never guarantees. Adults 18+. Please gamble responsibly."
 MAX_DAY_TABS = 400
 
@@ -236,7 +237,12 @@ nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var
 .hdarow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.hda{border-radius:12px;padding:10px;text-align:center;background:var(--chip)}.hda span{display:block;font-size:12px;opacity:.8}.hda b{font-size:20px}.hda.top{background:#f3f7f4;color:#111}
 .safe{position:absolute;bottom:0}.note{color:var(--mut);font-size:12px;padding:16px 10px}
 .main{flex:1;min-width:0}
-header.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+header.topbar{position:sticky;top:0;z-index:40;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+header.topbar .sbox{flex:1 1 100%;order:-1;position:relative;min-width:0;max-width:100%}.sin input::-webkit-search-cancel-button{display:none}.sin input[type=search]{-webkit-appearance:none}.sin{display:flex;align-items:center;gap:8px;background:var(--chip);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.sin input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#eee;font-size:15px}.sin #sx{cursor:pointer;color:var(--mut);padding:0 4px}
+.sres{position:absolute;left:0;right:0;top:100%;margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;max-height:70vh;overflow:auto;box-shadow:0 10px 28px rgba(0,0,0,.5)}
+.sg2{font-size:11px;color:var(--mut);padding:7px 12px 3px;background:var(--panel);letter-spacing:.04em}.sr{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-top:1px solid var(--line);color:#eee;font-size:14px}
+.sr .sm{color:var(--mut);font-size:12px;white-space:nowrap}.sg2+.sr{border-top:0}.sno{padding:14px 12px;color:var(--mut);font-size:14px}
 header.topbar h2{margin:0;font-size:18px}header.topbar .dt{color:var(--mut);margin-left:10px;font-size:13px}
 .page{padding:22px;max-width:1100px}
 h1{font-size:34px;margin:6px 0 4px}h1 i{color:var(--acc);font-family:Georgia,serif;font-weight:400}
@@ -486,6 +492,21 @@ def refresh_scope(here):
     return "all", "Refresh data ⟳"
 
 
+SEARCH_BOX = ("<div class='sbox'><div class='sin'><span aria-hidden='true'>🔍</span><input id='sq' type='search' placeholder='Search teams, games, settings…' autocomplete='off' enterkeyhint='search' aria-label='Search'>"
+              "<span id='sx' role='button' aria-label='Clear' style='display:none'>✕</span></div><div id='sres' class='sres' style='display:none'></div></div>"
+              "<script>(function(){var q=document.getElementById('sq'),r=document.getElementById('sres'),x=document.getElementById('sx'),t=null,n=0;if(!q)return;"
+              "function esc(s){return String(s).replace(/[&<>\"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c];});}"
+              "function hide(){r.style.display='none';}"
+              "function show(j){var h='';(j.groups||[]).forEach(function(g){h+='<div class=\"sg2\">'+esc(g.g)+'</div>';g.items.forEach(function(i){h+='<a class=\"sr\" href=\"'+esc(i.u)+'\"><span>'+esc(i.t)+'</span><span class=\"sm\">'+esc(i.m)+'</span></a>';});});"
+              "r.innerHTML=h||'<div class=\"sno\">Nothing found for \u201c'+esc(j.q)+'\u201d</div>';r.style.display='block';}"
+              "function go(){var v=q.value.trim();x.style.display=v?'':'none';if(v.length<2){hide();return;}var k=++n;fetch('/search?q='+encodeURIComponent(v)).then(function(a){return a.json();}).then(function(j){if(k===n)show(j);}).catch(hide);}"
+              "q.addEventListener('input',function(){clearTimeout(t);t=setTimeout(go,150);});"
+              "q.addEventListener('focus',function(){if(q.value.trim().length>=2)go();});"
+              "q.addEventListener('keydown',function(e){if(e.key==='Enter'){var a=r.querySelector('a.sr');if(a){e.preventDefault();location.href=a.getAttribute('href');}}if(e.key==='Escape'){hide();q.blur();}});"
+              "x.addEventListener('click',function(){q.value='';x.style.display='none';hide();q.focus();});"
+              "document.addEventListener('click',function(e){if(!e.target.closest('.sbox'))hide();});})();</script>")
+
+
 def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", theme="yellow", here="/"):
     meta = f'<meta http-equiv="refresh" content="{refresh_seconds}">' if refresh_seconds else ""
     items = ""
@@ -513,7 +534,7 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", t
             f"<nav class='side'><button class='navtog' aria-label='Menu' onclick=\"document.body.classList.toggle('nav-open')\">☰</button><div class='logo'>Score<b>Sense</b></div>{items}"
             f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ProofPick never places bets or holds money.</div></nav>"
             f"<nav class='tabs'>{tabs}</nav>"
-            f"<div class='main'><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
+            f"<div class='main'><header class='topbar'>{SEARCH_BOX}<div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
             f"<div>{theme_btn}{refresh_btn} {quit_btn}</div></header>"
             f"<div class='page'>{body}<hr style='border-color:#2e2e2e;margin-top:28px'><p class='mut'>{escape(DISCLAIMER)}</p></div></div></div></body></html>")
 
@@ -1328,6 +1349,17 @@ class App:
         if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt and "\n" not in nxt and "\r" not in nxt:
             return nxt   # back to the page the person was on
         return "/slip" if path.startswith("/slip") else "/mypicks" if path.startswith("/mypicks") else "/settings"
+
+    def handle_search(self, q):
+        rows, day = self.state()
+        c = self.conn()
+        try:
+            names = dict(LEAGUES)
+            for r in rows or []:
+                names.setdefault(r["league"], league_name(r["league"]))
+            return {"q": q, "groups": search_mod.search(c, rows or [], q, names, day or "")}
+        finally:
+            c.close()
 
     def handle_fav(self, form):
         """Star or un-star one game."""
@@ -2260,6 +2292,8 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/health":
             return self._send(200, "text/plain", "ok")
+        if u.path == "/search":
+            return self._send(200, "application/json", json.dumps(self.app.handle_search((parse_qs(u.query).get("q") or [""])[0][:80])))
         if u.path == "/mmx":
             return self._send(200, "text/html", self.app.mm_fragment(parse_qs(u.query)))
         if u.path == "/ready":   # the loading page asks this instead of reloading itself blindly
