@@ -11,9 +11,9 @@ from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
 from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
-from scoresense.fixtures import fixture_rows
+from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
+from scoresense import lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -74,6 +74,13 @@ def enough_data(r):
     return r.get("m_h") is not None or bool(r.get("markets") and not r.get("unseen"))
 
 
+def _float(text):
+    try:
+        return float(str(text).replace(",", "."))
+    except ValueError:
+        return None
+
+
 def counter_card(n, groups, extra=""):
     return (f"<div class='card' style='margin:12px 0'><b style='font-size:30px'>{n}</b> <b>game{'s' if n != 1 else ''} predicted</b>"
             f"<div class='mut'>in {groups} {'country' if groups == 1 else 'countries'}{extra}</div></div>")
@@ -83,11 +90,11 @@ PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
 PICK_SHORT = {"h": "Home", "d": "Draw", "a": "Away"}
 SOURCE_NAME = SOURCES
 # Full menu (desktop side bar and the More page), grouped.
-NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/top", "Top picks", None), ("/tables", "Tables", None), ("/team", "Team profile", None),
+NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/top", "Top picks", None), ("/tables", "Tables", None), ("/team", "Team profile", None), ("/ask", "Ask the model", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
        ("/report", "Report", "App"), ("/modelreport", "Model report", None), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
-ICONS = {"/": "🎯", "/fixtures": "⚽", "/top": "⭐", "/tables": "📊", "/team": "👥", "/basketball": "🏀", "/slip": "🧾", "/results": "✅",
+ICONS = {"/": "🎯", "/fixtures": "⚽", "/top": "⭐", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅",
          "/report": "📈", "/modelreport": "🧪", "/browser": "🌐", "/mypicks": "📌", "/how": "❓", "/settings": "⚙"}
 # Phone bottom bar (hidden now: the portrait side menu replaced it, the markup stays so it can come back): five big targets. Everything else is under More (linked from My model and Settings).
 TABS = [("/", "🎯", "My model", ("/", "/mymodel")), ("/fixtures", "⚽", "Football", ("/fixtures", "/top", "/tables", "/team")),
@@ -352,7 +359,7 @@ def refresh_scope(here):
         return "football", "Refresh My model ⟳"
     if path.startswith("/basketball"):
         return "basketball", "Refresh basketball ⟳"
-    if path in ("/fixtures", "/top", "/tables", "/team", "/slip", "/live"):
+    if path in ("/fixtures", "/top", "/tables", "/team", "/ask", "/slip", "/live"):
         return "football", "Refresh football ⟳"
     return "all", "Refresh data ⟳"
 
@@ -548,7 +555,7 @@ class App:
     # ---------- pages ----------
     def page(self, path, query):
         """Returns html for a known path, or None."""
-        known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile",
+        known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
                  "/live": "Live matches", "/more": "More", "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/report": "Report", "/modelreport": "Model report", "/mypicks": "My picks"}
         if path not in known:
             return None
@@ -913,6 +920,73 @@ class App:
         return (head + f"<form class='row' method='get'><select name='team' onchange='this.form.submit()'>{topts}</select>"
                 "<noscript><button>Go</button></noscript></form>" + profile_html(team_profile(c, team, day)))
 
+    def _pask(self, c, rows, day, q):
+        """Ask the model about any two teams. A scratchpad: nothing is saved, locked or graded, and no odds are ever invented."""
+        one = lambda k, d="": (q.get(k) or [d])[0].strip()
+        num = lambda k: (lambda v: v if v and v > 1 else None)(_float(one(k)))
+        known = teamnames.known_names(c)
+        dl = "".join(f"<option value=\"{escape(n)}\">" for n in known)
+        h, a, when = one("home"), one("away"), one("date", day)
+        try:
+            date.fromisoformat(when)
+        except ValueError:
+            when = day
+        f = lambda k, t, ph="": f"<div><label class='f'>{t}</label><input name='{k}' value=\"{escape(one(k))}\" placeholder='{ph}' inputmode='decimal' style='width:92px'></div>"
+        form = ("<form method='get' action='/ask' class='card' style='margin:10px 0'>"
+                f"<div class='row'><div><label class='f'>Home team</label><input name='home' list='askteams' value=\"{escape(h)}\" required></div>"
+                f"<div><label class='f'>Away team</label><input name='away' list='askteams' value=\"{escape(a)}\" required></div></div><datalist id='askteams'>{dl}</datalist>"
+                f"<div class='row'><div><label class='f'>Date (optional)</label><input type='date' name='date' value='{when}'></div>"
+                f"<div><label class='f'>League (optional)</label><input name='league' value=\"{escape(one('league'))}\" placeholder='e.g. E0' style='width:92px'></div></div>"
+                "<div class='mut' style='margin-top:6px'>Odds (optional). If the game is already in your list its own odds are used.</div>"
+                f"<div class='row'>{f('oh', 'Home', '2.10')}{f('od', 'Draw', '3.40')}{f('oa', 'Away', '3.60')}{f('o25', 'Over 2.5', '1.90')}{f('u25', 'Under 2.5', '1.95')}</div>"
+                "<p><button class='go'>Ask the model</button></p></form>")
+        head = "<h1>Ask the <i>model</i></h1><p class='sub'>Type two teams and see every chance the model has for the game. This is a scratchpad: nothing here is locked or graded.</p>"
+        if not (h and a):
+            return head + form
+        if h == a:
+            return head + form + "<div class='msg'>Pick two different teams.</div>"
+        odds, ou, used = None, None, ""
+        typed = (num("oh"), num("od"), num("oa"))
+        if all(typed):
+            odds, used = typed, "your odds"
+        else:
+            g = next((r for r in rows if r["home"] == h and r["away"] == a and (not one("date") or r["date"] == when) and r.get("odds")), None)
+            if g:
+                odds, used, when = (g["odds"]["h"], g["odds"]["d"], g["odds"]["a"]), "this game's own odds from your list", g["date"]
+                o = c.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE date=? AND home=? AND away=?", (g["date"], h, a)).fetchone()
+                ou = (o["over_odds"], o["under_odds"]) if o else None
+        if num("o25") and num("u25"):
+            ou = (num("o25"), num("u25"))
+        r = ask_row(c, h, a, when, one("league") or None, odds, ou)
+        out = head + form + f"<h3>{escape(h)} v {escape(a)}</h3>"
+        for n in r["notes"]:
+            out += f"<div class='msg'>{escape(n)}</div>"
+        if not r["breakdown"]:
+            return out
+        res = lock.result_of(r["breakdown"])
+        line = lambda title, v, note="": (f"<div class='hdarow'>" + "".join(f"<div class='hda{' top' if i == max(range(3), key=lambda k: v[k]) else ''}'><span>{n}</span><b>{v[i] * 100:.0f}%</b></div>"
+                                                                        for i, n in enumerate(("Home win", "Draw", "Away win"))) + f"</div><div class='mut' style='font-size:12px;margin:2px 0 8px'>{escape(title)}{escape(note)}</div>")
+        tabs = []
+        if r["p_h"] is not None:
+            tabs.append(("App model", (r["p_h"], r["p_d"], r["p_a"]), ""))
+        if r["m_h"] is not None:
+            tabs.append(("Market (bookmaker price, margin removed)", (r["m_h"], r["m_d"], r["m_a"]), f" · from {used}"))
+        if res:
+            tabs.append(("My model", res, ""))
+        out += "".join(line(t, v, n) for t, v, n in tabs)
+        if r["m_h"] is None:
+            out += ("<div class='msg'>No odds, so this is the app model alone. In our tests the app model alone is about 0.02 worse than the bookmaker's line "
+                    "(log-loss), so treat it as weaker than a game with a price. Type the odds above to bring the market in.</div>")
+        own, inbasket = {}, {}
+        fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
+        out += "<div class='mmb'>" + self._mm_body(c, r, r["breakdown"], own, inbasket, fam) + "</div>"
+        league_ok = r["league"] and when >= day
+        if league_ok:
+            out += (f"<form method='post' action='/ask/track' class='row'><input type='hidden' name='home' value=\"{escape(h)}\"><input type='hidden' name='away' value=\"{escape(a)}\">"
+                    f"<input type='hidden' name='date' value='{when}'><input type='hidden' name='league' value=\"{escape(r['league'])}\">"
+                    "<button class='go'>Track this game</button> <span class='mut'>adds it to the list so it is predicted, locked and graded like the others</span></form>")
+        return out + self.MM_JS
+
     def _psettings(self, c, rows, day, q):
         def btn(path, sid, label, cls=""):
             return (f"<form method='post' action='{path}' style='display:inline'><input type='hidden' name='id' value='{sid}'>"
@@ -975,15 +1049,22 @@ class App:
                "<label class='f'>Name</label><input name='name' style='width:100%'><label class='f'>Type</label>"
                f"<select name='kind'>{kopts}</select><label class='f'>Web address</label><input name='url' style='width:100%'>"
                "<p><button class='go'>Add source</button></p></form></div>")
-        known = [r[0] for r in c.execute("SELECT DISTINCT home FROM matches ORDER BY home")]
-        unknown = sorted({t for r in c.execute("SELECT home, away FROM fixtures WHERE date >= ?", (day,)) for t in r} - set(known))
+        known = teamnames.known_names(c)
+        rv = teamnames.review(c, day)
         dl = "".join(f"<option value=\"{escape(n)}\">" for n in known)
         aliases = c.execute("SELECT alias, canonical FROM aliases ORDER BY alias").fetchall()
-        fix = ("<div class='card'><h3>Team name fixes</h3><p class='mut'>If two sources spell a team differently, tell the app which name to use.</p>"
-               + ("<p class='mut'>Names with no past matches: " + ", ".join(escape(u) for u in unknown) + "</p>" if unknown else "")
-               + "<form method='post' action='/alias' class='row'><div><label class='f'>Name as the source writes it</label><input name='alias'></div>"
+        use = "".join(f"<form method='post' action='/alias' class='pick'><span>{escape(n)}<br><span class='mut'>best guess: {escape(g)}</span></span>"
+                      f"<input type='hidden' name='alias' value=\"{escape(n)}\"><input type='hidden' name='canonical' value=\"{escape(g)}\"><button class='go'>Use this</button></form>"
+                      for n, g in rv["guesses"])
+        fix = ("<div class='card'><h3>Team name fixes</h3><p class='mut'>If two sources spell a team differently, tell the app which name to use. "
+               "Clear matches (accents, FC, City, United) are settled for you.</p>"
+               + (f"<p class='mut'>Settled automatically just now: {len(rv['auto'])}.</p>" if rv["auto"] else "")
+               + (f"<b>Needs your choice ({len(rv['guesses'])})</b>{use}" if rv["guesses"] else "<p class='mut'>Nothing needs your choice.</p>")
+               + (f"<details class='cg' style='margin:8px 0'><summary class='mut'>{len(rv['nohistory'])} team(s) with no past matches (no APP line, nothing to fix)</summary>"
+                  f"<p class='mut'>{', '.join(escape(u) for u in rv['nohistory'])}</p></details>" if rv["nohistory"] else "")
+               + "<details class='cg' style='margin:8px 0'><summary class='mut'>Fix a name by hand</summary><form method='post' action='/alias' class='row'><div><label class='f'>Name as the source writes it</label><input name='alias'></div>"
                f"<div><label class='f'>Name the app uses</label><input name='canonical' list='teams'><datalist id='teams'>{dl}</datalist></div>"
-               "<button class='go'>Save fix</button></form>"
+               "<button class='go'>Save fix</button></form></details>"
                + "".join(f"<div class='pick'><span>{escape(a['alias'])}</span><span class='mut'>→ {escape(a['canonical'])}</span></div>" for a in aliases)
                + "</div>")
         menu = ("<div class='card' style='margin:10px 0 14px'><div class='k mut'>Pages</div><div class='chips'>"
@@ -1061,6 +1142,13 @@ class App:
                     self._set_message("That result is not one I know.", True)
             elif path in ("/slip/add", "/slip/remove", "/slip/clear", "/slip/fill"):
                 self._slip_post(c, path, form, one)
+            elif path == "/ask/track":
+                lg = one("league")
+                if lg and one("home") and one("away") and one("date"):
+                    c.execute("INSERT OR IGNORE INTO fixtures (date,time,league,home,away) VALUES (?,?,?,?,?)", (one("date"), "", lg, one("home"), one("away")))
+                    c.commit()
+                    self._set_message(f"{one('home')} v {one('away')} is now in your list. Press Refresh to predict it.")
+                return "/"
             elif path == "/alias":
                 add_alias(c, one("alias"), one("canonical"))
                 self._set_message("Team name fix saved. Press Refresh data to apply it.")
@@ -1439,7 +1527,7 @@ class App:
                 "Every slip you add and grade trains it, old ones too. A leg with a saved chance (added before the game, or with the My model chance at the end of the line, like | 82%) is compared with that chance; "
                 "any other leg is compared with what its own odds said. Keep adding every slip, wins and losses: missing losers make it too optimistic.</p>" + retrain_note + body + "</div>")
 
-    MORE_LINKS = (("/top", "Top picks"), ("/tables", "Tables"), ("/team", "Team profile"), ("/slip", "Slip builder"), ("/live", "Live matches"),
+    MORE_LINKS = (("/top", "Top picks"), ("/tables", "Tables"), ("/team", "Team profile"), ("/ask", "Ask the model"), ("/slip", "Slip builder"), ("/live", "Live matches"),
                   ("/report", "Report"), ("/mypicks", "My picks"), ("/how", "How it works"))
 
     def _more_links(self):
@@ -1640,7 +1728,7 @@ class App:
 
     def _pmore(self, c, rows, day, q):
         """The rest of the menu, grouped, for the phone."""
-        info = {"/top": "Clearest favourites of the next 3 days", "/tables": "League tables", "/team": "Form and numbers for one team",
+        info = {"/top": "Clearest favourites of the next 3 days", "/tables": "League tables", "/team": "Form and numbers for one team", "/ask": "Type any two teams and see what the model thinks",
                 "/modelreport": "My model vs Market, and your slips vs what the app expected", "/browser": "A web browser inside the app, beside your model", "/mypicks": "Your own slips: what really wins, and a ticket's real chance", "/how": "How the App and Market lines are made", "/settings": "Sources, odds key, team names, theme"}
         out = "<h1><i>More</i></h1>"
         group, cards = None, ""
@@ -1916,7 +2004,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/mypicks/read":
             status, payload = self.app.handle_read(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))
-        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting"):
+        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track"):
             try:
                 where = self.app.handle_post(path, parse_qs(self._body))
             except Exception as e:

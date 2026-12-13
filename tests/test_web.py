@@ -1218,3 +1218,35 @@ def test_posts_from_the_apps_own_pages_still_work(served):
     assert status == 303 and _setting(app, "gemini_key") == "mine"
     assert post_origin(port, "/setting", b"theme=green", {"Origin": f"http://localhost:{port}"})[0] == 303
     assert post_origin(port, "/basket/clear", b"", same)[0] == 200
+
+
+def test_ask_the_model_answers_for_any_two_teams_without_saving_or_inventing_odds(tmp_path):
+    path = str(tmp_path / "a.db")
+    seed(path)
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    app.start_compute(); wait_ready(app)
+    try:
+        assert "Ask the model" in get(port, "/")[1]                                              # in the menu
+        empty = get(port, "/ask")[1]
+        assert "Home team" in empty and "Away team" in empty
+        c = connect(path)
+        before = [c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("pred_rev", "pred_market")]
+        # two teams from the same league that are not on the fixture list together: no odds, so the app model alone, and it says so
+        page = get(port, "/ask?home=Mid2&away=Strong&date=2025-07-01")[1]
+        assert "App model" in page and "app model alone" in page and "Market (bookmaker" not in page and "Mid2 v Strong" in page
+        assert "Home team over 1.5" in page or "team over 1.5" in page.lower()
+        # with typed odds the market and My model appear
+        withodds = get(port, "/ask?home=Mid2&away=Strong&date=2025-07-01&oh=3.2&od=3.4&oa=2.2&o25=1.9&u25=1.95")[1]
+        assert "Market (bookmaker" in withodds and "My model" in withodds and "your odds" in withodds
+        # a game already on the list uses its own odds
+        listed = get(port, "/ask?home=Strong&away=Weak")[1]
+        assert "this game&#x27;s own odds" in listed or "this game's own odds" in listed
+        # a team with no history is said plainly
+        unknown = get(port, "/ask?home=Nobody+FC&away=Strong")[1]
+        assert "No past matches on record for Nobody FC" in unknown
+        assert get(port, "/ask?home=Strong&away=Strong")[0] == 200
+        after = [c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("pred_rev", "pred_market")]
+        assert before == after                                                                     # a scratchpad: nothing locked or graded
+        c.close()
+    finally:
+        server.shutdown()

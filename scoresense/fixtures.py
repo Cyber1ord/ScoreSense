@@ -216,3 +216,56 @@ def sort_rows(rows: list, by: str = "time") -> list:
 
     have = [r for r in rows if value(r) is not None]
     return sorted(have, key=value, reverse=True) + [r for r in rows if value(r) is None]
+
+
+def _team_league(conn, team):
+    """The league a team mostly plays in (its latest games), or None when it has no history."""
+    r = conn.execute("SELECT league, COUNT(*) n FROM (SELECT league FROM matches WHERE home=? OR away=? ORDER BY date DESC LIMIT 20) GROUP BY league ORDER BY n DESC LIMIT 1", (team, team)).fetchone()
+    return r["league"] if r else None
+
+
+def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
+    """A one-off look at any two teams for the Ask the model page. Nothing is saved, locked or graded and no odds are ever made up.
+    odds = (home, draw, away) decimal prices the person typed (or the game's own prices); over_under = (over 2.5, under 2.5) prices."""
+    lg = league or _team_league(conn, home) or _team_league(conn, away)
+    notes, seen = [], {}
+    for t in (home, away):
+        seen[t] = conn.execute("SELECT COUNT(*) FROM matches WHERE home=? OR away=?", (t, t)).fetchone()[0]
+        if not seen[t]:
+            notes.append(f"No past matches on record for {t}.")
+    row = {"date": day, "time": "", "league": lg or "", "home": home, "away": away, "rest_h": None, "rest_a": None, "signals": None, "cards_mean": None,
+           "breakdown": [], "mode": "none", "notes": notes, "history": seen, "m_h": None, "m_d": None, "m_a": None, "p_h": None, "p_d": None, "p_a": None,
+           "lines": None, "move": None, "ai": None, "rev": None}
+    history = _history(conn, lg, day) if lg else None
+    model = None
+    if history is not None and len(history) and seen[home] and seen[away]:
+        model = DixonColes().fit(history, as_of=pd.Timestamp(day), half_life_days=feedback.half_life(conn), ridge=ridge_for(len(history)))
+        if home not in model.index or away not in model.index:
+            model = None
+    if lg and seen[home] and seen[away] and not model:
+        notes.append("The model has not seen one of these teams in that league yet, so there is no app estimate.")
+    grid = model.score_grid(home, away) if model else None
+    mk = markets(grid) if model else None
+    if mk:
+        row["p_h"], row["p_d"], row["p_a"] = mk["h"], mk["d"], mk["a"]
+    if odds and all(o and o > 1 for o in odds):
+        row["m_h"], row["m_d"], row["m_a"] = shin(*odds)
+    cards = cards_team = corners_team = None
+    if lg and seen[home] and seen[away]:
+        full = pd.read_sql_query("SELECT * FROM matches WHERE league = ? AND date < ?", conn, params=(lg, day), parse_dates=["date"])
+        if len(full):
+            logs, when = signals.Logs(full), pd.Timestamp(day)
+            cards, cards_team = signals.cards_mean(logs, home, away, when), signals.cards_team_means(logs, home, away, when)
+            corners_team = signals.corners_team_means(logs, home, away, when)
+            row["cards_mean"] = cards
+    base_mkt = (row["m_h"], row["m_d"], row["m_a"]) if row["m_h"] is not None else None
+    ou = mymodel.over_chance(*over_under) if over_under and all(over_under) else None
+    if grid is None and base_mkt is None:
+        notes.append("Nothing to go on: no past matches for the pair and no odds typed in.")
+        return row
+    mode = _my_mode(conn)
+    w = MODE_W[mode] if MODE_W[mode] is not None else 1.0 - stack.model_weight(conn)[0]
+    w = w if grid is not None else 1.0
+    row["mode"] = "mine" if (grid is not None and base_mkt is not None) else "market" if base_mkt is not None else "app"
+    row["breakdown"] = mymodel.breakdown(grid, half_share(conn), base_mkt, ou if w > 0 else None, cards, w, cards_team, corners_team)
+    return row
