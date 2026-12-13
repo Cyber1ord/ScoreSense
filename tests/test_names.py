@@ -39,3 +39,20 @@ def test_a_close_but_unsure_name_is_offered_as_a_best_guess_not_saved(tmp_path):
     rv = names.review(c, "2026-12-13")
     assert ("Brighton", "Brighton Hove Albion") in rv["auto"] + rv["guesses"]
     assert c.execute("SELECT COUNT(*) FROM aliases WHERE alias='Wolves'").fetchone()[0] == 0     # never saved without the person choosing
+
+
+def test_a_long_list_of_unknown_names_is_checked_quickly_so_the_settings_page_never_freezes(tmp_path):
+    import time
+    played = [(f"Team{i} Alpha", f"Team{i + 1} Beta") for i in range(1500)]
+    c = _db(tmp_path, played, [(f"Zq{i} Unknownville", f"Yw{i} Nowhere") for i in range(200)])
+    t = time.time()
+    rv = names.review(c, "2026-12-13")
+    assert time.time() - t < 3 and len(rv["nohistory"]) == 400
+    t = time.time(); names.review(c, "2026-12-13"); assert time.time() - t < 0.2        # a second tap reuses the answer
+
+
+def test_opening_and_closing_slides_carry_the_new_name():
+    from pathlib import Path
+    for page in ("splash.html", "goodbye.html"):
+        html = (Path(__file__).resolve().parent.parent / "android/app/src/main/assets" / page).read_text()
+        assert "Proof<b>Pick</b>" in html and "Score<b>Sense</b>" not in html and "1X2" not in html

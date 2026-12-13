@@ -22,28 +22,66 @@ def known_names(conn):
     return sorted({r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")})
 
 
-def _match(name, known):
+class Index:
+    """Known names prepared once, so each unknown name is compared with a handful of look-alikes, never with every team (that froze the phone)."""
+
+    def __init__(self, known):
+        self.by_core = {}
+        for k in known:
+            self.by_core.setdefault(_core(k), []).append(k)
+        self.tok = {}
+        for kc in self.by_core:
+            for t in set(kc.split()):
+                self.tok.setdefault(t, set()).add(kc)
+                self.tok.setdefault("~" + t[:4], set()).add(kc)       # same first letters: catches Wolves / Wolverhampton, Man / Manchester
+
+
+def _match(name, idx):
     """(best known name, score, sure). Sure = the names differ only in accents, FC / City / United and the like, and one known team fits."""
     core = _core(name)
-    by_core = {}
-    for k in known:
-        by_core.setdefault(_core(k), []).append(k)
-    if core and len(by_core.get(core, [])) == 1:
-        return by_core[core][0], 1.0, True
-    cands = [(SequenceMatcher(None, core, kc).ratio(), k) for kc, ks in by_core.items() for k in ks]
-    sub = [k for kc, ks in by_core.items() for k in ks if core and kc and (set(core.split()) <= set(kc.split()) or set(kc.split()) <= set(core.split())) and len(set(core.split()) & set(kc.split())) >= 1]
+    if core and len(idx.by_core.get(core, [])) == 1:
+        return idx.by_core[core][0], 1.0, True
+    toks = set(core.split())
+    near = set()
+    for t in toks:
+        near |= idx.tok.get(t, set()) | idx.tok.get("~" + t[:4], set())
+    if not near:
+        return None, 0.0, False
+    sub = [k for kc in near for k in idx.by_core[kc] if toks and set(kc.split()) and (toks <= set(kc.split()) or set(kc.split()) <= toks)]
     if len(sub) == 1 and len(core.split()[0]) > 3:
         return sub[0], 0.95, False
-    if not cands:
-        return None, 0.0, False
-    score, best = max(cands)
-    return best, score, False
+    sm = SequenceMatcher(None, "", core)
+    best, score = None, 0.0
+    for kc in near:
+        sm.set_seq1(kc)
+        if sm.real_quick_ratio() <= score or sm.quick_ratio() <= score:
+            continue
+        r = sm.ratio()
+        if r > score:
+            best, score = kc, r
+    return (idx.by_core[best][0], score, False) if best else (None, 0.0, False)
+
+
+_CACHE = {}
 
 
 def review(conn, day):
-    """Settle the clear matches (saved as name fixes), and list the rest: with a best guess, or with no history."""
+    """Settle the clear matches (saved as name fixes), and list the rest: with a best guess, or with no history. Repeated taps within a minute reuse the answer."""
+    import time
+    key = (day, conn.execute("SELECT COUNT(*) FROM fixtures").fetchone()[0], conn.execute("SELECT COUNT(*) FROM aliases").fetchone()[0], conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0])
+    hit = _CACHE.get(key)
+    if hit and time.time() - hit[0] < 60:
+        return hit[1]
+    out = _review(conn, day)
+    _CACHE.clear()
+    _CACHE[key] = (time.time(), out)
+    return out
+
+
+def _review(conn, day):
     known = known_names(conn)
     ks = set(known)
+    idx = Index(known)
     have = {r[0] for r in conn.execute("SELECT alias FROM aliases")}
     names = sorted({t for r in conn.execute("SELECT home, away FROM fixtures WHERE date >= ?", (day,)) for t in r if t} - ks - have)
     auto, guesses, nohist, hidden = [], [], [], 0
@@ -51,7 +89,7 @@ def review(conn, day):
         if is_placeholder(n):
             hidden += 1
             continue
-        best, score, sure = _match(n, known)
+        best, score, sure = _match(n, idx)
         if best and sure:
             conn.execute("INSERT OR IGNORE INTO aliases (alias, canonical) VALUES (?,?)", (n, best))
             auto.append((n, best))
