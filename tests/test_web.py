@@ -780,6 +780,9 @@ def test_dashboard_has_today_tomorrow_day_after_and_a_range_the_user_can_set(tmp
         assert f"name='from' value='{d(0)}'" in home or "name='from'" in home
         only_tomorrow = get(port, f"/?from={d(1)}&to={d(1)}")[1]
         assert "Bbb FC" in only_tomorrow and "Aaa FC" not in only_tomorrow and "Ccc FC" not in only_tomorrow
+        assert "class='datebar'" in only_tomorrow and "1 game on" in only_tomorrow                         # the date bar, for one chosen day only
+        assert f"href='/?from={d(0)}&to={d(0)}'" in only_tomorrow and f"href='/?from={d(2)}&to={d(2)}'" in only_tomorrow
+        assert "class='datebar'" not in get(port, f"/?from={d(0)}&to={d(5)}")[1]
         span = get(port, f"/?from={d(0)}&to={d(5)}")[1]
         assert all(x in span for x in ("Aaa FC", "Bbb FC", "Ccc FC", "Eee FC"))
         backwards = get(port, f"/?from={d(2)}&to={d(1)}")[1]

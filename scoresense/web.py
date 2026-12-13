@@ -1620,6 +1620,16 @@ class App:
         elif learned:
             out += ("<div class='mut' style='font-size:13px;margin:6px 0'>Learned from your graded slips: "
                     + " · ".join(f"{escape(k)} {v * 100:+.0f} pts" for k, v in learned) + " (already applied to the chances below)</div>")
+        if picked and picked[0] == picked[1]:      # one chosen day: a date bar, and only that day's games are ever on the page
+            dd = date.fromisoformat(picked[0])
+            nav = lambda off: (dd + timedelta(days=off)).isoformat()
+            link = lambda off, txt: f"<a class='chipb' href='/?from={nav(off)}&to={nav(off)}{minq}'>{txt}</a>"
+            times = [r["rev"]["daily"]["at"] for r, _ in style_items if r.get("rev") and r["rev"].get("daily") and r["rev"]["daily"]["at"][:10] == day]
+            news = sum((r.get("rev") or {}).get("new_today", 0) for r, _ in style_items)
+            note = (f" · analysed today {max(times)[11:16]}" if times else "") + (f" · {news} new since" if news else "")
+            out += (f"<div class='datebar' style='display:flex;justify-content:space-between;align-items:center;margin:8px 0'>{link(-1, '◀ ' + (dd - timedelta(days=1)).strftime('%a %d'))}"
+                    f"<b>{dd.strftime('%a %d %b')}</b>{link(1, (dd + timedelta(days=1)).strftime('%a %d') + ' ▶')}</div>"
+                    f"<div class='mut' style='font-size:13px'>{shown} game{'s' if shown != 1 else ''} on {dd.strftime('%a %d %b')}{note}</div>")
         if shown:
             out += self._style_card(c, style_items, own, fam, inbasket)
             out += counter_card(shown, len({c_ for c_, _ in cards}), (f" · {thin} more upcoming game{'s' if thin != 1 else ''} without enough data are on the Football page" if thin else ""))
