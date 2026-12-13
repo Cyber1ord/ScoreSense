@@ -240,16 +240,16 @@ def _tune_card(conn):
     for r in t["rows"]:
         gain = base["ll"] - r["ll"]
         if r["is_base"]:
-            trs += f"<tr><td style='text-align:left'><b>{escape(tuner.label('now', 0))}</b></td><td>{r['ll']:.4f}</td><td>-</td><td>-</td><td></td></tr>"
+            trs += f"<tr><td style='text-align:left'><b>{escape(tuner.label('now', 0))}</b></td><td>{r['ll']:.4f}</td><td>-</td><td></td></tr>"
             continue
         ok = tuner.worth(gain, r["better"], r["leagues"])
         use = ("<form method='post' action='/tuning/apply'><input type='hidden' name='half_life' value='%g'><button>Use this</button></form>" % r["value"]
                if ok and r["param"] == "half_life_days" else "")
         trs += (f"<tr><td style='text-align:left'>{escape(tuner.label(r['param'], r['value']))}</td><td>{r['ll']:.4f}</td><td class='{'g' if gain > 0 else 'o'}'>{-gain:+.4f}</td>"
-                f"<td>{r['better']} of {r['leagues']}</td><td>{'worth a look' if ok else 'no clear gain'}{use}</td></tr>")
+                f"<td>{'worth a look' if ok else 'no clear gain'}<br><span class='mut'>better in {r['better']} of {r['leagues']}</span>{use}</td></tr>")
     hl = next((r for r in t["rows"] if r["is_base"]), None)
     return (head + f"<p class='mut'>Run {escape(t['run'][:16].replace('T', ' '))}: {base['n']} games replayed in {base['leagues']} leagues. Log loss: lower is better; the change is against today's settings.</p>"
-            "<table class='pt'><tr><th style='text-align:left'>Version</th><th>Log loss</th><th>Change</th><th>Better in</th><th>Verdict</th></tr>" + trs + "</table>"
+            "<div style='overflow-x:auto'><table class='pt' style='font-size:13px'><tr><th style='text-align:left'>Version</th><th>Log loss</th><th>Change</th><th>Verdict</th></tr>" + trs + "</table></div>"
             f"<p class='mut'>'Worth a look' needs a gain of at least {tuner.MIN_GAIN} and a win in most leagues. Smaller gaps are noise at this size. Only the fade speed can be switched here; the other two settings are for you and me to decide together.</p>"
             + tail + btn + "</div>")
 

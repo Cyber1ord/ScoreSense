@@ -92,8 +92,8 @@ def latest(conn):
 
 
 def label(param, value):
-    return {"now": "Today's settings", "half_life_days": f"Old games count half after {value:.0f} days", "ridge": f"Pull towards average x{value:g}",
-            "sot_weight": f"Shots on target worth {value * 100:.0f}% of a goal's credit"}[param]
+    return {"now": "Today's settings", "half_life_days": f"Fade: half after {value:.0f} days", "ridge": f"Pull to average x{value:g}",
+            "sot_weight": f"Shots on target {value * 100:.0f}%"}[param]
 
 
 def state(conn):

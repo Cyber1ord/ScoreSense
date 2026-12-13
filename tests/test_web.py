@@ -1369,7 +1369,7 @@ def test_tuning_card_runs_in_the_background_and_only_switches_a_setting_that_ear
     rows = [("r", "now", 240.0, 1.0000, 300, 0, 3, 1.0000, 1), ("r", "half_life_days", 150.0, 0.9950, 300, 3, 3, 1.0000, 0), ("r", "half_life_days", 400.0, 0.9995, 300, 1, 3, 1.0000, 0)]
     c.executemany("INSERT INTO tune_runs VALUES (?,?,?,?,?,?,?,?,?)", rows); c.commit(); c.close()
     page = get(port, "/modelreport")[1]
-    assert "Old games count half after 150 days" in page and "worth a look" in page and "no clear gain" in page
+    assert "Fade: half after 150 days" in page and "worth a look" in page and "no clear gain" in page
     assert page.count("name='half_life'") == 1                                   # only the version that earned it gets a button
     post_form(port, "/tuning/apply", {"half_life": "400"})                       # 400 did not earn it
     c = connect(app.db_path); assert c.execute("SELECT value FROM settings WHERE key='dc_half_life'").fetchone() is None; c.close()

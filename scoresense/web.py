@@ -237,8 +237,8 @@ nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var
 .hdarow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.hda{border-radius:12px;padding:10px;text-align:center;background:var(--chip)}.hda span{display:block;font-size:12px;opacity:.8}.hda b{font-size:20px}.hda.top{background:#f3f7f4;color:#111}
 .safe{position:absolute;bottom:0}.note{color:var(--mut);font-size:12px;padding:16px 10px}
 .main{flex:1;min-width:0}
-header.topbar{position:sticky;top:0;z-index:40;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
-header.topbar .sbox{flex:1 1 100%;order:-1;position:relative;min-width:0;max-width:100%}.sin input::-webkit-search-cancel-button{display:none}.sin input[type=search]{-webkit-appearance:none}.sin{display:flex;align-items:center;gap:8px;background:var(--chip);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+header.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+div.sbar{position:sticky;top:0;z-index:40;background:var(--panel);padding:8px 14px;border-bottom:1px solid var(--line)}.sbox{position:relative;min-width:0;max-width:100%}.sin input::-webkit-search-cancel-button{display:none}.sin input[type=search]{-webkit-appearance:none}.sin{display:flex;align-items:center;gap:8px;background:var(--chip);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
 .sin input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#eee;font-size:15px}.sin #sx{cursor:pointer;color:var(--mut);padding:0 4px}
 .sres{position:absolute;left:0;right:0;top:100%;margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;max-height:70vh;overflow:auto;box-shadow:0 10px 28px rgba(0,0,0,.5)}
 .sg2{font-size:11px;color:var(--mut);padding:7px 12px 3px;background:var(--panel);letter-spacing:.04em}.sr{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-top:1px solid var(--line);color:#eee;font-size:14px}
@@ -534,7 +534,7 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", t
             f"<nav class='side'><button class='navtog' aria-label='Menu' onclick=\"document.body.classList.toggle('nav-open')\">☰</button><div class='logo'>Score<b>Sense</b></div>{items}"
             f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ProofPick never places bets or holds money.</div></nav>"
             f"<nav class='tabs'>{tabs}</nav>"
-            f"<div class='main'><header class='topbar'>{SEARCH_BOX}<div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
+            f"<div class='main'><div class='sbar'>{SEARCH_BOX}</div><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
             f"<div>{theme_btn}{refresh_btn} {quit_btn}</div></header>"
             f"<div class='page'>{body}<hr style='border-color:#2e2e2e;margin-top:28px'><p class='mut'>{escape(DISCLAIMER)}</p></div></div></div></body></html>")
 
