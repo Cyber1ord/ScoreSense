@@ -635,6 +635,13 @@ class App:
         with self._lock:
             return self._rows, self._rows_day
 
+    def _forget_saved(self):
+        c = self.conn()
+        try:
+            snapshot.drop(c, "football")
+        finally:
+            c.close()
+
     def start_compute(self):
         with self._lock:
             if self._busy:
@@ -648,7 +655,9 @@ class App:
             c = self.conn()
             try:
                 saved = None if force else snapshot.load(c, "football")
-                if saved:                    # a launch shows what was built last time; only Refresh rebuilds
+                if saved and saved[0] != day:
+                    saved = None             # a new day: rebuild once, so the lines take in the news
+                if saved:                    # same day: a launch shows what was built before; only Refresh rebuilds
                     day, rows = saved
                 else:
                     rows = fixture_rows(c, day)
@@ -1701,9 +1710,9 @@ class App:
                         break
         games.sort(key=lambda g: (g["date"], g["time"] or "", g["league"]))
         try:      # the app's lines are refitted only when the stored games change (a big league takes a while on a phone)
-            if self._bb_key is None:     # built once, kept until Refresh drops it
+            if self._bb_key is None:     # built once a day, kept until Refresh drops it
                 saved = snapshot.load(c, "basketball")
-                if saved:
+                if saved and saved[0] == day:
                     self._bb_mine = saved[1]
                 else:
                     self._bb_mine = bball.predict_upcoming(c, day)

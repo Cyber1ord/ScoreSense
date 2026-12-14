@@ -533,7 +533,7 @@ def test_detail_shows_best_price(served):
     c = connect(app.db_path)
     c.execute("INSERT INTO fixture_best VALUES ('2025-06-01','Strong','Weak',1.70,4.5,7.5,'Alpha|Beta|Gamma')")
     c.commit(); c.close()
-    app._rows = None
+    app._rows = None; app._forget_saved()
     app.start_compute(); wait_ready(app)
     body = get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
     assert "Best price found" in body and "at Alpha" in body
@@ -569,7 +569,7 @@ def test_day_tabs_go_beyond_ten_days(served):
     for i in range(1, 16):
         c.execute("INSERT INTO fixtures(date,time,league,home,away) VALUES (?,?,?,?,?)", (f"2025-06-{i + 1:02d}", "15:00", "E0", f"Aaa{i}", f"Bbb{i}"))
     c.commit(); c.close()
-    app._rows = None
+    app._rows = None; app._forget_saved()
     app.start_compute(); wait_ready(app)
     body = get(port, "/fixtures?d=2025-06-01")[1]
     assert "d=2025-06-16" in body            # the 16th day tab exists (was cut at 10)
@@ -1424,7 +1424,7 @@ def test_a_new_launch_shows_the_saved_predictions_and_only_refresh_rebuilds(tmp_
             break
         time.sleep(0.1)
     assert len(calls) == 1
-    b = web.App(db, refresh_fn=a.refresh_fn, today_fn=lambda: "2025-05-20")     # a later launch, even on another day
+    b = web.App(db, refresh_fn=a.refresh_fn, today_fn=lambda: TODAY)     # a later launch the same day
     b.start_compute()
     for _ in range(300):
         if b.state()[0] is not None:
@@ -1437,3 +1437,10 @@ def test_a_new_launch_shows_the_saved_predictions_and_only_refresh_rebuilds(tmp_
             break
         time.sleep(0.1)
     assert len(calls) == 2
+    c2 = web.App(db, refresh_fn=a.refresh_fn, today_fn=lambda: "2025-05-20")     # the first launch of a new day rebuilds
+    c2.start_compute()
+    for _ in range(300):
+        if len(calls) == 3 and c2.state()[0] is not None:
+            break
+        time.sleep(0.1)
+    assert len(calls) == 3
