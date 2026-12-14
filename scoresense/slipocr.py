@@ -164,10 +164,28 @@ def _settle(market, pick, home, away, hg, ag):
     return "" if ok is None else "Won" if ok else "Lost"
 
 
+def _join_vs(lines):
+    """A long fixture ("Alianza Lima vs Universitario de Deportes") is often read as two or three lines: 'A vs' / 'B', 'A' / 'vs B' or 'A' / 'vs' / 'B'. Put it back on one line."""
+    skip = re.compile(r"^\W{0,3}\s*(?:pick|market|outcome|ft score|game id|ticket|total|market tracker)\b", re.I)
+    ok = lambda l: not skip.match(l) and not _PRICE.search(l) and not _AT.search(l)
+    out, i = [], 0
+    while i < len(lines):
+        l = lines[i]
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        if re.fullmatch(r"(?i)vs?\.?", l) and out and ok(out[-1]) and nxt and ok(nxt):
+            out[-1] = f"{out[-1]} vs {nxt}"; i += 2; continue
+        if re.match(r"(?i)^vs?\.?\s+\S", l) and out and ok(out[-1]) and not _VS.match(out[-1]) and ok(l):
+            out[-1] = f"{out[-1]} vs {re.sub(r'(?i)^vs?\.?\s+', '', l)}"; i += 1; continue
+        if re.search(r"(?i)\S\s+vs?\.?$", l) and nxt and ok(nxt) and ok(l):
+            out.append(f"{re.sub(r'(?i)\s+vs?\.?$', '', l)} vs {nxt}"); i += 2; continue
+        out.append(l); i += 1
+    return out
+
+
 def parse_ticket(text):
     """SportyBet's Ticket Details page: each leg is 'Home vs Away', then Pick ... @odds, Market ..., Outcome ...
     Works whether the reader gives 'Pick Home @1.03' on one line or the labels and values in separate blocks, and when it garbles the @ sign."""
-    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    lines = _join_vs([l.strip() for l in (text or "").splitlines() if l.strip()])
     starts = [i for i, l in enumerate(lines) if _VS.match(l) and not l.lower().lstrip("©®@ ").startswith(_NOT_TEAMS)]
     out, bad = [], []
     for n, i in enumerate(starts):
@@ -234,7 +252,11 @@ def parse_ticket(text):
     # a "Market ..." line whose teams the reader garbled: say so instead of silently dropping the leg
     seen = sum(1 for l in lines if re.match(r"^\W{0,3}\s*market\b", l, re.I))
     if seen > len(out) + len(bad):
-        bad.append(f"{seen - len(out) - len(bad)} leg(s): could not read the teams")
+        used = " ".join(out + bad)
+        left = [l for l in lines if _AT.search(l) and re.search(r"\bpick\b", l, re.I)]
+        left = [re.sub(r"(?i)^\W{0,3}\s*pick\s*", "", l) for l in left]
+        left = [l for l in left if l.split("@")[0].strip().lower() not in used.lower()] or left
+        bad.append(f"{seen - len(out) - len(bad)} leg(s): could not read the teams" + (f" (its pick line: {left[0]})" if left else ""))
     return "\n".join(out), bad
 
 

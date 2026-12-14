@@ -103,9 +103,9 @@ def parse_lines(text):
     return legs, bad
 
 
-def add_slip(conn, ticket, placed, text, chance_fn=None):
+def add_slip(conn, ticket, placed, text, chance_fn=None, detail=False):
     """Adds the legs. chance_fn(home, away, market, pick) gives the chance My model had for a leg, kept so the app can learn from the result.
-    Returns (picks added, lines that could not be read)."""
+    Returns (picks added, lines that could not be read); with detail=True also the number of legs found, so repeats can be told apart."""
     legs, bad, given, results, kicks = [], [], [], [], []
     for line in (text or "").splitlines():       # after the price a line may carry the My model chance it was picked from (82%) and/or the result (Won / Lost)
         parts = [p.strip() for p in line.split("|")]
@@ -143,7 +143,7 @@ def add_slip(conn, ticket, placed, text, chance_fn=None):
             conn.execute("UPDATE my_picks SET kick=? WHERE ticket=? AND home=? AND away=? AND market=? AND pick=? AND kick NOT LIKE '% %'",
                          (kick, ticket, home, away, market, pick))
     conn.commit()
-    return added, bad
+    return (added, bad, len(legs)) if detail else (added, bad)
 
 
 def set_result(conn, pick_id, result):

@@ -226,3 +226,18 @@ def test_vitibet_requests_give_up_after_eight_seconds(monkeypatch):
     assert seen["t"] == 8
     loader._http_get("https://example.com/x.csv")
     assert seen["t"] == 30
+
+
+def test_no_write_lock_is_held_while_a_download_runs():
+    """A slow download must never sit inside an open write transaction: saving a setting meanwhile would fail with 'database is locked'."""
+    conn = fresh_conn()
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('pending', '1')")   # a write left open before the download
+    held = []
+
+    def fetch(url):
+        held.append(conn.in_transaction)
+        return fake_fetch(url)
+
+    refresh(conn, leagues=("E0",), seasons=("2526",), fetch=fetch)
+    refresh(conn, leagues=("E0",), seasons=("2526",), fetch=fetch)
+    assert held and not any(held)

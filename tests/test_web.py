@@ -1342,7 +1342,10 @@ def test_several_tickets_are_added_at_once_one_slip_each_and_the_picker_is_style
     c.request("POST", "/mypicks/addmany", body=body.encode(), headers={"Content-Type": "application/x-www-form-urlencoded"})
     r = c.getresponse()
     out = json.loads(r.read())
-    assert r.status == 200 and out["slips"] == 2 and out["added"] == 2 and len(out["bad"]) == 1
+    assert r.status == 200 and out["slips"] == 2 and out["added"] == 2 and len(out["bad"]) == 1 and out["again"] == 0
+    c.request("POST", "/mypicks/addmany", body=body.encode(), headers={"Content-Type": "application/x-www-form-urlencoded"})
+    again = json.loads(c.getresponse().read())
+    assert again["added"] == 0 and again["again"] == 2          # the same tickets a second time: nothing new, and it says why
     db = app_db(served)
     assert {x[0] for x in db.execute("SELECT DISTINCT ticket FROM my_picks")} >= {"AAA111", "BBB222"}
     assert db.execute("SELECT result FROM my_picks WHERE ticket='AAA111'").fetchone()[0] == "Won"

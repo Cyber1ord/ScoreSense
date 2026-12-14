@@ -1459,21 +1459,25 @@ class App:
         c = self.conn()
         try:
             rows_now = self.state()[0] or []
-            total, bad, slips = 0, [], 0
+            total, bad, slips, seen = 0, [], 0, 0
             for i, text in enumerate(picks[:50]):
                 if not text.strip():
                     continue
                 t = (tickets[i] if i < len(tickets) else "").strip() or "my-slip"
-                n, b = mypicks.add_slip(c, t, (placed[i] if i < len(placed) else "").strip(), text,
-                                        chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p))
+                n, b, found = mypicks.add_slip(c, t, (placed[i] if i < len(placed) else "").strip(), text,
+                                               chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p), detail=True)
+                seen += found
                 total += n
                 slips += 1 if n else 0
                 bad += [f"{t}: {x}" for x in b]
             self._page_cache.clear()
         finally:
             c.close()
-        self._set_message(f"Added {total} pick(s) from {slips} slip(s)." + (f" Could not read {len(bad)} line(s): {'; '.join(bad)}" if bad else ""), bool(bad) and not total)
-        return 200, {"added": total, "slips": slips, "bad": bad}
+        again = seen - total
+        self._set_message((f"Added {total} new pick(s) from {slips} slip(s)." if total else "Nothing new to add.")
+                          + (f" {again} leg(s) were already saved from before, so they were skipped." if again > 0 else "")
+                          + (f" Could not read {len(bad)} line(s): {'; '.join(bad)}" if bad else ""), bool(bad) and not total)
+        return 200, {"added": total, "slips": slips, "bad": bad, "again": max(0, again)}
 
     def handle_read(self, form):
         """Reads one screenshot with the user's own Claude or Gemini key. Returns (http status, dict). The key never leaves this machine except to that API."""

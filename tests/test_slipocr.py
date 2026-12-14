@@ -357,3 +357,15 @@ def test_a_lost_or_garbled_market_line_is_worked_out_from_the_rest_of_the_leg():
     assert rows["Liverpool v Leeds United"][1:5] == ["Team over 0.5", "Liverpool O0.5", "1.50", "Lost"]
     assert rows["Al Nassr Club v Al-Shabab FC (SA)"][1] == "Win with 1UP" and rows["Al Nassr Club v Al-Shabab FC (SA)"][4] == "Won"
     assert rows["PSG v Paris FC"][1] == "Win/Draw/Win"
+
+
+def test_ticket_leg_whose_teams_are_split_over_lines_is_still_read():
+    tail = "Pick Home @1.59\nMarket 1X2 - 1UP\nOutcome Away\n"
+    game = "Game ID: 45917 | 13/12 23:00\n"
+    want = "Alianza Lima v Universitario de Deportes | Win with 1UP | Home | 1.59 | Lost | kick 13/12 23:00"
+    for teams in ("Alianza Lima vs\nUniversitario de Deportes\n", "Alianza Lima\nvs Universitario de Deportes\n",
+                  "Alianza Lima\nvs\nUniversitario de Deportes\n"):
+        out, bad = slipocr.parse_ticket(game + teams + tail)
+        assert out == want and not bad
+    out, bad = slipocr.parse_ticket(game + "Alianza Lima Universitario de Deportes\n" + tail)
+    assert out == "" and "Home @1.59" in bad[0]          # unreadable teams: the message now names the leg

@@ -2,6 +2,7 @@
 
 The network is only touched inside refresh(), which the Refresh button calls.
 """
+import threading
 import csv
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -203,7 +204,16 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     """Download from each source, save what it finds, and report what happened per source.
     scope: "football" or "basketball" refreshes only that sport; "all" does both; "full" is "all" and also re-downloads every old season.
     Without a "full" scope, a league that already has older seasons stored downloads only its newest season."""
-    fetch = fetch or _http_get
+    raw_fetch = fetch or _http_get
+
+    owner = threading.get_ident()
+
+    def fetch(*a, **k):   # save what is pending before every download, so no write lock is held while a slow download runs
+        if threading.get_ident() == owner:   # parallel downloads run in helper threads, which must not touch the connection
+            conn.commit()
+        return raw_fetch(*a, **k)
+
+    conn.commit()
     today = date.today()
     explicit_seasons = bool(seasons)
     seasons = seasons or default_seasons(today)
@@ -343,7 +353,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 report.rows_added += n_res
             elif src["kind"] == "ainews":
                 from scoresense import ainews, slipread
-                n, status, errs = ainews.run(conn, slipread._default_post, today.isoformat(), ainews.keys_from(conn))
+                n, status, errs = ainews.run(conn, lambda *a, **k: (conn.commit(), slipread._default_post(*a, **k))[1], today.isoformat(), ainews.keys_from(conn))
             elif src["kind"] == "sofascore":
                 from scoresense import extlines
                 n, status, errs = extlines.run_sofascore(conn, fetch, today.isoformat())
