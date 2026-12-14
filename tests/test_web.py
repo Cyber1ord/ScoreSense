@@ -1392,8 +1392,8 @@ def test_football_cards_show_each_models_edge_against_the_market():
     assert [e["model"] for e in es] == ["Vitibet", "My model"] and es[0]["outcome"] == "h" and abs(es[0]["gap"] - 0.25) < 1e-9
     assert es[0]["miss"] and abs(es[0]["fair"] - 1 / 0.55) < 1e-9 and agree.edges({"markets": r["markets"]}) == []
     from scoresense import web
-    html = web.edge_html(r, {"My model": "APP"})
-    assert "EDGE" in html and "Vitibet Home +25" in html and "APP Home +6" in html
+    html = web.edge_html(dict(r, home="Benfica", away="Braga"))
+    assert "VS MARKET" in html and "Vitibet: Benfica 55% v market 30% (+25)" in html and "App: Benfica 36% v market 30% (+6)" in html and "not a pick" in html
     assert web.ag_attrs(dict(agree.football(dict(r, m_h=0.3)), split=False)).count('data-ms="1"') == 1
 
 

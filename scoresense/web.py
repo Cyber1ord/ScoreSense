@@ -288,7 +288,7 @@ table.sp{border-collapse:collapse}.sp th,.sp td{padding:4px 12px;text-align:cent
 .mc{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;color:inherit}
 .mc.sel{outline:2px solid var(--acc)}.mh{display:flex;justify-content:space-between;align-items:center;gap:8px}.mh b{font-size:15px}
 .mh .t{color:var(--mut);font-weight:500;margin-right:8px}.ln{display:flex;align-items:center;gap:6px;margin-top:6px}
-.ln .lb{width:62px;flex:none;font-size:10px;letter-spacing:.06em;color:var(--mut);font-weight:700}
+.ln .lb{width:62px;white-space:nowrap;flex:none;font-size:10px;letter-spacing:.06em;color:var(--mut);font-weight:700}
 .ln .c{flex:1;text-align:center;padding:6px 0;border-radius:6px;background:var(--chip);font-size:12px;color:#ddd}
 .ln .c.top{background:var(--acc);color:var(--on);font-weight:700}.ln .p{width:56px;text-align:right;font-size:11px;font-weight:600}
 .pill{font-size:10px;font-weight:700;letter-spacing:.05em;padding:3px 8px;border-radius:99px;white-space:nowrap}
@@ -421,13 +421,15 @@ def _line(label, ch, note):
 
 
 def edge_html(r, names=None):
-    """'Edge vs market': each model's biggest gap above the bookmaker's chance, with fair odds. A long shot the market may undervalue is marked."""
-    es = agree.edges(r, names)
+    """'Vs market': each model's biggest gap above the bookmaker's chance, by team name, with both chances. A gap, not a pick; only a long shot the market may undervalue (★) is highlighted."""
+    es = agree.edges(r, {"My model": "App", **(names or {})})
     if not es:
         return ""
-    cells = "".join(f"<span class='c{' top' if e['miss'] or e['gap'] >= 0.05 else ''}' title='{escape(e['model'])} gives {PICK_SHORT[e['outcome']]} {e['p'] * 100:.0f}% against the market at {e['market'] * 100:.0f}%. Fair odds {e['fair']:.2f}'>"
-                    f"{escape(e['model'])} {PICK_SHORT[e['outcome']]} {e['gap'] * 100:+.0f}{' ★' if e['miss'] else ''}</span>" for e in es)
-    return f"<div class='ln'><span class='lb'>EDGE</span>{cells}</div>"
+    who = {"h": r.get("home", "Home"), "a": r.get("away", "Away"), "d": "Draw"}
+    cells = "".join(f"<span class='c{' top' if e['miss'] else ''}' title='{escape(e['model'])} gives {escape(who[e['outcome']])} {e['p'] * 100:.0f}% against the market at {e['market'] * 100:.0f}%. Fair odds {e['fair']:.2f}'>"
+                    f"{escape(e['model'])}: {escape(who[e['outcome']])} {e['p'] * 100:.0f}% v market {e['market'] * 100:.0f}% ({e['gap'] * 100:+.0f}){' ★' if e['miss'] else ''}</span>" for e in es)
+    return (f"<div class='ln' style='flex-wrap:wrap'><span class='lb'>VS MARKET</span>{cells}</div>"
+            "<div class='mut' style='font-size:11px;margin:2px 0 0 68px'>A gap to the bookmaker's price, not a pick.</div>")
 
 
 def draw_html(r):
@@ -436,7 +438,7 @@ def draw_html(r):
     if not d:
         return ""
     mk = f" · market {d['market'] * 100:.0f}%" if d["market"] is not None else ""
-    return (f"<div class='ln'><span class='lb'>DRAW</span><span class='c top'>Draw {d['p'] * 100:.0f}%{mk} · fair {d['fair']:.2f}</span></div>"
+    return (f"<div class='ln'><span class='lb'>DRAW</span><span class='c'>App: Draw {d['p'] * 100:.0f}%{mk} · fair {d['fair']:.2f}</span></div>"
             f"<div class='mut' style='font-size:11.5px;margin:2px 0 4px 52px'>Draw watch: {escape(', '.join(d['reasons']))}</div>")
 
 
@@ -465,7 +467,7 @@ def match_row(r, href="#", selected=False, favs=None):
             + _line("APP", mk, "no model for this competition")
             + (_line("ELO", r["elo"], "") if r.get("elo") else "")
             + (_line("VITIBET", r["viti"], "") if r.get("viti") else "")
-            + edge_html(r, {"My model": "APP"}) + draw_html(r) + goals + "</a>")
+            + edge_html(r) + draw_html(r) + goals + "</a>")
 
 
 def profile_html(p):
