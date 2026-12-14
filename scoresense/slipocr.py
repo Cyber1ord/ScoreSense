@@ -175,9 +175,11 @@ def _join_vs(lines):
         if re.fullmatch(r"(?i)vs?\.?", l) and out and ok(out[-1]) and nxt and ok(nxt):
             out[-1] = f"{out[-1]} vs {nxt}"; i += 2; continue
         if re.match(r"(?i)^vs?\.?\s+\S", l) and out and ok(out[-1]) and not _VS.match(out[-1]) and ok(l):
-            out[-1] = f"{out[-1]} vs {re.sub(r'(?i)^vs?\.?\s+', '', l)}"; i += 1; continue
+            rest = re.sub(r"(?i)^vs?\.?\s+", "", l)
+            out[-1] = f"{out[-1]} vs {rest}"; i += 1; continue
         if re.search(r"(?i)\S\s+vs?\.?$", l) and nxt and ok(nxt) and ok(l):
-            out.append(f"{re.sub(r'(?i)\s+vs?\.?$', '', l)} vs {nxt}"); i += 2; continue
+            head = re.sub(r"(?i)\s+vs?\.?$", "", l)
+            out.append(f"{head} vs {nxt}"); i += 2; continue
         out.append(l); i += 1
     return out
 
