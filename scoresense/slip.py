@@ -1,6 +1,5 @@
 """Builds an accumulator ("slip") from chances and the bookmaker's real odds."""
 LABEL = {"h": "1", "d": "X", "a": "2"}
-MIN_CHANCE = {"safe": 0.0, "balanced": 0.45, "adventurous": 0.30}   # lowest chance allowed per pick
 FLOOR = 0.85   # no pick below this chance is ever put on a slip, whatever the risk setting
 SOURCES = {"app": "App model", "market": "Market (bookmaker odds)", "agree": "Only where Market and App agree"}
 

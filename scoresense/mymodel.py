@@ -90,10 +90,6 @@ def options(grid, share, market=None, over25=None, w_market=None):
     return out
 
 
-def shortlist(opts, bar=DEFAULT_BAR):
-    return sorted((o for o in opts if o["p"] >= bar), key=lambda o: -o["p"])
-
-
 def _pois(mean, k):
     return math.exp(-mean) * mean ** k / math.factorial(k)
 

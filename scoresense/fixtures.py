@@ -7,7 +7,7 @@ from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
 from scoresense import ainews, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
 from scoresense.model import DixonColes, explain, markets
-from scoresense.outlook import half_share, ranked
+from scoresense.outlook import half_share
 
 MODEL_VERSION = "dc-v2"   # v2: tuned fade speed, shots-on-target signal, exact-gradient fit
 
@@ -96,7 +96,6 @@ def fixture_rows(conn, today: str) -> list:
             if eh in rat and ea in rat:
                 ph, pdr, pa = elomod.outcome_probs(rat[eh], rat[ea])
                 row["elo"] = {"h": ph, "d": pdr, "a": pa}
-        row["outlook"] = ranked(grid, share) if model else None
         row["explain"] = explain(model, f["home"], f["away"]) if model else None
         if row["explain"]:
             row["explain"]["xg_h"] *= kh
@@ -204,23 +203,6 @@ def _save_prediction_once(conn, row: dict) -> None:
         conn.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)",
                      (datetime.now().isoformat(timespec="seconds"), row["date"], row["league"], row["home"],
                       row["away"], row["p_h"], row["p_d"], row["p_a"], MODEL_VERSION))
-
-
-def sort_rows(rows: list, by: str = "time") -> list:
-    """by: 'time', 'top' (top pick chance), 'gap' (top pick vs market), or a market key like 'h', 'over25', 'btts'.
-    Biggest first. Rows with no value (no model, no odds) go last."""
-    if by == "time":
-        return sorted(rows, key=lambda r: (r["date"], r["time"], r["league"]))
-
-    def value(r):
-        if r["markets"] is None:
-            return None
-        if by == "top":
-            return max(r["markets"][k] for k in "hda")
-        return r["gap_top"] if by == "gap" else r["markets"][by]
-
-    have = [r for r in rows if value(r) is not None]
-    return sorted(have, key=value, reverse=True) + [r for r in rows if value(r) is None]
 
 
 def _team_league(conn, team):

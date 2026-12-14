@@ -3,16 +3,13 @@ what it learned from your slips). Nobody sets this by hand and it does not follo
 error on finished games, starting from the weight the earlier offline test found best and moving toward the app's own saved record as that record grows.
 In the 2,858-game offline test the best mix was about 15% own model, 85% market (a 10% mix scored 1.0231 against 1.0234 for the market alone)."""
 import math
+from scoresense.feedback import _ll
 
 from scoresense import feedback
 
 PRIOR_MODEL_WEIGHT = 0.15      # share given to the app's own model before it has a record of its own
 PRIOR_GAMES = 300              # the offline test counts as this many games when mixing it with the live record
 GRID = [i / 20 for i in range(21)]
-
-
-def _ll(p, res):
-    return -math.log(max(p[res], 1e-9))
 
 
 def fit(items):

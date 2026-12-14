@@ -37,25 +37,16 @@ def test_graded_predictions_and_weekly_log(tmp_path):
     ev = feedback.evaluate(c)
     assert ev["n"] == 2 and ev["n_market"] == 1 and ev["app_hit"] == 0.5 and ev["by_risk"]["Low"] == (1, 1)
     assert [t["res"] for t in feedback.graded_predictions(c)] == [2, 0]
-    note = feedback.self_check(c, "2026-12-10", tune_every_days=10 ** 6)
+    note = feedback.self_check(c, "2026-12-10")
     assert note and len(feedback.history(c)) == 1
     assert feedback.self_check(c, "2026-12-12") is None             # weekly: not again so soon
 
 
-def test_retune_keeps_default_without_clear_evidence(tmp_path):
+def test_self_check_never_changes_the_fade_speed(tmp_path):
     c = _db(tmp_path)
-    rng = np.random.default_rng(5)
-    teams = [f"T{i}" for i in range(8)]
-    d0 = pd.Timestamp("2025-06-01")
-    for day in range(500):
-        for i in range(0, 8, 2):
-            h, a = teams[(i + day) % 8], teams[(i + 1 + 3 * day) % 8]
-            if h != a:
-                c.execute("INSERT OR IGNORE INTO matches(date,league,season,home,away,hg,ag) VALUES (?,?,?,?,?,?,?)",
-                          ((d0 + pd.Timedelta(days=day)).strftime("%Y-%m-%d"), "E0", "s", h, a, int(rng.poisson(1.4)), int(rng.poisson(1.1))))
-    c.commit()
-    hl, note = feedback.tune_half_life(c, "2026-10-01")
-    assert hl == feedback.half_life(c) and ("kept" in note or "changed" in note)
+    before = feedback.half_life(c)
+    feedback.self_check(c, "2026-12-10")
+    assert feedback.half_life(c) == before and not hasattr(feedback, "tune_half_life")
     c.execute("INSERT OR REPLACE INTO settings VALUES ('dc_half_life','333')")
     assert feedback.half_life(c) == 333.0
 

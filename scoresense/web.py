@@ -13,7 +13,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, outlook, slipocr, slipread, track, vitibet
+from scoresense import extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -191,17 +191,12 @@ PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
 PICK_SHORT = {"h": "Home", "d": "Draw", "a": "Away"}
 SOURCE_NAME = SOURCES
 # Full menu (desktop side bar and the More page), grouped.
-NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/top", "Top picks", None), ("/tables", "Tables", None), ("/team", "Team profile", None), ("/ask", "Ask the model", None),
+NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None), ("/team", "Team profile", None), ("/ask", "Ask the model", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
-       ("/report", "Report", "App"), ("/modelreport", "Model report", None), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
-ICONS = {"/": "🎯", "/fixtures": "⚽", "/top": "⭐", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅",
-         "/report": "📈", "/modelreport": "🧪", "/browser": "🌐", "/mypicks": "📌", "/how": "❓", "/settings": "⚙"}
-# Phone bottom bar (hidden now: the portrait side menu replaced it, the markup stays so it can come back): five big targets. Everything else is under More (linked from My model and Settings).
-TABS = [("/", "🎯", "My model", ("/", "/mymodel")), ("/fixtures", "⚽", "Football", ("/fixtures", "/top", "/tables", "/team")),
-        ("/basketball", "🏀", "Basketball", ("/basketball",)), ("/browser", "🌐", "Browser", ("/browser",)),
-        ("/settings", "⚙", "Settings", ("/settings", "/more", "/how", "/live", "/results", "/report", "/modelreport", "/mypicks", "/slip"))]
-
+       ("/modelreport", "Model report", "App"), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
+ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅",
+         "/modelreport": "🧪", "/browser": "🌐", "/mypicks": "📌", "/how": "❓", "/settings": "⚙"}
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
 body.green{--bg:#0e1a13;--panel:#12221a;--card:#16261c;--chip:#20352a;--line:#254032;--acc:#1fd36e;--on:#07140c;--mut:#9db3a5;--accbg:#12382a;--accbd:#1c6b44;--ok:#5eead4;--okbg:#12383a;--no:#fb923c;--nobg:#3a2a18}
@@ -281,6 +276,10 @@ details summary{cursor:pointer;color:var(--acc);font-size:13px;margin-top:6px}
 .pc b{color:#eee}.pc.top{background:var(--acc);color:var(--on)}.pc.top b{color:var(--on)}.pc.g{background:var(--chip);border:1px solid var(--line)}
 .pk{font-size:12px;color:var(--acc);font-weight:700;margin-left:4px;white-space:nowrap}
 .ticket{border:1px dashed var(--accbd);background:var(--accbg)}
+.drop{border:1.5px dashed var(--accbd);border-radius:12px;padding:18px 12px;text-align:center}
+.pickbtn{display:inline-block;background:#2e9e5f;color:#fff;border-radius:10px;padding:12px 22px;font-size:15px;font-weight:500;min-height:20px;cursor:pointer}
+.tk{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.tk.warn{border-color:#b8860b}
 .pick{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .big{font-size:30px;font-weight:800;color:var(--acc);font-family:ui-monospace,Menlo,monospace}
 .chip{display:inline-block;width:22px;height:22px;border-radius:5px;text-align:center;line-height:22px;font-weight:700;font-size:11px;margin-right:3px;color:var(--on)}
@@ -300,7 +299,6 @@ table.sp{border-collapse:collapse}.sp th,.sp td{padding:4px 12px;text-align:cent
 table.pt{width:100%;border-collapse:collapse}.pt th{font-size:11px;letter-spacing:.06em;color:var(--mut);padding:6px}.pt td{padding:10px 6px;text-align:center;border-top:1px solid var(--line)}
 .pt td:first-child{text-align:left;color:var(--mut);font-size:13px}.pt td.top{color:var(--acc);font-weight:800}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.btns form{flex:1 1 180px}.btns button{width:100%;padding:13px 8px;font-weight:700;cursor:pointer}
-nav.tabs{display:none}
 .navtog,.scrim,.ic{display:none}
 @media(max-width:820px){.app{display:block;padding-left:56px}
 nav.side{display:block;position:fixed;left:0;top:0;bottom:0;width:56px;height:100vh;z-index:60;padding:8px 6px;overflow-x:hidden;overflow-y:auto;transition:width .18s ease}
@@ -320,11 +318,6 @@ body.nav-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,
 
 def pct(x):
     return "–" if x is None else f"{x * 100:.0f}%"
-
-
-def tag(pos, rest):
-    bits = ([f"#{pos}"] if pos else []) + ([f"{rest}d rest"] if rest is not None else [])
-    return escape(" · ".join(bits))
 
 
 def chips(form):
@@ -434,8 +427,8 @@ def sel_key(r):
 def match_row(r, href="#", selected=False, favs=None):
     """One match card: the bookmakers' chances (MARKET) and the app's own (APP), whether they agree, and the goals line."""
     mk = r["markets"]
-    ag = agree_state(r)
-    tagh = "" if ag is None else ("<span class='pill ok'>ALL AGREE</span>" if ag else "<span class='pill no'>APP DIFFERS</span>")
+    st = agree.football(r)["status"]
+    tagh = "" if not st else ("<span class='pill ok'>ALL AGREE</span>" if st == "agree" else "<span class='pill no'>APP DIFFERS</span>")
     rk = (r.get("risk") or {}).get("level")
     if rk:
         tagh += f"<span class='pill {'ok' if rk == 'Low' else 'no'}' title='{escape('; '.join(r['risk']['reasons']) or 'no warning signs')}'>RISK {rk.upper()}</span>"
@@ -487,7 +480,7 @@ def refresh_scope(here):
         return "football", "Refresh My model ⟳"
     if path.startswith("/basketball"):
         return "basketball", "Refresh basketball ⟳"
-    if path in ("/fixtures", "/top", "/tables", "/team", "/ask", "/slip", "/live"):
+    if path in ("/fixtures", "/tables", "/team", "/ask", "/slip"):
         return "football", "Refresh football ⟳"
     return "all", "Refresh data ⟳"
 
@@ -507,14 +500,12 @@ SEARCH_BOX = ("<div class='sbox'><div class='sin'><span aria-hidden='true'>🔍<
               "document.addEventListener('click',function(e){if(!e.target.closest('.sbox'))hide();});})();</script>")
 
 
-def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", theme="yellow", here="/"):
-    meta = f'<meta http-equiv="refresh" content="{refresh_seconds}">' if refresh_seconds else ""
+def shell(title, active, body, show_quit=True, today="", theme="yellow", here="/"):
     items = ""
     for path, name, group in NAV:
         if group:
             items += f"<div class='grp'>{group}</div>"
         items += f"<a class='item{' on' if path == active else ''}' href='{path}' title='{name}'><span class='ic'>{ICONS.get(path, '•')}</span><span class='lb'>{name}</span></a>"
-    tabs = "".join(f"<a class='tab{' on' if active in group else ''}' href='{path}'><span>{icon}</span>{name}</a>" for path, icon, name, group in TABS)
     try:
         d = date.fromisoformat(today).strftime("%A %d %B")
     except ValueError:
@@ -529,11 +520,10 @@ def shell(title, active, body, show_quit=True, refresh_seconds=None, today="", t
     refresh_btn = (f"<form method='post' action='/refresh' style='display:inline'><input type='hidden' name='scope' value='{scope}'>"
                    f"<input type='hidden' name='next' value=\"{escape(here)}\"><button class='go'>{label}</button></form>")
     return (f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f"{meta}<title>ProofPick</title><style>{CSS}</style></head><body class='{'green' if theme == 'green' else 'yellow'}'><div class='app'>"
+            f"<title>ProofPick</title><style>{CSS}</style></head><body class='{'green' if theme == 'green' else 'yellow'}'><div class='app'>"
             f"<div class='scrim' onclick=\"document.body.classList.remove('nav-open')\"></div>"
-            f"<nav class='side'><button class='navtog' aria-label='Menu' onclick=\"document.body.classList.toggle('nav-open')\">☰</button><div class='logo'>Score<b>Sense</b></div>{items}"
+            f"<nav class='side'><button class='navtog' aria-label='Menu' onclick=\"document.body.classList.toggle('nav-open')\">☰</button><div class='logo'>Proof<b>Pick</b></div>{items}"
             f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ProofPick never places bets or holds money.</div></nav>"
-            f"<nav class='tabs'>{tabs}</nav>"
             f"<div class='main'><div class='sbar'>{SEARCH_BOX}</div><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
             f"<div>{theme_btn}{refresh_btn} {quit_btn}</div></header>"
             f"<div class='page'>{body}<hr style='border-color:#2e2e2e;margin-top:28px'><p class='mut'>{escape(DISCLAIMER)}</p></div></div></div></body></html>")
@@ -554,14 +544,42 @@ function readOne(img){var usePhone=window.AndroidOCR&&(READER==='auto'||READER==
 if(!usePhone&&READER==='phone')throw new Error('The phone reader is only in the Android app. Pick Gemini or Claude in Settings.');
 if(!usePhone)return viaKey(img);
 return phone(crop(img,0,img.height)).then(function(t){var ps=t.split('\u0001');raw.textContent=ps.join('\n---- read row by row ----\n');
-return Promise.all(ps.map(function(x){return post('/mypicks/parse','text='+encodeURIComponent(x));})).then(function(js){var best=js[0],sc=function(j){var n=(j.lines||'').split('\n').filter(Boolean);return n.length*10+n.filter(function(l){return/\| (Won|Lost)/.test(l);}).length;};js.forEach(function(j){if(sc(j)>sc(best))best=j;});return best;});}).then(function(j){return(!j.lines&&READER==='auto'&&HASKEY)?viaKey(img):j;});}
-f.onchange=async function(){var ta=document.querySelector('textarea[name=picks]'),note='';box.style.display='none';
+return Promise.all(ps.map(function(x){return post('/mypicks/parse','text='+encodeURIComponent(x));})).then(function(js){var best=js[0],sc=function(j){var n=(j.lines||'').split('\n').filter(Boolean);return n.length*10+n.filter(function(l){return/\| (Won|Lost)/.test(l);}).length;};js.forEach(function(j){if(sc(j)>sc(best))best=j;});js.forEach(function(j){if(!best.ticket&&j.ticket)best.ticket=j.ticket;if(!best.placed&&j.placed)best.placed=j.placed;});return best;});}).then(function(j){return(!j.lines&&READER==='auto'&&HASKEY)?viaKey(img):j;});}
+var list=document.getElementById('shotlist');
+function el(t,css,txt){var e=document.createElement(t);if(css)e.style.cssText=css;if(txt!=null)e.textContent=txt;return e;}
+function join(g,lines){lines.forEach(function(l){if(g.lines.indexOf(l)<0)g.lines.push(l);});}
+function count(g,w){return g.lines.filter(function(l){return new RegExp('\\| '+w+'(\\s*\\||$)').test(l);}).length;}
+function render(groups){list.textContent='';if(!groups.length){list.style.display='none';return;}list.style.display='block';
+var card=el('div','');card.className='card';card.style.marginTop='14px';card.appendChild(el('h3','',groups.length+(groups.length==1?' ticket found':' tickets found')));
+groups.forEach(function(g,i){var box=el('div','');box.className='tk'+((!g.ticket||g.bad.length)?' warn':'');
+var top=el('div','display:flex;justify-content:space-between;align-items:center;gap:8px');
+var t=el('div','');t.appendChild(el('b','','Ticket '+(i+1)));t.appendChild(el('span','','  '+(g.ticket?'ID '+g.ticket:'ID not found')+(g.placed?' · '+g.placed:'')));t.lastChild.className='mut';
+var x=el('button','padding:4px 10px','✕');x.type='button';x.setAttribute('aria-label','Remove');x.onclick=function(){groups.splice(i,1);render(groups);};top.appendChild(t);top.appendChild(x);box.appendChild(top);
+var w=count(g,'Won'),l=count(g,'Lost'),info=el('div','font-size:13px;margin-top:4px',g.lines.length+' legs'+(w?' · '+w+' won':'')+(l?' · '+l+' lost':'')+(g.bad.length?' · '+g.bad.length+' need checking':''));box.appendChild(info);
+box.appendChild(el('div','font-size:12px;margin-top:2px','from '+(g.pics.length>1?'pictures ':'picture ')+g.pics.join(' and ')));box.lastChild.className='mut';
+var d=document.createElement('details');d.appendChild(el('summary','cursor:pointer;margin-top:6px','Edit'));d.lastChild.className='mut';
+var tid=el('input','');tid.size=10;tid.value=g.ticket;tid.placeholder='Ticket number';tid.className='tkid';var dt=el('input','');dt.size=6;dt.value=g.placed;dt.placeholder='dd/mm';dt.className='tkdt';
+var ta=el('textarea','width:100%;margin-top:6px');ta.rows=Math.min(10,g.lines.length+1);ta.value=g.lines.join('\n');ta.className='tkpk';
+tid.oninput=function(){g.ticket=tid.value.trim();};dt.oninput=function(){g.placed=dt.value.trim();};ta.oninput=function(){g.lines=ta.value.split('\n').filter(Boolean);};
+var r=el('div','display:flex;gap:8px;margin-top:6px');r.appendChild(tid);r.appendChild(dt);d.appendChild(r);d.appendChild(ta);
+if(g.bad.length){d.appendChild(el('div','font-size:12px;margin-top:6px','Could not use: '+g.bad.join('; ')));d.lastChild.className='mut';}
+if(i>0){var jn=el('button','margin-top:6px','Join with ticket above');jn.type='button';jn.onclick=function(){var p=groups[i-1];join(p,g.lines);p.pics=p.pics.concat(g.pics);p.bad=p.bad.concat(g.bad);groups.splice(i,1);render(groups);};d.appendChild(jn);}
+box.appendChild(d);card.appendChild(box);});
+var row=el('div','display:flex;gap:8px;flex-wrap:wrap;margin-top:12px');
+var go=el('button','','Add all '+groups.length+(groups.length==1?' slip':' slips'));go.type='button';go.className='go';
+go.onclick=function(){var b=[];groups.forEach(function(g){b.push('ticket='+encodeURIComponent(g.ticket||''));b.push('placed='+encodeURIComponent(g.placed||''));b.push('picks='+encodeURIComponent(g.lines.join('\n')));});
+go.disabled=true;go.textContent='Adding...';post('/mypicks/addmany',b.join('&')).then(function(){location.href='/mypicks';}).catch(function(e){go.disabled=false;go.textContent='Add all';m.textContent=e.message||'Could not add the slips.';});};
+var cl=el('button','','Clear');cl.type='button';cl.onclick=function(){groups.length=0;render(groups);m.textContent='';};row.appendChild(go);row.appendChild(cl);card.appendChild(row);list.appendChild(card);}
+f.onchange=async function(){var groups=[],note='',prev=null;box.style.display='none';list.style.display='none';
 for(var n=0;n<f.files.length;n++){m.textContent='Reading '+(n+1)+' of '+f.files.length+'...';
-try{var img=await loadImg(f.files[n]);var j=await readOne(img);if(j.lines)ta.value=(ta.value?ta.value+'\n':'')+j.lines;
-if(!j.lines){note+=' Nothing readable in picture '+(n+1)+'; type its legs instead.';if(raw.textContent)box.style.display='block';}
-if(j.bad&&j.bad.length)note+=' Could not use: '+j.bad.join('; ')+'.';}
+try{var img=await loadImg(f.files[n]);var j=await readOne(img);var ls=(j.lines||'').split('\n').filter(Boolean);
+if(!ls.length){note+=' Nothing readable in picture '+(n+1)+'; type its legs instead.';if(raw.textContent)box.style.display='block';continue;}
+var g=null;if(j.ticket){groups.forEach(function(x){if(x.ticket===j.ticket)g=x;});}else if(prev&&!prev.ticket){g=prev;}
+else if(prev){var same=ls.filter(function(l){return prev.lines.indexOf(l)>=0;}).length;if(same)g=prev;}
+if(!g){g={ticket:j.ticket||'',placed:j.placed||'',lines:[],bad:[],pics:[]};groups.push(g);}
+if(!g.ticket&&j.ticket)g.ticket=j.ticket;if(!g.placed&&j.placed)g.placed=j.placed;join(g,ls);g.pics.push(n+1);(j.bad||[]).forEach(function(b){g.bad.push(b);});prev=g;}
 catch(e){m.textContent=e.message||'Could not read that picture.';return;}}
-m.textContent='Done. Check the lines, then press Add slip.'+note;};})();</script>"""
+render(groups);m.textContent='Read '+f.files.length+(f.files.length==1?' picture.':' pictures.')+' Check the list, then press Add.'+note;};})();</script>"""
 
 
 class App:
@@ -613,7 +631,7 @@ class App:
         except Exception as e:  # show the problem on screen instead of dying silently
             rows = []
             self._set_message(f"Could not calculate predictions: {e}", True)
-        threading.Thread(target=self._measure_outlook, args=(day,), daemon=True).start()
+        threading.Thread(target=self._self_check, args=(day,), daemon=True).start()
         with self._lock:
             self._rows, self._rows_day, self._busy = rows, day, False
 
@@ -631,12 +649,11 @@ class App:
         with self._lock:
             self._message = (self._message or []) + [(text, error)]
 
-    def _measure_outlook(self, day):
-        """Check in the background how often past picks of each size came true (kept two weeks)."""
+    def _self_check(self, day):
+        """Run the weekly self-check in the background."""
         try:
             c = self.conn()
             try:
-                outlook.refresh_measure(c, day)
                 feedback.self_check(c, day)
             finally:
                 c.close()
@@ -699,13 +716,13 @@ class App:
     # ---------- pages ----------
     def page(self, path, query):
         """Returns html for a known path, or None."""
-        known = {"/": "Matches", "/fixtures": "Matches", "/top": "Top picks", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
-                 "/live": "Live matches", "/more": "More", "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/report": "Report", "/modelreport": "Model report", "/mypicks": "My picks"}
+        known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
+                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
         rows, day = self.state()
-        needs_rows = path in ("/", "/fixtures", "/top", "/slip", "/mymodel")
+        needs_rows = path in ("/", "/fixtures", "/slip", "/mymodel")
         if rows is not None and day != self.today_fn():
             self.start_compute()  # the date moved on: rebuild
         if rows is None and needs_rows:
@@ -714,7 +731,7 @@ class App:
                     "You can use the menu below meanwhile.</div>"
                     "<script>(function(){function t(){fetch('/ready').then(function(r){return r.text();}).then(function(x){if(x==='yes'){location.reload();}else{setTimeout(t,2500);}})"
                     ".catch(function(){setTimeout(t,4000);});}setTimeout(t,2500);})();</script>")
-            return shell(known[path], path, body, self.show_quit, None, self.today_fn(), self._theme(), here)
+            return shell(known[path], path, body, self.show_quit, self.today_fn(), self._theme(), here)
         c = self.conn()
         try:
             cacheable = path in ("/", "/mymodel", "/basketball") and not self._message
@@ -732,10 +749,7 @@ class App:
             c.close()
         if path == "/fixtures":
             body = (body.replace("</h1>", "</h1>" + FILTER_BAR, 1) if "</h1>" in body else FILTER_BAR + body) + FILTER_JS
-        if path in ("/results", "/settings"):
-            body = ("<a class='card' style='display:block;margin:10px 0;border-color:var(--acc)' href='/modelreport'><b>📈 Model report</b>"
-                    "<div class='mut'>My model vs Market, and your slips vs what the app expected</div></a>") + body
-        html = shell(known[path], path, msgs + body, self.show_quit, None, day or self.today_fn(), theme, here)
+        html = shell(known[path], path, msgs + body, self.show_quit, day or self.today_fn(), theme, here)
         if key is not None and not msgs:
             if len(self._page_cache) > 12:
                 self._page_cache.clear()
@@ -750,14 +764,13 @@ class App:
         pick_day = q.get("d", [""])[0]
         pick_day = pick_day if pick_day in dates else (dates[0] if dates else "")
         league = q.get("league", ["all"])[0]
-        agree_only = q.get("agree", [""])[0] == "1"
         sel = q.get("sel", [""])[0]
         tab = q.get("tab", ["pred"])[0]
-        tab = tab if tab in ("pred", "outlook", "stats", "slip") else "pred"
+        tab = tab if tab in ("pred", "stats", "slip") else "pred"
         pp, pdays = q.get("p", [""])[0], q.get("days", [""])[0].strip()
         pdays = pdays if pdays.isdigit() else ""
         range_mode = bool(pp or pdays)
-        base = lambda **kw: home + "?" + urlencode({k: v for k, v in {"d": pick_day, "league": league, "agree": "1" if agree_only else "",
+        base = lambda **kw: home + "?" + urlencode({k: v for k, v in {"d": pick_day, "league": league,
                                                                       "p": pp, "days": pdays, **kw}.items() if v})
         tabs = (f"<a class='tab{' on' if pdays == '400' else ''}' href='{escape(base(p='', days='400'))}'>All upcoming</a>") + "".join(
             f"<a class='tab{' on' if d == pick_day and not range_mode else ''}' href='{escape(base(d=d, p='', days=''))}'>"
@@ -769,7 +782,7 @@ class App:
                         for k in ["all"] + every)
         first, last = period_span(pp or "1", pdays, date.fromisoformat(day)) if range_mode else (None, None)
         in_span = (lambda r: first.isoformat() <= r["date"] <= last.isoformat()) if range_mode else (lambda r: r["date"] == pick_day)
-        shown = [r for r in rows if in_span(r) and league in ("all", r["league"]) and (not agree_only or agree_state(r))]
+        shown = [r for r in rows if in_span(r) and league in ("all", r["league"])]
         picked = next((r for r in rows if sel_key(r) == sel), None)
         body = ""
         for d_ in (sorted({r["date"] for r in shown}) if range_mode else [pick_day]):
@@ -811,35 +824,30 @@ class App:
         if not body:
             body = "<div class='msg'>No matches for this day. Press Refresh data, then check <a href='/settings'>Settings</a> to see what each source found.</div>"
         here = base(sel=sel_key(picked)) if picked else base()
-        chips = (f"<a class='tab{'' if agree_only else ' on'}' href='{escape(base(agree=''))}'>All</a>"
-                 f"<a class='tab{' on' if agree_only else ''}' href='{escape(base(agree='1'))}'>Agree only</a>")
         pane = f"<div class='pane'>{self._detail(c, picked, day, tab, base, here)}</div>" if picked else ""
         npred = sum(1 for r in shown if r["markets"] or r["odds"] or r.get("elo"))
         count = counter_card(npred, len({country_of(r["league"]) for r in shown}), (f" · {len(shown) - npred} more with no data yet" if len(shown) > npred else "")) if shown else ""
         prange = (f"<form method='get' action='{home}'><input type='hidden' name='league' value=\"{escape(league)}\">"
-                  f"<input type='hidden' name='agree' value='{'1' if agree_only else ''}'>{period_chips(pp or '1', pdays, name='p')}</form>")
+                  f"{period_chips(pp or '1', pdays, name='p')}</form>")
         return ("<h1>Matches &amp; <i>predictions</i></h1>"
                 "<p class='sub'>MARKET = what the bookmakers think (margin removed). APP = our own model. Highlighted = the top pick of each line.</p>"
                 f"<div class='mut'>Show a period (today and the coming days), or pick one day below:</div>{prange}"
                 f"<div class='split{' has-sel' if picked else ''}'><div class='listcol'><div class='tabs'>{tabs}</div>"
                 f"<form class='row' method='get'><input type='hidden' name='d' value='{pick_day}'>"
-                f"<input type='hidden' name='agree' value='{'1' if agree_only else ''}'>"
-                f"<select name='league' onchange='this.form.submit()'>{lopts}</select> {chips}</form>{count}{body}</div>{pane}</div>"
+                f"<select name='league' onchange='this.form.submit()'>{lopts}</select></form>{count}{body}</div>{pane}</div>"
                 "<p class='mut'>Estimates from past results and bookmaker odds, never guarantees. Only leagues with downloaded history have an APP line.</p>")
 
     def _detail(self, c, r, day, tab, base, here):
         """The match pane: predictions, stats or slip tabs."""
         key = sel_key(r)
         tabs = "".join(f"<a class='tab{' on' if t == tab else ''}' href='{escape(base(sel=key, tab=t))}'>{name}</a>"
-                       for t, name in (("pred", "Predictions"), ("outlook", "Outlook"), ("stats", "Stats"), ("slip", "Slip")))
+                       for t, name in (("pred", "Predictions"), ("stats", "Stats"), ("slip", "Slip")))
         head = (f"<a class='back' href='{escape(base())}'>‹ Back to matches</a><h2 style='margin:0'>{escape(r['home'])} – {escape(r['away'])}</h2>"
                 f"<div class='mut'>{escape(league_name(r['league']))} · {escape(r['date'])} {escape(r['time'] or '')}</div><div class='tabs'>{tabs}</div>")
         if tab == "stats":
             return head + "".join(f"<h3>{escape(t)}</h3>" + profile_html(team_profile(c, t, day)) for t in (r["home"], r["away"]))
         if tab == "slip":
             return head + self._slip_card(c, here)
-        if tab == "outlook":
-            return head + self._outlook_card(c, r)
         mk, mm = r["markets"], mchances(r)
         cell = lambda v, top: f"<td class='{'top' if top else ''}'>{pct(v)}</td>"
         topm = max("hda", key=mm.get) if mm else None
@@ -881,27 +889,6 @@ class App:
             btns = "<p class='mut'>No bookmaker odds for this game yet, so it cannot go on a slip.</p>"
         return (head + "<div class='card'><table class='pt'><tr><th></th><th>MARKET</th><th>APP</th></tr>" + rows_html + "</table></div>"
                 + explain_html + "<div class='card'><div class='k'>Notes</div><p>" + " ".join(why) + f"</p></div><div class='btns'>{btns}</div>")
-
-    def _outlook_card(self, c, r):
-        """Most likely, second and third outcome in every market, with how often picks that size came true."""
-        if not r.get("outlook"):
-            return "<div class='msg'>No model for this competition, so there is no ranked outlook. Only the MARKET line is available.</div>"
-        measured = outlook.load_measure(c)
-        out = ["<p class='sub'>In each market: the most likely outcome, then the second and third. The label says how big the chance is; "
-               "the figure under it is how often picks that size really came true on past games.</p>"]
-        if r["unseen"]:
-            out.append("<div class='msg'>⚠ The model has not seen " + ", ".join(escape(t) for t in r["unseen"]) + ": treat these as rough.</div>")
-        for _, title, opts in r["outlook"]:
-            rows = ""
-            for i, (name, p) in enumerate(opts):
-                tag = outlook.band(p)
-                hr = outlook.hit_rate(measured, tag)
-                rows += (f"<tr><td>{('Most likely', 'Second', 'Third')[i]}</td><td class='{'top' if i == 0 else ''}'>{escape(name)}</td>"
-                         f"<td>{pct(p)}</td><td class='mut'>{tag}{(' · ' + hr) if hr else ''}</td></tr>")
-            out.append(f"<div class='card'><div class='k'>{escape(title)}</div><table class='pt'>{rows}</table></div>")
-        if not measured:
-            out.append("<p class='mut'>Hit-rate figures appear once the app has checked itself on past games (runs in the background after loading data).</p>")
-        return "".join(out)
 
     def _viti_card(self, c, r):
         """What Vitibet (a third opinion) says about this game, if it published a tip."""
@@ -1244,20 +1231,15 @@ class App:
                "<button class='go'>Save fix</button></form></details>"
                + "".join(f"<div class='pick'><span>{escape(a['alias'])}</span><span class='mut'>→ {escape(a['canonical'])}</span></div>" for a in aliases)
                + "</div>")
-        menu = ("<div class='card' style='margin:10px 0 14px'><div class='k mut'>Pages</div><div class='chips'>"
-                "<a class='chipb' href='/mypicks'>My picks · Upload slip screenshots</a>"
-                + "".join(f"<a class='chipb' href='{pth}'>{n}</a>" for pth, n in self.MORE_LINKS if pth != "/mypicks") + "</div></div>")
-        every = ("<div class='card' style='margin:10px 0'><h3>Refresh everything</h3><p class='mut'>Each tab's Refresh button updates only its own sport, and downloads only the newest season. "
-                 "Use the second button now and then: it downloads every old season again (slow).</p>"
-                 "<form method='post' action='/refresh' class='row'><input type='hidden' name='scope' value='all'><input type='hidden' name='next' value='/settings'>"
-                 "<button class='go'>Refresh football and basketball</button></form> "
-                 "<form method='post' action='/refresh' class='row' style='margin-top:8px'><input type='hidden' name='scope' value='full'><input type='hidden' name='next' value='/settings'>"
+        every = ("<div class='card' style='margin:10px 0'><h3>Re-download everything</h3><p class='mut'>The Refresh button at the top of each page updates only the newest season. "
+                 "Use this now and then: it downloads every old season again (slow).</p>"
+                 "<form method='post' action='/refresh' class='row'><input type='hidden' name='scope' value='full'><input type='hidden' name='next' value='/settings'>"
                  "<button>Re-download all seasons</button></form></div>")
         def group(title, note, inner, open_=False):
             return f"<details class='cg'{' open' if open_ else ''}><summary><b>{title}</b> <span class='mut'>· {note}</span></summary>{inner}</details>"
         return ("<h1><i>Settings</i></h1><p class='sub'>Tap a group to open it. Nothing is downloaded until you press Refresh data.</p>"
                 f"<p class='mut' id='ver'>{escape(version.label())}</p>"
-                + group("Menu and refresh", "other pages, refresh buttons", f"{menu}{every}", True)
+                + group("Menu and refresh", "other pages, refresh buttons", f"{every}", True)
                 + group("My model prediction mode", "own, balanced or market-led", modecard)
                 + group("Slip readers and AI news keys", "phone, Gemini, Tavily, Groq, Claude", f"{readercard}{geminicard}{newscard}{claudecard}")
                 + group("Data sources", "odds key, sources, add a source", f"{keycard}{plcard}{cards}{add}")
@@ -1467,8 +1449,31 @@ class App:
 
     def handle_parse(self, form):
         """Turns text found by the phone's own reader into pick lines."""
-        lines, bad = slipocr.parse((form.get("text") or [""])[0][:20000])
-        return 200, {"lines": lines, "bad": bad, "raw": (form.get("text") or [""])[0][:3000]}
+        text = (form.get("text") or [""])[0][:20000]
+        lines, bad = slipocr.parse(text)
+        return 200, {"lines": lines, "bad": bad, "raw": text[:3000], "ticket": slipocr.ticket_id(text), "placed": slipocr.placed_date(text)}
+
+    def handle_addmany(self, form):
+        """Adds several slips at once: the form carries parallel lists ticket / placed / picks, one entry per slip."""
+        tickets, placed, picks = form.get("ticket") or [], form.get("placed") or [], form.get("picks") or []
+        c = self.conn()
+        try:
+            rows_now = self.state()[0] or []
+            total, bad, slips = 0, [], 0
+            for i, text in enumerate(picks[:50]):
+                if not text.strip():
+                    continue
+                t = (tickets[i] if i < len(tickets) else "").strip() or "my-slip"
+                n, b = mypicks.add_slip(c, t, (placed[i] if i < len(placed) else "").strip(), text,
+                                        chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p))
+                total += n
+                slips += 1 if n else 0
+                bad += [f"{t}: {x}" for x in b]
+            self._page_cache.clear()
+        finally:
+            c.close()
+        self._set_message(f"Added {total} pick(s) from {slips} slip(s)." + (f" Could not read {len(bad)} line(s): {'; '.join(bad)}" if bad else ""), bool(bad) and not total)
+        return 200, {"added": total, "slips": slips, "bad": bad}
 
     def handle_read(self, form):
         """Reads one screenshot with the user's own Claude or Gemini key. Returns (http status, dict). The key never leaves this machine except to that API."""
@@ -1518,30 +1523,6 @@ class App:
                     track.record(c, r, p["key"], source, str(self.today_fn()))
             self._set_message(f"My slip now has {len(s['picks'])} picks." if s["picks"] else "Nothing to put on the slip for that choice.", not s["picks"])
         c.commit()
-
-    def _plive(self, c, rows, day, q):
-        return ("<h1>Live <i>matches</i></h1><div class='card'><h3>Coming later</h3><p class='mut'>Live predictions need a live data feed, "
-                "which is a paid service. It is planned after the pre-match model is proven.</p></div>")
-
-    def _ptop(self, c, rows, day, q):
-        """The most likely results of the next days: games where the bookmakers and the model both back the same side come first."""
-        pp, pdays = q.get("p", ["3"])[0], q.get("days", [""])[0].strip()
-        pdays = pdays if pdays.isdigit() else ""
-        first, last = period_span(pp, pdays, date.fromisoformat(day))
-        cand = []
-        for r in rows:
-            mm = mchances(r)
-            if not mm or not r["odds"] or not (first.isoformat() <= r["date"] <= last.isoformat()):
-                continue
-            cand.append((agree_state(r) is True, max(mm.values()), r))
-        cand.sort(key=lambda t: (-t[0], -t[1]))
-        shown = cand[:12 if (last - first).days < 7 else 30]
-        body = "".join(match_row(r, "/?" + urlencode({"d": r["date"], "sel": sel_key(r)})) for _, _, r in shown)
-        if not body:
-            body = "<div class='msg'>No priced games in that period. Choose a longer one, or press Refresh data first.</div>"
-        return ("<h1>Top <i>picks</i></h1><p class='sub'>The clearest favourites of the period you choose (today and the coming days). Games where MARKET and APP back the same side come first.</p>"
-                f"<form method='get'>{period_chips(pp, pdays, name='p')}</form>"
-                + body + "<p class='mut'>A 60% pick still loses 4 times in 10. Clear favourites are not guarantees, and the odds on them are short.</p>")
 
     def _bb_market_p(self, c, g):
         """The bookmaker's home-win chance (margin removed) for a basketball game, or None."""
@@ -1720,11 +1701,12 @@ class App:
                       f"{escape(r['pick'])} @ {r['odds']:.2f}</span></span><span>{btns}</span></div>")
         waiting = f"<div class='card' style='margin-top:14px'><h3>Waiting for a result</h3>{lines}</div>" if lines else ""
         learning = self._learning_card(c)
-        reader = ("<div class='card' style='margin-top:14px'><h3>Read from a screenshot</h3><p class='mut'>Choose pictures of a slip. The app reads the legs into the box below "
-                  "and you check them before pressing Add slip. Pick the reader in Settings.</p>"
-                  "<input type='file' id='shots' accept='image/*' multiple> <span id='shotmsg' class='mut'></span>"
+        reader = ("<div class='card' style='margin-top:14px'><h3>Read from a screenshot</h3><p class='mut'>Pick as many pictures as you like. Each ticket becomes its own slip, "
+                  "and you check the list before anything is saved. Pick the reader in Settings.</p>"
+                  "<div class='drop'><label class='pickbtn' for='shots'>Pick screenshots</label>"
+                  "<input type='file' id='shots' accept='image/*' multiple style='display:none'><div id='shotmsg' class='mut' style='margin-top:10px'>No picture chosen yet</div></div>"
                   "<details id='shotrawbox' style='display:none;margin-top:10px'><summary class='mut'>What the phone read (screenshot this if legs are missed)</summary>"
-                  "<pre id='shotraw' style='white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto'></pre></details></div>"
+                  "<pre id='shotraw' style='white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto'></pre></details></div><div id='shotlist' style='display:none'></div>"
                   + READER_JS.replace("__READER__", get_setting(c, "slip_reader", "auto")).replace("__HASKEY__", "true" if (get_setting(c, "claude_key") or get_setting(c, "gemini_key")) else "false"))
         return (learning + waiting + reader + "<div class='card' style='margin-top:14px'><h3>Add a slip</h3><form method='post' action='/mypicks/add'>"
                 "<input type='hidden' name='next' value='/mypicks'><div class='row'><div><label class='f'>Ticket number</label><input name='ticket' size='10'></div>"
@@ -1814,13 +1796,6 @@ class App:
                 "Every slip you add and grade trains it, old ones too. A leg with a saved chance (added before the game, or with the My model chance at the end of the line, like | 82%) is compared with that chance; "
                 "any other leg is compared with what its own odds said. Keep adding every slip, wins and losses: missing losers make it too optimistic.</p>" + retrain_note + body + "</div>")
 
-    MORE_LINKS = (("/top", "Top picks"), ("/tables", "Tables"), ("/team", "Team profile"), ("/ask", "Ask the model"), ("/slip", "Slip builder"), ("/live", "Live matches"),
-                  ("/report", "Report"), ("/mypicks", "My picks"), ("/how", "How it works"))
-
-    def _more_links(self):
-        return ("<div class='card' style='margin-top:14px'><div class='k mut'>More</div><div class='chips'>"
-                + "".join(f"<a class='chipb' href='{p}'>{n}</a>" for p, n in self.MORE_LINKS) + "</div></div>")
-
     def _mm_groups(self, c, r):
         adj, rt, adjf = learn.adjustments(c), learn.retrain_status(c) or {}, learn.adjuster(c)
         return [dict(g, rows=[dict(x, p=adjf(x["p"], x["label"])) for x in g["rows"]]) for g in (r.get("breakdown") or [])] if (adj or rt.get("enabled")) else (r.get("breakdown") or [])
@@ -1853,7 +1828,7 @@ class App:
         if ai:
             outs = ", ".join(escape(x) for x in ai["home_out"][:4]) or "none found"
             outa = ", ".join(escape(x) for x in ai["away_out"][:4]) or "none found"
-            extra += (f"<div class='srcbox'><b>AI news check</b> (free Gemini model searching the web, not verified): "
+            extra += (f"<div class='srcbox'><b>AI news check</b> (an AI model searching the web, not verified): "
                       f"{escape(r['home'])} out: {outs} · {escape(r['away'])} out: {outa}"
                       f"{' · ' + escape(ai['note']) if ai['note'] else ''}<br>Counted in the risk rating and, as a small starting-guess nudge, in the app model's expected goals. The Model report grades whether it helps.</div>")
         extra += rev_box(r)
@@ -1994,7 +1969,7 @@ class App:
                + f"<div class='chips'>{chips}</div>"
                + f"<details class='cg' style='margin:6px 0'><summary class='mut'>Pick dates</summary>{rangeform}</details>"
                "<details class='cg' style='margin:6px 0'><summary class='mut'>How to read this page</summary><p class='sub'>Each game with the chance of a home win, a draw and an away win. "
-               "Tap a game for every kind of pick, each with its chance. Result chances are the market's (it beat the app model in every test). Goal chances come from the app's score grid, "
+               "Tap a game for every kind of pick, each with its chance. Result chances lean on the market's prices (the market beat the app's own model in every test) and learn from your slips. Goal chances come from the app's score grid, "
                "tied to the bookmaker's over/under 2.5 line when there is one. It cannot see line-ups, injuries or odds moves: check those yourself.</p></details>")
         cards, fcards, acards, nopred, thin, style_items = [], [], [], 0, 0, []
         favs = fav_set(c)
@@ -2080,22 +2055,7 @@ class App:
             out += status_groups(grp(cards), len(cards), grp(fcards, False), len(fcards), rt, wr, False, grp(acards, False), len(acards))
         if not shown:
             out += "<div class='msg'>No match has a pick that reaches that chance in this period. Lower the bar, look further ahead, or press Refresh data.</div>"
-        return out + FILTER_JS + "<p class='mut'>Chances are estimates, never guarantees. 1UP, win-either-half and both-halves chances are new estimates not yet backtested. A ticket with several picks wins only when every pick wins: see My picks for the real chance.</p>" + self._more_links()
-
-    def _pmore(self, c, rows, day, q):
-        """The rest of the menu, grouped, for the phone."""
-        info = {"/top": "Clearest favourites of the next 3 days", "/tables": "League tables", "/team": "Form and numbers for one team", "/ask": "Type any two teams and see what the model thinks",
-                "/modelreport": "My model vs Market, and your slips vs what the app expected", "/browser": "A web browser inside the app, beside your model", "/mypicks": "Your own slips: what really wins, and a ticket's real chance", "/how": "How the App and Market lines are made", "/settings": "Sources, odds key, team names, theme"}
-        out = "<h1><i>More</i></h1>"
-        group, cards = None, ""
-        for path, name, g in NAV + [("", "", "END")]:
-            if g:
-                if cards and group in ("Football", "App"):
-                    out += f"<h3>{group}</h3>{cards}"
-                group, cards = g, ""
-            if path in info:
-                cards += f"<a class='card' style='display:block' href='{path}'><b>{name}</b><div class='mut'>{info[path]}</div></a>"
-        return out
+        return out + FILTER_JS + "<p class='mut'>Chances are estimates, never guarantees. 1UP, win-either-half and both-halves chances are new estimates not yet backtested. A ticket with several picks wins only when every pick wins: see My picks for the real chance.</p>"
 
     def _ptables(self, c, rows, day, q):
         have = [l for l, in c.execute("SELECT DISTINCT league FROM matches ORDER BY league") if l in LEAGUES]
@@ -2118,76 +2078,6 @@ class App:
         tab = q.get("tab", ["vs"])[0]
         return modelreport.render(c, tab if tab in ("vs", "slips", "goals") else "vs", league_name)
 
-    def _preport(self, c, rows, day, q):
-        """One printable page: how APP, MARKET and the other lines have really done, and what the self-checks found."""
-        ev = feedback.evaluate(c)
-        sm = track.summary(track.graded(c))
-        meas = outlook.load_measure(c)
-        pc = lambda a: "-" if a is None else f"{a * 100:.1f}%"
-        f4 = lambda a: "-" if a is None else f"{a:.4f}"
-        head = ("<h1><i>Performance</i> report</h1><p class='sub'>Made " + escape(day) + ". Every number below comes from predictions the app saved BEFORE the game, "
-                "graded against the real result.</p><p><a href='/modelreport'>Model vs Market, with charts →</a></p><p><button onclick='window.print()'>Print / save as PDF</button> <a href='/report.csv'>Download the graded games (CSV)</a></p>")
-        if not ev["n"]:
-            body = "<div class='card'><p class='mut'>No finished predictions yet. They appear here once games the app predicted have been played and you press Refresh data.</p></div>"
-        else:
-            body = ("<div class='grid'>"
-                    f"<div class='card'><h3>Games graded</h3><b style='font-size:26px'>{ev['n']}</b><div class='mut'>{ev['n_market']} also had bookmaker odds saved</div></div>"
-                    f"<div class='card'><h3>APP right</h3><b style='font-size:26px'>{pc(ev.get('app_hit'))}</b><div class='mut'>average penalty {f4(ev.get('app_ll'))}</div></div>"
-                    f"<div class='card'><h3>MARKET right</h3><b style='font-size:26px'>{pc(ev.get('market_hit'))}</b><div class='mut'>average penalty {f4(ev.get('market_ll'))} "
-                    f"(APP on the same games {f4(ev.get('app_ll_same'))})</div></div></div>")
-            rk = "".join(f"<tr><td>{k}</td><td>{h}/{n}</td><td>{h * 100 // n}%</td></tr>" for k, (h, n) in ev["by_risk"].items())
-            if rk:
-                body += ("<div class='card'><h3>APP's top pick by risk level</h3><table class='pt'><tr><th>Risk</th><th>Right</th><th>%</th></tr>" + rk +
-                         "</table><p class='mut'>If the risk labels work, Low should do better than High.</p></div>")
-        body += self._calibration_cards(c)
-        a, m_, d = sm["app"], sm["market"], sm["differ"]
-        body += (f"<div class='card'><h3>Games on your slips</h3><p>APP {a[0]}/{a[1]} · MARKET {m_[0]}/{m_[1]}. When they disagreed ({d[2]} games): APP right {d[0]}, MARKET right {d[1]}.</p></div>")
-        if meas:
-            rows_ = "".join(f"<tr><td>{k}</td><td>{w}/{n}</td><td>{(w * 100 // n) if n else 0}%</td></tr>" for k, (w, n) in meas["bands"].items() if n)
-            body += (f"<div class='card'><h3>Ranked outcomes: how often each strength label came true</h3><table class='pt'><tr><th>Label</th><th>Came true</th><th>%</th></tr>{rows_}</table>"
-                     f"<p class='mut'>Measured on {meas['matches']} past games, checked {escape(meas['made'])}.</p></div>")
-        hist = feedback.history(c)
-        if hist:
-            trs = "".join(f"<tr><td>{escape(h['made_at'][:10])}</td><td>{h['n']}</td><td>{f4(h['app_ll'])}</td><td>{f4(h['market_ll'])}</td><td>{h['half_life']:.0f}</td>"
-                          f"<td style='text-align:left'>{escape(h['note'] or '')}</td></tr>" for h in hist)
-            body += ("<div class='card'><h3>Self-check history</h3><table class='pt'><tr><th>Date</th><th>Games</th><th>APP</th><th>MARKET</th><th>Fade days</th><th>Note</th></tr>"
-                     + trs + "</table><p class='mut'>Weekly check. Once a month the app replays recent games at different fade speeds and switches only for a clear gain.</p></div>")
-        return head + body + self._viti_results(c) + "<p class='mut'>Estimates, not guarantees. Adults 18+. Please gamble responsibly.</p>"
-
-    def _calibration_cards(self, c):
-        """Honesty checks: do 60% chances happen about 60% of the time, how big are the misses, and how do the goals markets do."""
-        cal = feedback.calibration(c)
-        if not cal["n"]:
-            return ""
-        f3 = lambda a: "-" if a is None else f"{a:.3f}"
-        pc = lambda a: f"{a * 100:.0f}%"
-        rows = [("APP", cal["app"])]
-        if cal["market"]:
-            rows += [("MARKET", cal["market"]), ("APP (same games)", cal["app_same"])]
-        trs = "".join(f"<tr><td style='text-align:left'>{k}</td><td>{v['n']}</td><td>{f3(v['brier'])}</td><td>{f3(v['rps'])}</td><td>{f3(v['ll'])}</td></tr>" for k, v in rows)
-        out = ("<div class='card'><h3>Size of the misses (lower is better)</h3><table class='pt'><tr><th style='text-align:left'></th><th>Games</th><th>Brier</th><th>RPS</th><th>Penalty</th></tr>"
-               + trs + "</table><p class='mut'>Brier: squared miss over home / draw / away. RPS: same, but a miss by a whole result counts more than a miss by one step. "
-               "Penalty: the log-loss used everywhere else.</p></div>")
-        bt = "".join(f"<tr><td>{pc(b['lo'])} to {pc(b['hi'])}</td><td>{b['n']}</td><td>{pc(b['said'])}</td><td>{pc(b['was'])}</td></tr>" for b in cal["bins"])
-        out += ("<div class='card'><h3>Did the chances come true?</h3><table class='pt'><tr><th>APP said</th><th>Times</th><th>Average said</th><th>Happened</th></tr>" + bt +
-                "</table><p class='mut'>Every home, draw and away chance counted. If the last two columns match, the chances are honest; if Happened is lower, the app is overconfident. "
-                "Small samples wobble, so judge it once a few hundred games are in.</p></div>")
-        if len(cal["leagues"]) > 1:
-            lt = "".join(f"<tr><td style='text-align:left'>{escape(league_name(k))}</td><td>{v['n']}</td><td>{f3(v['brier'])}</td><td>{f3(v['rps'])}</td><td>{f3(v['ll'])}</td></tr>"
-                         for k, v in sorted(cal["leagues"].items(), key=lambda kv: -kv[1]["n"]))
-            out += "<div class='card'><h3>By league</h3><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>Brier</th><th>RPS</th><th>Penalty</th></tr>" + lt + "</table></div>"
-        g = cal["goals"]
-        if g:
-            out += (f"<div class='card'><h3>Goals markets ({g['n']} games)</h3><table class='pt'><tr><th style='text-align:left'>Check</th><th>Result</th></tr>"
-                    f"<tr><td style='text-align:left'>Over/under 2.5 called right</td><td>{pc(g['o25_hit'])} (Brier {f3(g['o25_brier'])})</td></tr>"
-                    f"<tr><td style='text-align:left'>Both teams to score called right</td><td>{pc(g['btts_hit'])} (Brier {f3(g['btts_brier'])})</td></tr>"
-                    f"<tr><td style='text-align:left'>Total goals: average miss</td><td>{g['mae']:.2f} goals</td></tr>"
-                    f"<tr><td style='text-align:left'>Exact score: top pick / in top 3</td><td>{pc(g['top1'])} / {pc(g['top3'])}</td></tr></table>"
-                    "<p class='mut'>For scale, guessing 50/50 scores a Brier of 0.250.</p></div>")
-        else:
-            out += "<div class='card'><h3>Goals markets</h3><p class='mut'>Tracking has started. Over/under, both-teams-to-score and correct-score results appear after the next games are played and you press Refresh data.</p></div>"
-        return out
-
     def _phow(self, c, rows, day, q):
         return ("<h1>How it <i>works</i></h1>"
                 "<div class='card'><h3>Two opinions on every game</h3><p><b>MARKET</b> is what the bookmakers think, with their profit margin taken out. "
@@ -2209,10 +2099,7 @@ class App:
                 "re-scaling our chances (sharper, more draws) helped our own line by about 0.002 on games it had not seen, nowhere near enough to catch the odds; "
                 "teams with little history are where we lag the odds most (twice as far behind), so the app warns about them instead of guessing. "
                 "Football outcome chances: the market is the benchmark, and APP is shown beside it, not blended into it.</p></div>"
-                "<div class='card'><h3>Ranked outcomes</h3><p>The Outlook tab on a match lists the most likely, second and third outcome in each market. "
-                "The strength label comes from how often picks of that size really came true when the model replayed the last 150 days; "
-                "the first-half and second-half lines use the share of goals scored before half-time in your loaded data (45% until enough half-time scores are stored).</p></div>"
-                "<div class='card'><h3>Checking the chances are honest</h3><p>The <a href='/report'>Report</a> page grades every saved prediction three ways: "
+                "<div class='card'><h3>Checking the chances are honest</h3><p>The <a href='/modelreport'>Model report</a> grades every saved prediction: "
                 "how big the misses were (Brier and ranked probability score), whether 60% chances happen about 60% of the time, and how the goals markets "
                 "(over 2.5, both teams to score, total goals, exact score) are doing. It only uses predictions saved before kick-off.</p></div>"
                 "<div class='card'><h3>What it does not know</h3><p>Injuries, line-ups, suspensions, weather and motivation. Bookmakers price those in; the model cannot.</p></div>"
@@ -2358,6 +2245,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(status, "application/json", json.dumps(payload))
         if path in ("/basket/add", "/basket/remove", "/basket/clear"):
             status, payload = self.app.handle_basket(path, parse_qs(self._body))
+            return self._send(status, "application/json", json.dumps(payload))
+        if path == "/mypicks/addmany":
+            status, payload = self.app.handle_addmany(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))
         if path == "/fav":
             status, payload = self.app.handle_fav(parse_qs(self._body))

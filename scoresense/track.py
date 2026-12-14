@@ -9,7 +9,6 @@ CREATE TABLE IF NOT EXISTS tracked (
     UNIQUE(date, home, away)
 );
 """
-NAMES = {"h": "Home win", "d": "Draw", "a": "Away win"}
 
 
 def _top(ch):

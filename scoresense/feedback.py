@@ -142,56 +142,15 @@ def evaluate(conn):
     return out
 
 
-def tune_half_life(conn, today, days=120, candidates=(150.0, 240.0, 400.0), min_gain=0.002):
-    """Replay the last `days` days with each fade speed; switch only if one is clearly better in total AND in most leagues."""
-    cur = half_life(conn)
-    cand = sorted(set(candidates) | {cur})
-    start = pd.Timestamp(today) - pd.Timedelta(days=days)
-    leagues = [r[0] for r in conn.execute("SELECT league FROM matches WHERE date >= ? GROUP BY league ORDER BY COUNT(*) DESC LIMIT 3", (start.strftime("%Y-%m-%d"),))]
-    score = {c: {} for c in cand}
-    for lg in leagues:
-        df = pd.read_sql_query("SELECT date, home, away, hg, ag, sot_h, sot_a FROM matches WHERE league=? AND date < ?", conn, params=(lg, today), parse_dates=["date"])
-        for c in cand:
-            losses, t = [], start
-            while t < pd.Timestamp(today):
-                w = df[(df["date"] >= t) & (df["date"] < t + pd.Timedelta(days=14))]
-                if len(w) and (df["date"] < t).sum() >= 300:
-                    m = DixonColes().fit(df, as_of=t, half_life_days=c)
-                    for r in w.itertuples():
-                        mk = markets(m.score_grid(r.home, r.away))
-                        p = (mk["h"], mk["d"], mk["a"]); res = 0 if r.hg > r.ag else 1 if r.hg == r.ag else 2
-                        losses.append(_ll(p, res))
-                t += pd.Timedelta(days=14)
-            if losses:
-                score[c][lg] = (float(np.mean(losses)), len(losses))
-    usable = [lg for lg in leagues if all(lg in score[c] for c in cand)]
-    if not usable:
-        return cur, "not enough recent games to retune"
-    tot = {c: sum(score[c][lg][0] * score[c][lg][1] for lg in usable) / sum(score[c][lg][1] for lg in usable) for c in cand}
-    best = min(cand, key=lambda c: tot[c])
-    wins = sum(score[best][lg][0] < score[cur][lg][0] for lg in usable)
-    if best != cur and tot[cur] - tot[best] >= min_gain and wins * 2 > len(usable):
-        conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)", (HALF_LIFE_KEY, str(best)))
-        return best, f"fade speed changed {cur:.0f} to {best:.0f} days: log-loss {tot[cur]:.4f} to {tot[best]:.4f} over {len(usable)} leagues"
-    return cur, f"kept fade speed {cur:.0f} days (best alternative gained {max(0.0, tot[cur] - tot[best]):.4f}, needs {min_gain})"
-
-
-def self_check(conn, today, every_days=7, tune_every_days=28):
-    """Weekly: grade the saved predictions and log it; monthly: re-check the fade speed. Returns the log line written, or None."""
+def self_check(conn, today, every_days=7):
+    """Weekly: grade the saved predictions and log it. Never changes a setting (the fade speed only changes when you press Use this in the tuning test)."""
     last = conn.execute("SELECT made_at FROM perf_log ORDER BY made_at DESC LIMIT 1").fetchone()
     if last and (date.fromisoformat(today) - date.fromisoformat(last[0][:10])).days < every_days:
         return None
     ev = evaluate(conn)
     note = "no finished predictions yet" if not ev["n"] else "checked"
-    tl = conn.execute("SELECT made_at FROM perf_log WHERE note LIKE 'fade%' OR note LIKE 'kept%' ORDER BY made_at DESC LIMIT 1").fetchone()
-    hl = half_life(conn)
-    if not tl or (date.fromisoformat(today) - date.fromisoformat(tl[0][:10])).days >= tune_every_days:
-        try:
-            hl, note = tune_half_life(conn, today)
-        except Exception as e:
-            note = f"retune skipped: {e}"
     conn.execute("INSERT INTO perf_log VALUES (?,?,?,?,?,?,?,?)", (today, ev["n"], ev.get("app_ll"), ev.get("market_ll"),
-                                                                    ev.get("app_hit"), ev.get("market_hit"), hl, note))
+                                                                    ev.get("app_hit"), ev.get("market_hit"), half_life(conn), note))
     conn.commit()
     return note
 

@@ -1,15 +1,12 @@
-"""The Model report page: My model against the Market, your slips against what the app expected, and the goals markets. Data plus small SVG charts."""
+"""The Model report page: the App model against the Market, your slips against what the app expected, and the goals markets. Data plus small SVG charts."""
 import re
 import math
+from scoresense.feedback import _ll
 from html import escape
 
 from scoresense import feedback, learn
 
 COIN = math.log(3)      # log-loss of saying 1/3 for everything
-
-
-def _ll(p, res):
-    return -math.log(max(p[res], 1e-9))
 
 
 def versus(conn):
@@ -38,7 +35,7 @@ def versus(conn):
         by.setdefault(t["league"], []).append(t)
     for lg, ts in by.items():
         a, m = mean([_ll(A(t), t["res"]) for t in ts]), mean([_ll(M(t), t["res"]) for t in ts])
-        out["leagues"].append({"league": lg, "n": len(ts), "app": a, "mkt": m, "best": "Market" if m < a - 0.003 else "My model" if a < m - 0.003 else "Tie"})
+        out["leagues"].append({"league": lg, "n": len(ts), "app": a, "mkt": m, "best": "Market" if m < a - 0.003 else "App model" if a < m - 0.003 else "Tie"})
     out["leagues"].sort(key=lambda r: -r["n"])
     return out
 
@@ -126,7 +123,7 @@ def _calib_chart(app, mkt):
             out += f"<polyline fill='none' stroke='{col}' stroke-width='2.5' points='{' '.join(f'{x(s):.0f},{y(h):.0f}' for s, h, _ in pts)}'/>"
             out += "".join(f"<circle cx='{x(s):.0f}' cy='{y(h):.0f}' r='3.5' fill='{col}'/>" for s, h, _ in pts)
     out += ("<text x='30' y='185' fill='#a8a8a8' font-size='11'>0%</text><text x='120' y='185' fill='#a8a8a8' font-size='11'>chance the line gave</text>"
-            "<text x='318' y='185' fill='#a8a8a8' font-size='11'>100%</text><text x='36' y='18' fill='#ffd400' font-size='11'>● My model</text>"
+            "<text x='318' y='185' fill='#a8a8a8' font-size='11'>100%</text><text x='36' y='18' fill='#ffd400' font-size='11'>● App model</text>"
             "<text x='110' y='18' fill='#4ade80' font-size='11'>● Market</text><text x='170' y='18' fill='#888' font-size='11'>- - perfect</text></svg>")
     return out
 
@@ -284,14 +281,14 @@ def _edge_cards(conn, v, league_name):
     cv = extlines.clv(conn)
     if cv and cv["n"] >= 5:
         sure = cv["mean"] - cv["ci"] > 0
-        word = ("The market moved toward My model more often than away: a sign it sees something early." if sure else
-                "The market moved against My model" if cv["mean"] + cv["ci"] < 0 else "No clear sign yet either way.")
-        out += ("<div class='card'><h3>Closing line value (does the market move toward My model?)</h3>"
-                f"<p><b>{word}</b></p><p class='mut'>{cv['n']} finished games where My model disagreed with the market at prediction time. "
-                f"Average move toward My model by the close <b>{cv['mean'] * 100:+.2f}</b> points ±{cv['ci'] * 100:.2f}; the market moved toward it in {cv['hit'] * 100:.0f}% of games. "
+        word = ("The market moved toward the App model more often than away: a sign it sees something early." if sure else
+                "The market moved against the App model" if cv["mean"] + cv["ci"] < 0 else "No clear sign yet either way.")
+        out += ("<div class='card'><h3>Closing line value (does the market move toward the App model?)</h3>"
+                f"<p><b>{word}</b></p><p class='mut'>{cv['n']} finished games where the App model disagreed with the market at prediction time. "
+                f"Average move toward the App model by the close <b>{cv['mean'] * 100:+.2f}</b> points ±{cv['ci'] * 100:.2f}; the market moved toward it in {cv['hit'] * 100:.0f}% of games. "
                 "A check on the model, not a bet signal; it needs a few hundred games to mean much.</p></div>")
     else:
-        out += ("<div class='card'><h3>Closing line value (does the market move toward My model?)</h3><p class='mut'>Needs finished games where the price at prediction time "
+        out += ("<div class='card'><h3>Closing line value (does the market move toward the App model?)</h3><p class='mut'>Needs finished games where the price at prediction time "
                 f"and the closing price are both saved ({cv['n'] if cv else 0} so far). It fills in as games finish.</p></div>")
     from scoresense import stack
     wm, wn, how = stack.model_weight(conn)
@@ -318,11 +315,39 @@ def _edge_cards(conn, v, league_name):
     if rows:
         trs = "".join(f"<tr><td style='text-align:left'>{escape(league_name(r['league']))}</td><td>{r['n']}</td><td>{r['app'] - r['mkt']:+.3f}</td></tr>" for r in rows)
         out += ("<div class='card'><h3>Where the market is weakest (live)</h3><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>Model minus Market</th></tr>"
-                + trs + "</table><p class='mut'>Negative means My model scored better than the market there.</p></div>")
+                + trs + "</table><p class='mut'>Negative means the App model scored better than the market there.</p></div>")
     trs = "".join(f"<tr><td style='text-align:left'>{n}</td><td>{g}</td><td>{d:+.3f}</td><td>±{c:.3f}</td></tr>" for n, g, d, c in WEAK_OFFLINE)
     out += ("<div class='card'><h3>Where the market looked weakest (earlier test)</h3><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>Model minus Market</th><th>95%</th></tr>"
             + trs + "</table><p class='mut'>In these five smaller leagues the model was level with the market, but the range always includes zero, so it is not proven better anywhere. "
             "It never beat the market clearly in any league.</p></div>")
+    return out
+
+
+def _extras(conn):
+    """From the old Report page: how the App model did by risk level, the size of its misses, and the self-check history."""
+    pc = lambda a: f"{a * 100:.0f}%"
+    f3 = lambda a: "-" if a is None else f"{a:.3f}"
+    out = ""
+    ev = feedback.evaluate(conn)
+    rk = "".join(f"<tr><td>{k}</td><td>{h}/{n}</td><td>{h * 100 // n}%</td></tr>" for k, (h, n) in (ev.get("by_risk") or {}).items() if n)
+    if rk:
+        out += ("<div class='card'><h3>App model's top pick by risk level</h3><table class='pt'><tr><th>Risk</th><th>Right</th><th>%</th></tr>" + rk +
+                "</table><p class='mut'>If the risk labels work, Low should do better than High.</p></div>")
+    cal = feedback.calibration(conn)
+    if cal["n"]:
+        rows = [("App model", cal["app"])]
+        if cal["market"]:
+            rows += [("Market", cal["market"]), ("App model (same games)", cal["app_same"])]
+        trs = "".join(f"<tr><td style='text-align:left'>{k}</td><td>{v['n']}</td><td>{f3(v['brier'])}</td><td>{f3(v['rps'])}</td><td>{f3(v['ll'])}</td></tr>" for k, v in rows)
+        out += ("<div class='card'><h3>Size of the misses (lower is better)</h3><table class='pt'><tr><th style='text-align:left'></th><th>Games</th><th>Brier</th><th>RPS</th><th>Penalty</th></tr>"
+                + trs + "</table><p class='mut'>Brier: squared miss over home / draw / away. RPS: same, but a miss by a whole result counts more than a miss by one step. "
+                "Penalty: the log-loss used everywhere else.</p></div>")
+    hist = feedback.history(conn)
+    if hist:
+        trs = "".join(f"<tr><td>{escape(h['made_at'][:10])}</td><td>{h['n']}</td><td>{f3(h['app_ll'])}</td><td>{f3(h['market_ll'])}</td><td>{h['half_life']:.0f}</td>"
+                      f"<td style='text-align:left'>{escape(h['note'] or '')}</td></tr>" for h in hist)
+        out += ("<div class='card'><h3>Self-check history</h3><table class='pt'><tr><th>Date</th><th>Games</th><th>App</th><th>Market</th><th>Fade days</th><th>Note</th></tr>"
+                + trs + "</table><p class='mut'>A weekly check. Fade speed only changes when you press Use this in the tuning test below.</p></div>")
     return out
 
 
@@ -331,7 +356,8 @@ def render(conn, tab, league_name=lambda s: s):
     tabs = "".join(f"<a href='/modelreport?tab={k}' class='chipb{' on' if tab == k else ''}' style='flex:1;text-align:center'>{t}</a>"
                    for k, t in (("vs", "Model vs Market"), ("slips", "My slips"), ("goals", "Markets")))
     out = ("<h1><i>Model</i> report</h1><p class='sub'>How My model, the Market and your own picks really did. Only predictions saved before kick-off count.</p>"
-           f"<div style='display:flex;gap:6px;margin:10px 0'>{tabs}</div>")
+           f"<div style='display:flex;gap:6px;margin:10px 0'>{tabs}</div>"
+           "<p><button onclick='window.print()'>Print / save as PDF</button> <a href='/report.csv'>Download the graded games (CSV)</a></p>")
     if tab == "slips":
         s = slips(conn)
         if not s["n"]:
@@ -361,19 +387,19 @@ def render(conn, tab, league_name=lambda s: s):
     out += _sources_card(conn)
     edge = _edge_cards(conn, v, league_name)
     if not v["n"]:
-        return out + edge + _tune_card(conn) + ("<div class='card'><p class='mut'>Tracking began on 11 December. Every game the app predicts is saved with the bookmaker's odds, and it is graded here once played "
+        return out + edge + _extras(conn) + _tune_card(conn) + ("<div class='card'><p class='mut'>Tracking began on 11 December. Every game the app predicts is saved with the bookmaker's odds, and it is graded here once played "
                       "(press Refresh data after games finish). The first results arrive within a few days.</p></div>"
                       "<div class='card'><h3>Earlier offline test</h3><p class='mut'>2,858 finished games in 15 leagues, Market odds against the raw model, same games:</p>"
-                      + _bar_chart([("Market", 1.0234, "#4ade80"), ("My model", 1.0637, "#ffd400"), ("Coin toss", COIN, "#555")])
-                      + "<p class='mut'>The Market won in 13 of 15 leagues, and mixing in model numbers did not help. That is why My model uses market prices whenever they exist.</p></div>")
-    better = "Market" if v["mkt_ll"] < v["app_ll"] else "My model"
+                      + _bar_chart([("Market", 1.0234, "#4ade80"), ("App model", 1.0637, "#ffd400"), ("Coin toss", COIN, "#555")])
+                      + "<p class='mut'>The Market won in 13 of 15 leagues, and mixing in model numbers did not help. That is why My model leans on market prices whenever they exist.</p></div>")
+    better = "Market" if v["mkt_ll"] < v["app_ll"] else "App model"
     out += (f"<div class='card'><div class='grid'><div><span class='mut'>Games graded</span><br><b style='font-size:26px'>{v['n']}</b></div>"
             f"<div><span class='mut'>Better at results</span><br><b style='font-size:26px;color:var(--ok)'>{better}</b></div></div></div>"
             "<div class='card'><h3>Result accuracy (lower is better)</h3><p class='mut'>Log-loss on home / draw / away, same games for both.</p>"
-            + _bar_chart([("Market", v["mkt_ll"], "#4ade80"), ("My model", v["app_ll"], "#ffd400"), ("Coin toss", COIN, "#555")])
-            + f"<p class='mut'>Picked the right result: Market {pc(v['mkt_hit'])}, My model {pc(v['app_hit'])}. My model uses market prices whenever they exist.</p></div>"
+            + _bar_chart([("Market", v["mkt_ll"], "#4ade80"), ("App model", v["app_ll"], "#ffd400"), ("Coin toss", COIN, "#555")])
+            + f"<p class='mut'>Picked the right result: Market {pc(v['mkt_hit'])}, App model {pc(v['app_hit'])}. My model leans on market prices whenever they exist, so it should sit closer to the Market line.</p></div>"
             "<div class='card'><h3>Does a stated chance come true?</h3><p class='mut'>If a line says 70%, about 70 in 100 should happen. The closer to the dashed diagonal, the more honest.</p>"
             + _calib_chart(v["app_bins"], v["mkt_bins"]) + "</div>")
     trs = "".join(f"<tr><td style='text-align:left'>{escape(league_name(r['league']))}</td><td>{r['n']}</td><td>{r['app']:.3f}</td><td>{r['mkt']:.3f}</td><td>{r['best']}</td></tr>" for r in v["leagues"])
     out += ("<div class='card'><h3>By league</h3><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>Model</th><th>Market</th><th>Best</th></tr>" + trs + "</table></div>")
-    return out + edge + _tune_card(conn)
+    return out + edge + _extras(conn) + _tune_card(conn)

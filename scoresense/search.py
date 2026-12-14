@@ -20,10 +20,10 @@ SETTINGS = [
     ("Odds tracker", "line movement odds history closing price clv", "/modelreport"),
 ]
 PAGES = [("My model", "home dashboard picks chances", "/"), ("Matches", "football fixtures games today tomorrow", "/fixtures"),
-         ("Top picks", "clearest favourites best", "/top"), ("Tables", "league table standings", "/tables"),
+         ("Tables", "league table standings", "/tables"),
          ("Team profile", "team form record rest", "/team"), ("Ask the model", "two teams any match predict", "/ask"),
          ("Basketball", "nba euroleague acb points", "/basketball"), ("Slip builder", "accumulator ticket build my slip", "/slip"),
-         ("Results", "graded finished scores", "/results"), ("Report", "how the app did", "/report"),
+         ("Results", "graded finished scores", "/results"),
          ("Model report", "accuracy tests backtest", "/modelreport"), ("Browser", "web sites browse", "/browser"),
          ("My picks", "slips tickets won lost read screenshot", "/mypicks"), ("How it works", "help explain", "/how"), ("Settings", "keys options", "/settings")]
 LIMITS = {"Teams": 6, "Games": 6, "Leagues": 4, "Pages and settings": 6, "My picks": 5}

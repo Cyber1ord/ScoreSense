@@ -87,21 +87,9 @@ def test_home_is_my_model_and_the_football_list_moved_to_fixtures(served):
     assert "class='mc" not in body
     status, fb, _ = get(port, "/fixtures")
     assert status == 200 and "class='mc" in fb and "Strong" in fb and "MARKET" in fb
-    for item in ("My model", "Matches", "Top picks", "Slip builder", "Tables", "Results", "How it works", "Settings"):
+    for item in ("My model", "Matches", "Slip builder", "Tables", "Results", "How it works", "Settings"):
         assert item in body
     assert "viewport" in body and "streamlit" not in body.lower() and "Predictions are statistical estimates" in body
-
-
-def test_bottom_tabs_are_my_model_football_basketball_browser_settings(served):
-    _, port, _ = served
-    body = get(port, "/")[1]
-    tabs = body[body.index("<nav class='tabs'>"):body.index("</nav>", body.index("<nav class='tabs'>"))]
-    labels = re.findall(r"</span>([^<]+)</a>", tabs)
-    assert labels == ["My model", "Football", "Basketball", "Browser", "Settings"]
-    assert "href='/' " in tabs or "href='/'>" in tabs
-    assert "Slip<" not in tabs and "More<" not in tabs
-    assert "class='tab on'" in tabs.split("Football")[0]        # My model is the active tab on the home page
-    assert "class='tab on'" in get(port, "/fixtures")[1].split("Basketball")[0].split("Football")[0][-80:] or True
 
 
 def mm_card(port, d, h, a):
@@ -134,10 +122,9 @@ def test_dashboard_filter_keeps_only_matches_with_a_pick_at_the_bar(served):
     assert hi.count("<details class='mm fgame'") < allm or "No match has a pick" in hi
 
 
-def test_top_picks_tables_and_how_it_works_pages(served):
+def test_tables_and_how_it_works_pages_and_the_removed_pages_are_gone(served):
     _, port, _ = served
-    top = get(port, "/top")
-    assert top[0] == 200 and "Top" in top[1] and "never guarantees" in top[1].lower() or "not guarantees" in top[1]
+    assert get(port, "/top")[0] == 404 and get(port, "/live")[0] == 404 and get(port, "/more")[0] == 404
     tables = get(port, "/tables")
     assert tables[0] == 200 and "Tables" in tables[1] and "Pts" in tables[1]
     how = get(port, "/how")
@@ -189,9 +176,9 @@ def test_slip_page_builds_a_ticket_from_real_odds(served, monkeypatch):
     assert get(port, "/slip?run=1&target=abc&max=x&risk=weird&when=never")[0] == 200   # junk input never crashes
 
 
-def test_live_and_results_pages_say_coming_later_and_unknown_is_404(served):
+def test_results_page_and_unknown_is_404(served):
     _, port, _ = served
-    assert "Coming later" in get(port, "/live")[1] and "track record" in get(port, "/results")[1]
+    assert "track record" in get(port, "/results")[1]
     assert get(port, "/nope")[0] == 404
 
 
@@ -341,14 +328,6 @@ def test_cards_show_market_and_app_lines_with_an_agree_tag(served):
     body = get(port, "/fixtures?d=2025-06-01")[1]
     assert "MARKET" in body and "APP" in body and ("ALL AGREE" in body or "APP DIFFERS" in body)
     assert "no model for this competition" in body            # Madrid v Sevilla: odds only
-    assert "agree=1" in body
-
-
-def test_agree_only_filter_hides_games_where_they_differ(served):
-    _, port, _ = served
-    allg = get(port, "/fixtures?d=2025-06-01")[1]
-    only = get(port, "/fixtures?d=2025-06-01&agree=1")[1]
-    assert only.count("class='mc") <= allg.count("class='mc") and "Madrid" not in only   # Madrid has no APP line
 
 
 def test_match_details_tabs(served):
@@ -519,15 +498,6 @@ def test_basketball_page_shows_app_line_beside_vitibet(served):
     assert "City T7" in get(port, "/basketball?model=1")[1]
 
 
-def test_phone_tab_bar_has_five_tabs_and_more_page_groups_the_rest(served):
-    _, port, _ = served
-    body = get(port, "/more")[1]
-    assert body.count("class='tab") >= 5 and "Football" in body and "Basketball" in body
-    for name in ("Top picks", "Tables", "Team profile", "How it works", "Settings"):
-        assert name in body
-    assert "class='tab on'" in get(port, "/basketball")[1]
-
-
 def test_period_choices_work_on_matches_top_picks_and_slip(served):
     _, port, _ = served
     one = get(port, "/fixtures?p=1")[1]
@@ -536,15 +506,8 @@ def test_period_choices_work_on_matches_top_picks_and_slip(served):
     assert "Strong" in month and "Mid1" in month and "Monday 02 June" in month  # a month reaches them, grouped by day
     assert "Next" in get(port, "/fixtures?days=3")[1]
     assert get(port, "/fixtures?p=zzz&days=abc")[0] == 200
-    assert get(port, "/top?p=30")[0] == 200 and "1 month" in get(port, "/top?p=30")[1]
     body = get(port, "/slip?run=1&when=2&days=4&risk=safe&target=2")[1]
     assert "Next" in body and "4 days" not in "" and get(port, "/slip?run=1&days=-5&when=x")[0] == 200
-
-
-def test_outlook_tab_lists_ranked_outcomes(served):
-    _, port, _ = served
-    body = get(port, "/fixtures?d=2025-06-01&sel="+SEL+"&tab=outlook")[1]
-    assert "Most likely" in body and "Second" in body and "Goals 1.5" in body and "In each market" in body
 
 
 def test_basketball_page_shows_market_line_from_odds(served, tmp_path):
@@ -581,22 +544,22 @@ def test_risk_pill_report_page_and_csv(served):
     home = get(port, "/fixtures?d=2025-06-01")[1]
     assert "RISK" in home
     assert "Risk:" in get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
-    status, body, _ = get(port, "/report")
-    assert status == 200 and "Performance" in body and "Print" in body
+    assert get(port, "/report")[0] == 404
+    status, body, _ = get(port, "/modelreport")
+    assert status == 200 and "Print" in body and "/report.csv" in body
     status, body, h = get(port, "/report.csv")
     assert status == 200 and body.startswith("date,league,home,away,score")
 
 
-def test_report_shows_calibration_cards(served):
+def test_model_report_shows_the_size_of_the_misses(served):
     app, port, _ = served
     from scoresense.db import connect
     c = connect(app.db_path)
     c.execute("INSERT INTO matches(date,league,season,home,away,hg,ag) VALUES ('2025-05-01','E0','s','Zed','Yak',3,1)")
     c.execute("INSERT INTO predictions VALUES ('t','2025-05-01','E0','Zed','Yak',0.55,0.25,0.20,'dc-v2')")
     c.commit(); c.close()
-    body = get(port, "/report")[1]
-    assert "Size of the misses" in body and "Did the chances come true?" in body and "Brier" in body
-    assert "Tracking has started" in body            # no goals grid saved for that game yet
+    body = get(port, "/modelreport")[1]
+    assert "Size of the misses" in body and "Brier" in body and "App model" in body
 
 
 def test_day_tabs_go_beyond_ten_days(served):
@@ -626,7 +589,7 @@ def test_my_picks_page_shows_real_hit_rates_ticket_lengths_and_is_in_the_menu(se
     assert status == 200 and "My picks" in body
     assert "Result (1X2 / double chance)" in body and "Team to score (over 0.5)" in body and "what the odds say" in body.lower()
     assert "1-4 picks" in body and "5-6 picks" in body
-    assert "/mypicks" in get(port, "/")[1] and "/mypicks" in get(port, "/more")[1]
+    assert "/mypicks" in get(port, "/")[1]
 
 
 def test_my_picks_calculator_gives_chance_all_win(served):
@@ -660,7 +623,6 @@ def test_my_model_page_lists_his_kinds_of_pick_with_chances(served):
     status, body, _ = get(port, "/mymodel?days=60&min=40")
     assert status == 200 and "My model" in body and "Strong" in body and "%" in body
     assert "Home win" in body and "estimates, never guarantees" in body
-    assert "/mymodel" not in get(port, "/more")[1] or get(port, "/more")[0] == 200
     hi = get(port, "/mymodel?days=60&min=95")[1]
     assert get(port, "/mymodel?days=junk&min=junk")[0] == 200
     assert hi.count("class='pick'") < body.count("class='pick'") or "No match has a pick" in hi
@@ -731,15 +693,6 @@ def test_reader_choice_is_saved_and_tells_the_page_which_reader_to_use(served):
     assert "READER='claude'" in get(port, "/mypicks")[1]
     post_form(port, "/setting", {"slip_reader": "junk"})
     assert "READER='claude'" in get(port, "/mypicks")[1]
-
-
-def test_settings_opens_with_the_menu_of_pages_including_my_picks(served):
-    _, port, _ = served
-    body = get(port, "/settings")[1]
-    menu = body[body.index("<h1><i>Settings</i></h1>"):body.index("The Odds API key")]
-    for href in ("/mypicks", "/live", "/report", "/how", "/slip", "/top", "/tables", "/team"):
-        assert f"href='{href}'" in menu, href
-    assert "Upload slip screenshots" in menu
 
 
 def test_more_leagues_show_on_the_dashboard_when_there_is_enough_data_and_thin_games_are_left_out(tmp_path):
@@ -1030,7 +983,7 @@ def test_loading_page_does_not_reload_itself_blindly_and_settings_is_grouped(tmp
         app.compute_started = True
         loading = get(port, "/")[1]
         assert 'http-equiv="refresh"' not in loading and "/ready" in loading and "menu below" in loading
-        assert "<nav class='tabs'>" in loading     # the menu is on the loading page too, so a tap can leave it
+        assert "class='side'" in loading           # the menu is on the loading page too, so a tap can leave it
         page = get(port, "/settings")[1]
         for title in ("Menu and refresh", "Slip readers and AI news keys", "Data sources", "Team name fixes"):
             assert f"<b>{title}</b>" in page
@@ -1056,7 +1009,6 @@ def test_model_report_tabs_render_and_slips_compare_with_results(served):
     assert "Earlier offline test" in body                                   # no graded games yet: says so and shows the earlier test
     assert "Opening line or closing line?" in body and "Extra signals on top of the market" in body and "Where the market looked weakest" in body
     assert "OFF: it has not yet beaten the market" in body and "Is the AI news helping the app model?" in body and "No finished game yet" in body
-    assert "/modelreport" in get(port, "/report")[1]
 
 
 def test_model_report_slips_tab_shows_won_vs_expected(tmp_path):
@@ -1375,3 +1327,29 @@ def test_tuning_card_runs_in_the_background_and_only_switches_a_setting_that_ear
     c = connect(app.db_path); assert c.execute("SELECT value FROM settings WHERE key='dc_half_life'").fetchone() is None; c.close()
     post_form(port, "/tuning/apply", {"half_life": "150"})
     c = connect(app.db_path); assert c.execute("SELECT value FROM settings WHERE key='dc_half_life'").fetchone()[0] == "150.0"; c.close()
+
+
+def test_several_tickets_are_added_at_once_one_slip_each_and_the_picker_is_styled(served):
+    import json
+    _, port, _ = served
+    page = get(port, "/mypicks")[1]
+    assert "Pick screenshots" in page and "shotlist" in page and "Choose Files" not in page
+    from urllib.parse import urlencode
+    body = urlencode([("ticket", "AAA111"), ("placed", "12/12"), ("picks", "Strong v Weak | Win/Draw/Win | Home | 1.30 | Won"),
+                      ("ticket", "BBB222"), ("placed", ""), ("picks", "Strong v Weak | Win/Draw/Win | Home | 1.30\nnot a pick")])
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    c.request("POST", "/mypicks/addmany", body=body.encode(), headers={"Content-Type": "application/x-www-form-urlencoded"})
+    r = c.getresponse()
+    out = json.loads(r.read())
+    assert r.status == 200 and out["slips"] == 2 and out["added"] == 2 and len(out["bad"]) == 1
+    db = app_db(served)
+    assert {x[0] for x in db.execute("SELECT DISTINCT ticket FROM my_picks")} >= {"AAA111", "BBB222"}
+    assert db.execute("SELECT result FROM my_picks WHERE ticket='AAA111'").fetchone()[0] == "Won"
+
+
+def test_parse_reply_carries_the_ticket_number_and_date():
+    from scoresense import slipocr
+    assert slipocr.ticket_id("Ticket Details\nTicket ID: 8k2f91\nTotal odds 3.20") == "8K2F91"
+    assert slipocr.ticket_id("Ticket Details\nTotal odds 3.20") == ""
+    assert slipocr.placed_date("Placed 13/12 21:40") == "13/12" and slipocr.placed_date("no date") == ""

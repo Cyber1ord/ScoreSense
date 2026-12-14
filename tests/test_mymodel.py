@@ -49,13 +49,6 @@ def test_market_only_game_gets_result_options_and_no_goal_options():
     assert "Over 1.5 goals" not in o and mymodel.options(None, 0.45) == []
 
 
-def test_shortlist_keeps_picks_above_the_bar_best_first():
-    opts = mymodel.options(grid(2.2, 0.6), 0.45)
-    short = mymodel.shortlist(opts, 0.80)
-    assert short and all(o["p"] >= 0.80 for o in short)
-    assert [o["p"] for o in short] == sorted((o["p"] for o in short), reverse=True)
-
-
 def test_goal_picks_are_anchored_to_the_market_over_under_line_when_there_is_one():
     g = grid(1.8, 0.9)
     plain = by_label(mymodel.options(g, 0.45))

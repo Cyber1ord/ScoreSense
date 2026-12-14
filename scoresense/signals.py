@@ -95,14 +95,6 @@ def team_signals(logs: Logs, team: str, opp: str, date, base: dict, rest_opp=Non
     return f
 
 
-def first_half_share(logs: Logs, team: str, date, base: dict, n=20, k=12.0) -> float:
-    """Share of the goals in this team's games (scored and let in) that came before half-time, shrunk to the league share."""
-    g = [x for x in logs.before(team, date, n) if x["h1f"] is not None and x["h1a"] is not None]
-    tot = sum(x["gf"] + x["ga"] for x in g)
-    first = sum(x["h1f"] + x["h1a"] for x in g)
-    return (first + k * base["h1share"]) / (tot + k) if tot or k else base["h1share"]
-
-
 # ---- What the past-game tests kept (walk-forward on ~3,400 games from 34 ESPN leagues; see tests/test_signals.py) -----------------
 # Recent form and the opponent's recent defence improved the result and team-to-score log loss in most folds (small: about 0.1%).
 # Head-to-head, rest days, shots on target and conversion did NOT beat the plain model, and a team's own first-half share was no

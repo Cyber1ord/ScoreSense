@@ -59,14 +59,6 @@ def test_card_chances_fall_as_the_line_rises_and_rise_with_the_rate():
     assert S.cards_over(5.0, 3.5) > S.cards_over(3.0, 3.5)
 
 
-def test_first_half_share_is_shrunk_to_the_league_share():
-    df = games()
-    logs = S.Logs(df)
-    base = S.league_base(df)
-    share = S.first_half_share(logs, "D", pd.Timestamp("2026-03-01"), base)
-    assert 0.3 < share < 0.7
-
-
 def test_espn_match_facts_read_shots_cards_and_goals_by_half():
     def side(ha, tid, shots, sot, corners, fouls):
         return {"homeAway": ha, "team": {"id": tid}, "statistics": [{"name": "totalShots", "displayValue": str(shots)}, {"name": "shotsOnTarget", "displayValue": str(sot)},

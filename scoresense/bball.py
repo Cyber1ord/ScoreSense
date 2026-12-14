@@ -90,15 +90,6 @@ class BasketModel:
         return {"pts_h": pts_h, "pts_a": pts_a, "margin": margin, "total": pts_h + pts_a, "p_home": p, "p_away": 1 - p,
                 "sd_margin": self.sd_margin, "sd_total": self.sd_total, "unseen": [t for t in (home, away) if t not in self.index]}
 
-    def p_over(self, line, home, away, rest_h=None, rest_a=None):
-        """Chance the two teams score more than the line in total (a normal curve around the predicted total)."""
-        p = self.predict(home, away, rest_h, rest_a)
-        return 1 - _phi((line - p["total"]) / p["sd_total"])
-
-    def p_cover(self, spread, home, away, rest_h=None, rest_a=None):
-        """Chance the home team wins by more than `spread` points (spread 5.5 = home wins by 6 or more)."""
-        p = self.predict(home, away, rest_h, rest_a)
-        return 1 - _phi((spread - p["margin"]) / p["sd_margin"])
 
 
 def backtest(games, start, step_days=14, min_games=60, **kw):

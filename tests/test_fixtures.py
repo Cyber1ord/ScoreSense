@@ -102,23 +102,6 @@ def test_rows_know_their_top_pick_and_its_gap(conn):
     assert nomodel["top"] is None and nomodel["gap_top"] is None
 
 
-def test_sort_rows_by_time_top_chance_and_gap_with_empty_last(conn):
-    from scoresense.fixtures import sort_rows
-    rows = fixture_rows(conn, TODAY)
-    by_time = sort_rows(rows, "time")
-    assert [(r["date"], r["time"]) for r in by_time] == sorted((r["date"], r["time"]) for r in rows)
-    top = sort_rows(rows, "top")
-    chances = [max(r["p_h"], r["p_d"], r["p_a"]) for r in top if r["markets"]]
-    assert chances == sorted(chances, reverse=True) and top[-1]["markets"] is None  # no-model row goes last
-    gap = sort_rows(rows, "gap")
-    gaps = [r["gap_top"] for r in gap]
-    have = [g for g in gaps if g is not None]
-    assert have == sorted(have, reverse=True) and gaps[len(have):] == [None] * (len(gaps) - len(have))
-    assert len(have) == 2  # Strong v Weak and Newly Promoted v Mid1 have both model and odds
-    assert [r["markets"]["over25"] for r in sort_rows(rows, "over25") if r["markets"]] == \
-        sorted((r["markets"]["over25"] for r in rows if r["markets"]), reverse=True)
-
-
 def test_headline_pick_follows_the_market_when_there_are_odds(conn):
     conn.execute("UPDATE fixtures SET odds_h=8.0, odds_d=5.0, odds_a=1.2 WHERE home='Strong'")   # market and app now disagree
     conn.commit()

@@ -62,11 +62,6 @@ class Names:
         return out
 
 
-def expected(diff):
-    """Chance of the stronger-minus-weaker rating gap `diff` scoring (win=1, draw=.5)."""
-    return 1.0 / (1.0 + 10 ** (-diff / 400.0))
-
-
 def outcome_probs(r_h, r_a, home_adv=HOME_ADV, nu=NU, neutral=False):
     """Home / draw / away chances from two ratings (Davidson draw model)."""
     d = (r_h - r_a + (0 if neutral else home_adv)) / 400.0

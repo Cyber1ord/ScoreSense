@@ -4,6 +4,7 @@ have finished to show how accurate it really is next to the main bookmaker line;
 and graded but not used. The blend is a weighted geometric mean (log-pool) renormalised to sum to 1."""
 import json
 import math
+from scoresense.feedback import _ll
 from datetime import date, datetime, timedelta
 
 from scoresense import bball
@@ -16,9 +17,6 @@ CREATE TABLE IF NOT EXISTS ext_lines (
 );
 CREATE TABLE IF NOT EXISTS line_hist (
     source TEXT, date TEXT, home TEXT, away TEXT, p_h REAL, p_d REAL, p_a REAL, fetched TEXT
-);
-CREATE TABLE IF NOT EXISTS snap_runs (
-    source TEXT, run_at TEXT, games INTEGER, requests INTEGER
 );
 CREATE INDEX IF NOT EXISTS line_hist_ix ON line_hist (source, date, home, away);
 CREATE INDEX IF NOT EXISTS line_hist_game ON line_hist (date, home, away);
@@ -43,15 +41,6 @@ def ensure(conn):
 
 def now_ts():
     return datetime.now().isoformat(timespec="minutes")
-
-
-def log_run(conn, source, games, requests=0):
-    """Note that a source was checked, even when nothing moved, so 'no change since then' can be told apart from 'never looked'."""
-    try:
-        ensure(conn)
-        conn.execute("INSERT INTO snap_runs VALUES (?,?,?,?)", (source, now_ts(), int(games), int(requests)))
-    except Exception:
-        pass
 
 
 def dec(v):
@@ -192,13 +181,8 @@ def run_sofascore(conn, fetch, today, days=3, max_odds_calls=120):
             if odds:
                 save_line(conn, "sofascore", day, ch, ca, odds, today)
                 saved += 1
-    log_run(conn, "sofascore", saved, calls)
     conn.commit()
     return saved, f"{saved} Sofascore lines saved ({seen} games seen, {calls} odds calls)", errs[:5]
-
-
-def _ll(p, res):
-    return -math.log(max(p[res], 1e-9))
 
 
 def scoreboard(conn):

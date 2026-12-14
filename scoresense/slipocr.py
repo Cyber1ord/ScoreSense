@@ -329,3 +329,24 @@ def parse(text):
             continue
         out.append(f"{teams[0]} v {teams[1]} | {market} | {pick} | {odds.replace(',', '.')}")
     return "\n".join(out), (bad if out or not tbad else tbad)
+
+_TID = re.compile(r"(?i)\b(?:ticket|bet|booking)\s*(?:id|no\.?|number|code)\b\s*[:#.]?\s*([A-Za-z0-9]{5,20})\b")
+_PLACED = re.compile(r"(?i)\b(?:placed|bet\s*time|date)\b\D{0,12}(\d{1,2})[/.-](\d{1,2})\b")
+
+
+def ticket_id(text):
+    """The ticket number printed on a slip picture, or '' when the text has none."""
+    for m in _TID.finditer(text or ""):
+        v = m.group(1)
+        if any(ch.isdigit() for ch in v):
+            return v.upper()
+    return ""
+
+
+def placed_date(text):
+    """The day the ticket was placed as dd/mm, or ''."""
+    m = _PLACED.search(text or "")
+    if not m:
+        return ""
+    d, mo = int(m.group(1)), int(m.group(2))
+    return f"{d:02d}/{mo:02d}" if 1 <= d <= 31 and 1 <= mo <= 12 else ""
