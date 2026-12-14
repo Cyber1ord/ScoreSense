@@ -1356,3 +1356,42 @@ def test_parse_reply_carries_the_ticket_number_and_date():
     assert slipocr.ticket_id("Ticket Details\nTicket ID: 8k2f91\nTotal odds 3.20") == "8K2F91"
     assert slipocr.ticket_id("Ticket Details\nTotal odds 3.20") == ""
     assert slipocr.placed_date("Placed 13/12 21:40") == "13/12" and slipocr.placed_date("no date") == ""
+
+
+def test_basketball_options_edge_day_filter_and_slip(served):
+    import json
+    from scoresense import bloader, vitibet
+    from scoresense.db import connect
+    from tests.test_bball import make_games
+    app, port, _ = served
+    c = connect(app.db_path)
+    g, *_ = make_games(n_days=120)
+    bloader.save(c, [{"date": str(r.date.date()), "league": "NBA", "home": f"City {r.home}", "away": f"City {r.away}", "hp": r.hp, "ap": r.ap} for r in g.itertuples()])
+    vitibet.save_basket(c, [{"date": "2025-06-01", "time": "20:00", "league": "United States: NBA", "home": "City T7", "away": "City T0", "fid": "1",
+                             "idx": 5.0, "p1": .4, "px": .03, "p2": .57, "tip": "2", "pts": (100, 105), "final": None}])
+    c.execute("INSERT OR REPLACE INTO bb_odds VALUES ('2025-06-01','NBA','City T7','City T0',1.50,2.60,'x')")
+    c.execute("INSERT OR REPLACE INTO bb_lines VALUES ('2025-06-01','City T7','City T0','total',180.5,1.9,1.9,'x')")
+    c.commit(); c.close()
+    body = get(port, "/basketball")[1]
+    assert "Total points" in body and "Handicap" in body and "Team totals" in body and "+ Slip" in body and "Over 180.5" in body
+    assert "Edge" in body and "Possible misses" in body
+    assert "City T7" in get(port, "/basketball?bd=2025-06-01")[1]
+    assert "City T7" not in get(port, "/basketball?bd=2025-06-02")[1]
+    assert get(port, "/basketball?bd=not-a-date")[0] == 200
+    assert get(port, "/basketball?miss=1")[0] == 200
+    status, out = post_form(port, "/basket/add", {"d": "2025-06-01", "h": "City T7", "a": "City T0", "l": "Over 180.5"})[:2]
+    assert status == 200 and json.loads(out)["count"] == 1
+    assert post_form(port, "/basket/add", {"d": "2025-06-01", "h": "City T7", "a": "City T0", "l": "Nonsense"})[0] == 400
+    assert "Over 180.5" in get(port, "/slip")[1]
+
+
+def test_football_cards_show_each_models_edge_against_the_market():
+    from scoresense import agree
+    r = {"m_h": 0.30, "m_d": 0.30, "m_a": 0.40, "markets": {"h": 0.36, "d": 0.28, "a": 0.36}, "viti": {"h": 0.55, "d": 0.20, "a": 0.25}, "elo": None}
+    es = agree.edges(r)
+    assert [e["model"] for e in es] == ["Vitibet", "My model"] and es[0]["outcome"] == "h" and abs(es[0]["gap"] - 0.25) < 1e-9
+    assert es[0]["miss"] and abs(es[0]["fair"] - 1 / 0.55) < 1e-9 and agree.edges({"markets": r["markets"]}) == []
+    from scoresense import web
+    html = web.edge_html(r, {"My model": "APP"})
+    assert "EDGE" in html and "Vitibet Home +25" in html and "APP Home +6" in html
+    assert web.ag_attrs(dict(agree.football(dict(r, m_h=0.3)), split=False)).count('data-ms="1"') == 1

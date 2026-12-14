@@ -98,6 +98,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(CUP_SCHEMA)
     from scoresense.oddsapi import BEST_SCHEMA
     conn.executescript(BEST_SCHEMA)
+    from scoresense.oddsapi import BBL_SCHEMA
+    conn.executescript(BBL_SCHEMA)
     from scoresense.oddsapi import BB_SCHEMA as BBO_SCHEMA
     conn.executescript(BBO_SCHEMA)
     from scoresense.vitibet import BASKET_SCHEMA

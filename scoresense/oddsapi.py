@@ -86,6 +86,49 @@ CREATE TABLE IF NOT EXISTS bb_odds (
 );
 """
 
+BBL_SCHEMA = """
+CREATE TABLE IF NOT EXISTS bb_lines (
+    date TEXT, home TEXT, away TEXT, kind TEXT, line REAL, price_a REAL, price_b REAL, saved_at TEXT,
+    UNIQUE(date, home, away, kind)
+);
+"""
+
+
+def _consensus(points):
+    """The line most bookmakers offer (the most common value; the middle one on a tie)."""
+    if not points:
+        return None
+    best = max(set(points), key=lambda v: (points.count(v), -abs(v - sorted(points)[len(points) // 2])))
+    return best
+
+
+def parse_bb_lines(e, home, away):
+    """Total-points and handicap lines of one event: {'total': (line, over, under), 'spread': (home line, home price, away price)}, averaged at the common line."""
+    tot, spr = [], []
+    for b in e.get("bookmakers", []):
+        for m in b.get("markets", []):
+            outs = m.get("outcomes", [])
+            try:
+                if m.get("key") == "totals":
+                    o = next(x for x in outs if str(x["name"]).lower() == "over")
+                    u = next(x for x in outs if str(x["name"]).lower() == "under")
+                    if float(o["price"]) > 1 and float(u["price"]) > 1 and float(o["point"]) == float(u["point"]):
+                        tot.append((float(o["point"]), float(o["price"]), float(u["price"])))
+                elif m.get("key") == "spreads":
+                    h = next(x for x in outs if x["name"] == home)
+                    a = next(x for x in outs if x["name"] == away)
+                    if float(h["price"]) > 1 and float(a["price"]) > 1 and float(h["point"]) == -float(a["point"]):
+                        spr.append((float(h["point"]), float(h["price"]), float(a["price"])))
+            except (StopIteration, KeyError, ValueError, TypeError):
+                continue
+    out = {}
+    for kind, rows in (("total", tot), ("spread", spr)):
+        line = _consensus([r[0] for r in rows])
+        if line is not None:
+            same = [r for r in rows if r[0] == line]
+            out[kind] = (line, round(sum(r[1] for r in same) / len(same), 3), round(sum(r[2] for r in same) / len(same), 3))
+    return out
+
 
 def parse_bb_events(text, league):
     """Basketball games not yet started, with the average two-way (winner) odds across bookmakers."""
@@ -108,7 +151,8 @@ def parse_bb_events(text, league):
                         prices[k].append(float(o["price"]))
         if prices["h"] and prices["a"]:
             out.append(dict(date=when.date().isoformat(), league=league, home=home, away=away,
-                            odds_h=round(sum(prices["h"]) / len(prices["h"]), 3), odds_a=round(sum(prices["a"]) / len(prices["a"]), 3)))
+                            odds_h=round(sum(prices["h"]) / len(prices["h"]), 3), odds_a=round(sum(prices["a"]) / len(prices["a"]), 3),
+                            lines=parse_bb_lines(e, home, away)))
     return out
 
 
@@ -118,17 +162,22 @@ def run_oddsapi_basketball(conn, fetch, today, url=BASE):
     if not key:
         return 0, []
     conn.executescript(BB_SCHEMA)
+    conn.executescript(BBL_SCHEMA)
     ck = f"oa_calls_{today[:7]}"
     used = int(get_setting(conn, ck, "0") or 0)
     saved, errs = 0, []
     for sport, league in BB_SPORTS.items():
-        if used >= MONTH_CAP:
+        if used + 3 > MONTH_CAP:       # winner, total points and handicap: 3 credits a league
             errs.append("basketball odds: monthly credit limit reached")
             break
-        used += 1
+        used += 3
         set_setting(conn, ck, str(used))
         try:
-            for r in parse_bb_events(fetch(f"{url.rstrip('/')}/sports/{sport}/odds?regions=eu&markets=h2h&oddsFormat=decimal&apiKey={key}"), league):
+            for r in parse_bb_events(fetch(f"{url.rstrip('/')}/sports/{sport}/odds?regions=eu&markets=h2h,totals,spreads&oddsFormat=decimal&apiKey={key}"), league):
+                for kind, (line, pa, pb) in r["lines"].items():
+                    if conn.execute("UPDATE bb_lines SET line=?, price_a=?, price_b=?, saved_at=? WHERE date=? AND home=? AND away=? AND kind=?",
+                                    (line, pa, pb, today, r["date"], r["home"], r["away"], kind)).rowcount == 0:
+                        conn.execute("INSERT OR IGNORE INTO bb_lines VALUES (?,?,?,?,?,?,?,?)", (r["date"], r["home"], r["away"], kind, line, pa, pb, today))
                 if conn.execute("UPDATE bb_odds SET odds_h=?, odds_a=?, saved_at=? WHERE date=? AND home=? AND away=?",
                                 (r["odds_h"], r["odds_a"], today, r["date"], r["home"], r["away"])).rowcount == 0:
                     conn.execute("INSERT OR IGNORE INTO bb_odds VALUES (?,?,?,?,?,?,?)",

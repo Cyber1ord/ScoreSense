@@ -13,7 +13,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
+from scoresense import bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -330,7 +330,7 @@ def mchances(r):
 
 
 def ag_attrs(j):
-    return f" data-ag=\"{j['status']}\" data-vd=\"{1 if j['viti_differs'] else 0}\" data-sp=\"{1 if j.get('split') else 0}\""
+    return f" data-ag=\"{j['status']}\" data-vd=\"{1 if j['viti_differs'] else 0}\" data-sp=\"{1 if j.get('split') else 0}\" data-ms=\"{1 if j.get('miss') else 0}\""
 
 
 def _when(iso):
@@ -391,11 +391,11 @@ def ag_badge(j):
 
 
 FILTER_BAR = ("<div class='fbar' id='fbar'><span class='fb on' data-k='all'>All <b></b></span><span class='fb' data-k='differ'>⚡ Differ <b></b></span>"
-              "<span class='fb' data-k='agree'>✓ All agree <b></b></span><span class='fb' data-k='viti'>Vitibet differs <b></b></span><span class='fb' data-k='split'>⚖ Sources split <b></b></span></div>"
+              "<span class='fb' data-k='agree'>✓ All agree <b></b></span><span class='fb' data-k='viti'>Vitibet differs <b></b></span><span class='fb' data-k='split'>⚖ Sources split <b></b></span><span class='fb' data-k='miss'>★ Possible misses <b></b></span></div>"
               "<div class='mut' style='font-size:12px;margin:-2px 2px 6px'>Differ: My model, the Market or Vitibet back a different result, or the Market and My model are over 8 points apart.</div>")
 FILTER_JS = ("<script>(function(){var bar=document.getElementById('fbar');if(!bar)return;"
              "function cards(){return document.querySelectorAll('[data-ag]');}"
-             "function ok(e,k){var a=e.dataset.ag;return k==='all'||(k==='differ'&&a==='differ')||(k==='agree'&&a==='agree')||(k==='viti'&&e.dataset.vd==='1')||(k==='split'&&e.dataset.sp==='1');}"
+             "function ok(e,k){var a=e.dataset.ag;return k==='all'||(k==='differ'&&a==='differ')||(k==='agree'&&a==='agree')||(k==='viti'&&e.dataset.vd==='1')||(k==='split'&&e.dataset.sp==='1')||(k==='miss'&&e.dataset.ms==='1');}"
              "function count(){bar.querySelectorAll('.fb').forEach(function(b){var n=0;cards().forEach(function(e){if(ok(e,b.dataset.k))n++;});b.querySelector('b').textContent=n;});}"
              "function apply(k){bar.querySelectorAll('.fb').forEach(function(b){b.classList.toggle('on',b.dataset.k===k);});"
              "cards().forEach(function(e){e.style.display=ok(e,k)?'':'none';});"
@@ -418,6 +418,16 @@ def _line(label, ch, note):
     top = max("hda", key=ch.get)
     cells = "".join(f"<span class='c{' top' if k == top else ''}'>{lab} {ch[k] * 100:.0f}%</span>" for k, lab in (("h", "1"), ("d", "X"), ("a", "2")))
     return f"<div class='ln'><span class='lb'>{label}</span>{cells}<span class='p'>{PICK_SHORT[top]}</span></div>"
+
+
+def edge_html(r, names=None):
+    """'Edge vs market': each model's biggest gap above the bookmaker's chance, with fair odds. A long shot the market may undervalue is marked."""
+    es = agree.edges(r, names)
+    if not es:
+        return ""
+    cells = "".join(f"<span class='c{' top' if e['miss'] or e['gap'] >= 0.05 else ''}' title='{escape(e['model'])} gives {PICK_SHORT[e['outcome']]} {e['p'] * 100:.0f}% against the market at {e['market'] * 100:.0f}%. Fair odds {e['fair']:.2f}'>"
+                    f"{escape(e['model'])} {PICK_SHORT[e['outcome']]} {e['gap'] * 100:+.0f}{' ★' if e['miss'] else ''}</span>" for e in es)
+    return f"<div class='ln'><span class='lb'>EDGE</span>{cells}</div>"
 
 
 def sel_key(r):
@@ -445,7 +455,7 @@ def match_row(r, href="#", selected=False, favs=None):
             + _line("APP", mk, "no model for this competition")
             + (_line("ELO", r["elo"], "") if r.get("elo") else "")
             + (_line("VITIBET", r["viti"], "") if r.get("viti") else "")
-            + goals + "</a>")
+            + edge_html(r, {"My model": "APP"}) + goals + "</a>")
 
 
 def profile_html(p):
@@ -1410,6 +1420,20 @@ class App:
             elif path == "/basket/add":
                 rows, _ = self.state()
                 r = next((x for x in rows or [] if (x["date"], x["home"], x["away"]) == (one("d"), one("h"), one("a"))), None)
+                if r is None:                  # a basketball game: the line the Basketball page just worked out
+                    m = (self._bb_mine or {}).get((one("d"), one("h"), one("a")))
+                    g = {"date": one("d"), "home": one("h"), "away": one("a")}
+                    odds, lines = self._bb_market_rows(c, g)
+                    hit = next((x for x in bbmarkets.options(m, odds, lines) if x["label"] == one("l")), None) if m else None
+                    if not hit:
+                        return 400, {"error": "That pick is not on the list for this game."}
+                    info = c.execute("SELECT time, league FROM viti_bb WHERE date=? AND home=? AND away=?", (g["date"], g["home"], g["away"])).fetchone()
+                    info = info or c.execute("SELECT '' AS time, league FROM bb_odds WHERE date=? AND home=? AND away=?", (g["date"], g["home"], g["away"])).fetchone()
+                    c.execute("INSERT OR REPLACE INTO my_basket VALUES (?,?,?,?,?,?,?,?,?,?)",
+                              (g["date"], info["time"] if info else "", info["league"] if info else "Basketball", g["home"], g["away"], hit["label"],
+                               "Basketball " + hit["group"].lower(), hit["p"], "basketball", datetime.now().isoformat(timespec="seconds")))
+                    c.commit()
+                    return 200, {"count": c.execute("SELECT COUNT(*) FROM my_basket").fetchone()[0]}
                 adjf = learn.adjuster(c)
                 hit = None
                 for g in (r.get("breakdown") or []) if r else []:
@@ -1559,24 +1583,93 @@ class App:
         return (f"<tr><td>MARKET</td><td class='{'top' if top == 'h' else ''}'>{pct(ph)} <span class='mut'>@{r['odds_h']:.2f}</span></td>"
                 f"<td class='{'top' if top == 'a' else ''}'>{pct(pa)} <span class='mut'>@{r['odds_a']:.2f}</span></td><td>-</td></tr>")
 
+    BB_OPT_JS = ("<style>.obtn{padding:4px 10px;border:.5px solid var(--line);border-radius:8px;font-size:12px;cursor:pointer;color:inherit}.obtn.on{background:var(--acc);color:var(--on)}</style>"
+                 "<script>document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('span.obtn');if(!b)return;var c=b.closest('.card');if(!c)return;"
+                 "c.querySelectorAll('span.obtn').forEach(function(x){x.classList.toggle('on',x===b);});"
+                 "c.querySelectorAll('.ogrp').forEach(function(t){t.style.display=t.dataset.g===b.dataset.g?'':'none';});});</script>")
+    BB_GROUPS = ("Winner", "Total points", "Handicap", "Team totals")
+
+    def _bb_market_rows(self, c, g):
+        """The bookmaker's winner prices and total-points / handicap lines for a basketball game (names matched the way the MARKET line does)."""
+        try:
+            odds = c.execute("SELECT home, away, odds_h, odds_a FROM bb_odds WHERE date=?", (g["date"],)).fetchall()
+        except Exception:
+            return None, {}
+        teams = {x for r in odds for x in (r["home"], r["away"])}
+        h, a = bball.find_team(g["home"], teams), bball.find_team(g["away"], teams)
+        r = next((r for r in odds if r["home"] == h and r["away"] == a), None) if h and a else None
+        if not r:
+            return None, {}
+        lines = {}
+        try:
+            for x in c.execute("SELECT kind, line, price_a, price_b FROM bb_lines WHERE date=? AND home=? AND away=?", (g["date"], r["home"], r["away"])).fetchall():
+                lines[x["kind"]] = (x["line"], x["price_a"], x["price_b"])
+        except Exception:
+            pass
+        return dict(r), lines
+
+    def _bb_options_html(self, c, g, m, inbasket, only_miss=False):
+        """The bet options under a basketball game: a chip per kind of bet and a table of model chance, market chance and edge. Returns (html, how many possible misses)."""
+        if not m or g.get("final") is not None:
+            return "", 0
+        odds, lines = self._bb_market_rows(c, g)
+        rows = bbmarkets.options(m, odds, lines)
+        nmiss = sum(1 for r in rows if bbmarkets.is_miss(r))
+        if only_miss:
+            rows = [r for r in rows if bbmarkets.is_miss(r)]
+            if not rows:
+                return "", nmiss
+        groups = [k for k in self.BB_GROUPS if any(r["group"] == k for r in rows)]
+        chips = "".join(f"<span class='obtn{' on' if i == 0 else ''}' data-g=\"{escape(k)}\">{escape(k)}</span>" for i, k in enumerate(groups))
+        body = ""
+        for i, k in enumerate(groups):
+            trs = ""
+            for r in (x for x in rows if x["group"] == k):
+                if r["edge"] is None:
+                    edge = f"<span class='mut'>fair {r['fair']:.2f}</span>" if r["fair"] else "-"
+                    mkt = "<span class='mut'>-</span>"
+                else:
+                    edge = f"<span style='color:var(--{'ok' if r['edge'] > 0 else 'no'})'>{r['edge'] * 100:+.0f}</span>"
+                    mkt = pct(r["p_market"])
+                price = f" <span class='mut'>@{r['odds']:.2f}</span>" if r["odds"] else ""
+                trs += (f"<tr><td>{escape(r['label'])}{price}</td><td>{pct(r['p'])}</td><td>{mkt}</td><td>{edge}</td>"
+                        f"<td>{self._add_button(g, r['label'], inbasket)}</td></tr>")
+            body += (f"<table class='pt ogrp' data-g=\"{escape(k)}\" style='{'' if (i == 0 or only_miss) else 'display:none;'}margin-top:6px'>"
+                     "<tr><th></th><th>App</th><th>Market</th><th>Edge</th><th></th></tr>" + trs + "</table>")
+        note = ""
+        for r in rows:
+            if bbmarkets.is_miss(r):
+                note = (f"<div class='msg' style='margin-top:8px;font-size:12px'>Possible miss: {escape(r['label'])} at {r['odds']:.2f}. The app gives it {pct(r['p'])}, "
+                        f"the bookmaker's price implies {pct(r['p_market'])}. Fair odds {r['fair']:.2f}. A lead to check, not a sure thing.</div>")
+                break
+        return (f"<div class='ochips' style='display:{'none' if only_miss else 'flex'};gap:6px;flex-wrap:wrap;margin-top:8px'>{chips}</div>" + body + note), nmiss
+
     def _pbasketball(self, c, rows, day, q):
         """Basketball: the app's own points model (where it has past scores for both teams) beside Vitibet's tips, and how each has done."""
         every = vitibet.graded_basket(c)
-        games = [g for g in every if g["final"] is None and g["date"] >= day]
-        games += [g for g in every if g["final"] is not None and g["date"] == day]       # today's played games: they go into the Finished group
+        sel = q.get("bd", [""])[0]
+        try:
+            sel = date.fromisoformat(sel).isoformat()
+        except ValueError:
+            sel = ""                                  # no day picked: everything still to be played
+        if sel:
+            games = [g for g in every if g["date"] == sel]
+        else:
+            games = [g for g in every if g["final"] is None and g["date"] >= day]
+            games += [g for g in every if g["final"] is not None and g["date"] == day]       # today's played games: they go into the Finished group
         try:      # games only the bookmaker lists (Vitibet down or silent about them) still get a card
-            for o in c.execute("SELECT date, league, home, away FROM bb_odds WHERE date >= ?", (day,)).fetchall():
+            for o in c.execute("SELECT date, league, home, away FROM bb_odds WHERE date " + ("= ?" if sel else ">= ?"), (sel or day,)).fetchall():
                 if not any(g["date"] == o["date"] and bball.find_team(g["home"], {o["home"]}) and bball.find_team(g["away"], {o["away"]}) for g in games):
                     games.append({"date": o["date"], "time": "", "league": o["league"], "home": o["home"], "away": o["away"], "p1": None, "px": None, "p2": None,
                                   "tip": None, "idx": None, "pts_h": None, "pts_a": None, "final": None, "odds_only": True})
         except Exception:
             pass
         try:      # a result the odds feed or Vitibet has not caught up with yet: the stored scores of today's games
-            today_scores = c.execute("SELECT home, away, hp, ap FROM bb_games WHERE date=? AND hp IS NOT NULL", (day,)).fetchall()
+            today_scores = c.execute("SELECT home, away, hp, ap FROM bb_games WHERE date=? AND hp IS NOT NULL", (sel or day,)).fetchall()
         except Exception:
             today_scores = []
         for g in games:
-            if g["final"] is None and g["date"] == day:
+            if g["final"] is None and g["date"] == (sel or day):
                 for t in today_scores:
                     if bball.find_team(g["home"], {t["home"]}) and bball.find_team(g["away"], {t["away"]}):
                         g["final"] = (t["hp"], t["ap"])
@@ -1597,6 +1690,9 @@ class App:
         opts = "<option value=''>All leagues</option>" + "".join(f"<option value=\"{escape(k)}\"{' selected' if k == lg else ''}>{escape(k)}</option>" for k in leagues)
         cards, fcards, acards, fright, fwrong, nothing = [], [], [], 0, 0, 0
         favs = fav_set(c)
+        only_miss = q.get("miss", [""])[0] == "1"
+        inbasket_bb = {(b["date"], b["home"], b["away"]): b["label"] for b in c.execute("SELECT date, home, away, label FROM my_basket")}
+        misses = 0
         for g in games:
             m = mine.get((g["date"], g["home"], g["away"]))
             if (lg and g["league"] != lg) or (only and not m):
@@ -1636,9 +1732,13 @@ class App:
                 fwrong += pk is not None and pk != won
                 res_line = f"<div style='font-size:13px;margin:4px 0'><b>Final {fh}-{fa}</b>{tail}</div>"
             gkey = (g["date"], g["home"], g["away"])
+            opts_html, nmiss = self._bb_options_html(c, g, m, inbasket_bb, only_miss)
+            misses += nmiss
+            if only_miss and not opts_html.strip():
+                continue
             is_aw = g["final"] is None and kicked_off(g["date"], g["time"], day)
             (fcards if g["final"] is not None else acards if is_aw else cards).append((bb_country(g["league"]), f"<div class='card fgame{' isfav' if gkey in favs else ''}'{ag_attrs(j)}>{star(favs, gkey)}<b>{escape(g['home'])}</b> v <b>{escape(g['away'])}</b>{ag_badge(j)}<div class='mut'>{escape(g['league'])} · {escape(g['date'])} {escape(g['time'] or '')}</div>{res_line}"
-                      f"<table class='pt'><tr><th></th><th>Home</th><th>Away</th><th>Score</th></tr>{mk_row}{m_row}{v_row}</table>{extra}{vline}</div>"))
+                      f"<table class='pt'><tr><th></th><th>Home</th><th>Away</th><th>Score</th></tr>{mk_row}{m_row}{v_row}</table>{extra}{vline}{opts_html}</div>"))
         if cards or fcards or acards:
             counter = counter_card(len(cards) + len(fcards) + len(acards), len({c_ for c_, _ in cards + fcards + acards}))
             cards = (FILTER_BAR + counter + status_groups(country_groups(cards, lambda g: "".join(g)), len(cards),
@@ -1655,10 +1755,29 @@ class App:
                     f"<div class='card'><h3>{label}</h3><div class='mut'>no finished games graded yet</div></div>")
         rec = ("<div class='grid'>" + tile("Vitibet picks", hits, n, f" · margin off by {sm['margin']:.1f} pts" if sm["margin"] is not None else "")
                + tile("APP v Vitibet (same games)", duel["model"], duel["n"], f" · Vitibet {duel['vitibet']}/{duel['n']}") + "</div>")
-        flt = ("<form class='row' method='get'><select name='league' onchange='this.form.submit()'>" + opts + "</select> "
+        from urllib.parse import urlencode
+
+        def link(**kw):
+            base = {"bd": sel, "league": lg, "model": "1" if only else "", "miss": "1" if only_miss else ""}
+            base.update(kw)
+            return "/basketball?" + urlencode({k: v for k, v in base.items() if v})
+        d0 = date.fromisoformat(sel or day)
+        step = lambda n: (d0 + timedelta(days=n)).isoformat()
+        chips_ = "".join(f"<a class='obtn{' on' if (sel or '') == dd else ''}' href='{escape(link(bd=dd))}' style='text-decoration:none'>{lab}</a>"
+                         for dd, lab in [("", "All")] + [((date.fromisoformat(day) + timedelta(days=i)).isoformat(),
+                                                          (date.fromisoformat(day) + timedelta(days=i)).strftime("%a %d")) for i in range(-1, 6)])
+        daybar = (f"<div class='ochips' style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>"
+                  f"<a class='obtn' href='{escape(link(bd=step(-1)))}' aria-label='Earlier day' style='text-decoration:none'>‹</a>{chips_}"
+                  f"<a class='obtn' href='{escape(link(bd=step(1)))}' aria-label='Later day' style='text-decoration:none'>›</a>"
+                  f"<form method='get' action='/basketball' style='display:inline'><input type='date' name='bd' value='{escape(sel)}' onchange='this.form.submit()' aria-label='Pick a date'></form></div>"
+                  f"<div class='ochips' style='display:flex;gap:6px;margin:0 0 8px'><a class='obtn{'' if only_miss else ' on'}' href='{escape(link(miss=''))}' style='text-decoration:none'>All</a>"
+                  f"<a class='obtn{' on' if only_miss else ''}' href='{escape(link(miss='1'))}' style='text-decoration:none'>Possible misses{f' ({misses})' if misses else ''}</a></div>")
+        flt = ("<form class='row' method='get'>" + (f"<input type='hidden' name='bd' value='{escape(sel)}'>" if sel else "") + "<select name='league' onchange='this.form.submit()'>" + opts + "</select> "
                f"<label class='mut'><input type='checkbox' name='model' value='1' onchange='this.form.submit()'{' checked' if only else ''}> only games with an APP line</label></form>")
-        return ("<h1><i>Basketball</i></h1><p class='sub'>APP = our points model, built from past scores (NBA, WNBA, NCAA, EuroLeague, EuroCup). VITIBET = vitibet.com's tips. "
-                "MARKET = bookmaker odds with the margin removed (needs the Odds API key; costs 4 credits a Refresh). Other leagues show Vitibet only.</p>" + flt + rec + cards
+        nb = c.execute("SELECT COUNT(*) FROM my_basket").fetchone()[0]
+        return (self.BASKET_JS.replace("__DISPLAY__", "block" if nb else "none").replace("__N__", str(nb)) + self.BB_OPT_JS + daybar
+                + "<h1><i>Basketball</i></h1><p class='sub'>APP = our points model, built from past scores (NBA, WNBA, NCAA, EuroLeague, EuroCup). VITIBET = vitibet.com's tips. "
+                "MARKET = bookmaker odds with the margin removed (needs the Odds API key; costs 12 credits a Refresh: winner, total points and handicap for four leagues). Other leagues show Vitibet only.</p>" + flt + rec + cards
                 + "<p class='mut'>A tip counts in the record only if it was saved before the game. Estimates, not guarantees.</p>")
 
     def _pmypicks(self, c, rows, day, q):
@@ -2021,6 +2140,7 @@ class App:
             aw_ = f"<b>{escape(r['away'])}</b>" if top == 2 else escape(r["away"])
             tags = f"{ag_badge(j)}{rev_badge(r)}{' · risk ' + escape(str(lvl)) if lvl else ''}"
             tag_line = f"<div class='mut' style='font-size:11.5px;margin:2px 0 0 52px'>{tags}</div>" if tags.strip() else ""
+            tag_line += f"<div style='margin:2px 0 0 52px;font-size:12px'>{edge_html(r)}</div>" if not score else ""
             is_aw = (not score) and kicked_off(r["date"], r["time"], day)
             html_ = (f"<details class='mm fgame{' isfav' if key in favs else ''}' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\"{ag_attrs(j)}><summary>"
                      f"<div class='crow'>{star(favs, key)}<span class='ct'>{'FT' if score else escape(r['time'] or '-')}</span>"
