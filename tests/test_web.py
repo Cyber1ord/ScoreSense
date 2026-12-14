@@ -1395,3 +1395,16 @@ def test_football_cards_show_each_models_edge_against_the_market():
     html = web.edge_html(r, {"My model": "APP"})
     assert "EDGE" in html and "Vitibet Home +25" in html and "APP Home +6" in html
     assert web.ag_attrs(dict(agree.football(dict(r, m_h=0.3)), split=False)).count('data-ms="1"') == 1
+
+
+def test_draw_watch_flags_high_or_underpriced_draws_and_the_report_checks_them():
+    from scoresense import web
+    from scoresense import agree, modelreport
+    close = {"m_h": .36, "m_d": .24, "m_a": .40, "markets": {"h": .35, "d": .30, "a": .35}}
+    d = agree.draw_watch(close)
+    assert d and abs(d["p"] - .30) < 1e-9 and "draw chance is high" in d["reasons"] and "teams close" in d["reasons"] and abs(d["fair"] - 1 / .30) < 1e-9
+    assert agree.draw_watch({"m_d": .20, "markets": {"h": .45, "d": .245, "a": .30}})["reasons"][0].startswith("draw +")
+    assert agree.draw_watch({"m_d": .24, "markets": {"h": .5, "d": .23, "a": .27}}) is None and agree.draw_watch({"markets": None}) is None
+    assert agree.football(dict(close, split=False))["dw"] is True
+    html = web.draw_html(close)
+    assert "Draw watch" in html and "fair 3.33" in html and web.draw_html({"markets": {"h": .5, "d": .2, "a": .3}}) == ""

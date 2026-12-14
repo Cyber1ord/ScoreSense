@@ -36,12 +36,35 @@ def edges(r, names=None):
     return sorted(out, key=lambda e: -e["gap"])
 
 
+DRAW_HIGH, DRAW_GAP, DRAW_CLOSE = 0.27, 0.04, 0.12       # Draw watch: a high draw chance, or a model putting the draw 4 points above the market
+
+
+def draw_watch(r, high=DRAW_HIGH, gap=DRAW_GAP):
+    """None, or the game's draw view when it deserves a look: {p, market, gap, fair, reasons}. p is My model's draw chance (Vitibet's when My model has none)."""
+    m = r.get("markets") or r.get("viti")
+    if not m or m.get("d") is None:
+        return None
+    p, mk = m["d"], r.get("m_d")
+    diff = None if mk is None else p - mk
+    reasons = []
+    if p >= high:
+        reasons.append("draw chance is high")
+    if diff is not None and diff >= gap:
+        reasons.append(f"draw {diff * 100:+.0f} above the market")
+    if not reasons:
+        return None
+    if m.get("h") is not None and m.get("a") is not None and abs(m["h"] - m["a"]) <= DRAW_CLOSE:
+        reasons.append("teams close")
+    return dict(p=p, market=mk, gap=diff, fair=1 / p if p else None, reasons=reasons)
+
+
 def football(r):
     ops = {"Market": ({"h": r["m_h"], "d": r["m_d"], "a": r["m_a"]} if r.get("m_h") is not None else None),
            "My model": r.get("markets"), "Vitibet": r.get("viti")}
     out = judge({k: v for k, v in ops.items() if v and _fav(v)}, ("h", "d", "a"))
     out["split"] = bool(r.get("split"))
     out["miss"] = any(e["miss"] for e in edges(r))
+    out["dw"] = draw_watch(r) is not None
     return out
 
 

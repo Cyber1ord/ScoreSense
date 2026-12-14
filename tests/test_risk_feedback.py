@@ -71,3 +71,20 @@ def test_calibration_scores_bins_and_goals(tmp_path):
     assert c.execute("SELECT COUNT(*) FROM pred_goals").fetchone()[0] == 1
     e = connect(str(tmp_path / "empty.db")); init_schema(e)
     assert feedback.calibration(e)["n"] == 0 and feedback.calibration(e)["goals"] is None
+
+
+def test_draws_report_groups_by_draw_chance_and_checks_draw_watch(tmp_path):
+    from scoresense import modelreport
+    c = _db(tmp_path)
+    games = [("A", "B", 0.20, 0.21, 1, 0), ("C", "D", 0.25, 0.24, 1, 1), ("E", "F", 0.30, 0.22, 2, 2), ("G", "H", 0.31, 0.30, 0, 2)]
+    for i, (h, a, pd, md, hg, ag) in enumerate(games):
+        day = f"2026-12-0{i + 1}"
+        c.execute("INSERT INTO matches(date,league,season,home,away,hg,ag) VALUES (?,?,?,?,?,?,?)", (day, "E0", "s", h, a, hg, ag))
+        c.execute("INSERT INTO predictions VALUES ('t',?,?,?,?,?,?,?,'dc-v2')", (day, "E0", h, a, (1 - pd) / 2, pd, (1 - pd) / 2))
+        c.execute("INSERT INTO pred_market VALUES (?,?,?,?,?,?,'Low',1)", (day, h, a, (1 - md) / 2, md, (1 - md) / 2))
+    c.commit()
+    d = modelreport.draws(c)
+    assert [(r["name"], r["n"], r["drew"]) for r in d["app"]] == [("Under 22%", 1, 0.0), ("22 to 27%", 1, 1.0), ("27% and over", 2, 0.5)]
+    assert d["watch"]["n"] == 2 and d["watch"]["drew"] == 1                      # the 30% game and the 31% game
+    assert "Draws: do the chances come true?" in modelreport._draws_card(c)
+    assert "Draw watch games only: 2 games, 1 drew (50%)" in modelreport._draws_card(c)

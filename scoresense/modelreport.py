@@ -323,6 +323,45 @@ def _edge_cards(conn, v, league_name):
     return out
 
 
+DRAW_CUTS = (0.22, 0.27)      # the three groups of the Draws card: under 22%, 22 to 27%, 27% and over
+
+
+def draws(conn):
+    """Do the draw chances come true? Graded games grouped by the draw chance of the App model and of the Market; and the games Draw watch would have flagged."""
+    items = [t for t in feedback.graded_predictions(conn) if t["p_d"] is not None]
+    out = {"n": len(items), "app": [], "market": [], "watch": None}
+    names = [f"Under {DRAW_CUTS[0] * 100:.0f}%", f"{DRAW_CUTS[0] * 100:.0f} to {DRAW_CUTS[1] * 100:.0f}%", f"{DRAW_CUTS[1] * 100:.0f}% and over"]
+    group = lambda p: 0 if p < DRAW_CUTS[0] else 1 if p < DRAW_CUTS[1] else 2
+    for key, src in (("app", "p_d"), ("market", "m_d")):
+        pool = [t for t in items if t[src] is not None]
+        for gi, name in enumerate(names):
+            g = [t for t in pool if group(t[src]) == gi]
+            if g:
+                out[key].append(dict(name=name, n=len(g), app=sum(t["p_d"] for t in g) / len(g),
+                                     market=(sum(t["m_d"] for t in g if t["m_d"] is not None) / max(1, sum(1 for t in g if t["m_d"] is not None)) if any(t["m_d"] is not None for t in g) else None),
+                                     drew=sum(t["res"] == 1 for t in g) / len(g)))
+    from scoresense import agree
+    flagged = [t for t in items if t["p_d"] >= agree.DRAW_HIGH or (t["m_d"] is not None and t["p_d"] - t["m_d"] >= agree.DRAW_GAP)]
+    if flagged:
+        out["watch"] = dict(n=len(flagged), drew=sum(t["res"] == 1 for t in flagged), said=sum(t["p_d"] for t in flagged) / len(flagged))
+    return out
+
+
+def _draws_card(conn):
+    d = draws(conn)
+    if not d["n"]:
+        return ""
+    pc = lambda a: "-" if a is None else f"{a * 100:.0f}%"
+    def table(rows, head):
+        trs = "".join(f"<tr><td style='text-align:left'>{r['name']}</td><td>{r['n']}</td><td>{pc(r['app'])}</td><td>{pc(r['market'])}</td><td>{pc(r['drew'])}</td></tr>" for r in rows)
+        return f"<h4 style='margin:10px 0 2px'>{head}</h4><table class='pt'><tr><th style='text-align:left'></th><th>Games</th><th>App said</th><th>Market said</th><th>Drew</th></tr>{trs}</table>" if rows else ""
+    w = d["watch"]
+    wl = (f"<p class='mut'>Draw watch games only: {w['n']} games, {w['drew']} drew ({w['drew'] * 100 // w['n']}%) against {pc(w['said'])} the App said.</p>" if w else
+          "<p class='mut'>No game has been flagged by Draw watch yet.</p>")
+    return ("<div class='card'><h3>Draws: do the chances come true?</h3>" + table(d["app"], "Grouped by the App's draw chance") + table(d["market"], "Grouped by the Market's draw chance") + wl
+            + "<p class='mut'>If the Drew column sits near the said columns, the draw chances can be trusted. A draw is the hardest result to call, so small groups move a lot.</p></div>")
+
+
 def _extras(conn):
     """From the old Report page: how the App model did by risk level, the size of its misses, and the self-check history."""
     pc = lambda a: f"{a * 100:.0f}%"
@@ -342,6 +381,7 @@ def _extras(conn):
         out += ("<div class='card'><h3>Size of the misses (lower is better)</h3><table class='pt'><tr><th style='text-align:left'></th><th>Games</th><th>Brier</th><th>RPS</th><th>Penalty</th></tr>"
                 + trs + "</table><p class='mut'>Brier: squared miss over home / draw / away. RPS: same, but a miss by a whole result counts more than a miss by one step. "
                 "Penalty: the log-loss used everywhere else.</p></div>")
+    out += _draws_card(conn)
     hist = feedback.history(conn)
     if hist:
         trs = "".join(f"<tr><td>{escape(h['made_at'][:10])}</td><td>{h['n']}</td><td>{f3(h['app_ll'])}</td><td>{f3(h['market_ll'])}</td><td>{h['half_life']:.0f}</td>"

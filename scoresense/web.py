@@ -330,7 +330,7 @@ def mchances(r):
 
 
 def ag_attrs(j):
-    return f" data-ag=\"{j['status']}\" data-vd=\"{1 if j['viti_differs'] else 0}\" data-sp=\"{1 if j.get('split') else 0}\" data-ms=\"{1 if j.get('miss') else 0}\""
+    return f" data-ag=\"{j['status']}\" data-vd=\"{1 if j['viti_differs'] else 0}\" data-sp=\"{1 if j.get('split') else 0}\" data-ms=\"{1 if j.get('miss') else 0}\" data-dw=\"{1 if j.get('dw') else 0}\""
 
 
 def _when(iso):
@@ -391,11 +391,11 @@ def ag_badge(j):
 
 
 FILTER_BAR = ("<div class='fbar' id='fbar'><span class='fb on' data-k='all'>All <b></b></span><span class='fb' data-k='differ'>⚡ Differ <b></b></span>"
-              "<span class='fb' data-k='agree'>✓ All agree <b></b></span><span class='fb' data-k='viti'>Vitibet differs <b></b></span><span class='fb' data-k='split'>⚖ Sources split <b></b></span><span class='fb' data-k='miss'>★ Possible misses <b></b></span></div>"
+              "<span class='fb' data-k='agree'>✓ All agree <b></b></span><span class='fb' data-k='viti'>Vitibet differs <b></b></span><span class='fb' data-k='split'>⚖ Sources split <b></b></span><span class='fb' data-k='miss'>★ Possible misses <b></b></span><span class='fb' data-k='draw'>Draw watch <b></b></span></div>"
               "<div class='mut' style='font-size:12px;margin:-2px 2px 6px'>Differ: My model, the Market or Vitibet back a different result, or the Market and My model are over 8 points apart.</div>")
 FILTER_JS = ("<script>(function(){var bar=document.getElementById('fbar');if(!bar)return;"
              "function cards(){return document.querySelectorAll('[data-ag]');}"
-             "function ok(e,k){var a=e.dataset.ag;return k==='all'||(k==='differ'&&a==='differ')||(k==='agree'&&a==='agree')||(k==='viti'&&e.dataset.vd==='1')||(k==='split'&&e.dataset.sp==='1')||(k==='miss'&&e.dataset.ms==='1');}"
+             "function ok(e,k){var a=e.dataset.ag;return k==='all'||(k==='differ'&&a==='differ')||(k==='agree'&&a==='agree')||(k==='viti'&&e.dataset.vd==='1')||(k==='split'&&e.dataset.sp==='1')||(k==='miss'&&e.dataset.ms==='1')||(k==='draw'&&e.dataset.dw==='1');}"
              "function count(){bar.querySelectorAll('.fb').forEach(function(b){var n=0;cards().forEach(function(e){if(ok(e,b.dataset.k))n++;});b.querySelector('b').textContent=n;});}"
              "function apply(k){bar.querySelectorAll('.fb').forEach(function(b){b.classList.toggle('on',b.dataset.k===k);});"
              "cards().forEach(function(e){e.style.display=ok(e,k)?'':'none';});"
@@ -430,6 +430,16 @@ def edge_html(r, names=None):
     return f"<div class='ln'><span class='lb'>EDGE</span>{cells}</div>"
 
 
+def draw_html(r):
+    """The Draw watch line of a card: the draw chance, the market's chance, fair odds and why the game is flagged."""
+    d = agree.draw_watch(r)
+    if not d:
+        return ""
+    mk = f" · market {d['market'] * 100:.0f}%" if d["market"] is not None else ""
+    return (f"<div class='ln'><span class='lb'>DRAW</span><span class='c top'>Draw {d['p'] * 100:.0f}%{mk} · fair {d['fair']:.2f}</span></div>"
+            f"<div class='mut' style='font-size:11.5px;margin:2px 0 4px 52px'>Draw watch: {escape(', '.join(d['reasons']))}</div>")
+
+
 def sel_key(r):
     return f"{r['date']}|{r['home']}|{r['away']}"
 
@@ -455,7 +465,7 @@ def match_row(r, href="#", selected=False, favs=None):
             + _line("APP", mk, "no model for this competition")
             + (_line("ELO", r["elo"], "") if r.get("elo") else "")
             + (_line("VITIBET", r["viti"], "") if r.get("viti") else "")
-            + edge_html(r, {"My model": "APP"}) + goals + "</a>")
+            + edge_html(r, {"My model": "APP"}) + draw_html(r) + goals + "</a>")
 
 
 def profile_html(p):
@@ -2140,7 +2150,7 @@ class App:
             aw_ = f"<b>{escape(r['away'])}</b>" if top == 2 else escape(r["away"])
             tags = f"{ag_badge(j)}{rev_badge(r)}{' · risk ' + escape(str(lvl)) if lvl else ''}"
             tag_line = f"<div class='mut' style='font-size:11.5px;margin:2px 0 0 52px'>{tags}</div>" if tags.strip() else ""
-            tag_line += f"<div style='margin:2px 0 0 52px;font-size:12px'>{edge_html(r)}</div>" if not score else ""
+            tag_line += f"<div style='margin:2px 0 0 52px;font-size:12px'>{edge_html(r)}{draw_html(r)}</div>" if not score else ""
             is_aw = (not score) and kicked_off(r["date"], r["time"], day)
             html_ = (f"<details class='mm fgame{' isfav' if key in favs else ''}' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\"{ag_attrs(j)}><summary>"
                      f"<div class='crow'>{star(favs, key)}<span class='ct'>{'FT' if score else escape(r['time'] or '-')}</span>"
