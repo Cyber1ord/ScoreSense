@@ -13,7 +13,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
+from scoresense import snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -642,12 +642,18 @@ class App:
             self._busy = True
         threading.Thread(target=self._compute, daemon=True).start()
 
-    def _compute(self):
+    def _compute(self, force=False):
         day = self.today_fn()
         try:
             c = self.conn()
             try:
-                rows = fixture_rows(c, day)
+                saved = None if force else snapshot.load(c, "football")
+                if saved:                    # a launch shows what was built last time; only Refresh rebuilds
+                    day, rows = saved
+                else:
+                    rows = fixture_rows(c, day)
+                    if rows:
+                        snapshot.save(c, "football", day, rows)
             finally:
                 c.close()
         except Exception as e:  # show the problem on screen instead of dying silently
@@ -728,7 +734,16 @@ class App:
                 self._set_message(err, True)
         except Exception as e:
             self._set_message(f"Refresh failed: {e}", True)
-        self._compute()
+        self._bb_mine, self._bb_key = {}, None
+        try:
+            c = self.conn()
+            try:
+                snapshot.drop(c, "basketball")
+            finally:
+                c.close()
+        except Exception:
+            pass
+        self._compute(force=True)
 
     def _take_messages(self):
         with self._lock:
@@ -745,8 +760,6 @@ class App:
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
         rows, day = self.state()
         needs_rows = path in ("/", "/fixtures", "/slip", "/mymodel")
-        if rows is not None and day != self.today_fn():
-            self.start_compute()  # the date moved on: rebuild
         if rows is None and needs_rows:
             self.start_compute()
             body = ("<h1>Getting <i>ready</i></h1><div class='msg'>Calculating predictions… this page opens by itself when they are ready. "
@@ -1688,10 +1701,15 @@ class App:
                         break
         games.sort(key=lambda g: (g["date"], g["time"] or "", g["league"]))
         try:      # the app's lines are refitted only when the stored games change (a big league takes a while on a phone)
-            n_ = [c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("bb_games", "viti_bb", "bb_odds")]
-            key = (day, *n_)
-            if self._bb_key != key:
-                self._bb_mine, self._bb_key = bball.predict_upcoming(c, day), key
+            if self._bb_key is None:     # built once, kept until Refresh drops it
+                saved = snapshot.load(c, "basketball")
+                if saved:
+                    self._bb_mine = saved[1]
+                else:
+                    self._bb_mine = bball.predict_upcoming(c, day)
+                    if self._bb_mine:
+                        snapshot.save(c, "basketball", day, self._bb_mine)
+                self._bb_key = "kept" if self._bb_mine else None
             mine = self._bb_mine
         except Exception:
             mine = {}

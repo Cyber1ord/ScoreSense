@@ -1408,3 +1408,32 @@ def test_draw_watch_flags_high_or_underpriced_draws_and_the_report_checks_them()
     assert agree.football(dict(close, split=False))["dw"] is True
     html = web.draw_html(close)
     assert "Draw watch" in html and "fair 3.33" in html and web.draw_html({"markets": {"h": .5, "d": .2, "a": .3}}) == ""
+
+
+def test_a_new_launch_shows_the_saved_predictions_and_only_refresh_rebuilds(tmp_path, monkeypatch):
+    from scoresense import web, fixtures
+    db = str(tmp_path / "s.db")
+    seed(db)
+    calls = []
+    real = fixtures.fixture_rows
+    monkeypatch.setattr(web, "fixture_rows", lambda c, d: (calls.append(d), real(c, d))[1])
+    a = web.App(db, refresh_fn=lambda c, scope="all": type("R", (), {"rows_added": 0, "status": {}, "unknown_names": [], "errors": []})(), today_fn=lambda: TODAY)
+    a.start_compute()
+    for _ in range(300):
+        if a.state()[0] is not None:
+            break
+        time.sleep(0.1)
+    assert len(calls) == 1
+    b = web.App(db, refresh_fn=a.refresh_fn, today_fn=lambda: "2025-05-20")     # a later launch, even on another day
+    b.start_compute()
+    for _ in range(300):
+        if b.state()[0] is not None:
+            break
+        time.sleep(0.1)
+    assert len(calls) == 1 and len(b.state()[0]) == len(a.state()[0])
+    b.handle_refresh("all")
+    for _ in range(300):
+        if len(calls) == 2 and b.state()[0] is not None:
+            break
+        time.sleep(0.1)
+    assert len(calls) == 2
