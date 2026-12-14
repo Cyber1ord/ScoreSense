@@ -82,7 +82,7 @@ def test_health(served):
 
 def test_home_is_my_model_and_the_football_list_moved_to_fixtures(served):
     _, port, _ = served
-    status, body, _ = get(port, "/")
+    status, body, _ = get(port, "/?days=30")
     assert status == 200 and "class='mm fgame'" in body and "Strong" in body
     assert "class='mc" not in body
     status, fb, _ = get(port, "/fixtures")
@@ -727,10 +727,11 @@ def test_dashboard_has_today_tomorrow_day_after_and_a_range_the_user_can_set(tmp
     app.start_compute(); wait_ready(app)
     try:
         home = get(port, "/")[1]
-        for label in ("Today", "Tomorrow", "3 days", "7 days", "Show this range"):
-            assert label in home
-        assert f"href='/?from={d(1)}&to={d(1)}'" in home and f"href='/?from={d(2)}&to={d(2)}'" in home
-        assert f"name='from' value='{d(0)}'" in home or "name='from'" in home
+        assert "Show this range" in home and "class='datebar'" in home        # opens on today, with the day bar
+        assert "Aaa FC" in home and "Bbb FC" not in home
+        for label in (">All games<", ">Tomorrow<", ">3 days<", ">7 days<"):
+            assert label not in home                                          # the date chips are gone
+        assert f"href='/?from={d(1)}&to={d(1)}'" in home                      # the day bar's next-day link
         only_tomorrow = get(port, f"/?from={d(1)}&to={d(1)}")[1]
         assert "Bbb FC" in only_tomorrow and "Aaa FC" not in only_tomorrow and "Ccc FC" not in only_tomorrow
         assert "class='datebar'" in only_tomorrow and "1 game on" in only_tomorrow                         # the date bar, for one chosen day only
@@ -844,15 +845,14 @@ def test_dashboard_shows_every_upcoming_game_with_a_counter_and_collapsible_coun
     app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
     app.start_compute(); wait_ready(app)
     try:
-        home = get(port, "/")[1]
-        assert "Far Away FC" in home                                  # 40 days ahead: nothing is cut off by default
+        home = get(port, f"/?from={TODAY}&to={d(60)}")[1]
+        assert "Far Away FC" in home                                  # a long range cuts nothing off
         assert "games predicted" in home
         assert home.count("<details class='cg'") >= 2
         assert "Australia" in home and "Denmark" in home
         aus = home[home.index("Australia"):]
         assert "3 games" in home[home.index("<details class='cg'"):] or "2 games" in aus[:200]
         assert "Collapse all" in home and "Expand all" in home
-        assert "All games" in home
     finally:
         server.shutdown()
 
@@ -922,7 +922,7 @@ def test_my_model_has_a_your_style_shortlist_with_form_for_both_teams(tmp_path):
     app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
     app.start_compute(); wait_ready(app)
     try:
-        body = get(port, "/")[1]
+        body = get(port, "/?days=30")[1]
         assert "Your style" in body and "Form (latest first)" in body
         card = body[body.index("Your style"):body.index("games predicted")]
         assert "Midtjylland" in card and ">W</b>" in card

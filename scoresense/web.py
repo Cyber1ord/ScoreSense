@@ -2098,9 +2098,9 @@ class App:
                 f_, t_ = t_, f_
             first, last, picked = f_.isoformat(), t_.isoformat(), (f_.isoformat(), t_.isoformat())
         except ValueError:
-            if "days" not in q:      # no choice made: every upcoming game, nothing cut off
-                upcoming = sorted({r["date"] for r in rows if r["date"] >= day})
-                last = upcoming[-1] if upcoming else last
+            if "days" not in q:      # no choice made: open on today, with the day bar to move between days
+                first = last = day
+                picked = (day, day)
         adj = learn.adjustments(c)
         inbasket = {(b["date"], b["home"], b["away"]): b["label"] for b in c.execute("SELECT date, home, away, label FROM my_basket")}
         adjf = learn.adjuster(c)      # the retrained calibration when it passed its test, else the per-kind nudge
@@ -2111,13 +2111,7 @@ class App:
         minq = f"&min={int(bar * 100)}" if bar else ""
         one_day = lambda off: (d0 + timedelta(days=off)).isoformat()
         every = picked is None and "days" not in q
-        chips = f"<a class='chipb{' on' if every and not bar else ''}' href='/{('?min=' + str(int(bar * 100))) if bar else ''}'>All games</a>"
-        for label, off in (("Today", 0), ("Tomorrow", 1), ((d0 + timedelta(days=2)).strftime("%a %d %b"), 2)):
-            on = picked == (one_day(off), one_day(off))
-            chips += f"<a class='chipb{' on' if on else ''}' href='/?from={one_day(off)}&to={one_day(off)}{minq}'>{label}</a>"
-        for label, d in (("3 days", 3), ("7 days", 7)):
-            on = picked is None and days == d and not bar and "days" in q
-            chips += f"<a class='chipb{' on' if on else ''}' href='/?days={d}{minq}'>{label}</a>"
+        chips = ""
         rng = f"from={first}&to={last}&" if picked else f"days={days}&" if "days" in q else ""
         chips += f"<a class='chipb{' on' if bar else ''}' href='/?{rng}min=80'>Picks of 80%+</a>"
         rangeform = ("<form method='get' action='/' class='row' style='margin:10px 0;gap:8px;align-items:end'>"
