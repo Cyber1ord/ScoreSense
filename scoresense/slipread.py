@@ -11,7 +11,7 @@ PROMPT = ("This is a screenshot of a SportyBet betting slip. Write one line per 
           "Home v Away | Market | Pick | Odds\n"
           "Use the market names as SportyBet shows them, for example: Win/Draw/Win, Win with 1UP, Win with 2UP, Double chance, Double chance 1UP, "
           "Home lead by 1, Away lead by 1, Team over 0.5, Team over 1.5, Over 1.5, Over 1.5 early goals, Match over 0.5, Over 3.5, Both halves under 1.5, "
-          "Home win either half. For the Pick use Home, Away, Draw, Home or Away, Yes or No; for a team line write the team name then O0.5 or Over 1.5. "
+          "Home win either half. A basketball leg is \"Basketball winner\" (Pick Home or Away) or \"Basketball over 154.5\" / \"Basketball under 154.5\" (Pick Over 154.5). For the Pick use Home, Away, Draw, Home or Away, Yes or No; for a team line write the team name then O0.5 or Over 1.5. "
           "Odds is the decimal price of that pick. If a value cannot be read, skip that pick. Do not add commentary.")
 TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
 

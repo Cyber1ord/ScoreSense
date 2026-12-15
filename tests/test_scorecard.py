@@ -77,3 +77,33 @@ def test_card_lists_my_model_picks_best_first_with_fair_odds():
     h = web.picks_html(r)
     assert h.index("Home or draw") < h.index("Home win") and "1.25" in h and "Over 0.5" not in h and "Away win" not in h
     assert web.picks_html({}) == ""
+
+
+def test_ticket_reader_takes_lead_by_one_and_basketball_legs():
+    from scoresense import slipocr
+    text = """Game ID: 1 | 15/12 18:00
+CS Concordia vs Steaua
+FT Score 1:1 | Match Tracker
+Pick Yes @1.45
+Market Home Team to lead by 1 Goal at any time
+Outcome Yes
+Game ID: 2 | 15/12 19:00
+Vaerlose vs Gladsaxe
+Final Score 68:64 | Match Tracker
+Pick Over 1545 @1.24
+Market Over/Under {incl overtime) 154.5
+Outcome Under 154.5
+Game ID: 3 | 15/12 12:35
+Qingdao Eagles vs Xinjiang Tigers
+Final Score 90:75 | Match Tracker
+Pick Home @1.39
+Market Winner (incl. overtime)
+Outcome Home
+"""
+    out, bad = slipocr.parse(text)
+    lines = out.splitlines()
+    assert not bad and len(lines) == 3
+    assert lines[0].startswith("CS Concordia v Steaua | Home lead by 1 | Yes | 1.45 | Won")
+    assert "Basketball over 154.5 | Over 154.5 | 1.24 | Lost" in lines[1]
+    assert "Basketball winner | Home | 1.39 | Won" in lines[2]
+    assert slipocr._settle("Basketball over 154.5", "Over 154.5", "a", "b", 80, 70) == "Lost"

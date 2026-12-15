@@ -4,7 +4,7 @@ import re
 
 MARKETS = ("Win/Draw/Win", "Win with 1UP", "Win with 2UP", "Double chance", "Double chance 1UP", "Home lead by 1", "Away lead by 1",
            "Team over 0.5", "Team over 1.5", "Over 1.5", "Over 1.5 early goals", "Match over 0.5", "Over 3.5", "Both halves under 1.5",
-           "Home win either half", "Away win either half")
+           "Home win either half", "Away win either half", "Basketball winner")
 _KNOWN = {m.lower(): m for m in MARKETS}
 _ODDS = re.compile(r"^\d{1,3}[.,]\d{2}$")
 _NOISE = re.compile(r"^(\d{1,2}/\d{1,2}([ /]\d{1,4})?([ ,]+\d{1,2}:\d{2})?|\d{1,2}:\d{2}|open|settled|my bets|pending|won|lost|cash ?out|total odds.*|stake.*|potential.*|ticket.*|booking.*)$", re.I)
@@ -62,6 +62,17 @@ def _ticket_market(market, pick, odds_pick):
     t = re.match(r"^(home|away) team to win either half$", m, re.I)
     if t:
         return f"{t.group(1).capitalize()} win either half", yn
+    lead = re.match(r"^(h|a)\w{0,6}team\w{0,4}by1go", key) or re.match(r"^(h|a)\w{0,3}teamto?leadby1goal", key)
+    if lead and re.match(r"(?i)^(yes|no)\b", pick.strip()):      # "Home Team to lead by 1 Goal at any time"
+        return ("Home lead by 1" if lead.group(1) == "h" else "Away lead by 1"), yn
+    if "overtime" in key or key.endswith("inclovertime"):          # basketball: SportyBet counts overtime
+        if key.startswith("winner"):
+            side = pick.strip().lower()
+            return ("Basketball winner", side.capitalize()) if side in ("home", "away") else None
+        bo2 = re.match(r"^(over|under)\s*(\d{2,3}(?:\.\d)?)$", pick.strip(), re.I)
+        if key.startswith("over/under") and bo2:
+            return f"Basketball {bo2.group(1).lower()} {bo2.group(2)}", f"{bo2.group(1).capitalize()} {bo2.group(2)}"
+        return None
     if key in ("gg/ng", "ggng", "bothteamstoscore", "btts"):
         return "Both teams to score", yn
     if key in ("drawnobet", "dnb"):
@@ -98,7 +109,7 @@ _PRICE = re.compile(r"(?<![\d.,])(\d{1,3}[.,]\d{2})(?![\d])")
 _NOT_TEAMS = ("pick", "market", "outcome", "ft score", "game id", "ticket", "total")
 
 
-_USABLE = re.compile(r"(?i)(home or draw|draw or away|home or away|home|draw|away|yes|no|(?:over|under)\s*\d(?:\.\d)?)")
+_USABLE = re.compile(r"(?i)(home or draw|draw or away|home or away|home|draw|away|yes|no|(?:over|under)\s*\d{1,3}(?:\.\d)?)")
 
 
 def _clean_pick(t):
@@ -106,6 +117,7 @@ def _clean_pick(t):
     t = re.sub(r"(?i)^(over|under)\s*0?5$", r"\1 0.5", t)
     t = re.sub(r"(?i)^(over|under)\s*15$", r"\1 1.5", t)
     t = re.sub(r"(?i)^(over|under)\s*25$", r"\1 2.5", t)
+    t = re.sub(r"(?i)^(over|under)\s*(\d{3})(\d)$", r"\1 \2.\3", t)            # a basketball line that lost its decimal point: 1545 -> 154.5
     return t
 
 
@@ -134,7 +146,7 @@ def _infer_market(pick, garbled, ch, near, home, away):
     return None
 
 
-_FT = re.compile(r"ft\s*score\D{0,3}(\d{1,2})\s*[:\-]\s*(\d{1,2})", re.I)
+_FT = re.compile(r"(?:ft|final)\s*score\D{0,3}(\d{1,3})\s*[:\-]\s*(\d{1,3})", re.I)
 _LABEL_LINE = re.compile(r"^\W{0,3}\s*(?:pick|market|outcome|ft score|game id|market tracker)\b", re.I)
 
 
@@ -153,6 +165,13 @@ def _settle(market, pick, home, away, hg, ag):
         ok = total < float(market.split()[1])
     elif market == "Both teams to score":
         ok = {"yes": hg > 0 and ag > 0, "no": hg == 0 or ag == 0}.get(p)
+    elif market == "Basketball winner":
+        ok = {"home": hg > ag, "away": hg < ag}.get(p)
+    elif market.startswith("Basketball over ") or market.startswith("Basketball under "):
+        line = float(market.split()[-1])
+        ok = (hg + ag > line) if market.startswith("Basketball over") else (hg + ag < line)
+    elif market in ("Home lead by 1", "Away lead by 1"):
+        ok = True if p == "yes" and (hg - ag if market.startswith("Home") else ag - hg) >= 1 else None   # a lead at any time cannot be ruled out from the final score
     elif market in ("Team over 0.5", "Team over 1.5"):
         t = re.match(r"^(.+?)\s+(?:O0\.5|Over 1\.5)$", pick.strip())
         if not t:
