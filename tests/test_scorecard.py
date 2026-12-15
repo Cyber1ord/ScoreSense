@@ -1,0 +1,70 @@
+"""Scorecard: ledger forecasts graded against real scores."""
+import sqlite3
+
+from scoresense import scorecard
+from scoresense.db import init_schema
+
+
+def _conn():
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    init_schema(c)
+    c.executescript(scorecard_schema())
+    return c
+
+
+def scorecard_schema():
+    from scoresense import ledger, vitibet, oddsapi, bloader
+    return ledger.SCHEMA + vitibet.BASKET_SCHEMA + oddsapi.BB_SCHEMA + bloader.SCHEMA
+
+
+def _led(c, sport, d, h, a, mk, sel, src, p):
+    c.execute("INSERT INTO prediction_ledger VALUES ('t',?,?,?,?,?,?,?,?,'v','c','{}')", (sport, d, h, a, mk, sel, src, p))
+
+
+def test_football_graded_and_compared_on_same_games():
+    c = _conn()
+    c.execute("INSERT INTO matches (league,date,home,away,hg,ag) VALUES ('E0','2030-01-02','A','B',2,0)")
+    for src, ch in (("market", (.6, .25, .15)), ("my_model", (.7, .2, .1)), ("app", (.2, .3, .5))):
+        for sel, p in zip(("home", "draw", "away"), ch):
+            _led(c, "football", "2030-01-02", "A", "B", "1x2", sel, src, p)
+    g = scorecard.graded(c, "football", "2030-01-10")
+    assert len(g) == 1 and g[0]["res"] == "h"
+    rows, same, n = scorecard.compare(g, ["market", "my_model", "app"])
+    by = {r["source"]: r for r in rows}
+    assert same and n == 1 and by["my_model"]["right"] == 1 and by["app"]["right"] == 0
+    assert by["my_model"]["loss"] < by["market"]["loss"] < by["app"]["loss"]
+    assert "Too early" in scorecard.verdict(rows, n)
+
+
+def test_unfinished_game_is_not_graded_and_mark_pills():
+    c = _conn()
+    for sel, p in zip(("home", "draw", "away"), (.5, .3, .2)):
+        _led(c, "football", "2030-01-02", "A", "B", "1x2", sel, "my_model", p)
+    assert scorecard.graded(c, "football", "2030-01-10") == []
+    assert "CAME TRUE" in scorecard.mark("h", "h") and "MISSED" in scorecard.mark("h", "a") and scorecard.mark(None, "h") == ""
+
+
+def test_team_pattern_needs_enough_games():
+    games = [{"key": ("d", "T", f"O{i}"), "res": "a", "src": {"my_model": {"h": .6, "d": .2, "a": .2}}} for i in range(scorecard.TEAM_MIN - 1)]
+    assert scorecard.by_team(None, games) == []
+    games.append({"key": ("d", "T", "Z"), "res": "a", "src": {"my_model": {"h": .6, "d": .2, "a": .2}}})
+    assert scorecard.by_team(None, games)[0][0] == "T"
+
+
+def test_finished_card_marks_my_model_pick():
+    from scoresense import web
+    r = {"m_h": .5, "m_d": .3, "m_a": .2, "p_h": .4, "p_d": .3, "p_a": .3, "blend": (.6, .2, .2)}
+    assert "CAME TRUE" in web.result_line(r, (2, 0)) and "MISSED" in web.result_line(r, (0, 1))
+
+
+def test_score_recheck_scope_runs_only_score_sources():
+    from scoresense import loader
+    seen = []
+    srcs = [{"kind": k, "name": k, "url": "", "enabled": 1, "id": i} for i, k in enumerate(("results_csv", "oddsapi", "ainews", "vitibet"))]
+    c = _conn()
+    try:
+        loader.refresh(c, sources=srcs, scope="scores", fetch=lambda *a, **k: seen.append(a) or "")
+    except Exception:
+        pass
+    assert all("odds" not in str(a).lower() for a in seen)

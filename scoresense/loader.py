@@ -198,6 +198,7 @@ def _span(dates: list) -> str:
 
 FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "propline", "vitibet", "cups", "espnleagues", "fpl", "sofascore", "ainews"}
 BASKETBALL_KINDS = {"basketball", "oddsapi", "vitibet", "ainews"}
+SCORE_KINDS = {"results_csv", "openfootball", "espnleagues", "basketball", "vitibet"}
 
 
 def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources=None, scope="all") -> RefreshReport:
@@ -220,6 +221,8 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     football, basketball = scope != "basketball", scope != "football"
     sources = sorted(sources if sources is not None else LEGACY_SOURCES, key=lambda s: KIND_ORDER.get(s["kind"], 9))
     sources = [s for s in sources if (football and s["kind"] in FOOTBALL_KINDS) or (basketball and s["kind"] in BASKETBALL_KINDS) or s["kind"] not in FOOTBALL_KINDS | BASKETBALL_KINDS]
+    if scope == "scores":      # light re-check: only the sources that carry finished scores
+        sources = [s for s in sources if s["kind"] in SCORE_KINDS]
     report = RefreshReport()
     known, alias_clean = {}, {}
 

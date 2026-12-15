@@ -98,7 +98,12 @@ def result_line(r, score):
     k = pick_index(r)
     names = ("Home win", "Draw", "Away win")
     tail = "" if k is None else (f" · picked {names[k]} · <b style='color:var(--ok)'>right</b>" if k == won else f" · picked {names[k]} · <b style='color:var(--no)'>wrong</b>")
-    return f"<div style='font-size:13px;margin:4px 0'><b>Final {hg}-{ag}</b>{tail}</div>"
+    mine = ""
+    b = r.get("blend")
+    if b:      # My model's own top pick, marked came true or missed
+        top = max(range(3), key=lambda i: b[i])
+        mine = (f" · My model: {names[top]} " + ("<span class='pill ok'>✓ CAME TRUE</span>" if top == won else "<span class='pill no'>✗ MISSED</span>"))
+    return f"<div style='font-size:13px;margin:4px 0'><b>Final {hg}-{ag}</b>{tail}{mine}</div>"
 
 
 def tally(rows, scores):
@@ -167,6 +172,9 @@ def status_groups(up_html, n_up, fin_html, n_fin, right=0, wrong=0, fin_open=Fal
         out += f"<div class='sgh'><b>Kicked off, awaiting result</b><span class='mut'> · {plural(n_aw)}</span></div>{aw_html}"
     if n_up:
         out += f"<div class='sgh'><b>Upcoming</b><span class='mut'> · {plural(n_up)}</span></div>{up_html}"
+    if n_aw:      # games have kicked off with no score yet: ask the app, quietly, to look for it (the server allows one check per 10 minutes)
+        out += ("<script>(function(){function c(){fetch('/recheck',{method:'POST'}).then(function(r){return r.text();}).then(function(t){"
+                "if(t==='started'){setTimeout(function(){location.reload();},45000);}}).catch(function(){});}setTimeout(c,3000);setInterval(c,600000);})();</script>")
     return out + "</div>" + SG_JS
 
 
@@ -193,9 +201,9 @@ SOURCE_NAME = SOURCES
 # Full menu (desktop side bar and the More page), grouped.
 NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None), ("/team", "Team profile", None), ("/ask", "Ask the model", None),
        ("/basketball", "Basketball", "Basketball"),
-       ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
+       ("/slip", "Slip builder", "My slips"), ("/results", "Results", None), ("/scorecard", "Scorecard", None),
        ("/modelreport", "Model report", "App"), ("/lab", "Lab", None), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
-ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅",
+ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅", "/scorecard": "📋",
          "/modelreport": "🧪", "/lab": "🔬", "/browser": "🌐", "/mypicks": "📌", "/how": "❓", "/settings": "⚙"}
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -742,6 +750,38 @@ class App:
             self._rows, self._busy = None, True
         threading.Thread(target=self._refresh_then_compute, args=(scope,), daemon=True).start()
 
+    RECHECK_EVERY = 600       # seconds between automatic score re-checks
+
+    def handle_recheck(self):
+        """Light re-check of finished scores for games that have kicked off. At most once per RECHECK_EVERY seconds, never alongside a refresh."""
+        now = time.time()
+        with self._lock:
+            if self._busy or now - getattr(self, "_last_recheck", 0) < self.RECHECK_EVERY:
+                return False
+            self._last_recheck = now
+            self._busy = True
+        threading.Thread(target=self._recheck_job, daemon=True).start()
+        return True
+
+    def _recheck_job(self):
+        try:
+            c = self.conn()
+            try:
+                try:
+                    takes_scope = len(inspect.signature(self.refresh_fn).parameters) >= 2
+                except (TypeError, ValueError):
+                    takes_scope = False
+                if takes_scope:
+                    self.refresh_fn(c, "scores")
+            finally:
+                c.close()
+            self._page_cache.clear()
+        except Exception:
+            pass
+        finally:
+            with self._lock:
+                self._busy = False
+
     def _refresh_then_compute(self, scope="all"):
         try:
             c = self.conn()
@@ -789,7 +829,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
-                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/lab": "Lab"}
+                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/lab": "Lab", "/scorecard": "Scorecard"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -1460,6 +1500,10 @@ class App:
         finally:
             c.close()
             self._page_cache.clear()
+
+    def _pscorecard(self, c, rows, day, q):
+        from scoresense import scorecard
+        return scorecard.render(c, day)
 
     def _plab(self, c, rows, day, q):
         from scoresense import lab
@@ -2508,6 +2552,9 @@ class Handler(BaseHTTPRequestHandler):
             self.app.handle_refresh((form.get("scope") or ["all"])[0])
             back = (form.get("next") or ["/"])[0]
             return self._send(303, "text/plain", "", {"Location": back if back.startswith("/") and not back.startswith("//") else "/"})
+        if path == "/recheck":
+            self._send(200, "text/plain", "started" if self.app.handle_recheck() else "skipped")
+            return
         if path == "/quit":
             self._send(200, "text/plain", "bye")
             if self.app.on_quit:

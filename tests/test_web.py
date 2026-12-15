@@ -1467,3 +1467,11 @@ def test_lab_page_opens_runs_and_saves_a_verdict(served):
             break
         time.sleep(0.25)
     assert "Last run" in body and "Not used" in body and "not enough finished games" in body
+
+
+def test_scorecard_page_and_recheck(served):
+    _, port, _ = served
+    page = get(port, "/scorecard")
+    assert page[0] == 200 and "Scorecard" in page[1] and "Backtest" in page[1]
+    assert "/scorecard" in get(port, "/lab")[1]
+    assert post_form(port, "/recheck", {})[0] == 200
