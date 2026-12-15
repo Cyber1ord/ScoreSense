@@ -194,9 +194,9 @@ SOURCE_NAME = SOURCES
 NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None), ("/team", "Team profile", None), ("/ask", "Ask the model", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None),
-       ("/modelreport", "Model report", "App"), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
+       ("/modelreport", "Model report", "App"), ("/lab", "Lab", None), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
 ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅",
-         "/modelreport": "🧪", "/browser": "🌐", "/mypicks": "📌", "/how": "❓", "/settings": "⚙"}
+         "/modelreport": "🧪", "/lab": "🔬", "/browser": "🌐", "/mypicks": "📌", "/how": "❓", "/settings": "⚙"}
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
 body.green{--bg:#0e1a13;--panel:#12221a;--card:#16261c;--chip:#20352a;--line:#254032;--acc:#1fd36e;--on:#07140c;--mut:#9db3a5;--accbg:#12382a;--accbd:#1c6b44;--ok:#5eead4;--okbg:#12383a;--no:#fb923c;--nobg:#3a2a18}
@@ -789,7 +789,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
-                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks"}
+                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/lab": "Lab"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -1395,6 +1395,17 @@ class App:
                     self._tuning.start()
                     self._set_message("Tuning test started. It runs in the background; open this page again in a few minutes.")
                 return "/modelreport"
+            elif path == "/lab/run":
+                from scoresense import lab
+                if lab.state(c).startswith("running") and getattr(self, "_lab_thread", None) is not None and self._lab_thread.is_alive():
+                    self._set_message("The Lab tests are already running.")
+                else:
+                    lab.set_state(c, "running starting…")
+                    self._lab_thread = threading.Thread(target=self._lab_job, daemon=True)
+                    self._lab_thread.start()
+                    self._set_message("Lab tests started. They run in the background; open this page again in a few minutes.")
+                self._page_cache.clear()
+                return "/lab"
             elif path == "/tuning/apply":
                 from scoresense import tuner
                 t = tuner.latest(c)
@@ -1437,6 +1448,22 @@ class App:
         if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt and "\n" not in nxt and "\r" not in nxt:
             return nxt   # back to the page the person was on
         return "/slip" if path.startswith("/slip") else "/mypicks" if path.startswith("/mypicks") else "/settings"
+
+    def _lab_job(self):
+        from scoresense import lab
+        c = self.conn()
+        try:
+            lab.run_all(c, progress=lambda d, n: lab.set_state(c, f"running {d} of {n} steps"))
+            lab.set_state(c, "Finished.")
+        except Exception as e:
+            lab.set_state(c, f"Stopped: {e}")
+        finally:
+            c.close()
+            self._page_cache.clear()
+
+    def _plab(self, c, rows, day, q):
+        from scoresense import lab
+        return lab.render(c)
 
     def _tune_job(self, today):
         from scoresense import tuner
@@ -2460,7 +2487,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/mypicks/read":
             status, payload = self.app.handle_read(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))
-        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track", "/ainews/backtest", "/tuning/run", "/tuning/apply"):
+        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track", "/ainews/backtest", "/tuning/run", "/tuning/apply", "/lab/run"):
             try:
                 where = self.app.handle_post(path, parse_qs(self._body))
             except Exception as e:

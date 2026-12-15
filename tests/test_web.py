@@ -1452,3 +1452,18 @@ def test_cards_show_my_model_line_and_review_score_and_calibration_tab(served):
     assert "MY MODEL" in body and "REVIEW " in body
     cal = get(port, "/modelreport?tab=calib")
     assert cal[0] == 200 and "Calibration" in cal[1] and "Measurement data being kept" in cal[1] and "Data health" in cal[1]
+
+
+def test_lab_page_opens_runs_and_saves_a_verdict(served):
+    _, port, _ = served
+    page = get(port, "/lab")
+    assert page[0] == 200 and "Lab" in page[1] and "Run tests now" in page[1] and "Not tested yet" in page[1]
+    assert "/lab" in get(port, "/modelreport")[1]                  # the menu links to it
+    post_form(port, "/lab/run", {})
+    import time
+    for _ in range(40):
+        body = get(port, "/lab")[1]
+        if "Last run" in body:
+            break
+        time.sleep(0.25)
+    assert "Last run" in body and "Not used" in body and "not enough finished games" in body
