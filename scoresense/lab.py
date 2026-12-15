@@ -143,7 +143,7 @@ def _ll(P, y):
 def evaluate(rows, progress=None):
     """Walk forward: train on everything before each block, predict the block. Returns a dict with log-loss of the closing market,
     the correction, and the paired gap with its 95% range; plus the per-game probabilities."""
-    X, y, days = _prepare(rows)
+    X, y, days, lg = _prepare(rows)
     if len(y) <= MIN_TRAIN + 200:
         return {"n": 0, "ready": False, "why": "not enough finished games with prices yet"}
     start = days[min(MIN_TRAIN, len(days) - 1)]
@@ -170,6 +170,13 @@ def evaluate(rows, progress=None):
     res = {"n": int(done.sum()), "market_ll": float(_ll(M, y[done]).mean()), "lab_ll": float(_ll(P[done], y[done]).mean()),
            "gain": float(d.mean()), "low": float(lo), "high": float(hi),
            "market_hit": float((M.argmax(1) == y[done]).mean()), "lab_hit": float((P[done].argmax(1) == y[done]).mean())}
+    per = []
+    for league in sorted(set(lg[done])):
+        m = lg[done] == league
+        if m.sum() >= 150:
+            dl = d[m]
+            per.append({"league": league, "n": int(m.sum()), "gain": float(dl.mean()), "low": float(dl.mean() - 1.96 * dl.std(ddof=1) / math.sqrt(m.sum()))})
+    res["leagues"] = per
     res["ready"] = res["low"] > 0
     res["why"] = ("clearly better than the market on games it had not seen" if res["ready"] else
                   "not clearly better than the market, so its corrections are not used")
@@ -195,10 +202,11 @@ def _prepare(rows):
     X, keep = features(rows)
     y = np.array([0 if rows[i]["hg"] > rows[i]["ag"] else 1 if rows[i]["hg"] == rows[i]["ag"] else 2 for i in keep])
     days = np.array([rows[i]["date"].toordinal() for i in keep])
+    lg = np.array([rows[i]["league"] for i in keep])
     o = np.argsort(days, kind="stable")
     if not len(keep):
-        return np.zeros((0, len(FEATURES))), np.zeros(0, dtype=int), np.zeros(0, dtype=int)
-    return X[o], y[o], days[o]
+        return np.zeros((0, len(FEATURES))), np.zeros(0, dtype=int), np.zeros(0, dtype=int), np.zeros(0, dtype=str)
+    return X[o], y[o], days[o], lg[o]
 
 
 def _apply_cal(P, p):
@@ -211,7 +219,7 @@ def _apply_cal(P, p):
 def evaluate_calibration(rows):
     """The market's chances rescaled (one strength, one draw shift, one home shift) with settings learned only from earlier games."""
     from scipy.optimize import minimize
-    X, y, days = _prepare(rows)
+    X, y, days, _lg = _prepare(rows)
     if len(y) <= MIN_TRAIN + 200:
         return {"n": 0, "ready": False, "why": "not enough finished games with prices yet"}
     M, C, Y = [], [], []
@@ -242,7 +250,12 @@ def run_all(conn, progress=None):
         r["date"] = datetime.strptime(str(r["date"])[:10], "%Y-%m-%d")
     out = {"at": datetime.now().strftime("%d %b %H:%M"), "calibration": evaluate_calibration(rows), "boost": evaluate(rows, progress)}
     try:
-        X, y, _ = _prepare(rows)
+        out["segments"] = segments(rows)[:14]
+    except Exception:
+        out["segments"] = []
+    out["basketball"] = basketball_test(conn)
+    try:
+        X, y, _d, _l = _prepare(rows)
         out["importance"] = [(n, round(float(s), 3)) for n, s in importance(X, y)[:6]] if len(y) > MIN_TRAIN else []
     except Exception:
         out["importance"] = []
@@ -273,6 +286,14 @@ def set_state(conn, text):
     conn.commit()
 
 
+def league_label(code):
+    try:
+        from scoresense.web import league_name
+        return league_name(code)
+    except Exception:
+        return code
+
+
 def render(conn, running=False):
     """The Lab page body."""
     from html import escape
@@ -284,7 +305,7 @@ def render(conn, running=False):
                    "<p class='mut'>Press Run tests now. Until a test clearly beats the market, My model stays on the market price.</p></div>")
         table = ""
     else:
-        ready = any(res[k].get("ready") for k in ("calibration", "boost"))
+        ready = any((res.get(k) or {}).get("ready") for k in ("calibration", "boost", "basketball"))
         verdict = (f"<div class='card'><b>Verdict</b><div class='big' style='margin:6px 0;color:var({'--ok' if ready else '--no'})'>{'Clearly better' if ready else 'Not used'}</div>"
                    f"<p class='mut'>{'A test beat the closing market with a clear margin.' if ready else 'No test has beaten the closing market with a clear margin. My model stays on the market price.'}</p></div>")
         def row(name, r):
@@ -299,6 +320,26 @@ def render(conn, running=False):
                  f"<tr><td style='text-align:left'>Market (closing)</td><td>{f4(mk) if mk else '-'}</td><td>-</td><td>-</td></tr>"
                  + row("Calibration only", res["calibration"]) + row("Boosted corrections", b) + "</table>"
                  "<p class='mut'>Lower log loss is better. vs market: a positive number means better than the market. Clear means the 95% range stays above zero.</p></div>")
+        lgs = b.get("leagues") or []
+        if lgs:
+            trs = "".join(f"<tr><td style='text-align:left'>{escape(league_label(r['league']))}</td><td>{r['n']}</td><td>{r['gain']:+.4f}</td><td>{'Yes' if r['low'] > 0 else 'No'}</td></tr>" for r in lgs)
+            table += ("<div class='card'><b>Boosted corrections by league</b><table class='pt'><tr><th style='text-align:left'>League</th><th>Games</th><th>vs market</th><th>Clear?</th></tr>"
+                      + trs + "</table><p class='mut'>Second divisions (Championship, Segunda) are where prices are usually thinnest.</p></div>")
+        seg = res.get("segments") or []
+        if seg:
+            sr = "".join(f"<tr><td style='text-align:left'>{escape(league_label(r['league']))} {escape(r['outcome'])}<br><span class='mut'>{escape(r['band'])}</span></td>"
+                         f"<td>{r['n']}</td><td>{r['said'] * 100:.0f}% / {r['happened'] * 100:.0f}%</td><td>{r['z']:+.1f}</td><td>{'Watch' if r['flag'] else '-'}</td></tr>" for r in seg[:8])
+            nflag = sum(1 for r in seg if r["flag"])
+            table += ("<div class='card'><b>Where the market may be off</b><table class='pt'><tr><th style='text-align:left'>Segment</th><th>Games</th><th>Said / happened</th><th>z</th><th></th></tr>"
+                      + sr + f"</table><p class='mut'>{nflag} segment(s) pass the strict test (both halves of history agree and z above 3). With 50+ segments some look odd by luck, "
+                      "so Watch means: check it on new games, not a tip. The saved forecasts will confirm or drop it.</p></div>")
+        bb = res.get("basketball") or {}
+        if bb.get("n", 0) >= bb.get("needed", 150) and "gain" in bb:
+            table += (f"<div class='card'><b>Basketball vs the bookmaker ({bb['n']} games)</b><p class='mut'>App log loss {bb['app_ll']:.4f}, market {bb['market_ll']:.4f}, "
+                      f"gain {bb['gain']:+.4f} (range {bb['low']:+.4f} to {bb['high']:+.4f}). {'Clearly better.' if bb['ready'] else 'Not clearly better, so basketball stays on the market price.'}</p></div>")
+        else:
+            table += (f"<div class='card'><b>Basketball vs the bookmaker</b><p class='mut'>Collecting: {bb.get('n', 0)} of {bb.get('needed', 150)} finished games with a saved forecast and price. "
+                      "There is no free history of basketball prices, so the app saves them as it runs, and this test fills in by itself.</p></div>")
         imp = res.get("importance") or []
         if imp:
             table += ("<div class='card'><b>What the boosted model leaned on</b><p class='mut'>" + " · ".join(f"{escape(n)} {s * 100:.0f}%" for n, s in imp)
@@ -310,3 +351,96 @@ def render(conn, running=False):
             "Results are saved, so this page opens instantly.</p>" + (f"<p class='mut'>{escape(st)}</p>" if st and not busy and st != 'Finished.' else "") + "</div>")
     reload = "<script>setTimeout(function(){location.reload();},8000);</script>" if busy else ""
     return head + verdict + table + foot + reload
+
+
+# ---------------- where could an edge hide? ----------------
+BANDS = [("favourite (over 50%)", 0.50, 1.01), ("middle (30 to 50%)", 0.30, 0.50), ("outsider (under 30%)", 0.0, 0.30)]
+OUT = ("home win", "draw", "away win")
+
+
+def segments(rows):
+    """Does the market's stated chance match what happened, in each league, outcome and price band? For every segment: games, said, happened,
+    and a z-score. A segment is only flagged if both halves of the history agree in direction (each |z| above 1.5) and the whole is above 3,
+    because with dozens of segments some always look odd by luck. Also the return on 1 unit at the closing price, with its 95% range."""
+    X, keep = features(rows)
+    if not len(keep):
+        return []
+    y = np.array([0 if rows[i]["hg"] > rows[i]["ag"] else 1 if rows[i]["hg"] == rows[i]["ag"] else 2 for i in keep])
+    lg = np.array([rows[i]["league"] for i in keep])
+    odds = np.array([[rows[i]["odds_h"], rows[i]["odds_d"], rows[i]["odds_a"]] for i in keep], dtype=float)
+    days = np.array([rows[i]["date"].toordinal() for i in keep])
+    half = days > np.median(days)
+    out = []
+    for league in sorted(set(lg)):
+        for k in range(3):
+            p = X[:, k]
+            for name, lo, hi in BANDS:
+                m = (lg == league) & (p >= lo) & (p < hi)
+                if m.sum() < 150:
+                    continue
+                hit = (y[m] == k).astype(float)
+                said = p[m]
+                var = (said * (1 - said)).sum()
+                def z(sel):
+                    s = m & sel
+                    if s.sum() < 40:
+                        return 0.0
+                    pp = p[s]
+                    return float(((y[s] == k) - pp).sum() / math.sqrt(max((pp * (1 - pp)).sum(), 1e-9)))
+                zt, z1, z2 = float((hit - said).sum() / math.sqrt(max(var, 1e-9))), z(~half), z(half)
+                ret = np.where(y[m] == k, odds[m, k] - 1.0, -1.0)
+                se = float(ret.std(ddof=1) / math.sqrt(len(ret)))
+                flag = abs(zt) > 3 and z1 * z2 > 0 and min(abs(z1), abs(z2)) > 1.5
+                out.append({"league": league, "outcome": OUT[k], "band": name, "n": int(m.sum()), "said": float(said.mean()), "happened": float(hit.mean()),
+                            "z": zt, "z1": z1, "z2": z2, "roi": float(ret.mean()), "roi_low": float(ret.mean() - 1.96 * se), "roi_high": float(ret.mean() + 1.96 * se), "flag": bool(flag)})
+    out.sort(key=lambda r: -abs(r["z"]))
+    return out
+
+
+
+BB_NEEDED = 150
+
+
+def basketball_test(conn):
+    """Basketball: the app's saved home-win chance against the bookmaker's (margin removed) on finished games, using only the forecast and price saved
+    BEFORE the game. There is no free history of basketball prices, so this fills in as the app keeps running; it needs BB_NEEDED games."""
+    from scoresense import bball
+    out = {"n": 0, "needed": BB_NEEDED, "ready": False, "why": "collecting"}
+    try:
+        games = conn.execute("SELECT date, home, away, hp, ap FROM bb_games WHERE hp IS NOT NULL").fetchall()
+        fc = conn.execute("SELECT date, home, away, probability FROM prediction_ledger WHERE sport='basketball' AND market='winner' AND selection='home' AND source='app' "
+                          "ORDER BY rowid").fetchall()
+        px = conn.execute("SELECT date, home, away, selection, odds FROM odds_snapshots WHERE sport='basketball' AND market='winner' ORDER BY rowid").fetchall()
+    except Exception:
+        return out
+    teams = {t for g in games for t in (g[1], g[2])}
+    first_fc = {}
+    for d, h, a, p in fc:
+        first_fc.setdefault((d, h, a), p)               # the earliest saved forecast per game
+    last_px = {}
+    for d, h, a, sel, o in px:
+        last_px.setdefault((d, h, a), {})[sel] = o      # the latest saved price per game
+    res = {(g[0], g[1], g[2]): (g[3] > g[4]) for g in games}
+    ll_app, ll_mkt = [], []
+    for key, p in first_fc.items():
+        o = last_px.get(key)
+        if not o or "home" not in o or "away" not in o:
+            continue
+        h, a = bball.find_team(key[1], teams), bball.find_team(key[2], teams)
+        win = res.get((key[0], h, a))
+        if win is None:
+            continue
+        ih, ia = 1 / o["home"], 1 / o["away"]
+        pm = ih / (ih + ia)
+        f = lambda q: -math.log(min(max(q if win else 1 - q, 1e-6), 1 - 1e-6))
+        ll_app.append(f(p)); ll_mkt.append(f(pm))
+    n = len(ll_app)
+    out["n"] = n
+    if n < BB_NEEDED:
+        return out
+    d = np.array(ll_mkt) - np.array(ll_app)
+    se = float(d.std(ddof=1) / math.sqrt(n))
+    g = float(d.mean())
+    out.update({"app_ll": float(np.mean(ll_app)), "market_ll": float(np.mean(ll_mkt)), "gain": g, "low": g - 1.96 * se, "high": g + 1.96 * se,
+                "ready": g - 1.96 * se > 0, "why": "tested on saved forecasts and prices"})
+    return out

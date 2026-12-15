@@ -18,7 +18,7 @@ def _games(n, seed=1):
         u = rnd.random()
         hg, ag = (2, 0) if u < ph else (1, 1) if u < ph + pd_ else (0, 2)
         o = lambda p: round(1 / (p * 1.06), 2)
-        rows.append(dict(date=d0 + timedelta(days=i // 6), home=h, away=a, hg=hg, ag=ag, odds_h=o(ph), odds_d=o(pd_), odds_a=o(pa),
+        rows.append(dict(date=d0 + timedelta(days=i // 6), league="E0", home=h, away=a, hg=hg, ag=ag, odds_h=o(ph), odds_d=o(pd_), odds_a=o(pa),
                          op_h=o(ph), op_d=o(pd_), op_a=o(pa), sot_h=5, sot_a=4))
     return rows
 
@@ -48,3 +48,15 @@ def test_too_few_games_gives_no_verdict_and_never_ready():
     r = lab.evaluate(_games(200))
     assert r["n"] == 0 and r["ready"] is False
     assert lab.evaluate_calibration(_games(200))["ready"] is False
+
+
+def test_segments_flag_only_a_steady_gap_and_basketball_waits_for_data():
+    rows = _games(2500)
+    seg = lab.segments(rows)
+    assert seg and all({"league", "outcome", "band", "n", "said", "happened", "z", "roi", "flag"} <= set(r) for r in seg)
+    assert not any(r["flag"] for r in seg)            # prices here are fair by construction, so nothing should pass the strict test
+    import sqlite3
+    from scoresense.db import init_schema
+    c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; init_schema(c)
+    bb = lab.basketball_test(c)
+    assert bb["n"] == 0 and bb["ready"] is False and bb["needed"] == lab.BB_NEEDED
