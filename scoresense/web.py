@@ -466,6 +466,21 @@ def blend_note(r):
     return "all market" if w >= 0.995 else "all app" if w <= 0.005 else f"learned blend: {w * 100:.0f}% market, {(1 - w) * 100:.0f}% app"
 
 
+def picks_html(r, top=5):
+    """My model's pick options for one game, best chance first, with the fair odds (1 / chance). Skips near-certain picks that pay nothing."""
+    opts = [o for o in (r.get("mine") or []) if o.get("p") is not None and 0.30 <= o["p"] < 0.985]
+    if not opts:
+        return ""
+    opts = sorted(opts, key=lambda o: -o["p"])
+    rows = "".join(f"<tr><td>{escape(o['label'])}</td><td style='text-align:right'>{o['p'] * 100:.0f}%</td>"
+                   f"<td style='text-align:right' class='mut'>{1 / o['p']:.2f}</td></tr>" for o in opts[:top])
+    more = len(r.get("mine") or []) - min(top, len(opts))
+    return (f"<div style='border-top:1px solid var(--line);margin-top:6px;padding-top:4px'><div style='font-size:11.5px;color:var(--acc);font-weight:700'>"
+            f"MY MODEL PICKS <span class='mut' style='font-weight:400;float:right'>chance · fair odds</span></div>"
+            f"<table style='width:100%;font-size:13px;border-collapse:collapse'>{rows}</table>"
+            + (f"<div class='mut' style='font-size:11px'>Tap the card for all {len(r.get('mine') or [])} picks and + Slip.</div>" if more > 0 else "") + "</div>")
+
+
 def match_row(r, href="#", selected=False, favs=None):
     """One match card: the bookmakers' chances (MARKET) and the app's own (APP), whether they agree, and the goals line."""
     mk = r["markets"]
@@ -490,6 +505,7 @@ def match_row(r, href="#", selected=False, favs=None):
             + _line("MARKET", mchances(r), "no odds yet")
             + _line("MY MODEL", blend_chances(r), "no model or price for this game")
             + (f"<div class='mut' style='font-size:11px;margin:-2px 0 3px 84px'>{blend_note(r)}</div>" if blend_note(r) else "")
+            + picks_html(r)
             + (_line("ELO", r["elo"], "") if r.get("elo") else "")
             + (_line("VITIBET", r["viti"], "") if r.get("viti") else "")
             + edge_html(r) + draw_html(r) + goals + "</a>")

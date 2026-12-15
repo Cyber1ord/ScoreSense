@@ -68,3 +68,12 @@ def test_score_recheck_scope_runs_only_score_sources():
     except Exception:
         pass
     assert all("odds" not in str(a).lower() for a in seen)
+
+
+def test_card_lists_my_model_picks_best_first_with_fair_odds():
+    from scoresense import web
+    r = {"mine": [{"label": "Home win", "p": .5, "src": "x"}, {"label": "Over 0.5 goals", "p": .99, "src": "x"},
+                  {"label": "Home or draw", "p": .8, "src": "x"}, {"label": "Away win", "p": .1, "src": "x"}]}
+    h = web.picks_html(r)
+    assert h.index("Home or draw") < h.index("Home win") and "1.25" in h and "Over 0.5" not in h and "Away win" not in h
+    assert web.picks_html({}) == ""
