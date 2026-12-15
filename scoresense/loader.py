@@ -456,6 +456,11 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                          (report.status[src["name"]], datetime.now().strftime("%Y-%m-%d %H:%M"), src["id"]))
         conn.commit()
     conn.commit()
+    try:
+        from scoresense import oddshist
+        oddshist.record_all(conn, football, basketball)      # keep every price seen, as it was
+    except Exception as err:
+        report.errors.append(f"odds history: {err}")
 
     seen = {r[0] for r in conn.execute("SELECT home FROM matches UNION SELECT away FROM matches")}
     modelled = [f for f in fixtures if not str(f["league"]).startswith(("OA:", "EX:", "VB:"))]   # cup games have no past results to match: expected

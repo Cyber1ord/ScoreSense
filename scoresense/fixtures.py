@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import ainews, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
+from scoresense import ainews, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share
 
@@ -34,6 +34,8 @@ def fixture_rows(conn, today: str) -> list:
         history = histories[league] = _history(conn, league, today)
         models[league] = DixonColes().fit(history, as_of=pd.Timestamp(today), half_life_days=hl, ridge=ridge_for(len(history))) if len(history) else None
 
+    dq_ctx = dataquality.context(conn, today)
+    league_n = matchintel.league_history(conn)
     recent = {}
     for league in models:
         h = histories[league]
@@ -145,6 +147,7 @@ def fixture_rows(conn, today: str) -> list:
         row["over25_mkt"] = mymodel.over_chance(ou["over_odds"], ou["under_odds"]) if ou else None
         ou_in = row["over25_mkt"] if w_row > 0 else None      # "own" mode: the app does not borrow the bookmaker's goals line either
         row["mine"] = mymodel.options(grid, share, base_mkt if has_mkt else None, ou_in, w_row)   # his kinds of pick, with chances
+        row["blend"], row["blend_w"] = mymodel.blend_hda(grid, base_mkt if has_mkt else None, w_row)   # the chances My model really uses
         row["breakdown"] = mymodel.breakdown(grid, share, base_mkt if has_mkt else None, ou_in, cards, w_row, cards_team, corners_team)   # the expanded My model view
         _rating_only_breakdown(row, share)
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
@@ -159,6 +162,8 @@ def fixture_rows(conn, today: str) -> list:
         row["gap_h"] = (row["p_h"] - row["m_h"]) * 100 if mk and row["m_h"] is not None else None
         row["news_n"] = len(fplmod.team_news(conn, f["home"])) + len(fplmod.team_news(conn, f["away"])) if f["league"] == "E0" else 0
         row["risk"] = risk.assess(row, row["news_n"])
+        row["dq"] = dataquality.check_row(row, today, dq_ctx)                  # free rule-based data check
+        row["mi"] = matchintel.score(row, league_n, dq_ctx)                    # 0 to 100 review score, not a probability
         if mk and not row["unseen"]:  # never record a guess about an unknown team as a real prediction
             _save_prediction_once(conn, row)
             feedback.save_market(conn, row)

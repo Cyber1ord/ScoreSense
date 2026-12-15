@@ -362,6 +362,64 @@ def _draws_card(conn):
             + "<p class='mut'>If the Drew column sits near the said columns, the draw chances can be trusted. A draw is the hardest result to call, so small groups move a lot.</p></div>")
 
 
+CAL_BANDS = [("Under 50%", 0.0, 0.50), ("50 to 65%", 0.50, 0.65), ("65 to 80%", 0.65, 0.80), ("80% and over", 0.80, 1.01)]
+
+
+def calibration(conn):
+    """Your settled legs grouped by the chance My model gave them, with sample sizes: said vs really won. Draw-exposed legs
+    (a result leg that loses if the game is drawn: Home win, Away win, Win with 1UP) are shown separately."""
+    legs = conn.execute("SELECT market, pick, odds, result, model_p FROM my_picks WHERE result IN ('Won','Lost')").fetchall()
+    known = [r for r in legs if r["model_p"] is not None]
+    bands = []
+    for name, lo, hi in CAL_BANDS:
+        g = [r for r in known if lo <= r["model_p"] < hi]
+        if g:
+            bands.append(dict(name=name, n=len(g), said=sum(r["model_p"] for r in g) / len(g), won=sum(r["result"] == "Won" for r in g) / len(g)))
+    exposed = [r for r in known if r["market"] in ("Win/Draw/Win", "Win with 1UP", "Win with 2UP")]
+    dr = None
+    if exposed:
+        dr = dict(n=len(exposed), said=sum(r["model_p"] for r in exposed) / len(exposed), won=sum(r["result"] == "Won" for r in exposed) / len(exposed))
+    def count(table):
+        try:
+            return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        except Exception:
+            return 0
+    ledger_n, odds_n = count("prediction_ledger"), count("odds_snapshots")
+    return {"n": len(legs), "known": len(known), "bands": bands, "draw_exposed": dr, "ledger": ledger_n, "odds_rows": odds_n}
+
+
+def _calib_tab(conn):
+    c = calibration(conn)
+    pc = lambda a: "-" if a is None else f"{a * 100:.0f}%"
+    if not c["known"]:
+        body = "<p class='mut'>No settled legs with a saved My model chance yet. Add slips with won/lost marks and this fills in.</p>"
+    else:
+        trs = "".join(f"<tr><td style='text-align:left'>{b['name']}</td><td>{b['n']}</td><td>{pc(b['said'])}</td><td>{pc(b['won'])}</td></tr>" for b in c["bands"])
+        body = (f"<table class='pt'><tr><th style='text-align:left'>My model said</th><th>Legs</th><th>Said</th><th>Really won</th></tr>{trs}</table>"
+                f"<p class='mut'>{c['known']} of {c['n']} settled legs had a saved chance. Groups with fewer than 30 legs move a lot, so do not act on them yet.</p>")
+        d = c["draw_exposed"]
+        if d:
+            body += (f"<h4 style='margin:10px 0 2px'>Legs that lose on a draw</h4><p class='mut'>{d['n']} legs (Home win, Away win, 1UP/2UP). My model said {pc(d['said'])}, they won {pc(d['won'])}. "
+                     "If they win clearly less often than said, draws are being under-counted.</p>")
+    return ("<div class='card'><h3>Calibration: said vs really won</h3>" + body + "</div>"
+            f"<div class='card'><h3>Measurement data being kept</h3><p class='mut'>Prediction ledger: {c['ledger']} saved forecasts. Odds history: {c['odds_rows']} saved prices. "
+            "Both only grow; nothing in them is changed afterwards, so a later test can use the price and forecast as they really were.</p></div>")
+
+
+def _health_card(rows):
+    """Data Health: how many upcoming games pass the free data check, and what is found most often."""
+    if not rows:
+        return ""
+    from scoresense import dataquality
+    sm = dataquality.summary(rows)
+    avg = sum((r.get("mi") or {}).get("score", 0) for r in rows) / len(rows)
+    why = "".join(f"<li>{escape(t)}: {n} game(s)</li>" for t, n in sm["why"][:8]) or "<li>nothing found</li>"
+    return (f"<div class='card'><h3>Data health</h3><div class='grid'><div><span class='mut'>Pass</span><br><b style='font-size:24px;color:var(--ok)'>{sm['pass']}</b></div>"
+            f"<div><span class='mut'>Check</span><br><b style='font-size:24px'>{sm['warn']}</b></div><div><span class='mut'>Blocked</span><br><b style='font-size:24px'>{sm['block']}</b></div></div>"
+            f"<ul style='margin:8px 0 0 18px'>{why}</ul><p class='mut'>{sm['games']} upcoming games checked by fixed rules (no AI, no cost). Average Match Intelligence score {avg:.0f}/100. "
+            "That score is about how reliable the information is, not the chance of a result.</p></div>")
+
+
 def _extras(conn):
     """From the old Report page: how the App model did by risk level, the size of its misses, and the self-check history."""
     pc = lambda a: f"{a * 100:.0f}%"
@@ -391,13 +449,15 @@ def _extras(conn):
     return out
 
 
-def render(conn, tab, league_name=lambda s: s):
+def render(conn, tab, league_name=lambda s: s, rows=None):
     pc = lambda a: "-" if a is None else f"{a * 100:.0f}%"
     tabs = "".join(f"<a href='/modelreport?tab={k}' class='chipb{' on' if tab == k else ''}' style='flex:1;text-align:center'>{t}</a>"
-                   for k, t in (("vs", "Model vs Market"), ("slips", "My slips"), ("goals", "Markets")))
+                   for k, t in (("vs", "Model vs Market"), ("slips", "My slips"), ("goals", "Markets"), ("calib", "Calibration")))
     out = ("<h1><i>Model</i> report</h1><p class='sub'>How My model, the Market and your own picks really did. Only predictions saved before kick-off count.</p>"
            f"<div style='display:flex;gap:6px;margin:10px 0'>{tabs}</div>"
            "<p><button onclick='window.print()'>Print / save as PDF</button> <a href='/report.csv'>Download the graded games (CSV)</a></p>")
+    if tab == "calib":
+        return out + _calib_tab(conn) + _health_card(rows)
     if tab == "slips":
         s = slips(conn)
         if not s["n"]:

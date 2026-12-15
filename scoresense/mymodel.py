@@ -35,6 +35,27 @@ def anchor_factor(total_mean, p_over25):
         return 1.0
 
 
+def blend_hda(grid, market, w_market=None):
+    """My model's win / draw / away chances: the market and the app's grid mixed with the learned weight (1 = all market).
+    Returns ((h, d, a), market_weight_used), or (None, None) when there is neither a grid nor a price."""
+    wm = W_MARKET if w_market is None else w_market
+    app = None
+    if grid is not None:
+        n = grid.shape[0]
+        h = float(sum(grid[i, j] for i in range(n) for j in range(n) if i > j))
+        d = float(sum(grid[i, i] for i in range(n)))
+        app = (h, d, 1.0 - h - d)
+    if app is not None and market is not None:
+        mix = tuple((1 - wm) * a_ + wm * m_ for a_, m_ in zip(app, market))
+        tot = sum(mix)
+        return tuple(x / tot for x in mix), wm
+    if market is not None:
+        return tuple(market), 1.0
+    if app is not None:
+        return app, 0.0
+    return None, None
+
+
 def _opt(family, label, p, src):
     return {"family": family, "label": label, "p": float(p), "src": src}
 

@@ -119,3 +119,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
     from scoresense.sources import seed_builtin
     seed_builtin(conn)
     conn.commit()
+    from scoresense.oddshist import SCHEMA as OH_SCHEMA
+    conn.executescript(OH_SCHEMA)
+    from scoresense.ledger import SCHEMA as LG_SCHEMA
+    conn.executescript(LG_SCHEMA)

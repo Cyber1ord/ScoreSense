@@ -1444,3 +1444,11 @@ def test_a_new_launch_shows_the_saved_predictions_and_only_refresh_rebuilds(tmp_
             break
         time.sleep(0.1)
     assert len(calls) == 3
+
+
+def test_cards_show_my_model_line_and_review_score_and_calibration_tab(served):
+    _, port, _ = served
+    body = get(port, "/fixtures")[1]
+    assert "MY MODEL" in body and "REVIEW " in body
+    cal = get(port, "/modelreport?tab=calib")
+    assert cal[0] == 200 and "Calibration" in cal[1] and "Measurement data being kept" in cal[1] and "Data health" in cal[1]

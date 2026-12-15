@@ -13,7 +13,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
+from scoresense import ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -446,6 +446,18 @@ def sel_key(r):
     return f"{r['date']}|{r['home']}|{r['away']}"
 
 
+def blend_chances(r):
+    b = r.get("blend")
+    return {"h": b[0], "d": b[1], "a": b[2]} if b else None
+
+
+def blend_note(r):
+    w = r.get("blend_w")
+    if w is None:
+        return ""
+    return "all market" if w >= 0.995 else "all app" if w <= 0.005 else f"learned blend: {w * 100:.0f}% market, {(1 - w) * 100:.0f}% app"
+
+
 def match_row(r, href="#", selected=False, favs=None):
     """One match card: the bookmakers' chances (MARKET) and the app's own (APP), whether they agree, and the goals line."""
     mk = r["markets"]
@@ -454,6 +466,10 @@ def match_row(r, href="#", selected=False, favs=None):
     rk = (r.get("risk") or {}).get("level")
     if rk:
         tagh += f"<span class='pill {'ok' if rk == 'Low' else 'no'}' title='{escape('; '.join(r['risk']['reasons']) or 'no warning signs')}'>RISK {rk.upper()}</span>"
+    mi = r.get("mi")
+    if mi:
+        why = "; ".join(f"-{p} {w}" for _, p, w in mi["parts"]) or "complete, fresh and consistent data"
+        tagh += f"<span class='pill {'ok' if mi['score'] >= 80 else 'no'}' title='{escape(why)}'>REVIEW {mi['score']}</span>"
     goals = ""
     if mk:
         over = ("Over 2.5", mk["over25"]) if mk["over25"] >= 0.5 else ("Under 2.5", 1 - mk["over25"])
@@ -462,9 +478,10 @@ def match_row(r, href="#", selected=False, favs=None):
     key = (r["date"], r["home"], r["away"])
     st = star(favs, key) if favs is not None else ""
     return (f"<a class='mc fgame{' sel' if selected else ''}{' isfav' if favs and key in favs else ''}' href='{escape(href)}'{ag_attrs(agree.football(r))}><div class='mh'><span>{st}<span class='t'>{escape(r['time'] or '')}</span>"
-            f"<b>{escape(r['home'])}{' ⚠' if r['unseen'] else ''} – {escape(r['away'])}</b></span>{tagh}</div>"
+            f"<b>{escape(r['home'])}{' ⚠' if r['unseen'] else ''} – {escape(r['away'])}</b></span><span style='display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;min-width:0'>{tagh}</span></div>"
             + _line("MARKET", mchances(r), "no odds yet")
-            + _line("APP", mk, "no model for this competition")
+            + _line("MY MODEL", blend_chances(r), "no model or price for this game")
+            + (f"<div class='mut' style='font-size:11px;margin:-2px 0 3px 84px'>{blend_note(r)}</div>" if blend_note(r) else "")
             + (_line("ELO", r["elo"], "") if r.get("elo") else "")
             + (_line("VITIBET", r["viti"], "") if r.get("viti") else "")
             + edge_html(r) + draw_html(r) + goals + "</a>")
@@ -663,6 +680,11 @@ class App:
                     rows = fixture_rows(c, day)
                     if rows:
                         snapshot.save(c, "football", day, rows)
+                        try:
+                            ledger.record_football(c, rows)
+                            oddshist.record_all(c, basketball=False)       # the prices as they stood when this forecast was made
+                        except Exception:
+                            pass                 # the ledger must never stop a page from showing
             finally:
                 c.close()
         except Exception as e:  # show the problem on screen instead of dying silently
@@ -743,16 +765,20 @@ class App:
                 self._set_message(err, True)
         except Exception as e:
             self._set_message(f"Refresh failed: {e}", True)
-        self._bb_mine, self._bb_key = {}, None
-        try:
-            c = self.conn()
+        if scope in ("basketball", "all", "full"):      # only the sport that was refreshed loses its saved copy
+            self._bb_mine, self._bb_key = {}, None
             try:
-                snapshot.drop(c, "basketball")
-            finally:
-                c.close()
-        except Exception:
-            pass
-        self._compute(force=True)
+                c = self.conn()
+                try:
+                    snapshot.drop(c, "basketball")
+                finally:
+                    c.close()
+            except Exception:
+                pass
+        if scope == "basketball":                          # football rows are untouched; just show them again
+            self._compute()
+        else:
+            self._compute(force=True)
 
     def _take_messages(self):
         with self._lock:
@@ -963,12 +989,22 @@ class App:
                 "Its tip (1X or X2) covers two outcomes, so it is easier to hit than a single pick.</p><div class='grid'>"
                 + tile("Top chance", *sm["pick"]) + tile("Its tip (1 / 1X / X2 / 2)", *sm["tip"]) + tile("Score tip's winner", *sm["score"]) + "</div>" + duel)
 
+    def _review_card(self, r):
+        mi, dq = r.get("mi"), r.get("dq") or []
+        if not mi:
+            return ""
+        lines = "".join(f"<li>-{p} {escape(w)}</li>" for _, p, w in mi["parts"]) or "<li>nothing taken off</li>"
+        flags = "".join(f"<li><b>{'Blocked' if l == 'block' else 'Check'}:</b> {escape(t)}</li>" for l, t in dq) or "<li>all data checks passed</li>"
+        return (f"<div class='card'><div class='k'>Match Intelligence: <b>{mi['score']}/100 ({mi['label']})</b></div>"
+                f"<ul style='margin:6px 0 0 18px'>{lines}</ul><div class='k' style='margin-top:8px'>Data check</div><ul style='margin:6px 0 0 18px'>{flags}</ul>"
+                "<p class='mut'>This score says how complete, fresh and consistent the information is. It is not the chance of anything winning and it is not a tip.</p></div>")
+
     def _risk_card(self, r):
         rk = r.get("risk")
         if not rk:
             return ""
         items = "".join(f"<li>{escape(t)}</li>" for t in rk["reasons"]) or "<li>no warning signs</li>"
-        return (f"<div class='card'><div class='k'>Risk: <b>{rk['level']}</b> ({rk['score']} warning points)</div><ul style='margin:6px 0 0 18px'>{items}</ul>"
+        return self._review_card(r) + (f"<div class='card'><div class='k'>Risk: <b>{rk['level']}</b> ({rk['score']} warning points)</div><ul style='margin:6px 0 0 18px'>{items}</ul>"
                 "<p class='mut'>Risk is how far to trust this line, not a prediction. Higher risk = a wider range of what could happen. "
                 "The Report page shows how each risk level has actually done.</p></div>")
 
@@ -1479,6 +1515,9 @@ class App:
                 c.execute("INSERT OR REPLACE INTO my_basket VALUES (?,?,?,?,?,?,?,?,?,?)",
                           (r["date"], r["time"], r["league"], r["home"], r["away"], hit[0]["label"], learn.kind_of(hit[0]["label"]), hit[1], hit[0]["src"],
                            datetime.now().isoformat(timespec="seconds")))
+                one_x2 = {"Home win": "h", "Away win": "a"}.get(hit[0]["label"])
+                if one_x2:             # a plain win leg is followed and graded on Results, the same as a leg added with + Slip
+                    track.record(c, r, one_x2, "mine", str(self.today_fn()))
             c.commit()
             return 200, {"count": c.execute("SELECT COUNT(*) FROM my_basket").fetchone()[0]}
         finally:
@@ -1562,6 +1601,7 @@ class App:
             c.execute("DELETE FROM slip_picks")
         elif path == "/slip/remove":
             c.execute("DELETE FROM slip_picks WHERE date=? AND home=? AND away=?", (one("d"), one("h"), one("a")))
+            c.execute("DELETE FROM my_basket WHERE date=? AND home=? AND away=? AND kind='Result' AND label IN ('Home win','Away win')", (one("d"), one("h"), one("a")))
         elif path == "/slip/add":
             r = next((x for x in rows if (x["date"], x["home"], x["away"]) == (one("d"), one("h"), one("a"))), None)
             k, src = one("pick"), one("src")
@@ -1570,6 +1610,10 @@ class App:
                 c.execute("INSERT OR REPLACE INTO slip_picks VALUES (?,?,?,?,?,?,?,?,?)",
                           (r["date"], r["time"], r["league"], r["home"], r["away"], k, r["odds"][k], ch[k], src))
                 track.record(c, r, k, src, str(self.today_fn()))
+                label = {"h": "Home win", "a": "Away win"}.get(k)
+                if label:              # one list of legs: a + Slip leg also shows on the My model slip
+                    c.execute("INSERT OR REPLACE INTO my_basket VALUES (?,?,?,?,?,?,?,?,?,?)",
+                              (r["date"], r["time"], r["league"], r["home"], r["away"], label, "Result", ch[k], src, datetime.now().isoformat(timespec="seconds")))
                 self._set_message(f"Added {PICK_SHORT[k]} for {r['home']} v {r['away']} to My slip.")
             else:
                 self._set_message("That game cannot go on a slip (no odds or no prediction yet).", True)
@@ -1718,6 +1762,10 @@ class App:
                     self._bb_mine = bball.predict_upcoming(c, day)
                     if self._bb_mine:
                         snapshot.save(c, "basketball", day, self._bb_mine)
+                        try:
+                            ledger.record_basketball(c, self._bb_mine)
+                        except Exception:
+                            pass
                 self._bb_key = "kept" if self._bb_mine else None
             mine = self._bb_mine
         except Exception:
@@ -2233,7 +2281,7 @@ class App:
 
     def _pmodelreport(self, c, rows, day, q):
         tab = q.get("tab", ["vs"])[0]
-        return modelreport.render(c, tab if tab in ("vs", "slips", "goals") else "vs", league_name)
+        return modelreport.render(c, tab if tab in ("vs", "slips", "goals", "calib") else "vs", league_name, rows=rows)
 
     def _phow(self, c, rows, day, q):
         return ("<h1>How it <i>works</i></h1>"
