@@ -63,7 +63,7 @@ def leg_label(market, pick, home, away):
 
 
 def kind_of(label):
-    if label is None:
+    if label is None or label.startswith("Basketball"):
         return None
     if "leads by 1" in label:
         return "1UP"
@@ -82,8 +82,41 @@ def kind_of(label):
     return "Result"
 
 
-def model_chance(rows, home, away, market, pick):
+def _phi(x):
+    import math
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def basketball_chance(bb, home, away, market, pick):
+    """The Basketball page's chance for a ticket leg ('Basketball winner' Home/Away, or 'Basketball over/under 154.5'), or None when the game is not forecast.
+    A total is a normal curve round the app's expected total points, with the spread its own forecast gives."""
+    from difflib import SequenceMatcher
+    m = re.match(r"^Basketball (winner|over|under)(?: (\d{2,3}(?:\.\d)?))?$", (market or "").strip())
+    if not m or not bb:
+        return None
+    h, a = _norm(home), _norm(away)
+    best, score = None, 0.0
+    for (_, gh, ga), f in bb.items():
+        sc = min(SequenceMatcher(None, _norm(gh), h).ratio(), SequenceMatcher(None, _norm(ga), a).ratio())
+        if sc > score:
+            best, score = f, sc
+    if best is None or score < 0.82:
+        return None
+    if m.group(1) == "winner":
+        p = best.get("p_home")
+        side = (pick or "").strip().lower()
+        return p if side == "home" and p is not None else (1 - p) if side == "away" and p is not None else None
+    sd = best.get("sd_total") or 0
+    if not sd or best.get("total") is None:
+        return None
+    over = 1 - _phi((float(m.group(2)) - best["total"]) / sd)
+    return over if m.group(1) == "over" else 1 - over
+
+
+def model_chance(rows, home, away, market, pick, bb=None):
     """The chance My model gave this leg (from the match rows), or None when the match or the kind of leg is unknown."""
+    if (market or "").startswith("Basketball"):
+        return basketball_chance(bb, home, away, market, pick)
     label = leg_label(market, pick, home, away)
     if not label:
         return None

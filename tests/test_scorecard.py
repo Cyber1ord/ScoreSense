@@ -107,3 +107,17 @@ Outcome Home
     assert "Basketball over 154.5 | Over 154.5 | 1.24 | Lost" in lines[1]
     assert "Basketball winner | Home | 1.39 | Won" in lines[2]
     assert slipocr._settle("Basketball over 154.5", "Over 154.5", "a", "b", 80, 70) == "Lost"
+
+
+def test_ticket_basketball_legs_get_a_model_chance():
+    from scoresense import learn
+    bb = {("2030-01-02", "Valencia Basket", "Dubai Basketball"): {"p_home": .7, "total": 160.0, "sd_total": 15.0}}
+    w = learn.model_chance([], "Valencia Basket", "Dubai Basketball", "Basketball winner", "Home", bb)
+    l = learn.model_chance([], "Valencia Basket", "Dubai Basketball", "Basketball winner", "Away", bb)
+    assert abs(w - .7) < 1e-9 and abs(l - .3) < 1e-9
+    o = learn.model_chance([], "Valencia Basket", "Dubai Basketball", "Basketball over 160", "Over 160", bb)
+    u = learn.model_chance([], "Valencia Basket", "Dubai Basketball", "Basketball under 160", "Under 160", bb)
+    assert abs(o - .5) < 1e-6 and abs(o + u - 1) < 1e-9
+    assert learn.model_chance([], "Valencia Basket", "Dubai Basketball", "Basketball over 185.5", "Over 185.5", bb) < .1
+    assert learn.model_chance([], "Nobody", "Else", "Basketball winner", "Home", bb) is None
+    assert learn.kind_of("Basketball winner") is None

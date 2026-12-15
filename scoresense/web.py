@@ -768,6 +768,16 @@ class App:
 
     RECHECK_EVERY = 600       # seconds between automatic score re-checks
 
+    def _bb_for_chances(self, c):
+        """The basketball forecasts to price ticket legs from: the ones in memory, else the copy saved today. {} when there are none."""
+        if self._bb_mine:
+            return self._bb_mine
+        try:
+            saved = snapshot.load(c, "basketball")
+            return saved[1] if saved else {}
+        except Exception:
+            return {}
+
     def handle_recheck(self):
         """Light re-check of finished scores for games that have kicked off. At most once per RECHECK_EVERY seconds, never alongside a refresh."""
         now = time.time()
@@ -1433,8 +1443,9 @@ class App:
                     set_setting(c, "theme", one("theme"))
             elif path == "/mypicks/add":
                 rows_now = self.state()[0] or []
+                bb_now = self._bb_for_chances(c)
                 n, bad = mypicks.add_slip(c, one("ticket").strip() or "my-slip", one("placed").strip(), one("picks"),
-                                          chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p))
+                                          chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p, bb_now))
                 self._set_message(f"Added {n} pick(s)." + (f" Could not read {len(bad)} line(s): {'; '.join(bad)}" if bad else ""), bool(bad) and not n)
             elif path == "/mypicks/result":
                 if not mypicks.set_result(c, sid, one("result")):
@@ -1643,13 +1654,14 @@ class App:
         c = self.conn()
         try:
             rows_now = self.state()[0] or []
+            bb_now = self._bb_for_chances(c)
             total, bad, slips, seen = 0, [], 0, 0
             for i, text in enumerate(picks[:50]):
                 if not text.strip():
                     continue
                 t = (tickets[i] if i < len(tickets) else "").strip() or "my-slip"
                 n, b, found = mypicks.add_slip(c, t, (placed[i] if i < len(placed) else "").strip(), text,
-                                               chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p), detail=True)
+                                               chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p, bb_now), detail=True)
                 seen += found
                 total += n
                 slips += 1 if n else 0
