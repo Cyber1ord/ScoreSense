@@ -69,3 +69,15 @@ def test_match_intel_penalties_and_label():
     assert messy["score"] < 40 and messy["label"] == "Careful"
     assert all(p > 0 and w for _, p, w in messy["parts"])
     assert 0 <= messy["score"] <= 100
+
+
+def test_basketball_ai_news_moves_points_and_ledger_keeps_both_lines():
+    from scoresense import ainews
+    sh, sa = ainews.point_shifts(2, 0)
+    assert sh < 0 < sa and ainews.point_shifts(9, 0) == ainews.point_shifts(3, 0)      # capped at 3 players
+    assert ainews.point_shifts(0, 0) == (0.0, 0.0)
+    c = _conn()
+    m = {("2999-01-01", "A", "B"): {"p_home": .6, "p_home_base": .55, "pts_h": 110, "pts_a": 105, "total": 215, "margin": 5, "news": {"home_n": 0, "away_n": 2}}}
+    assert ledger.record_basketball(c, m, now="t1") == 3                               # app home, app away, app_base home
+    srcs = {r[0] for r in c.execute("SELECT source FROM prediction_ledger WHERE sport='basketball'")}
+    assert srcs == {"app", "app_base"}

@@ -59,9 +59,14 @@ def record_basketball(conn, mine, now=None):
     now = now or datetime.now().isoformat(timespec="seconds")
     n = 0
     for (day, home, away), m in (mine or {}).items():
-        feats = json.dumps({"pts_home": m.get("pts_h"), "pts_away": m.get("pts_a"), "total": m.get("total"), "margin": m.get("margin")}, default=str)
+        nw = m.get("news") or {}
+        feats = json.dumps({"pts_home": m.get("pts_h"), "pts_away": m.get("pts_a"), "total": m.get("total"), "margin": m.get("margin"),
+                            "ai_home_out": nw.get("home_n"), "ai_away_out": nw.get("away_n"), "rest_h": m.get("rest_h"), "rest_a": m.get("rest_a")}, default=str)
         p = m.get("p_home")
         n += _add(conn, now, "basketball", day, home, away, "winner", "home", "app", p, feats)
         n += _add(conn, now, "basketball", day, home, away, "winner", "away", "app", None if p is None else 1 - p, feats)
+        pb = m.get("p_home_base")          # the same model line before the AI news: lets the news be tested on its own later
+        if pb is not None:
+            n += _add(conn, now, "basketball", day, home, away, "winner", "home", "app_base", pb, feats)
     conn.commit()
     return n

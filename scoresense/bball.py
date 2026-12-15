@@ -181,11 +181,25 @@ def predict_upcoming(conn, today):
                 prev = g[((g["home"] == t) | (g["away"] == t)) & (g["date"] < day)]["date"]
                 rest.append(None if prev.empty else (day - prev.max()).days)
             p = m.predict(ch, ca, rest[0], rest[1])
-            p.update(family=fam, canon_h=ch, canon_a=ca, rest_h=rest[0], rest_a=rest[1])
-            out[(d, h, a)] = p
+            p.update(family=fam, canon_h=ch, canon_a=ca, rest_h=rest[0], rest_a=rest[1], p_home_base=p["p_home"], news=None)
             if not conn.execute("SELECT 1 FROM bb_pred WHERE date=? AND home=? AND away=?", (d, h, a)).fetchone():
-                conn.execute("INSERT INTO bb_pred VALUES (?,?,?,?,?,?,?,?,?,?)",
+                conn.execute("INSERT INTO bb_pred VALUES (?,?,?,?,?,?,?,?,?,?)",     # the pure model line is what is kept for grading
                              (d, h, a, fam, ch, ca, p["p_home"], p["pts_h"], p["pts_a"], str(today)))
+            try:
+                from scoresense import ainews
+                news = ainews.for_game(conn, d, h, a)
+            except Exception:
+                news = None
+            if news and (news["home_n"] or news["away_n"]):         # AI injury news moves the points a little (prior, tested forward in the ledger)
+                sh, sa = ainews.point_shifts(news["home_n"], news["away_n"])
+                p["pts_h"] += sh
+                p["pts_a"] += sa
+                p["margin"] = p["pts_h"] - p["pts_a"]
+                p["total"] = p["pts_h"] + p["pts_a"]
+                p["p_home"] = _phi(p["margin"] / p["sd_margin"])
+                p["p_away"] = 1 - p["p_home"]
+                p["news"] = {**news, "shift_h": sh, "shift_a": sa}
+            out[(d, h, a)] = p
             break
     conn.commit()
     return out

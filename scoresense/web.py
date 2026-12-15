@@ -1827,6 +1827,11 @@ class App:
                 extra = (f"<div class='mut'>APP expects <b>{m['total']:.0f}</b> total points (±{m['sd_total']:.0f}) and {escape(fav)} by about <b>{sp:.0f}</b> (±{m['sd_margin']:.0f}). "
                          + (f"Back-to-back: {escape(', '.join(tired))}. " if tired else "")
                          + (f"⚠ Little data on {escape(', '.join(m['unseen']))}." if m["unseen"] else "") + "</div>")
+                nw = m.get("news")
+                if nw:
+                    outs = "; ".join(x for x in (("Home out: " + ", ".join(nw["home_out"][:3])) if nw["home_out"] else "", ("Away out: " + ", ".join(nw["away_out"][:3])) if nw["away_out"] else "") if x)
+                    extra += (f"<div class='mut'>AI news (unverified): {escape(outs or nw.get('note') or 'key players reported out')}. "
+                              f"Points moved {nw['shift_h']:+.1f} home, {nw['shift_a']:+.1f} away; without it APP gave home {pct(m['p_home_base'])}.</div>")
             nothing += not (m or mk_row or not g.get("odds_only"))
             vp = None if g.get("odds_only") or g.get("p1") is None or g.get("p2") is None or not (g["p1"] + g["p2"]) else g["p1"] / (g["p1"] + g["p2"])
             j = agree.basketball(self._bb_market_p(c, g), m["p_home"] if m else None, vp)

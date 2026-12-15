@@ -22,6 +22,16 @@ PROMPT = ("Football match: {home} (home) v {away} (away), {league}, on {day}. Se
           '{{"home_out": ["name (reason)"], "away_out": ["name (reason)"], "home_key": 0, "away_key": 0, "note": "one short sentence", "found": true}}')
 
 
+BB_PROMPT = ("Basketball game: {home} (home) v {away} (away), {league}, on {day}. Search the web for the latest injury report and team news. "
+             "List only players who are OUT or doubtful for this game (injury, rest, suspension, illness) and how many of them are regular rotation players "
+             "(starters or the top eight in minutes). Do not guess; if you find nothing reliable say so. Reply with JSON only: "
+             '{{"home_out": ["name (reason)"], "away_out": ["name (reason)"], "home_key": 0, "away_key": 0, "note": "one short sentence", "found": true}}')
+
+
+def _prompt(fx):
+    return (BB_PROMPT if fx.get("sport") == "basketball" else PROMPT).format(**fx)
+
+
 class RateLimited(Exception):
     """Gemini said 'too many requests' on every model."""
 
@@ -50,7 +60,7 @@ def parse(text):
 
 def ask_gemini(fx, key, post):
     """One game through Gemini (with Google Search switched on). post(url, headers, body) -> reply text."""
-    body = json.dumps({"contents": [{"parts": [{"text": PROMPT.format(**fx)}]}], "tools": [{"google_search": {}}],
+    body = json.dumps({"contents": [{"parts": [{"text": _prompt(fx)}]}], "tools": [{"google_search": {}}],
                        "generationConfig": {"temperature": 0.0}}).encode()
     last, limited, missing = None, False, 0
     for model in MODELS:
@@ -102,7 +112,7 @@ def keys_from(conn):
 
 def ask_search(fx, keys, post):
     """Tavily finds the articles, a free Groq model reads them. Raises RateLimited when either free plan is used up."""
-    q = f"{fx['home']} vs {fx['away']} {fx['league']} team news injuries suspensions {fx['day']}"
+    q = f"{fx['home']} vs {fx['away']} {fx['league']} {'basketball injury report' if fx.get('sport') == 'basketball' else 'team news injuries suspensions'} {fx['day']}"
     try:
         found = json.loads(post(TAVILY_URL, dict(UA, Authorization="Bearer " + keys["tavily"]),
                                 json.dumps({"query": q, "search_depth": "basic", "max_results": 6}).encode()))
@@ -114,7 +124,7 @@ def ask_search(fx, keys, post):
     if not items:
         return {"home_out": [], "away_out": [], "home_key": 0, "away_key": 0, "note": "no news found", "found": False}
     results = "\n".join(f"- {str(x.get('title', ''))[:120]}: {str(x.get('content', ''))[:500]}" for x in items[:6])
-    prompt = PROMPT.format(**fx) + "\n\n" + SEARCH_NOTE.format(results=results)
+    prompt = _prompt(fx) + "\n\n" + SEARCH_NOTE.format(results=results)
     last, limited = None, False
     for model in GROQ_MODELS:
         try:
@@ -191,6 +201,58 @@ def run(conn, post, today, key, days=2, limit=14):
         saved += 1
     conn.commit()
     return saved, f"{saved} games' news read by the AI ({done} asked)", errs[:3]
+
+
+BB_LEAGUES = ("NBA", "WNBA", "EuroLeague", "EuroCup", "NCAA")
+BB_LIMIT = 8                 # basketball questions per refresh: the free plans are shared with football
+
+
+def run_basketball(conn, post, today, key, days=1, limit=BB_LIMIT):
+    """Read the injury news for today's and tomorrow's basketball games. Returns (games saved, status, errors)."""
+    ensure(conn)
+    if not norm(key):
+        return 0, "needs a free key (Settings): Tavily + Groq, or Gemini", []
+    games = []
+    for tbl in ("viti_bb", "bb_odds"):
+        try:
+            games += [tuple(r) for r in conn.execute(f"SELECT date, league, home, away FROM {tbl} WHERE date BETWEEN ? AND date(?, '+{days} day') ORDER BY date", (today, today)).fetchall()]
+        except Exception:
+            pass
+    seen, done, errs, saved = set(), 0, [], 0
+    for d, league, h, a in games:
+        if (d, h, a) in seen or league not in BB_LEAGUES:
+            continue
+        seen.add((d, h, a))
+        if conn.execute("SELECT 1 FROM ai_news WHERE day=? AND home=? AND away=? AND fetched=?", (d, h, a, today)).fetchone():
+            continue
+        if done >= limit:
+            break
+        done += 1
+        try:
+            r = ask({"sport": "basketball", "home": h, "away": a, "league": league, "day": d}, key, post)
+        except Exception as e:
+            errs.append(f"{h} v {a}: {e}")
+            if len(errs) >= 3:
+                break
+            continue
+        conn.execute("INSERT OR REPLACE INTO ai_news VALUES (?,?,?,?,?,?,?,?,?)",
+                     (d, h, a, json.dumps(r["home_out"]), json.dumps(r["away_out"]), r["home_key"], r["away_key"], r["note"], today))
+        saved += 1
+    conn.commit()
+    return saved, f"{saved} basketball games' news read by the AI ({done} asked)", errs[:3]
+
+
+# A key rotation player out lowers his team's expected points by about this much (the other side gains a little). A sensible prior, NOT fitted:
+# the forecast ledger keeps the app's line both with and without the news, so it can be tested once enough games have finished.
+BB_PER_PLAYER = 1.8
+BB_OPP_GAIN = 0.4
+BB_MAX_COUNT = 3
+
+
+def point_shifts(home_out, away_out):
+    """(home points shift, away points shift) from how many key rotation players each side is missing."""
+    ho, ao = min(max(home_out, 0), BB_MAX_COUNT), min(max(away_out, 0), BB_MAX_COUNT)
+    return -BB_PER_PLAYER * ho + BB_OPP_GAIN * ao, -BB_PER_PLAYER * ao + BB_OPP_GAIN * ho
 
 
 def for_game(conn, day, home, away):

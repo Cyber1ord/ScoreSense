@@ -197,7 +197,7 @@ def _span(dates: list) -> str:
 
 
 FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "propline", "vitibet", "cups", "espnleagues", "fpl", "sofascore", "ainews"}
-BASKETBALL_KINDS = {"basketball", "oddsapi", "vitibet"}
+BASKETBALL_KINDS = {"basketball", "oddsapi", "vitibet", "ainews"}
 
 
 def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources=None, scope="all") -> RefreshReport:
@@ -353,7 +353,13 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 report.rows_added += n_res
             elif src["kind"] == "ainews":
                 from scoresense import ainews, slipread
-                n, status, errs = ainews.run(conn, lambda *a, **k: (conn.commit(), slipread._default_post(*a, **k))[1], today.isoformat(), ainews.keys_from(conn))
+                post = lambda *a, **k: (conn.commit(), slipread._default_post(*a, **k))[1]
+                n, status, errs = 0, "", []
+                if scope != "basketball":
+                    n, status, errs = ainews.run(conn, post, today.isoformat(), ainews.keys_from(conn))
+                if scope in ("basketball", "all", "full"):
+                    n2, st2, e2 = ainews.run_basketball(conn, post, today.isoformat(), ainews.keys_from(conn))
+                    n, status, errs = n + n2, (status + "; " if status else "") + st2, errs + e2
             elif src["kind"] == "sofascore":
                 from scoresense import extlines
                 n, status, errs = extlines.run_sofascore(conn, fetch, today.isoformat())
