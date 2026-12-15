@@ -13,8 +13,8 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
-from scoresense.slip import SOURCES, build_slip, PERIODS, period_span
+from scoresense import slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
+from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -1172,7 +1172,64 @@ class App:
         self._slip_days = days if days.isdigit() else ""
         return when, risk, source, target, max_picks, span
 
+    def _count_params(self, q):
+        """(sport, number of games, lowest chance, optional target odds) for the build-by-number-of-games mode, or None for the older form."""
+        g = lambda k, d="": (q.get(k) or [d])[0]
+        if "n" not in q:
+            return None
+        sport = g("sport", "football") if g("sport", "football") in ("football", "basketball", "both") else "football"
+        try:
+            n = min(30, max(1, int(float(g("n", "5")))))
+        except ValueError:
+            n = 5
+        try:
+            floor = min(0.95, max(0.5, float(g("floor", "80")) / 100))
+        except ValueError:
+            floor = 0.8
+        try:
+            target = float(g("target", "")) if g("target", "").strip() else None
+            target = target if target and target > 1 else None
+        except ValueError:
+            target = None
+        return sport, n, floor, target
+
+    def _bb_candidates(self, c, floor, first, last):
+        """One basketball candidate per forecast game: the app's most likely pick (winner, total or handicap), real price when the bookmaker has one."""
+        out = []
+        for (d, h, a), m in sorted((self._bb_for_chances(c) or {}).items()):
+            if not (first <= d <= last) or not m:
+                continue
+            odds, lines = self._bb_market_rows(c, {"date": d, "home": h, "away": a})
+            best = None
+            for r in bbmarkets.options(m, odds, lines):
+                if r["group"] == "Team totals" or not floor <= r["p"] < slip_mod.CAP:
+                    continue
+                if best is None or r["p"] > best["p"]:
+                    best = r
+            if best:
+                info = c.execute("SELECT time, league FROM viti_bb WHERE date=? AND home=? AND away=?", (d, h, a)).fetchone()
+                out.append({"sport": "basketball", "date": d, "time": info["time"] if info else "", "league": info["league"] if info else "Basketball",
+                            "home": h, "away": a, "label": best["label"], "group": best["group"], "chance": best["p"],
+                            "odds": best["odds"] if best["odds"] else 1 / best["p"], "real": bool(best["odds"]), "key": None, "src": "basketball"})
+        return out
+
+    def _count_slip(self, c, rows, day, q, cp):
+        sport, n, floor, target = cp
+        when, risk, _s, _t, _m, span = self._slip_params(q, day)
+        first, last = span[0].isoformat(), span[1].isoformat()
+        source = (q.get("source") or ["mine"])[0]
+        source = source if source in SOURCES else "mine"
+        cands = []
+        if sport in ("football", "both"):
+            cands += football_candidates(rows, source, floor, first, last, learn.adjuster(c) if source == "mine" else None)
+        if sport in ("basketball", "both"):
+            cands += self._bb_candidates(c, floor, first, last)
+        return count_build(cands, n, target), cands
+
     def _pslip(self, c, rows, day, q):
+        cp = self._count_params(q)
+        if cp is not None or "run" not in q:
+            return self._pslip_count(c, rows, day, q, cp)
         when, risk, source, target, max_picks, span = self._slip_params(q, day)
         wchips = period_chips(when, self._slip_days)
         ropts = "".join(f"<option{' selected' if r == risk else ''}>{r}</option>" for r in ("safe", "balanced", "adventurous"))
@@ -1206,6 +1263,52 @@ class App:
                         f"<div class='big'>{s['chance'] * 100:.1f}%</div></div></div>"
                         f"<form method='post' action='/slip/fill' style='margin-top:10px'>{hidden}<button class='go'>Put these on My slip</button></form></div>{note}"
                         "<p class='mut'>The chance that every pick wins is low by design: each pick multiplies the risk. Estimates, never guarantees.</p>")
+        return out
+
+    def _pslip_count(self, c, rows, day, q, cp):
+        g = lambda k, d="": (q.get(k) or [d])[0]
+        when, risk, _s, _t, _m, span = self._slip_params(q, day)
+        sport, n, floor, target = cp or ("football", 5, 0.8, None)
+        source = g("source", "mine") if g("source", "mine") in SOURCES else "mine"
+        wchips = period_chips(when if "when" in q else "1", self._slip_days)
+        sel = lambda name, opts, cur: f"<select name='{name}'>" + "".join(f"<option value='{k}'{' selected' if str(k) == str(cur) else ''}>{escape(v)}</option>" for k, v in opts) + "</select>"
+        form = ("<div class='card'><form method='get'><input type='hidden' name='run' value='1'>"
+                f"<label class='f'>When are you playing? (today and the coming days)</label>{wchips}"
+                f"<div class='row'><div><label class='f'>Sport</label>{sel('sport', (('football', 'Football'), ('basketball', 'Basketball'), ('both', 'Both')), sport)}</div>"
+                f"<div><label class='f'>Follow</label>{sel('source', SOURCES.items(), source)}</div>"
+                f"<div><label class='f'>Number of games</label><input name='n' value='{n}' size='4' inputmode='numeric'></div>"
+                f"<div><label class='f'>Lowest chance per pick</label>{sel('floor', ((70, '70%'), (75, '75%'), (80, '80%'), (85, '85%'), (90, '90%')), int(round(floor * 100)))}</div>"
+                f"<div><label class='f'>Target odds (optional)</label><input name='target' value='{'' if not target else f'{target:g}'}' size='6' placeholder='none'></div></div>"
+                "<p class='mut'>It picks the most likely pick of each game, best first, until it has that many games. My model picks can be any kind: result, double chance, goals, "
+                "basketball winner or total points. Football and basketball picks with no bookmaker price are priced at fair odds (1 divided by the chance), flagged below.</p>"
+                "<button class='go'>Build slip →</button></form></div>")
+        out = ("<h1>My <i>slip</i></h1><p class='sub'>Collect picks yourself from a match, or press Build and the app compiles the slip from its own predictions.</p>"
+               + self._basket_card(c) + self._slip_card(c, "/slip")) + "<div style='height:14px'></div>" + form
+        if cp is None:
+            return out
+        if sport in ("basketball", "both") and not self._bb_for_chances(c):
+            out += "<div class='msg'>No basketball forecasts yet. Open the Basketball page once, then build again.</div>"
+        s, cands = self._count_slip(c, rows, day, q, cp)
+        if not s["picks"]:
+            return out + f"<div class='msg'>No game has a pick with a chance of {floor * 100:.0f}% or more in that period. Try a lower chance, a longer period or Refresh data.</div>"
+        lines = "".join(f"<div class='pick'><span><b>{escape(p['home'])}</b> v <b>{escape(p['away'])}</b><br>"
+                        f"<span class='mut'>{ICON[p['sport']]} {escape(p['date'])} {escape(p['time'] or '')} · {escape(league_name(p['league']))}</span></span>"
+                        f"<span style='text-align:right'><b class='pos'>{escape(p['label'])}</b> @ {p['odds']:.2f}{'' if p['real'] else ' <span class=mut>(fair)</span>'}<br>"
+                        f"<span class='mut'>{p['chance'] * 100:.0f}% chance</span></span></div>" for p in s["picks"])
+        nfair = sum(1 for p in s["picks"] if not p["real"])
+        note = ""
+        if s["short"]:
+            note += f"<div class='msg err'>You asked for {s['wanted']} games, but only {len(s['picks'])} have a pick at {floor * 100:.0f}% or more. Nothing was padded in.</div>"
+        if nfair:
+            note += f"<p class='mut'>{nfair} pick(s) have no bookmaker price here and use fair odds. The real SportyBet price is usually a little lower, so check it before you play.</p>"
+        hidden = "".join(f"<input type='hidden' name='{k}' value='{escape(str(v))}'>" for k, v in
+                         (("when", when), ("days", self._slip_days), ("source", source), ("sport", sport), ("n", n), ("floor", int(round(floor * 100))), ("target", f"{target:g}" if target else "")))
+        out += (f"<div class='card ticket' style='margin-top:14px'><h3>Built from {'My model' if source == 'mine' else SOURCES[source]} ({len(s['picks'])} games)</h3>{lines}"
+                f"<div class='row' style='margin-top:12px;justify-content:space-between'><div><div class='k mut'>Combined odds</div>"
+                f"<div class='big'>{s['odds']:.2f}</div></div><div><div class='k mut'>Chance all win</div>"
+                f"<div class='big'>{s['chance'] * 100:.1f}%</div></div></div>"
+                f"<form method='post' action='/slip/fill' style='margin-top:10px'>{hidden}<button class='go'>Put these on My slip</button></form></div>{note}"
+                "<p class='mut'>The chance that every pick wins is low by design: each pick multiplies the risk. Estimates, never guarantees.</p>")
         return out
 
     def _pteam(self, c, rows, day, q):
@@ -1716,6 +1819,17 @@ class App:
                 self._set_message(f"Added {PICK_SHORT[k]} for {r['home']} v {r['away']} to My slip.")
             else:
                 self._set_message("That game cannot go on a slip (no odds or no prediction yet).", True)
+        elif path == "/slip/fill" and self._count_params(form) is not None:
+            s, _c = self._count_slip(c, rows, day or str(self.today_fn()), form, self._count_params(form))
+            c.execute("DELETE FROM my_basket")
+            for p in s["picks"]:
+                kind = ("Basketball " + p["group"].lower()) if p["sport"] == "basketball" else (learn.kind_of(p["label"]) or "Result")
+                c.execute("INSERT OR REPLACE INTO my_basket VALUES (?,?,?,?,?,?,?,?,?,?)",
+                          (p["date"], p["time"], p["league"], p["home"], p["away"], p["label"], kind, p["chance"], p["src"], datetime.now().isoformat(timespec="seconds")))
+                r = next((x for x in rows if (x["date"], x["home"], x["away"]) == (p["date"], p["home"], p["away"])), None) if p["sport"] == "football" else None
+                if r and p.get("key"):
+                    track.record(c, r, p["key"], "mine", str(self.today_fn()))
+            self._set_message(f"My slip now has {len(s['picks'])} picks." if s["picks"] else "Nothing to put on the slip for that choice.", not s["picks"])
         elif path == "/slip/fill":
             when, risk, source, target, max_picks, span = self._slip_params(form, day or self.today_fn())
             s = build_slip(rows, target, risk, max_picks, span[0].isoformat(), span[1].isoformat(), source)

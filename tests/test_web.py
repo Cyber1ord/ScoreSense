@@ -1475,3 +1475,13 @@ def test_scorecard_page_and_recheck(served):
     assert page[0] == 200 and "Scorecard" in page[1] and "Backtest" in page[1]
     assert "/scorecard" in get(port, "/lab")[1]
     assert post_form(port, "/recheck", {})[0] == 200
+
+
+def test_slip_builder_page_builds_by_number_of_games_and_fills_my_slip(served):
+    _, port, _ = served
+    form = get(port, "/slip")[1]
+    assert "Number of games" in form and "Lowest chance per pick" in form and "Basketball" in form
+    body = get(port, "/slip?run=1&when=all&sport=football&source=mine&n=3&floor=50")[1]
+    assert "Built from My model" in body or "No game has a pick" in body
+    assert get(port, "/slip?run=1&n=abc&sport=nope&floor=x&target=zz")[0] == 200
+    assert post_form(port, "/slip/fill", {"when": "all", "sport": "football", "source": "mine", "n": "3", "floor": "50"})[0] in (200, 303)

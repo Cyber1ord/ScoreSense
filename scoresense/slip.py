@@ -1,7 +1,7 @@
 """Builds an accumulator ("slip") from chances and the bookmaker's real odds."""
 LABEL = {"h": "1", "d": "X", "a": "2"}
 FLOOR = 0.85   # no pick below this chance is ever put on a slip, whatever the risk setting
-SOURCES = {"app": "App model", "market": "Market (bookmaker odds)", "agree": "Only where Market and App agree"}
+SOURCES = {"mine": "My model", "app": "App model", "market": "Market (bookmaker odds)", "agree": "Only where Market and App agree"}
 
 
 def _market(r):
@@ -80,3 +80,53 @@ def period_span(code, custom, d0):
     if code.isdigit() and int(code) >= 1:
         return d0, d0 + timedelta(int(code) - 1)
     return d0, d0 + timedelta(6)
+
+
+# ---- build by number of games --------------------------------------------------------------------------------------------------
+CAP = 0.97      # a pick this sure pays next to nothing: never used
+ICON = {"football": "⚽", "basketball": "🏀"}
+
+
+def football_candidates(rows, source, floor, first_date="", last_date="9999-12-31", adjf=None):
+    """One candidate per football game: My model's most likely pick (any kind, with its chance), or for the other lines the best 1/X/2.
+    Real bookmaker odds are used where they exist (1X2); every other pick is priced at the fair odds 1/chance and flagged."""
+    out = []
+    for r in rows:
+        if not (first_date <= r["date"] <= last_date):
+            continue
+        base = {"sport": "football", "date": r["date"], "time": r["time"], "league": r["league"], "home": r["home"], "away": r["away"]}
+        best = None
+        if source == "mine":
+            for g in r.get("breakdown") or []:
+                for x in g["rows"]:
+                    p = adjf(x["p"], x["label"]) if adjf else x["p"]
+                    if p is None or not floor <= p < CAP:
+                        continue
+                    if best is None or p > best[0]:
+                        best = (p, x["label"], x.get("src") or "")
+            if best:
+                p, label, src = best
+                k = {"Home win": "h", "Away win": "a"}.get(label)
+                real = bool(k and r.get("odds") and r["odds"].get(k))
+                out.append({**base, "label": label, "chance": p, "odds": r["odds"][k] if real else 1 / p, "real": real, "key": k, "src": src or "mine"})
+        else:
+            ch = _chances(r, source)
+            if ch is None or not r.get("odds"):
+                continue
+            ok = [k for k in "hda" if floor <= ch[k] < CAP]
+            if ok:
+                k = max(ok, key=lambda k: ch[k])
+                out.append({**base, "label": {"h": "Home win", "d": "Draw", "a": "Away win"}[k], "chance": ch[k], "odds": r["odds"][k], "real": True, "key": k, "src": source})
+    return out
+
+
+def count_build(cands, n, target=None):
+    """The n most likely candidates (best first), or fewer if fewer qualify. With a target, stops once the combined odds reach it."""
+    picks, odds, chance = [], 1.0, 1.0
+    for c in sorted(cands, key=lambda c: -c["chance"]):
+        if len(picks) >= n or (target and odds >= target):
+            break
+        picks.append(c)
+        odds *= c["odds"]
+        chance *= c["chance"]
+    return {"picks": picks, "odds": odds, "chance": chance, "short": len(picks) < n and not (target and odds >= target), "wanted": n}

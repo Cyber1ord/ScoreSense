@@ -72,3 +72,18 @@ def test_agree_only_keeps_games_where_both_pick_the_same_result():
     differ = mrow("B", (0.03, 0.07, 0.90), (0.88, 0.08, 0.04), (1.7, 4.0, 5.0))
     s = build_slip([same, differ], 1.2, "adventurous", source="agree")
     assert [p["home"] for p in s["picks"]] == ["A"] and s["picks"][0]["key"] == "h"   # adventurous style is ignored: the agreed result only
+
+
+def test_count_build_takes_the_most_likely_picks_and_never_pads():
+    from scoresense.slip import count_build, football_candidates
+    rows = [{"date": "2030-01-02", "time": "15:00", "league": "E0", "home": h, "away": "X", "odds": {"h": 1.3, "d": 4, "a": 8}, "unseen": [],
+             "markets": {"h": p, "d": .1, "a": .1}, "breakdown": [{"rows": [{"label": "Home win", "p": p, "src": "App"}, {"label": "Over 0.5 goals", "p": .99, "src": "App"},
+                                                                          {"label": "Home or draw", "p": p + .05, "src": "App"}]}]}
+            for h, p in (("A", .82), ("B", .86), ("C", .5))]
+    cands = football_candidates(rows, "mine", .8)
+    assert [c["home"] for c in cands] == ["A", "B"] and all(c["label"] == "Home or draw" and not c["real"] for c in cands)   # .99 is capped out, C is under the floor
+    s = count_build(cands, 5)
+    assert len(s["picks"]) == 2 and s["short"] and s["picks"][0]["home"] == "B"
+    assert not count_build(cands, 1)["short"] and len(count_build(cands, 1)["picks"]) == 1
+    only = football_candidates(rows, "market", .8)
+    assert only == []        # m_h etc. absent: the market line cannot be used
