@@ -1909,6 +1909,8 @@ class App:
                 f"<div class='mut'>{n_all} settled picks</div></div></div>"
                 "<div class='card'><h3>By kind of pick</h3><table class='pt'><tr><th></th><th>Picks</th><th>Won</th><th>What the odds say</th></tr>"
                 f"{mrows}</table><p class='mut'>\"What the odds say\" is the average of 1 divided by the odds. It includes the bookmaker's margin, so the fair figure is a little lower.</p></div>")
+        from scoresense import edgecheck
+        out += edgecheck.overlap_card(c)
         lrows = "".join(f"<tr><td>{escape(r['label'])}</td><td>{r['tickets']}</td><td>{r['won']}</td><td>{pct(r['leg_rate'])}</td></tr>" for r in lens if r["tickets"])
         out += ("<div class='card' style='margin-top:14px'><h3>Ticket length</h3><table class='pt'><tr><th></th><th>Tickets</th><th>Whole ticket won</th><th>Single picks won</th></tr>"
                 f"{lrows}</table><p class='mut'>Counted: full tickets only. One lost pick loses the ticket, so longer tickets win much less often even when every pick is good.</p></div>")
@@ -2349,6 +2351,8 @@ class App:
         ah, mh, dn = sm["differ"]
         head = ("<h1><i>Results</i> &amp; track record</h1><p class='sub'>Every match you put on My slip is remembered with both lines as they were then, "
                 "and graded when the real score arrives (press Refresh data).</p>")
+        from scoresense import edgecheck
+        head += edgecheck.clv_card(c)
         if not items:
             return head + "<div class='card'><p class='mut'>Nothing tracked yet. Put a match on My slip and it will appear here.</p></div>" + self._viti_results(c)
         tiles = "<div class='grid'>" + tile("APP model", *sm["app"]) + tile("MARKET", *sm["market"]) + tile("My slip picks", *sm["slip"]) + "</div>"

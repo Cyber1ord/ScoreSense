@@ -484,6 +484,8 @@ def render(conn, tab, league_name=lambda s: s, rows=None):
                       + row("Over 2.5 goals", *g["o25"]) + row("Both teams score", *g["btts"]) + "</table>"
                       "<p class='mut'>These are the raw model lines. The My model page anchors goal lines to the bookmaker's over/under price when one exists.</p></div>")
     v = versus(conn)
+    from scoresense import edgecheck
+    out += edgecheck.audit_card(conn)
     out += _sources_card(conn)
     edge = _edge_cards(conn, v, league_name)
     if not v["n"]:
