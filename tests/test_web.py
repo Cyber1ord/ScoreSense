@@ -1578,3 +1578,31 @@ def test_model_test_basketball_scores_model_and_market(tmp_path):
     assert by["bball"]["n"] > 100 and by["market"]["n"] > 100 and 0 < by["bball"]["ll"] < 0.8
     assert "Market" in " ".join(modeltest.verdict(res["rows"])) or "Lowest" in " ".join(modeltest.verdict(res["rows"]))
     c.close()
+
+
+def test_status_strip_colours_each_provider_by_its_last_try(served):
+    from datetime import datetime, timedelta
+    from scoresense import statusbar
+    app, port, _ = served
+    c = app.conn()
+    now = datetime(2026, 12, 16, 12, 0)
+    fresh = (now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M")
+    old = (now - timedelta(days=5)).strftime("%Y-%m-%d %H:%M")
+    c.execute("UPDATE sources SET last_status='3 rows added', last_run=? WHERE kind='results_csv'", (fresh,))
+    c.execute("UPDATE sources SET last_status='failed', last_run=? WHERE kind='vitibet'", (fresh,))
+    c.execute("UPDATE sources SET last_status='ok', last_run=? WHERE kind='openfootball'", (old,))
+    c.execute("UPDATE sources SET last_status='5 added · 1 problem(s): x', last_run=? WHERE kind='espnleagues'", (fresh,))
+    c.execute("UPDATE sources SET last_status='ok', last_run=? WHERE kind='oddsapi'", (fresh,))
+    c.commit()
+    by = {p["name"]: p for p in statusbar.pills(c, now)}
+    assert by["Results"]["state"] == "ok" and by["Results"]["note"] == "2h"
+    assert by["ViTiBet"]["state"] == "bad" and by["openfootball"]["state"] == "warn" and by["openfootball"]["note"] == "old 5d"
+    assert by["ESPN"]["state"] == "warn" and by["Odds API"]["note"] == "no key"             # no key saved: orange even though the row says ok
+    assert by["Sofascore"]["state"] == "off"
+    c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('oddsapi_key','abc')")
+    c.commit()
+    assert {p["name"]: p for p in statusbar.pills(c, now)}["Odds API"]["state"] == "ok"
+    c.close()
+    for path in ("/settings", "/scorecard", "/modeltest"):
+        body = get(port, path)[1]
+        assert "id='ssbar'" in body and "Results" in body

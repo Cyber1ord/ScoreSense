@@ -13,7 +13,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
+from scoresense import statusbar, switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -564,7 +564,7 @@ SEARCH_BOX = ("<div class='sbox'><div class='sin'><span aria-hidden='true'>🔍<
               "document.addEventListener('click',function(e){if(!e.target.closest('.sbox'))hide();});})();</script>")
 
 
-def shell(title, active, body, show_quit=True, today="", theme="yellow", here="/"):
+def shell(title, active, body, show_quit=True, today="", theme="yellow", here="/", strip=""):
     items = ""
     for path, name, group in NAV:
         if group:
@@ -588,7 +588,7 @@ def shell(title, active, body, show_quit=True, today="", theme="yellow", here="/
             f"<div class='scrim' onclick=\"document.body.classList.remove('nav-open')\"></div>"
             f"<nav class='side'><button class='navtog' aria-label='Menu' onclick=\"document.body.classList.toggle('nav-open')\">☰</button><div class='logo'>Proof<b>Pick</b></div>{items}"
             f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ProofPick never places bets or holds money.</div></nav>"
-            f"<div class='main'><div class='sbar'>{SEARCH_BOX}</div><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
+            f"<div class='main'>{strip}<div class='sbar'>{SEARCH_BOX}</div><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
             f"<div>{theme_btn}{refresh_btn} {quit_btn}</div></header>"
             f"<div class='page'>{body}<hr style='border-color:#2e2e2e;margin-top:28px'><p class='mut'>{escape(DISCLAIMER)}</p></div></div></div></body></html>")
 
@@ -892,7 +892,7 @@ class App:
                     "You can use the menu below meanwhile.</div>"
                     "<script>(function(){function t(){fetch('/ready').then(function(r){return r.text();}).then(function(x){if(x==='yes'){location.reload();}else{setTimeout(t,2500);}})"
                     ".catch(function(){setTimeout(t,4000);});}setTimeout(t,2500);})();</script>")
-            return shell(known[path], path, body, self.show_quit, self.today_fn(), self._theme(), here)
+            return shell(known[path], path, body, self.show_quit, self.today_fn(), self._theme(), here, self._strip())
         c = self.conn()
         try:
             cacheable = path in ("/", "/mymodel", "/basketball") and not self._message
@@ -906,16 +906,24 @@ class App:
             msgs = self._take_messages() + (switches.banner(c) if path in ("/", "/fixtures", "/mymodel", "/basketball", "/slip", "/modelreport", "/scorecard") else "")
             theme = get_setting(c, "theme", "yellow")
             body = getattr(self, "_p" + (path.strip("/") or "home"))(c, rows or [], day or self.today_fn(), query)
+            strip = statusbar.render(c)
         finally:
             c.close()
         if path == "/fixtures":
             body = (body.replace("</h1>", "</h1>" + FILTER_BAR, 1) if "</h1>" in body else FILTER_BAR + body) + FILTER_JS
-        html = shell(known[path], path, msgs + body, self.show_quit, day or self.today_fn(), theme, here)
+        html = shell(known[path], path, msgs + body, self.show_quit, day or self.today_fn(), theme, here, strip)
         if key is not None and not msgs:
             if len(self._page_cache) > 12:
                 self._page_cache.clear()
             self._page_cache[key] = (time.time(), html)
         return html
+
+    def _strip(self):
+        c = self.conn()
+        try:
+            return statusbar.render(c)
+        finally:
+            c.close()
 
     def _phome(self, c, rows, day, q):
         return self._pmymodel(c, rows, day, q)
