@@ -1,5 +1,5 @@
 """Do the opinions on a game agree? Opinions: the Market (bookmaker, margin removed), My model (the app's own chances) and Vitibet's tips.
-status: "differ" when two opinions back a different result or the Market and My model are more than GAP apart on the favourite;
+status: "differ" when two opinions back a different result or the Market and My model are more than GAP apart on the favourite (the raw App model counts as its own opinion);
 "agree" when at least two opinions exist and they all back the same result within GAP; "" when there is only one opinion."""
 GAP = 0.08
 
@@ -59,8 +59,13 @@ def draw_watch(r, high=DRAW_HIGH, gap=DRAW_GAP):
 
 
 def football(r):
+    bl = r.get("blend")
+    mine = {"h": bl[0], "d": bl[1], "a": bl[2]} if bl else r.get("markets")           # My model = the chances it really uses (the blend), not the raw app model
+    app = r.get("markets")
+    if app and mine and all(abs(app[k] - mine[k]) < 1e-9 for k in "hda"):
+        app = None                                                                      # same numbers: one box is enough
     ops = {"Market": ({"h": r["m_h"], "d": r["m_d"], "a": r["m_a"]} if r.get("m_h") is not None else None),
-           "My model": r.get("markets"), "Vitibet": r.get("viti")}
+           "My model": mine, "App model": app, "Vitibet": r.get("viti")}
     out = judge({k: v for k, v in ops.items() if v and _fav(v)}, ("h", "d", "a"))
     out["split"] = bool(r.get("split"))
     out["miss"] = any(e["miss"] for e in edges(r))

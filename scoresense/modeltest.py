@@ -107,7 +107,7 @@ def _news_lookup(conn):
 
 
 def football(conn, n, keys, progress=None):
-    from scoresense import elo as elomod, stack, feedback, ainews
+    from scoresense import divisions, elo as elomod, stack, feedback, ainews
     from scoresense.backtest import shin
     from scoresense.fixtures import ridge_for
     from scoresense.model import DixonColes, markets
@@ -225,6 +225,13 @@ def football(conn, n, keys, progress=None):
     league_table.sort(key=lambda r: -r["n"])
     if "app" in keys:
         stack.save_league_weights(conn, adopted)       # Learned blend gives the app model a share only in these leagues
+    xd = None
+    try:
+        xd = divisions.evaluate(conn)
+        if xd["n"] and "app" in keys:
+            divisions.save_weight(conn, xd["weight"], {"n": xd.get("prove", {}).get("n"), "gain": xd.get("prove", {}).get("gain")})   # Learned blend uses it only if proven
+    except Exception as e:      # the cup-tie check must never stop the main test
+        xd = {"error": str(e)[:120]}
     n_proven = sum(1 for v in proven.values() if v)
     notes = [f"Learned blend gives the app model a share only in leagues where it had already beaten the market on EARLIER games of this test ({n_proven} league(s) by the end); everywhere else it uses {wm * 100:.0f}% market. "
              "At 0% own share it is the market row by construction, so a tie with the market is expected, not a finding. Live, it uses prices from before the close, which score about 0.0025 worse than closing prices.",
@@ -235,7 +242,7 @@ def football(conn, n, keys, progress=None):
     if ("learned_ai" in keys or "own" in keys):
         notes.append(f"Saved team news exists for {news_games} of these games. Where there is none, the AI rows equal their plain versions."
                      if news_games else "No saved team news exists for these games yet, so the AI rows equal their plain versions. Use the AI news backfill in Settings to build it.")
-    return {"sport": "football", "games": len(test), "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "rows": res, "notes": notes, "leagues": league_table[:25], "adopted": adopted}
+    return {"sport": "football", "games": len(test), "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "rows": res, "notes": notes, "leagues": league_table[:25], "adopted": adopted, "xdiv": xd}
 
 
 # -------------------------------------------------------------- basketball
@@ -323,6 +330,28 @@ def last(conn):
 
 
 # -------------------------------------------------------------------- page
+def _xdiv_card(xd):
+    """The cross-division check: cup games between clubs of different leagues, with and without the learned division strengths."""
+    if not xd or xd.get("error") or not xd.get("n"):
+        return ("<div class='card'><h3>Cross-division games</h3><p class='mut'>No cup games between clubs of different leagues with league records yet. They build up as cup results are collected.</p></div>"
+                "<div style='height:14px'></div>") if xd is not None and not xd.get("error") else ""
+    trs = "".join(f"<tr><td>{escape(r['label'])}</td><td align=right>{r['n']:,}</td><td align=right><b>{r['ll']:.4f}</b></td><td align=right>{r['right'] * 100:.1f}%</td></tr>" for r in xd["rows"])
+    w = xd.get("weight") or 0.0
+    gap = xd.get("gap")
+    verdict = (f"Learned blend takes {w * 100:.0f}% of its cross-division chances from the division model (proven on earlier games)." if w > 0
+               else "Not proven against the market yet, so Learned blend keeps the market for these games until it is.")
+    offs = "".join(f"<tr><td>{escape(o['league'])}</td><td align=right>{o['start']:+d}</td><td align=right><b>{o['learned']:+d}</b></td></tr>" for o in xd.get("offsets", [])[:14])
+    return ("<div class='card'><h3>Cross-division games</h3><p class='mut'>Cup ties between clubs of different leagues, replayed oldest to newest. "
+            "Each club is rated only on its own league's games, and each league's strength is learned from how its clubs did in these ties (a lower-division win lifts its league).</p>"
+            "<table style='width:100%;border-collapse:collapse;font-size:13px'><tr class='mut'><td>Model</td><td align=right>Games</td><td align=right>Log-loss</td><td align=right>Right</td></tr>" + trs + "</table>"
+            + (f"<p class='mut' style='font-size:12px'>Division model vs market on the same games: {gap:+.4f} ±{xd.get('ci', 0):.4f} (plus = worse).</p>" if gap is not None else "")
+            + f"<p>{escape(verdict)}</p>"
+            + ("<p class='mut' style='font-size:12px'>League strength (rating points, 0 = top flight of the start): starting guess then learned.</p>"
+               "<table style='width:100%;border-collapse:collapse;font-size:13px'><tr class='mut'><td>League</td><td align=right>Start</td><td align=right>Learned</td></tr>" + offs + "</table>" if offs else "")
+            + "</div><div style='height:14px'></div>")
+
+
+
 def render(conn, state):
     """state: {"running": bool, "progress": (done, total) or None, "error": str or None}"""
     sport = (state.get("sport") or "football")
@@ -373,10 +402,11 @@ def render(conn, state):
                        + (f"Proven in {len(adopted)} league(s) this run: {escape(', '.join(adopted))}." if adopted else "Proven in no league this run, so Learned blend stays with the market everywhere.")
                        + "</p><table style='width:100%;border-collapse:collapse;font-size:13px'><tr class='mut'><td>League</td><td align=right>Games</td><td align=right>App vs market</td><td align=right>Learned blend uses</td></tr>"
                        + lrows + "</table></div><div style='height:14px'></div>")
+        xd_html = _xdiv_card(res.get("xdiv")) if res["sport"] == "football" else ""
         coin = "1.0986" if res["sport"] == "football" else "0.6931"
         body += (f"<div class='card'><h3>Results · {res['games']:,} {res['sport']} games, {escape(res['from'])} to {escape(res['to'])}</h3>"
                  "<table style='width:100%;border-collapse:collapse;font-size:13px'><tr class='mut'><td>Model</td><td align=right>Games</td><td align=right>Log-loss</td><td align=right>Right</td><td align=right>vs Market</td></tr>"
                  + trs + f"</table><p class='mut' style='font-size:12px'>Random guessing scores {coin}. “vs Market” is the log-loss gap on the same games (plus means worse than the market); a gap smaller than its ± is no real difference.</p>"
                  + "".join(f"<p>{escape(v)}</p>" for v in res.get("verdict", []))
-                 + "".join(f"<p class='mut' style='font-size:12px'>{escape(x)}</p>" for x in res.get("notes", [])) + "</div><div style='height:14px'></div>" + lg_html)
+                 + "".join(f"<p class='mut' style='font-size:12px'>{escape(x)}</p>" for x in res.get("notes", [])) + "</div><div style='height:14px'></div>" + lg_html + xd_html)
     return body

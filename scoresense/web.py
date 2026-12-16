@@ -2310,7 +2310,8 @@ class App:
         if not groups:
             return "<div class='mut' style='padding-top:10px'>No model or odds for this game yet.</div>"
         j = agree.football(r)
-        cmpbar = ("<div class='cmpbar'>" + "".join(f"<div>{escape(n)}<b>{PICK_SHORT.get(f, f)} {p * 100:.0f}%</b></div>" for n, (f, p) in j["favs"].items()) + "</div>") if j["favs"] else ""
+        xtag = (f"<div class='srcbox'>🔀 {escape(r['xdiv']['label'])}: each club is weighed by its own league's learned strength.</div>" if r.get("xdiv") else "")
+        cmpbar = xtag + (("<div class='cmpbar'>" + "".join(f"<div>{escape(n)}<b>{PICK_SHORT.get(f, f)} {p * 100:.0f}%</b></div>" for n, (f, p) in j["favs"].items()) + "</div>") if j["favs"] else "")
         extra = ""
         ln = r.get("lines")
         if ln:

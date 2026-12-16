@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import kickoff, switches, ainews, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
+from scoresense import divisions, kickoff, switches, ainews, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share
 
@@ -51,6 +51,8 @@ def fixture_rows(conn, today: str) -> list:
     extlines.ensure(conn)
     ext_w = extlines.scoreboard(conn)     # outside sources only count once their own record has earned it
     share = half_share(conn)
+    div_state = None   # division strengths, built only if a cup tie is on the list
+    xw = divisions.weight(conn)
     elo_state = None   # club Elo ratings, built only if a game has no model (European cup nights)
     mode = _my_mode(conn)
     w_mkt = MODE_W[mode]
@@ -64,6 +66,8 @@ def fixture_rows(conn, today: str) -> list:
     for f in fixtures:
         if learned:                         # the app's own model gets a share only in leagues where the Model test proved it beats the market
             w_mkt = 1.0 - stack.app_weight_for(f["league"], lw, gw0)
+            if divisions.is_cup(f["league"]):
+                w_mkt = 1.0 - xw        # cup ties between leagues: the division model's own proven share (0 until it has beaten the market on earlier games)
         row = {k: f[k] for k in ("date", "time", "league", "home", "away")}
         model = models[f["league"]]
         kh = ka = 1.0
@@ -89,7 +93,16 @@ def fixture_rows(conn, today: str) -> list:
             if fh != 1.0 or fa != 1.0:
                 row["ai_scale"] = (fh, fa)
         grid = model.score_grid(f["home"], f["away"], scale_h=kh, scale_a=ka) if model else None
-        mk = markets(grid) if model else None
+        row["xdiv"] = None
+        if divisions.is_cup(f["league"]):         # a cup tie: clubs from different leagues are weighed by their own league's strength, learned from earlier cup results
+            if div_state is None:
+                div_state = divisions.state(conn, today)
+            dp = div_state.predict(div_state.names.canon(f["home"]), div_state.names.canon(f["away"]))
+            if dp and dp["cross"]:
+                grid = divisions.grid(dp)
+                row["xdiv"] = {k: dp[k] for k in ("home_league", "away_league", "tier_h", "tier_a", "gap")}
+                row["xdiv"]["label"] = divisions.label(dp)
+        mk = markets(grid) if (model or row["xdiv"]) else None
         row["markets"] = mk
         row["noai"] = None     # what the app model would have said without the AI news (only kept when the news changed the numbers)
         if mk and row["ai_scale"]:

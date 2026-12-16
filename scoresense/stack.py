@@ -68,11 +68,11 @@ def app_weight_for(league, lw, default):
     return float(e["w"]) if e and e.get("w") is not None else default
 
 
-def prove_league(rows):
+def prove_league(rows, min_games=None):
     """rows: [(app chances, market chances, outcome index)] for one league, oldest first. Chooses the own-model share on the first 60% of games,
     then requires it to beat the market on the newest 40% (95% bar, own-model share must be above 0). Returns (weight, n, gain, ci), weight 0.0 if not proven."""
     n = len(rows)
-    if n < LEAGUE_MIN_GAMES:
+    if n < (LEAGUE_MIN_GAMES if min_games is None else min_games):
         return 0.0, n, None, None
     cut = int(n * 0.6)
 
