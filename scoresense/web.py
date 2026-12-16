@@ -413,14 +413,6 @@ FILTER_JS = ("<script>(function(){var bar=document.getElementById('fbar');if(!ba
              "bar.addEventListener('click',function(e){var b=e.target.closest('.fb');if(b)apply(b.dataset.k);});count();})();</script>")
 
 
-def agree_state(r):
-    """True: Market and App pick the same result. False: they differ. None: one of them is missing."""
-    mk, mm = r["markets"], mchances(r)
-    if mk is None or mm is None:
-        return None
-    return max("hda", key=mk.get) == max("hda", key=mm.get)
-
-
 def _line(label, ch, note):
     if ch is None:
         return f"<div class='ln'><span class='lb'>{label}</span><span class='mut' style='font-size:12px'>{note}</span></div>"

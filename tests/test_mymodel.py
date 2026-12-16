@@ -227,4 +227,3 @@ def test_without_corner_data_there_is_no_corners_group_and_two_up_matches_a_dire
     gs = groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45, cards=4.0))
     assert "Corners" not in gs and "Team corners" not in gs
     assert mymodel.ever_leads_by(1.8, 0.9, 2) < mymodel.ever_leads_by(1.8, 0.9, 1)
-    assert mymodel.ever_leads_by(1.8, 0.9, 1) == pytest.approx(mymodel.ever_leads_by_one(1.8, 0.9))

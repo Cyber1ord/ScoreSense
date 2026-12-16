@@ -226,7 +226,7 @@ def football(conn, n, keys, progress=None):
     notes = [f"Learned blend used the weights your app used before this test: {wm * 100:.0f}% market overall" + (f", and a larger app share in {len(lw_prev)} proven league(s)." if lw_prev else "."),
              "Models are refitted every 14 days while replaying, per league."]
     if skipped:
-        notes.append(f"{skipped} games had a team the app model had not seen yet: they are left out of the app-model rows.")
+        notes.append(f"{skipped} games could not be scored by the app model (the fit failed): they are left out of the app-model rows. Games with a team the model had not seen yet are scored with a rough starting estimate for that team.")
     if ("learned_ai" in keys or "own" in keys):
         notes.append(f"Saved team news exists for {news_games} of these games. Where there is none, the AI rows equal their plain versions."
                      if news_games else "No saved team news exists for these games yet, so the AI rows equal their plain versions. Use the AI news backfill in Settings to build it.")
@@ -265,7 +265,7 @@ def basketball(conn, n, keys, progress=None):
             if len(hist) < 60:
                 continue
             hl, rd = bball.FAMILY_PARAMS.get(fam, (150.0, 8.0))
-            model = bball.BasketModel(hl, rd).fit(g[g["league"] == fam], as_of=t0)
+            model = bball.BasketModel(hl, rd, p_scale=bball.FAMILY_SCALE.get(fam, 1.0)).fit(g[g["league"] == fam], as_of=t0)
             for r in gg.itertuples():
                 if r.hp == r.ap:
                     continue

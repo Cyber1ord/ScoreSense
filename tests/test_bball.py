@@ -94,3 +94,17 @@ def test_predict_upcoming_saves_once_and_grades_model_against_vitibet(tmp_path):
                              "p1": .4, "px": .03, "p2": .57, "tip": "2", "pts": (100, 105), "final": (110, 99)}])
     d = bball.duel(c)
     assert d == {"n": 1, "model": 1, "vitibet": 0}
+
+
+def test_ncaa_win_chances_are_pulled_towards_even_and_other_competitions_are_not():
+    import pandas as pd
+    from scoresense import bball
+    assert bball.FAMILY_SCALE == {"NCAA": 0.73}
+    g = pd.DataFrame({"date": pd.to_datetime(["2026-01-01", "2026-01-03", "2026-01-05", "2026-01-07"] * 5),
+                      "home": ["A", "B", "A", "B"] * 5, "away": ["B", "A", "B", "A"] * 5,
+                      "hp": [100, 90, 105, 88] * 5, "ap": [80, 85, 82, 90] * 5})
+    asof = g["date"].max() + pd.Timedelta(days=1)
+    full = bball.BasketModel().fit(g, as_of=asof).predict("A", "B")
+    ncaa = bball.BasketModel(p_scale=0.73).fit(g, as_of=asof).predict("A", "B")
+    assert full["p_home"] > 0.5 and 0.5 < ncaa["p_home"] < full["p_home"]        # same margin, less sure
+    assert ncaa["margin"] == full["margin"] and ncaa["sd_margin"] == full["sd_margin"]   # points and spreads untouched

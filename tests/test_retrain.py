@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from scoresense import learn
+from scoresense import switches, learn
 from scoresense.db import connect, init_schema
 
 
@@ -38,7 +38,8 @@ def test_too_few_legs_means_no_retrain():
 
 
 def test_when_the_user_wins_more_than_the_chance_says_the_retrained_chances_rise_and_pass_the_held_back_check():
-    c = filled(400, lambda p: min(0.99, p + 0.08), seed=3)      # real hit rate runs 8 points above what My model says
+    c = filled(400, lambda p: min(0.99, p + 0.08), seed=3)
+    switches.set_(c, "retrain", True)      # real hit rate runs 8 points above what My model says
     r = learn.retrain(c)
     assert r["enabled"] is True and r["ll_model"] < r["ll_plain"] - 0.005 and r["holdout"] >= 150
     up = learn.adjuster(c)(0.80, "Over 1.5 goals")
@@ -60,6 +61,8 @@ def test_it_learns_a_difference_between_kinds():
         leg(c, i, p, rnd.random() < min(0.99, p + 0.10), market="Over 1.5", pick="Over 1.5")              # goals: wins more than said
         leg(c, 1000 + i, p, rnd.random() < max(0.01, p - 0.10), market="Win/Draw/Win", pick="Home", home=f"R{i}")   # results: wins less than said
     c.commit()
+    switches.set_(c, "retrain", True)
+    switches.set_(c, "nudge", True)
     assert learn.retrain(c)["enabled"] is True
     f = learn.adjuster(c)
     assert f(0.80, "Over 1.5 goals") > 0.80 and f(0.80, "Home win") < 0.80

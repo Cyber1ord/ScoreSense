@@ -130,10 +130,10 @@ def test_switches_default_on_and_turn_steps_off():
     c = sqlite3.connect(":memory:")
     c.row_factory = sqlite3.Row
     init_schema(c)
-    assert all(switches.on(c, k) for k in switches.KEYS) and switches.banner(c) == ""
-    switches.set_(c, "nudge", False)
-    switches.set_(c, "retrain", False)
-    assert not switches.on(c, "nudge") and "Per-kind nudge" in switches.banner(c)
-    assert learn.adjuster(c)(0.7, "Home win") == 0.7          # both calibration steps off: the chance is untouched
+    assert all(switches.on(c, k) == (k not in switches.DEFAULT_OFF) for k in switches.KEYS) and switches.banner(c) == ""
+    assert switches.DEFAULT_OFF == ("retrain", "nudge")       # the slip-learning steps start OFF
+    assert learn.adjuster(c)(0.7, "Home win") == 0.7          # both calibration steps off by default: the chance is untouched
+    switches.set_(c, "goalanchor", False)
+    assert "Goals line anchoring" in switches.banner(c)
     switches.set_(c, "nope", False)
-    assert switches.off_list(c) == ["Retrain calibration", "Per-kind nudge"]
+    assert switches.off_list(c) == ["Retrain calibration", "Per-kind nudge", "Goals line anchoring"]

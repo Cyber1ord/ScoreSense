@@ -1,23 +1,24 @@
 """Calculation switches: each one turns a correction step on or off. OFF means the step is skipped and the chance stays what the step before it gave.
-All are ON by default, which is how the app has always worked."""
+Most are ON by default, which is how the app has always worked. Retrain and Per-kind nudge are OFF by default: their evidence came from a small, self-selected set of graded slips and they moved chances up 5-8 points."""
 from html import escape
 
 from scoresense.sources import get_setting, set_setting
 
 SWITCHES = (
-    ("retrain", "Retrain calibration", "Learns from your graded slips; moves a chance up to 8 points."),
-    ("nudge", "Per-kind nudge", "A simple fix per kind of pick (up to 5 points). Used when Retrain is off or has not passed its own test."),
+    ("retrain", "Retrain calibration", "OFF by default. Learns from your graded slips; moves a chance up to 8 points. Turn on only after the slips are graded against saved model chances."),
+    ("nudge", "Per-kind nudge", "OFF by default. A simple fix per kind of pick (up to 5 points), from your own graded slips."),
     ("appweight", "Learned App weight in My model", "OFF: My model leans fully on the market price wherever a price exists."),
     ("ainews", "AI news", "Players-out shifts: football goals and basketball points. The news is still shown."),
     ("goalanchor", "Goals line anchoring", "Scales goal picks to the bookmaker's Over 2.5 line."),
     ("outside", "Outside market lines", "Pinnacle and the other price sources blended into the market line."),
 )
 KEYS = tuple(k for k, _, _ in SWITCHES)
+DEFAULT_OFF = ("retrain", "nudge")
 
 
 def on(conn, key):
     try:
-        return get_setting(conn, "sw_" + key, "1") != "0"
+        return get_setting(conn, "sw_" + key, "0" if key in DEFAULT_OFF else "1") != "0"
     except Exception:
         return True
 
@@ -32,7 +33,7 @@ def off_list(conn):
 
 
 def banner(conn):
-    off = off_list(conn)
+    off = [t for k, t, _ in SWITCHES if not on(conn, k) and k not in DEFAULT_OFF]   # the two default-off steps are not a warning
     if not off:
         return ""
     return ("<div class='msg err'><b>Calibration OFF:</b> " + escape(", ".join(off)) + ". The chances on screen skip those steps. "

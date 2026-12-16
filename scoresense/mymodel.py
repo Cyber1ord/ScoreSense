@@ -115,10 +115,6 @@ def _pois(mean, k):
     return math.exp(-mean) * mean ** k / math.factorial(k)
 
 
-def ever_leads_by_one(mean_for, mean_against, max_goals=14):
-    return ever_leads_by(mean_for, mean_against, 1, max_goals)
-
-
 def ever_leads_by(mean_for, mean_against, target=1, max_goals=14):
     """Chance a team is ever `target` goals up (1UP, 2UP), given each side's expected goals. The goals arrive as a Poisson number,
     each one the team's with chance mean_for / (both), so this is a random walk that stops the first time it reaches +target."""

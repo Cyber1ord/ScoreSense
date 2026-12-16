@@ -272,6 +272,36 @@ class MainActivity : ComponentActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
+    /** Saves a file the app's own server offers (the graded-games CSV, say) into the phone's Downloads folder. Only this app's own address is accepted. */
+    private fun saveDownload(url: String, disposition: String?, mime: String?) {
+        val u = Uri.parse(url)
+        if (u.host != "127.0.0.1") return
+        Thread {
+            try {
+                val name = android.webkit.URLUtil.guessFileName(url, disposition, mime)
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.setRequestProperty("Cookie", android.webkit.CookieManager.getInstance().getCookie(url) ?: "")
+                val bytes = c.inputStream.use { it.readBytes() }
+                val where: String
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val v = android.content.ContentValues()
+                    v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+                    v.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime ?: "text/csv")
+                    val target = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw java.io.IOException("could not create the file")
+                    contentResolver.openOutputStream(target)?.use { it.write(bytes) }
+                    where = "Downloads"
+                } else {
+                    val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                    java.io.File(dir, name).writeBytes(bytes)
+                    where = dir.absolutePath
+                }
+                runOnUiThread { android.widget.Toast.makeText(this, "Saved $name to $where", android.widget.Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) {
+                runOnUiThread { android.widget.Toast.makeText(this, "Download failed: ${e.message}", android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         web = WebView(this)
@@ -301,6 +331,7 @@ class MainActivity : ComponentActivity() {
         web.settings.allowContentAccess = false
         web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         web.addJavascriptInterface(OcrBridge(), "AndroidOCR")
+        web.setDownloadListener { url, _, disposition, mime, _ -> saveDownload(url, disposition, mime) }   // a WebView does nothing with a download link unless told to: this saves the file to Downloads
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                 fileCallback?.onReceiveValue(null)

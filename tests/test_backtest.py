@@ -2,16 +2,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scoresense.backtest import calibration_table, main, metrics, remove_margin, walk_forward
+from scoresense.backtest import calibration_table, main, metrics, walk_forward
 from scoresense.db import connect, init_schema
 from scoresense.model import DixonColes, markets
 from tests.sim import simulate
-
-
-def test_remove_margin_sums_to_one():
-    h, d, a = remove_margin(2.0, 3.5, 4.0)
-    assert h + d + a == pytest.approx(1.0)
-    assert h > d > a  # shortest odds stay the most likely
 
 
 def test_walk_forward_never_uses_future_matches():
@@ -101,7 +95,8 @@ def test_rest_signal_groups_by_rest_gap_and_averages_model_miss():
 def test_shin_sums_to_one_and_trims_longshots_more_than_proportional():
     from scoresense.backtest import shin
     odds = (1.5, 4.2, 7.5)
-    s, p = shin(*odds), remove_margin(*odds)
+    q = [1 / o for o in odds]
+    s, p = shin(*odds), [x / sum(q) for x in q]      # Shin against plain proportional scaling
     assert abs(sum(s) - 1) < 1e-9
     assert s[2] < p[2] and s[0] > p[0]          # the long shot loses more, the favourite keeps more
 

@@ -17,13 +17,6 @@ from scoresense.model import DixonColes, markets
 COLUMNS = ["date", "home", "away", "p_h", "p_d", "p_a", "m_h", "m_d", "m_a", "outcome"]
 
 
-def remove_margin(odds_h: float, odds_d: float, odds_a: float) -> tuple:
-    """Turn bookmaker odds into chances that add to 100% (the margin is shared out evenly)."""
-    inverse = np.array([1 / odds_h, 1 / odds_d, 1 / odds_a])
-    h, d, a = inverse / inverse.sum()
-    return float(h), float(d), float(a)
-
-
 def shin(odds_h: float, odds_d: float, odds_a: float) -> tuple:
     """Margin removal by Shin's method: takes more of the margin off long shots than favourites.
 

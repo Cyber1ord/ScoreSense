@@ -29,8 +29,8 @@ def add_rest(g):
 
 
 class BasketModel:
-    def __init__(self, half_life_days=150.0, ridge=8.0):
-        self.half_life, self.ridge = half_life_days, ridge
+    def __init__(self, half_life_days=150.0, ridge=8.0, p_scale=1.0):
+        self.half_life, self.ridge, self.p_scale = half_life_days, ridge, p_scale
         self.teams, self.index = [], {}
 
     def fit(self, games, as_of):
@@ -86,8 +86,8 @@ class BasketModel:
         pts_h = self.mu + self.home_edge / 2 + oh - da + self.rest_pen * th
         pts_a = self.mu - self.home_edge / 2 + oa - dh + self.rest_pen * ta
         margin = pts_h - pts_a
-        p = _phi(margin / self.sd_margin)
-        return {"pts_h": pts_h, "pts_a": pts_a, "margin": margin, "total": pts_h + pts_a, "p_home": p, "p_away": 1 - p,
+        p = _phi(self.p_scale * margin / self.sd_margin)
+        return {"p_scale": self.p_scale, "pts_h": pts_h, "pts_a": pts_a, "margin": margin, "total": pts_h + pts_a, "p_home": p, "p_away": 1 - p,
                 "sd_margin": self.sd_margin, "sd_total": self.sd_total, "unseen": [t for t in (home, away) if t not in self.index]}
 
 
@@ -129,6 +129,9 @@ CREATE TABLE IF NOT EXISTS bb_pred (
 # (half-life in days, ridge) tuned per competition on past seasons, see "How it works"
 FAMILY_PARAMS = {"NBA": (60.0, 2.0), "WNBA": (90.0, 0.3), "EuroLeague": (600.0, 8.0), "EuroCup": (600.0, 8.0),
                  "NCAA": (600.0, 0.2)}   # NCAA: tuned on 5,400 walk-forward games, 72% right, margin error 10.1
+# Win-chance scale per competition: p = Phi(scale * margin / sd). Walk-forward on 12,738 games, fitted on the earlier half and scored on the later half:
+# only NCAA is clearly overconfident (scale about 0.7; later-half log-loss -0.0075 +/-0.0061). NBA, WNBA, EuroLeague and EuroCup were within noise, so they stay at 1.
+FAMILY_SCALE = {"NCAA": 0.73}
 SITE_ALIASES = {"lyon villeurbanne": "LDLC ASVEL Villeurbanne", "olimpia milano": "Armani Olimpia Milan"}
 
 
@@ -167,7 +170,7 @@ def predict_upcoming(conn, today):
     for fam, params in FAMILY_PARAMS.items():
         g = games[games["league"] == fam]
         if len(g) >= 60:
-            m = BasketModel(*params).fit(g, as_of=pd.Timestamp(today))
+            m = BasketModel(*params, p_scale=FAMILY_SCALE.get(fam, 1.0)).fit(g, as_of=pd.Timestamp(today))
             fams[fam] = (m, set(g["home"]) | set(g["away"]), g)
     out = {}
     for d, h, a in up:
@@ -196,7 +199,7 @@ def predict_upcoming(conn, today):
                 p["pts_a"] += sa
                 p["margin"] = p["pts_h"] - p["pts_a"]
                 p["total"] = p["pts_h"] + p["pts_a"]
-                p["p_home"] = _phi(p["margin"] / p["sd_margin"])
+                p["p_home"] = _phi(p["p_scale"] * p["margin"] / p["sd_margin"])
                 p["p_away"] = 1 - p["p_home"]
                 p["news"] = {**news, "shift_h": sh, "shift_a": sa}
             out[(d, h, a)] = p
