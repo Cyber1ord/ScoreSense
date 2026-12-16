@@ -56,9 +56,13 @@ def fixture_rows(conn, today: str) -> list:
     w_mkt = MODE_W[mode]
     sw_ai, sw_anchor, sw_out = (switches.on(conn, k) for k in ("ainews", "goalanchor", "outside"))
     res_state = residual.state(conn)        # once for all games (each call counts the whole results table)
-    if w_mkt is None:                       # learned blend: the weights are whatever the results have supported
-        w_mkt = 1.0 if not switches.on(conn, "appweight") else 1.0 - stack.model_weight(conn)[0]
+    learned = w_mkt is None                 # learned blend: the weights are whatever the results have supported
+    if learned:
+        gw0 = stack.model_weight(conn)[0] if switches.on(conn, "appweight") else 0.0
+        lw = stack.league_weights(conn) if switches.on(conn, "appweight") else {}
     for f in fixtures:
+        if learned:                         # the app's own model gets a share only in leagues where the Model test proved it beats the market
+            w_mkt = 1.0 - stack.app_weight_for(f["league"], lw, gw0)
         row = {k: f[k] for k in ("date", "time", "league", "home", "away")}
         model = models[f["league"]]
         kh = ka = 1.0
@@ -266,7 +270,7 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
         notes.append("Nothing to go on: no past matches for the pair and no odds typed in.")
         return row
     mode = _my_mode(conn)
-    w = MODE_W[mode] if MODE_W[mode] is not None else (1.0 if not switches.on(conn, "appweight") else 1.0 - stack.model_weight(conn)[0])
+    w = MODE_W[mode] if MODE_W[mode] is not None else (1.0 if not switches.on(conn, "appweight") else 1.0 - stack.app_weight_for(row.get("league"), stack.league_weights(conn), stack.model_weight(conn)[0]))
     w = w if grid is not None else 1.0
     row["mode"] = "mine" if (grid is not None and base_mkt is not None) else "market" if base_mkt is not None else "app"
     row["breakdown"] = mymodel.breakdown(grid, half_share(conn), base_mkt, ou if (w > 0 and switches.on(conn, "goalanchor")) else None, cards, w, cards_team, corners_team)

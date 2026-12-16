@@ -37,3 +37,57 @@ def model_weight(conn):
         return PRIOR_MODEL_WEIGHT, 0, "offline test"
     w = (n * w_live + PRIOR_GAMES * PRIOR_MODEL_WEIGHT) / (n + PRIOR_GAMES)
     return w, n, ("offline test" if n == 0 else f"offline test + {n} of the app's own graded games")
+
+
+# ---- per-league weights: the app's model gets a share of a league's result chances only where a test PROVED it beats the market there ----
+LEAGUE_KEY = "league_weights"
+LEAGUE_MIN_GAMES = 200
+
+
+def league_weights(conn):
+    """{league: {"w": own-model share, "n": games, "gain": log-loss gain vs market on the confirming games, "ci": its error bar}} saved by the Model test."""
+    import json
+    from scoresense.sources import get_setting
+    try:
+        d = json.loads(get_setting(conn, LEAGUE_KEY, "") or "{}")
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_league_weights(conn, d):
+    import json
+    from scoresense.sources import set_setting
+    set_setting(conn, LEAGUE_KEY, json.dumps(d))
+    conn.commit()
+
+
+def app_weight_for(league, lw, default):
+    """Own-model share for this league: the proven one if the test found it, else the global learned weight."""
+    e = lw.get(league)
+    return float(e["w"]) if e and e.get("w") is not None else default
+
+
+def prove_league(rows):
+    """rows: [(app chances, market chances, outcome index)] for one league, oldest first. Chooses the own-model share on the first 60% of games,
+    then requires it to beat the market on the newest 40% (95% bar, own-model share must be above 0). Returns (weight, n, gain, ci), weight 0.0 if not proven."""
+    n = len(rows)
+    if n < LEAGUE_MIN_GAMES:
+        return 0.0, n, None, None
+    cut = int(n * 0.6)
+
+    def gaps(w, part):
+        out = []
+        for a, m, y in part:
+            p = [(1 - w) * mi + w * ai for ai, mi in zip(a, m)]
+            t = sum(p)
+            out.append(-math.log(max(p[y] / t, 1e-9)) + math.log(max(m[y], 1e-9)))
+        return out
+    best_w = min(GRID, key=lambda w: sum(gaps(w, rows[:cut])))
+    if best_w <= 0:
+        return 0.0, n, 0.0, 0.0
+    g = gaps(best_w, rows[cut:])
+    mean = sum(g) / len(g)
+    sd = math.sqrt(sum((x - mean) ** 2 for x in g) / (len(g) - 1))
+    ci = 1.96 * sd / math.sqrt(len(g))
+    return (best_w if mean + ci < 0 else 0.0), n, mean, ci

@@ -107,7 +107,9 @@ def football(conn, n, keys, progress=None):
     test = df[df["odds_h"].notna() & df["odds_d"].notna() & df["odds_a"].notna()].sort_values("date").tail(n)
     if test.empty:
         return {"error": "No finished games with bookmaker prices are stored yet."}
-    wm = 1.0 - stack.model_weight(conn)[0]          # the market weight the live Learned blend uses right now
+    gw = stack.model_weight(conn)[0]
+    lw_prev = stack.league_weights(conn)             # the per-league shares the live Learned blend uses right now (from the previous test)
+    wm = 1.0 - gw
     news = _news_lookup(conn) if ("learned_ai" in keys or "own" in keys) else {}
     elo_probs = {}
     if "elo" in keys:
@@ -134,6 +136,7 @@ def football(conn, n, keys, progress=None):
         t += pd.Timedelta(days=STEP_DAYS)
     rows = {k: [] for k in keys}
     skipped = 0
+    lg_rows = {}
     for wi, (t0, t1) in enumerate(windows):
         if progress:
             progress(wi, len(windows))
@@ -172,11 +175,13 @@ def football(conn, n, keys, progress=None):
                         rows["app"].append((app, y, m))
                     if "own" in rows:
                         rows["own"].append((app_news, y, m))
-                    mixed = [(1 - wm) * a + wm * b for a, b in zip(app, m)]
+                    lg_rows.setdefault(lg, []).append((app, m, y))
+                    wm_g = 1.0 - stack.app_weight_for(lg, lw_prev, gw)
+                    mixed = [(1 - wm_g) * a + wm_g * b for a, b in zip(app, m)]
                     if "learned" in rows:
                         rows["learned"].append((mixed, y, m))
                     if "learned_ai" in rows:
-                        shifted = [max(0.001, x + wm * (an - a)) for x, a, an in zip(mixed, app, app_news)]
+                        shifted = [max(0.001, x + wm_g * (an - a)) for x, a, an in zip(mixed, app, app_news)]
                         rows["learned_ai"].append((shifted, y, m))
                     if "balanced" in rows:
                         rows["balanced"].append(([0.5 * a + 0.5 * b for a, b in zip(app, m)], y, m))
@@ -195,14 +200,26 @@ def football(conn, n, keys, progress=None):
         s.update({"key": k, "label": label[k]})
         res.append(s)
     news_games = sum(1 for r in test.itertuples() if (r.day, r.home, r.away) in news)
-    notes = [f"Learned blend used the weight your app uses now: {wm * 100:.0f}% market, {100 - wm * 100:.0f}% app model.",
+    league_table, adopted = [], {}
+    for lg, lr in lg_rows.items():
+        w_, n_, gain, ci = stack.prove_league(lr)
+        gap_all = [(-math.log(max(_norm(a)[y], 1e-9)) + math.log(max(_norm(m)[y], 1e-9))) for a, m, y in lr]
+        mean_all = float(np.mean(gap_all))
+        ci_all = float(1.96 * np.std(gap_all, ddof=1) / math.sqrt(len(gap_all))) if len(gap_all) > 1 else 0.0
+        league_table.append({"league": lg, "n": n_, "gap": mean_all, "ci": ci_all, "w": w_})
+        if w_ > 0:
+            adopted[lg] = {"w": w_, "n": n_, "gain": gain, "ci": ci}
+    league_table.sort(key=lambda r: -r["n"])
+    if "app" in keys:
+        stack.save_league_weights(conn, adopted)       # Learned blend gives the app model a share only in these leagues
+    notes = [f"Learned blend used the weights your app used before this test: {wm * 100:.0f}% market overall" + (f", and a larger app share in {len(lw_prev)} proven league(s)." if lw_prev else "."),
              "Models are refitted every 14 days while replaying, per league."]
     if skipped:
         notes.append(f"{skipped} games had a team the app model had not seen yet: they are left out of the app-model rows.")
     if ("learned_ai" in keys or "own" in keys):
         notes.append(f"Saved team news exists for {news_games} of these games. Where there is none, the AI rows equal their plain versions."
                      if news_games else "No saved team news exists for these games yet, so the AI rows equal their plain versions. Use the AI news backfill in Settings to build it.")
-    return {"sport": "football", "games": len(test), "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "rows": res, "notes": notes}
+    return {"sport": "football", "games": len(test), "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "rows": res, "notes": notes, "leagues": league_table[:25], "adopted": adopted}
 
 
 # -------------------------------------------------------------- basketball
@@ -330,10 +347,20 @@ def render(conn, state):
             gap = "–" if r["key"] == "market" or r.get("gap") is None else f"{r['gap']:+.4f}<br><span class='mut' style='font-size:11px'>±{r['ci']:.4f}</span>"
             trs += (f"<tr><td>{escape(r['label'])}</td><td align=right>{r['n']:,}</td><td align=right><b>{r['ll']:.4f}</b></td>"
                     f"<td align=right>{r['right'] * 100:.1f}%</td><td align=right>{gap}</td></tr>")
+        lg_html = ""
+        if res.get("leagues"):
+            lrows = "".join(f"<tr><td>{escape(r['league'])}</td><td align=right>{r['n']:,}</td><td align=right>{r['gap']:+.4f}<br><span class='mut' style='font-size:11px'>±{r['ci']:.4f}</span></td>"
+                            f"<td align=right>{'<b>' + format(r['w'] * 100, '.0f') + '% app</b>' if r['w'] > 0 else 'market'}</td></tr>" for r in res["leagues"])
+            adopted = res.get("adopted") or {}
+            lg_html = ("<div class='card'><h3>Where the App model can beat the market</h3><p class='mut'>Per league: the app model's log-loss minus the market's (plus = worse). "
+                       "Learned blend gives the app model a share of a league's win/draw/loss chances only when a share picked on the older 60% of that league's games also beats the market on the newest 40% (at least 200 games, 95% bar). "
+                       + (f"Proven in {len(adopted)} league(s) this run: {escape(', '.join(adopted))}." if adopted else "Proven in no league this run, so Learned blend stays with the market everywhere.")
+                       + "</p><table style='width:100%;border-collapse:collapse;font-size:13px'><tr class='mut'><td>League</td><td align=right>Games</td><td align=right>App vs market</td><td align=right>Learned blend uses</td></tr>"
+                       + lrows + "</table></div><div style='height:14px'></div>")
         coin = "1.0986" if res["sport"] == "football" else "0.6931"
         body += (f"<div class='card'><h3>Results · {res['games']:,} {res['sport']} games, {escape(res['from'])} to {escape(res['to'])}</h3>"
                  "<table style='width:100%;border-collapse:collapse;font-size:13px'><tr class='mut'><td>Model</td><td align=right>Games</td><td align=right>Log-loss</td><td align=right>Right</td><td align=right>vs Market</td></tr>"
                  + trs + f"</table><p class='mut' style='font-size:12px'>Random guessing scores {coin}. “vs Market” is the log-loss gap on the same games (plus means worse than the market); a gap smaller than its ± is no real difference.</p>"
                  + "".join(f"<p>{escape(v)}</p>" for v in res.get("verdict", []))
-                 + "".join(f"<p class='mut' style='font-size:12px'>{escape(x)}</p>" for x in res.get("notes", [])) + "</div>")
+                 + "".join(f"<p class='mut' style='font-size:12px'>{escape(x)}</p>" for x in res.get("notes", [])) + "</div><div style='height:14px'></div>" + lg_html)
     return body

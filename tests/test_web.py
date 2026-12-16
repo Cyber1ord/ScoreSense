@@ -1606,3 +1606,45 @@ def test_status_strip_colours_each_provider_by_its_last_try(served):
     for path in ("/settings", "/scorecard", "/modeltest"):
         body = get(port, path)[1]
         assert "id='ssbar'" in body and "Results" in body
+
+
+def test_league_proof_adopts_a_share_only_when_it_beats_the_market_on_unseen_games():
+    import random
+    from scoresense import stack
+    random.seed(5)
+    def make(app_sharper, n=400):
+        rows = []
+        for _ in range(n):
+            truth = [0.5, 0.25, 0.25] if random.random() < 0.5 else [0.2, 0.3, 0.5]
+            y = random.choices([0, 1, 2], truth)[0]
+            market = [0.4, 0.28, 0.32]                                   # a vague market
+            app = truth if app_sharper else [0.5, 0.2, 0.3]              # sharper app knows the truth; the other is noise
+            rows.append((tuple(app), tuple(market), y))
+        return rows
+    w_good, n, gain, ci = stack.prove_league(make(True))
+    assert w_good > 0 and gain + ci < 0
+    w_bad, *_ = stack.prove_league([(( 0.5, 0.2, 0.3), (0.4, 0.28, 0.32), random.choices([0, 1, 2], [0.4, 0.28, 0.32])[0]) for _ in range(400)])
+    assert w_bad == 0.0
+    assert stack.prove_league(make(True, 50))[0] == 0.0                 # too few games: never adopted
+
+
+def test_learned_blend_uses_the_proven_league_share_and_the_model_test_shows_the_league_table(served):
+    import json
+    from scoresense import stack
+    app, port, _ = served
+    c = app.conn()
+    stack.save_league_weights(c, {"E0": {"w": 0.5, "n": 300, "gain": -0.01, "ci": 0.005}})
+    from scoresense.fixtures import fixture_rows
+    rows = fixture_rows(c, TODAY)
+    e0 = next(r for r in rows if r["league"] == "E0" and r["m_h"] is not None and r["blend"] is not None)
+    assert e0["blend_w"] == 0.5                                           # market weight 1 - 0.5
+    sp = next((r for r in rows if r["league"] != "E0" and r["m_h"] is not None and r["blend"] is not None), None)
+    if sp:
+        assert sp["blend_w"] == 1.0                                       # no proof there: market only
+    c.close()
+    post_form(port, "/modeltest/run", {"sport": "football", "size": "500", "m": ["market", "app", "learned"]})
+    end = time.time() + 120
+    while app._mt["running"] and time.time() < end:
+        time.sleep(0.2)
+    body = get(port, "/modeltest")[1]
+    assert "Where the App model can beat the market" in body and "E0" in body
