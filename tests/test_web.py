@@ -1494,3 +1494,87 @@ def test_calculation_switch_page_toggle_and_banner(served):
     assert "Calibration OFF" in get(port, "/scorecard")[1] and "AI news" in get(port, "/scorecard")[1]
     assert post_form(port, "/setting", {"sw_key": "ainews", "sw_val": "1"})[0] in (200, 303)
     assert "Calibration OFF" not in get(port, "/scorecard")[1]
+
+
+def test_model_test_page_runs_every_football_model_and_shows_the_table(served):
+    app, port, _ = served
+    status, body, _ = get(port, "/modeltest")
+    assert status == 200 and "Model test" in body and "Run test" in body and "Learned blend + AI news" in body
+    assert post_form(port, "/modeltest/run", {"sport": "football", "size": "500", "m": ["market", "app", "learned", "learned_ai", "own", "balanced", "elo"]})[0] in (200, 303)
+    end = time.time() + 120
+    while app._mt["running"] and time.time() < end:
+        time.sleep(0.2)
+    assert app._mt["error"] is None
+    body = get(port, "/modeltest")[1]
+    assert "Results" in body and "Market price" in body and "App model" in body and "Log-loss" in body
+    from scoresense import modeltest
+    c = app.conn()
+    res = modeltest.last(c)
+    c.close()
+    by = {r["key"]: r for r in res["rows"]}
+    assert by["market"]["n"] > 50 and 0 < by["market"]["ll"] < 1.2
+    assert by["learned"]["n"] > 0 and by["balanced"]["n"] > 0
+    assert abs(by["learned_ai"]["ll"] - by["learned"]["ll"]) < 1e-9        # no saved news: the AI row equals the plain one
+    assert any("No saved team news" in n for n in res["notes"])
+
+
+def test_model_test_ai_row_differs_where_news_is_saved(served):
+    app, port, _ = served
+    from scoresense import modeltest, ainews
+    c = app.conn()
+    ainews.ensure(c)
+    for r in c.execute("SELECT date, home, away FROM matches WHERE odds_h IS NOT NULL ORDER BY date DESC LIMIT 60").fetchall():
+        c.execute("INSERT OR IGNORE INTO ai_news VALUES (?,?,?,?,?,?,?,?,?)", (str(r[0])[:10], r[1], r[2], "[]", "[]", 3, 0, "x", "2025-01-01"))
+    c.commit()
+    res = modeltest.run(c, "football", "500", ["market", "learned", "learned_ai", "own", "app"])
+    c.close()
+    by = {r["key"]: r for r in res["rows"]}
+    assert by["learned_ai"]["ll"] != by["learned"]["ll"] and by["own"]["ll"] != by["app"]["ll"]
+    assert not any("No saved team news" in n for n in res["notes"])
+
+
+def test_model_test_basketball_and_empty_data_are_handled(tmp_path):
+    from scoresense import modeltest
+    from scoresense.db import connect, init_schema
+    c = connect(str(tmp_path / "e.db"))
+    init_schema(c)
+    assert "error" in modeltest.run(c, "football", "500", ["market"])
+    c.close()
+
+
+def test_model_test_scoring_and_verdict_wording():
+    from scoresense import modeltest
+    good = [((0.7, 0.2, 0.1), 0, (0.5, 0.3, 0.2))] * 40
+    bad = [((0.2, 0.3, 0.5), 0, (0.5, 0.3, 0.2))] * 40
+    g, b = modeltest.score(good, "football"), modeltest.score(bad, "football")
+    assert g["ll"] < b["ll"] and g["right"] == 1.0 and b["right"] == 0.0 and g["n"] == 40
+    res = [dict(g, key="learned", label="L"), dict(b, key="app", label="A"), {"key": "market", "label": "Market", "n": 40, "ll": 0.69}]
+    text = " ".join(modeltest.verdict(res))
+    assert "Lowest log-loss" in text
+
+
+def test_model_test_basketball_scores_model_and_market(tmp_path):
+    import random
+    from datetime import date, timedelta
+    from scoresense import modeltest, bloader, oddsapi
+    from scoresense.db import connect, init_schema
+    c = connect(str(tmp_path / "b.db"))
+    init_schema(c)
+    c.executescript(bloader.SCHEMA + oddsapi.BB_SCHEMA)
+    random.seed(3)
+    teams = [f"T{i}" for i in range(8)]
+    strength = {t: i for i, t in enumerate(teams)}
+    d0 = date(2025, 1, 1)
+    for i in range(400):
+        h, a = random.sample(teams, 2)
+        ph = 1 / (1 + 10 ** (-(strength[h] - strength[a] + 1) / 4))
+        hp, ap = (105, 98) if random.random() < ph else (96, 104)
+        day = (d0 + timedelta(days=i // 4)).isoformat()
+        c.execute("INSERT OR IGNORE INTO bb_games (date,league,home,away,hp,ap) VALUES (?,?,?,?,?,?)", (day, "NBA", h, a, hp, ap))
+        c.execute("INSERT OR IGNORE INTO bb_odds (date,league,home,away,odds_h,odds_a,saved_at) VALUES (?,?,?,?,?,?,?)", (day, "NBA", h, a, 1 / ph * 0.95, 1 / (1 - ph) * 0.95, "x"))
+    c.commit()
+    res = modeltest.run(c, "basketball", "500", ["market", "bball"])
+    by = {r["key"]: r for r in res["rows"]}
+    assert by["bball"]["n"] > 100 and by["market"]["n"] > 100 and 0 < by["bball"]["ll"] < 0.8
+    assert "Market" in " ".join(modeltest.verdict(res["rows"])) or "Lowest" in " ".join(modeltest.verdict(res["rows"]))
+    c.close()

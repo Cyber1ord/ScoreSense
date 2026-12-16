@@ -467,3 +467,24 @@ def test_news_is_read_only_for_the_priority_competitions(conn):
         conn.execute("INSERT INTO fixtures (date,time,league,home,away) VALUES ('2025-05-15','20:00',?,?,'Z')", (lg, h))
     saved, _, _ = ainews.run(conn, post, "2025-05-15", {"tavily": "t", "groq": "g"})
     assert saved == 2 and not any("Leeds" in (q or "") or "Santos" in (q or "") for q in asked)
+
+
+def test_ai_news_moves_only_the_learned_blend_plus_ai_mode_and_not_when_switched_off(conn):
+    from scoresense import ainews, switches
+    from scoresense.sources import set_setting
+    ainews.ensure(conn)
+    base = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert base["blend"] is not None and base["m_h"] is not None
+    conn.execute("INSERT INTO ai_news VALUES (?,?,?,?,?,?,?,?,?)", (base["date"], "Strong", "Weak", '["A","B","C"]', "[]", 3, 0, "three out", TODAY))
+    conn.commit()
+    plain = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert plain["news_shift"] is None                                              # plain Learned blend is unchanged by the news
+    set_setting(conn, "my_mode", "learned_ai"); conn.commit()
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert row["news_shift"] is not None and row["blend"][0] < base["blend"][0]      # three home starters out: home win chance drops
+    assert abs(sum(row["blend"]) - 1.0) < 1e-6
+    set_setting(conn, "my_mode", "market"); conn.commit()
+    assert next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")["news_shift"] is None
+    set_setting(conn, "my_mode", "learned_ai"); switches.set_(conn, "ainews", False); conn.commit()
+    off = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert off["news_shift"] is None and abs(off["blend"][0] - base["blend"][0]) < 1e-9

@@ -201,9 +201,9 @@ SOURCE_NAME = SOURCES
 # Full menu (desktop side bar and the More page), grouped.
 NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None), ("/team", "Team profile", None), ("/ask", "Ask the model", None),
        ("/basketball", "Basketball", "Basketball"),
-       ("/slip", "Slip builder", "My slips"), ("/results", "Results", None), ("/scorecard", "Scorecard", None),
+       ("/slip", "Slip builder", "My slips"), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/modeltest", "Model test", None),
        ("/modelreport", "Model report", "App"), ("/lab", "Lab", None), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
-ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅", "/scorecard": "📋",
+ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅", "/scorecard": "📋", "/modeltest": "⚖",
          "/modelreport": "🧪", "/lab": "🔬", "/browser": "🌐", "/mypicks": "📌", "/how": "❓", "/settings": "⚙"}
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -256,6 +256,7 @@ h1{font-size:34px;margin:6px 0 4px}h1 i{color:var(--acc);font-family:Georgia,ser
 .card .v{font-size:32px;font-weight:700;margin:6px 0 2px}.card .v.y{color:var(--acc)}
 .two{display:grid;grid-template-columns:3fr 2fr;gap:14px}
 .card h3{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:13px}
+a.chip{display:inline-block;padding:6px 12px;border-radius:8px;background:var(--chip);color:inherit;text-decoration:none;margin-right:6px}a.chip.on{background:var(--acc);color:var(--on);font-weight:700}
 .pos{color:var(--acc);font-weight:700}.neg{color:#c8c8c8;font-weight:700}
 button,select,input{background:var(--chip);color:#eee;border:1px solid #444;border-radius:10px;padding:10px 12px;font-size:15px;font-family:inherit}
 button.go{background:var(--acc);color:var(--on);border:0;font-weight:700;cursor:pointer}
@@ -662,6 +663,7 @@ class App:
         self._message = None
         self._ready = False
         self._page_cache = {}
+        self._mt = {"running": False, "progress": None, "error": None, "sport": "football", "size": "2000", "keys": None}
         self._bb_key, self._bb_mine = None, {}
         self.conn().close()   # create the tables now, before any request or Refresh can hold the database
 
@@ -878,7 +880,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
-                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/lab": "Lab", "/scorecard": "Scorecard"}
+                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/lab": "Lab", "/scorecard": "Scorecard", "/modeltest": "Model test"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -1453,7 +1455,7 @@ class App:
         modecard = ("<div class='card'><h3>How My model makes its prediction</h3><p class='mut'>Learned blend: the app weighs its own model (with the AI news check and what it learned from your slips) against the market's price, "
                     "and the weights are set by which did better on finished games, not by who disagrees. Own only and Market-led are fixed settings if you prefer them. "
                     "In tests the market's price alone scored about 0.02 better on win/draw/win than the app's own model.</p><form method='post' action='/setting' class='row'><select name='my_mode'>"
-                    + "".join(f"<option value='{v}'{' selected' if v == mode else ''}>{t}</option>" for v, t in (("learned", "Learned blend (recommended): weights set by the results, from every source"), ("own", "Own model + AI only (the market is shown beside it)"),
+                    + "".join(f"<option value='{v}'{' selected' if v == mode else ''}>{t}</option>" for v, t in (("learned", "Learned blend (recommended): weights set by the results, from every source"), ("learned_ai", "Learned blend + AI news: the same, and the team news also moves the chances"), ("own", "Own model + AI only (the market is shown beside it)"),
                                                                                                             ("balanced", "Balanced: half own model, half market"),
                                                                                                             ("market", "Market-led: the bookmaker's chances")))
                     + "</select><button class='go'>Save</button></form></div><div style='height:14px'></div>")
@@ -1568,7 +1570,7 @@ class App:
                     self._page_cache.clear()
                     if not self.recompute_now():
                         self._set_message("Switch saved. A calculation is running; press Refresh data to apply it everywhere.")
-                if one("my_mode") in ("learned", "own", "balanced", "market"):
+                if one("my_mode") in ("learned", "learned_ai", "own", "balanced", "market"):
                     set_setting(c, "my_mode", one("my_mode"))
                     self._page_cache.clear() if hasattr(self, "_page_cache") else None
                     self._set_message("My model mode saved.")
@@ -1664,6 +1666,38 @@ class App:
     def _pscorecard(self, c, rows, day, q):
         from scoresense import scorecard
         return scorecard.render(c, day)
+
+    def _pmodeltest(self, c, rows, day, q):
+        from scoresense import modeltest
+        st = dict(self._mt)
+        sport = q.get("sport", [""])[0]
+        if sport in modeltest.MODELS:
+            st["sport"] = sport
+            st["keys"] = None if sport != self._mt.get("sport") else st.get("keys")
+        return modeltest.render(c, st)
+
+    def handle_modeltest(self, sport, size, keys):
+        """Starts a model test in the background (one at a time, never alongside a refresh)."""
+        from scoresense import modeltest
+        with self._lock:
+            if self._mt["running"] or self._busy:
+                return False
+            self._mt.update(running=True, progress=(0, 1), error=None, sport=sport, size=size, keys=keys)
+
+        def job():
+            try:
+                c = self.conn()
+                try:
+                    res = modeltest.run(c, sport, size, keys, progress=lambda d, n: self._mt.update(progress=(d, n)))
+                    modeltest.save(c, res)
+                finally:
+                    c.close()
+            except Exception as e:
+                self._mt["error"] = str(e)[:300]
+            finally:
+                self._mt["running"] = False
+        threading.Thread(target=job, daemon=True).start()
+        return True
 
     def _plab(self, c, rows, day, q):
         from scoresense import lab
@@ -2727,6 +2761,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/recheck":
             self._send(200, "text/plain", "started" if self.app.handle_recheck() else "skipped")
             return
+        if path == "/modeltest/run":
+            from scoresense import modeltest
+            form = parse_qs(self._body)
+            sport = (form.get("sport") or ["football"])[0]
+            sport = sport if sport in modeltest.MODELS else "football"
+            size = (form.get("size") or ["2000"])[0]
+            keys = [k for k in form.get("m", []) if k in dict(modeltest.MODELS[sport])] or modeltest.default_keys(sport)
+            self.app.handle_modeltest(sport, size, keys)
+            return self._send(303, "text/plain", "", {"Location": "/modeltest?sport=" + sport})
         if path == "/quit":
             self._send(200, "text/plain", "bye")
             if self.app.on_quit:

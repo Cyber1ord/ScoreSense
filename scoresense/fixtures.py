@@ -144,6 +144,15 @@ def fixture_rows(conn, today: str) -> list:
         base_mkt = residual.adjust(conn, (row["m_h"], row["m_d"], row["m_a"]), row["rest_h"], row["rest_a"], extra, st=res_state) if has_mkt and row["m_h"] is not None else None
         # My model's own view: with a score grid it uses the app's model (plus the AI news) and, in "own" mode, ignores the price; no grid -> the price is all there is
         w_row = w_mkt if grid is not None else 1.0
+        row["news_shift"] = None
+        if mode == "learned_ai" and base_mkt is not None and row.get("noai") and mk:
+            # Learned blend + AI news (its own mode; plain Learned blend is unchanged): the AI news moves the market-weighted part too. The app's own part already carries the news with weight (1 - w);
+            # the market part gets the rest, so the full news effect (app with news minus app without) lands on the final chances.
+            dlt = [mk[k] - row["noai"][i] for i, k in enumerate("hda")]
+            shifted = [max(0.001, b + w_row * d_) for b, d_ in zip(base_mkt, dlt)]
+            tot = sum(shifted)
+            base_mkt = tuple(x / tot for x in shifted)
+            row["news_shift"] = tuple(d_ * 100 for d_ in dlt)
         ou = conn.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
         row["over25_mkt"] = mymodel.over_chance(ou["over_odds"], ou["under_odds"]) if ou else None
         ou_in = row["over25_mkt"] if (w_row > 0 and sw_anchor) else None      # "own" mode: the app does not borrow the bookmaker's goals line either
@@ -178,7 +187,7 @@ def fixture_rows(conn, today: str) -> list:
     return rows
 
 
-MODE_W = {"learned": None, "own": 0.0, "balanced": 0.5, "market": 1.0}      # learned: weight comes from stack.model_weight      # how much My model leans on the bookmaker's price
+MODE_W = {"learned": None, "learned_ai": None, "own": 0.0, "balanced": 0.5, "market": 1.0}      # learned: weight comes from stack.model_weight      # how much My model leans on the bookmaker's price
 
 
 def _my_mode(conn):

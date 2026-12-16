@@ -1,0 +1,339 @@
+"""Model test: replay finished games and score every prediction model on the same games.
+Each game is predicted using only what was known before it was played (walk forward), then scored against what happened."""
+import json
+import math
+from html import escape
+
+import numpy as np
+import pandas as pd
+
+from scoresense.sources import get_setting, set_setting
+
+LAST_KEY = "modeltest_last"
+STEP_DAYS = 14                      # how often the models are refitted while replaying (kept coarse so a phone can finish)
+SIZES = (("500", 500), ("2000", 2000), ("all", 10 ** 9))
+FOOTBALL = (
+    ("market", "Market price"),
+    ("app", "App model"),
+    ("learned", "Learned blend"),
+    ("learned_ai", "Learned blend + AI news"),
+    ("own", "Own model + AI"),
+    ("balanced", "Balanced"),
+    ("elo", "Rating only (Elo)"),
+    ("viti", "ViTiBet"),
+)
+BASKET = (
+    ("market", "Market price"),
+    ("bball", "Basketball model"),
+)
+MODELS = {"football": FOOTBALL, "basketball": BASKET}
+
+
+def default_keys(sport):
+    return [k for k, _ in MODELS[sport]]
+
+
+def _norm(p):
+    p = np.clip(np.asarray(p, dtype=float), 1e-9, None)
+    return p / p.sum()
+
+
+def score(rows, sport):
+    """rows: list of (chance tuple, outcome index, market chance tuple or None). Returns the numbers for one model."""
+    n = len(rows)
+    if not n:
+        return {"n": 0}
+    lls, brs, hits, gaps = [], [], [], []
+    for p, y, m in rows:
+        p = _norm(p)
+        lls.append(-math.log(max(p[y], 1e-9)))
+        onehot = np.zeros(len(p))
+        onehot[y] = 1.0
+        brs.append(float(((p - onehot) ** 2).sum()))
+        hits.append(int(p.argmax() == y))
+        if m is not None:
+            m = _norm(m)
+            gaps.append(lls[-1] + math.log(max(m[y], 1e-9)))          # this model's log-loss minus the market's, same game
+    out = {"n": n, "ll": float(np.mean(lls)), "brier": float(np.mean(brs)), "right": float(np.mean(hits))}
+    if len(gaps) > 1:
+        g = np.array(gaps)
+        out.update({"gap": float(g.mean()), "ci": float(1.96 * g.std(ddof=1) / math.sqrt(len(g))), "gap_n": len(g)})
+    return out
+
+
+def verdict(res):
+    by = {r["key"]: r for r in res if r.get("n")}
+    mk = by.get("market")
+    notes = []
+    best = min(by.values(), key=lambda r: r["ll"]) if by else None
+    if best:
+        notes.append(f"Lowest log-loss: {best['label']} ({best['ll']:.4f}).")
+    for r in res:
+        if r["key"] == "market" or not r.get("n") or r.get("gap") is None:
+            continue
+        if abs(r["gap"]) <= r["ci"]:
+            notes.append(f"{r['label']}: no clear difference from the market (gap {r['gap']:+.4f} ±{r['ci']:.4f}).")
+        elif r["gap"] > 0:
+            notes.append(f"{r['label']}: clearly WORSE than the market by {r['gap']:.4f}.")
+        else:
+            notes.append(f"{r['label']}: clearly BETTER than the market by {-r['gap']:.4f}.")
+    if not mk:
+        notes.append("No bookmaker prices were found for these games, so nothing could be compared with the market.")
+    return notes
+
+
+# ---------------------------------------------------------------- football
+def _news_lookup(conn):
+    """(date, home, away) -> (home_n, away_n) from the saved news (live checks and the backfill of finished games)."""
+    out = {}
+    for sql in ("SELECT day, home, away, home_n, away_n FROM ai_bt WHERE usable=1", "SELECT day, home, away, home_n, away_n FROM ai_news"):
+        try:
+            for r in conn.execute(sql):
+                out[(r[0], r[1], r[2])] = (r[3] or 0, r[4] or 0)
+        except Exception:
+            pass
+    return out
+
+
+def football(conn, n, keys, progress=None):
+    from scoresense import elo as elomod, stack, feedback, ainews
+    from scoresense.backtest import shin
+    from scoresense.fixtures import ridge_for
+    from scoresense.model import DixonColes, markets
+
+    df = pd.read_sql_query("SELECT * FROM matches WHERE hg IS NOT NULL", conn, parse_dates=["date"])
+    if df.empty:
+        return {"error": "No finished football games are stored yet. Press Refresh data first."}
+    test = df[df["odds_h"].notna() & df["odds_d"].notna() & df["odds_a"].notna()].sort_values("date").tail(n)
+    if test.empty:
+        return {"error": "No finished games with bookmaker prices are stored yet."}
+    wm = 1.0 - stack.model_weight(conn)[0]          # the market weight the live Learned blend uses right now
+    news = _news_lookup(conn) if ("learned_ai" in keys or "own" in keys) else {}
+    elo_probs = {}
+    if "elo" in keys:
+        games, names = elomod.load_games(conn)
+        _, log = elomod.replay(games)
+        for g, (p, _) in zip(games, log):
+            elo_probs[(g[0], g[1], g[2])] = p
+        canon = names.canon
+    viti = {}
+    if "viti" in keys:
+        try:
+            for r in conn.execute("SELECT date, home, away, p1, px, p2 FROM viti WHERE p1 IS NOT NULL"):
+                viti[(r[0], r[1], r[2])] = (r[3 - 0], r[4], r[5])
+        except Exception:
+            pass
+    hl = feedback.half_life(conn)
+    test = test.assign(day=test["date"].dt.strftime("%Y-%m-%d"))
+    start = test["date"].min()
+    end = test["date"].max()
+    windows = []
+    t = start
+    while t <= end:
+        windows.append((t, t + pd.Timedelta(days=STEP_DAYS)))
+        t += pd.Timedelta(days=STEP_DAYS)
+    rows = {k: [] for k in keys}
+    skipped = 0
+    for wi, (t0, t1) in enumerate(windows):
+        if progress:
+            progress(wi, len(windows))
+        part = test[(test["date"] >= t0) & (test["date"] < t1)]
+        for lg, g in part.groupby("league"):
+            hist = df[(df["league"] == lg) & (df["date"] < t0)]
+            model = None
+            if len(hist) >= 30:
+                try:
+                    model = DixonColes().fit(hist, as_of=t0, half_life_days=hl, ridge=ridge_for(len(hist)))
+                except Exception:
+                    model = None
+            for r in g.itertuples():
+                y = 0 if r.hg > r.ag else 1 if r.hg == r.ag else 2
+                m = shin(r.odds_h, r.odds_d, r.odds_a)
+                key3 = (r.day, r.home, r.away)
+                if "market" in rows:
+                    rows["market"].append((m, y, None))
+                app = app_news = None
+                if model is not None:
+                    try:
+                        mk = markets(model.score_grid(r.home, r.away))
+                        app = (mk["h"], mk["d"], mk["a"])
+                        app_news = app
+                        nw = news.get(key3)
+                        if nw:
+                            fh, fa = ainews.goal_factors(nw[0], nw[1])
+                            mk2 = markets(model.score_grid(r.home, r.away, scale_h=fh, scale_a=fa))
+                            app_news = (mk2["h"], mk2["d"], mk2["a"])
+                    except Exception:
+                        app = app_news = None
+                if app is None:
+                    skipped += 1
+                else:
+                    if "app" in rows:
+                        rows["app"].append((app, y, m))
+                    if "own" in rows:
+                        rows["own"].append((app_news, y, m))
+                    mixed = [(1 - wm) * a + wm * b for a, b in zip(app, m)]
+                    if "learned" in rows:
+                        rows["learned"].append((mixed, y, m))
+                    if "learned_ai" in rows:
+                        shifted = [max(0.001, x + wm * (an - a)) for x, a, an in zip(mixed, app, app_news)]
+                        rows["learned_ai"].append((shifted, y, m))
+                    if "balanced" in rows:
+                        rows["balanced"].append(([0.5 * a + 0.5 * b for a, b in zip(app, m)], y, m))
+                if "elo" in rows:
+                    p = elo_probs.get((r.day, canon(r.home), canon(r.away)))
+                    if p:
+                        rows["elo"].append((p, y, m))
+                if "viti" in rows:
+                    v = viti.get(key3)
+                    if v:
+                        rows["viti"].append((v, y, m))
+    label = dict(FOOTBALL)
+    res = []
+    for k in keys:
+        s = score(rows[k], "football")
+        s.update({"key": k, "label": label[k]})
+        res.append(s)
+    news_games = sum(1 for r in test.itertuples() if (r.day, r.home, r.away) in news)
+    notes = [f"Learned blend used the weight your app uses now: {wm * 100:.0f}% market, {100 - wm * 100:.0f}% app model.",
+             "Models are refitted every 14 days while replaying, per league."]
+    if skipped:
+        notes.append(f"{skipped} games had a team the app model had not seen yet: they are left out of the app-model rows.")
+    if ("learned_ai" in keys or "own" in keys):
+        notes.append(f"Saved team news exists for {news_games} of these games. Where there is none, the AI rows equal their plain versions."
+                     if news_games else "No saved team news exists for these games yet, so the AI rows equal their plain versions. Use the AI news backfill in Settings to build it.")
+    return {"sport": "football", "games": len(test), "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "rows": res, "notes": notes}
+
+
+# -------------------------------------------------------------- basketball
+def basketball(conn, n, keys, progress=None):
+    from scoresense.backtest import shin
+    from scoresense import bball
+    g = pd.read_sql_query("SELECT date, league, home, away, hp, ap FROM bb_games", conn, parse_dates=["date"])
+    if g.empty:
+        return {"error": "No finished basketball games are stored yet. Press Refresh data in Basketball first."}
+    odds = {}
+    try:
+        for r in conn.execute("SELECT date, home, away, odds_h, odds_a FROM bb_odds WHERE odds_h IS NOT NULL AND odds_a IS NOT NULL"):
+            odds[(r[0], r[1], r[2])] = (r[3], r[4])
+    except Exception:
+        pass
+    g = bball.add_rest(g)
+    g = g.sort_values("date").reset_index(drop=True)
+    test = g.tail(n)
+    start, end = test["date"].min(), test["date"].max()
+    rows = {k: [] for k in keys}
+    t = start
+    wins = []
+    while t <= end:
+        wins.append(t)
+        t += pd.Timedelta(days=STEP_DAYS)
+    for wi, t0 in enumerate(wins):
+        if progress:
+            progress(wi, len(wins))
+        part = test[(test["date"] >= t0) & (test["date"] < t0 + pd.Timedelta(days=STEP_DAYS))]
+        for fam, gg in part.groupby("league"):
+            hist = g[(g["league"] == fam) & (g["date"] < t0)]
+            if len(hist) < 60:
+                continue
+            hl, rd = bball.FAMILY_PARAMS.get(fam, (150.0, 8.0))
+            model = bball.BasketModel(hl, rd).fit(g[g["league"] == fam], as_of=t0)
+            for r in gg.itertuples():
+                if r.hp == r.ap:
+                    continue
+                y = 0 if r.hp > r.ap else 1                     # 0 = home win, 1 = away win
+                o = odds.get((r.date.strftime("%Y-%m-%d"), r.home, r.away))
+                m = None
+                if o:
+                    qh, qa = 1 / o[0], 1 / o[1]
+                    m = (qh / (qh + qa), qa / (qh + qa))
+                try:
+                    p = model.predict(r.home, r.away, None if pd.isna(r.rest_h) else r.rest_h, None if pd.isna(r.rest_a) else r.rest_a)["p_home"]
+                except Exception:
+                    continue
+                p = min(max(p, 1e-6), 1 - 1e-6)
+                if "bball" in rows:
+                    rows["bball"].append(((p, 1 - p), y, m))
+                if "market" in rows and m:
+                    rows["market"].append((m, y, None))
+    label = dict(BASKET)
+    res = []
+    for k in keys:
+        s = score(rows[k], "basketball")
+        s.update({"key": k, "label": label[k]})
+        res.append(s)
+    note = ["Basketball chances are home win / away win. The market row only covers games that have saved bookmaker odds, so it may have fewer games.",
+            "Basketball AI news is not in this test: team news is only saved for upcoming games, so there is no past record to replay."]
+    return {"sport": "basketball", "games": len(test), "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "rows": res, "notes": note}
+
+
+def run(conn, sport, size, keys, progress=None):
+    n = dict(SIZES).get(size, 2000)
+    keys = [k for k in keys if k in dict(MODELS[sport])] or default_keys(sport)
+    out = football(conn, n, keys, progress) if sport == "football" else basketball(conn, n, keys, progress)
+    if "rows" in out:
+        out["verdict"] = verdict(out["rows"])
+        out["size"] = size
+    return out
+
+
+def save(conn, result):
+    set_setting(conn, LAST_KEY, json.dumps(result))
+    conn.commit()
+
+
+def last(conn):
+    try:
+        return json.loads(get_setting(conn, LAST_KEY, "") or "null")
+    except Exception:
+        return None
+
+
+# -------------------------------------------------------------------- page
+def render(conn, state):
+    """state: {"running": bool, "progress": (done, total) or None, "error": str or None}"""
+    sport = (state.get("sport") or "football")
+    size = state.get("size") or "2000"
+    keys = state.get("keys") or default_keys(sport)
+    running = state.get("running")
+
+    def chip(url_sport, label, on):
+        st = "display:inline-block;padding:7px 14px;border-radius:9px;margin-right:6px;text-decoration:none;" + ("background:var(--acc);color:var(--on);font-weight:700" if on else "background:var(--chip);color:inherit")
+        return f"<a style='{st}' href='/modeltest?sport={url_sport}'>{label}</a>"
+
+    sizes = "".join(f"<label style='margin-right:12px'><input type='radio' name='size' value='{v}'{' checked' if v == size else ''}> {'Last ' + v if v != 'all' else 'All'}</label>" for v, _ in SIZES)
+    boxes = "".join(f"<label style='display:block;margin:6px 0'><input type='checkbox' name='m' value='{k}'{' checked' if k in keys else ''}> {escape(t)}</label>" for k, t in MODELS[sport])
+    form = ("<div class='card'><h3>🧪 Model test</h3><p class='mut'>Replays finished games in this app's data. Each model only sees what was known before each game, then is scored on what happened. "
+            "Lower log-loss is better.</p>"
+            f"<div style='margin:8px 0'>{chip('football', '⚽ Football', sport == 'football')} {chip('basketball', '🏀 Basketball', sport == 'basketball')}</div>"
+            f"<form method='post' action='/modeltest/run'><input type='hidden' name='sport' value='{sport}'>"
+            f"<p><b>Games to replay</b><br>{sizes}</p><p><b>Models</b>{boxes}</p>"
+            f"<button class='go'{' disabled' if running else ''}>{'Running…' if running else '▶ Run test'}</button>"
+            "<p class='mut' style='font-size:12px'>Runs in the background. A few minutes on a phone for 2,000 games; this page updates by itself.</p></form></div><div style='height:14px'></div>")
+    body = form
+    if running:
+        d, t = state.get("progress") or (0, 0)
+        pct = int(100 * d / t) if t else 0
+        body += (f"<div class='card'><b>Running…</b> {pct}% (step {d} of {t})<div style='background:#22302a;border-radius:6px;height:10px;margin-top:8px'>"
+                 f"<div style='background:#1f8a4c;height:10px;border-radius:6px;width:{pct}%'></div></div></div><meta http-equiv='refresh' content='4'>")
+    if state.get("error"):
+        body += f"<div class='card'><b>The test stopped.</b> {escape(str(state['error']))}</div>"
+    res = last(conn)
+    if res and "error" in res:
+        body += f"<div class='card'><b>Last test:</b> {escape(res['error'])}</div>"
+    elif res and res.get("rows"):
+        trs = ""
+        for r in res["rows"]:
+            if not r.get("n"):
+                trs += f"<tr><td>{escape(r['label'])}</td><td colspan=4 class='mut'>no games</td></tr>"
+                continue
+            gap = "–" if r["key"] == "market" or r.get("gap") is None else f"{r['gap']:+.4f}<br><span class='mut' style='font-size:11px'>±{r['ci']:.4f}</span>"
+            trs += (f"<tr><td>{escape(r['label'])}</td><td align=right>{r['n']:,}</td><td align=right><b>{r['ll']:.4f}</b></td>"
+                    f"<td align=right>{r['right'] * 100:.1f}%</td><td align=right>{gap}</td></tr>")
+        coin = "1.0986" if res["sport"] == "football" else "0.6931"
+        body += (f"<div class='card'><h3>Results · {res['games']:,} {res['sport']} games, {escape(res['from'])} to {escape(res['to'])}</h3>"
+                 "<table style='width:100%;border-collapse:collapse;font-size:13px'><tr class='mut'><td>Model</td><td align=right>Games</td><td align=right>Log-loss</td><td align=right>Right</td><td align=right>vs Market</td></tr>"
+                 + trs + f"</table><p class='mut' style='font-size:12px'>Random guessing scores {coin}. “vs Market” is the log-loss gap on the same games (plus means worse than the market); a gap smaller than its ± is no real difference.</p>"
+                 + "".join(f"<p>{escape(v)}</p>" for v in res.get("verdict", []))
+                 + "".join(f"<p class='mut' style='font-size:12px'>{escape(x)}</p>" for x in res.get("notes", [])) + "</div>")
+    return body
