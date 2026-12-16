@@ -111,10 +111,10 @@ def init_schema(conn: sqlite3.Connection) -> None:
     mp_seed(conn)
     from scoresense.track import backfill
     backfill(conn)
-    # API-Football is gone (its free plan has no current-season data): clear what it left in an older database
+    # The first API-Football source (fixtures + predictions) is gone: clear what it left in an older database
     conn.execute("DROP TABLE IF EXISTS api_pred")
     conn.execute("DROP TABLE IF EXISTS api_fixtures")
-    conn.execute("DELETE FROM sources WHERE kind='apifootball'")
+    conn.execute("DELETE FROM sources WHERE kind='apifootball' AND name='API-Football'")      # the old source only; the new collector has its own name
     conn.execute("DELETE FROM fixtures WHERE league LIKE 'AF:%'")
     from scoresense.sources import seed_builtin
     seed_builtin(conn)

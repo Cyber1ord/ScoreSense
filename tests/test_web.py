@@ -1656,3 +1656,31 @@ def test_model_test_verdict_ignores_rows_scored_on_far_fewer_games():
            {"key": "bball", "label": "Basketball model", "n": 12585, "ll": 0.6439, "gap": 0.036, "ci": 0.07}]
     text = " ".join(modeltest.verdict(res))
     assert "Lowest log-loss: Basketball model" in text and "only 54 games" in text
+
+
+def test_new_news_and_injury_keys_show_on_settings_save_and_light_the_status_pill(served):
+    from datetime import datetime, timedelta
+    from scoresense import statusbar
+    from scoresense.sources import get_setting
+    app, port, _ = served
+    body = get(port, "/settings")[1]
+    for title in ("Serper key", "OpenRouter key", "API-Football key"):
+        assert title in body
+    for field, val in (("serper_key", "SKEY1234"), ("openrouter_key", "OKEY5678"), ("apifootball_key", "AFKEY9999")):
+        post_form(port, "/setting", {field: val})
+        assert get_setting(app.conn(), field) == val
+    assert "…9999" in get(port, "/settings")[1] and "AFKEY9999" not in get(port, "/settings")[1]          # only the last four characters are shown
+    c = app.conn()
+    now = datetime(2026, 12, 16, 12, 0)
+    c.execute("UPDATE sources SET last_status='3 games matched', last_run=? WHERE kind='apifootball'", ((now - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"),))
+    c.commit()
+    by = {p["name"]: p for p in statusbar.pills(c, now)}
+    assert by["API-Football"]["state"] == "ok"
+    c.execute("DELETE FROM settings WHERE key='apifootball_key'")
+    c.commit()
+    assert {p["name"]: p for p in statusbar.pills(c, now)}["API-Football"]["note"] == "no key"
+    c.close()
+    import json as _json
+    for q, title in (("serper", "Serper key"), ("openrouter", "OpenRouter key"), ("injuries", "API-Football key")):
+        groups = {g["g"]: [i["t"] for i in g["items"]] for g in _json.loads(get(port, "/search?q=" + q)[1])["groups"]}
+        assert title in groups.get("Pages and settings", []), q

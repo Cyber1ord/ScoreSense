@@ -98,5 +98,5 @@ def test_old_database_is_cleaned_of_api_football(tmp_path):
     c.execute("INSERT INTO sources (name,kind,url,enabled,builtin) VALUES ('API-Football','apifootball','x',1,1)")
     c.execute("INSERT INTO fixtures (date,time,league,home,away) VALUES ('2099-01-01','1','AF:UEFA Champions League','A','B')")
     c.commit(); init_schema(c)
-    assert not [s for s in load_sources(c) if s["kind"] == "apifootball"]
+    assert not [s for s in load_sources(c) if s["name"] == "API-Football"]
     assert c.execute("SELECT COUNT(*) FROM fixtures WHERE league LIKE 'AF:%'").fetchone()[0] == 0

@@ -1480,9 +1480,16 @@ class App:
                     + f"<form method='post' action='/setting' class='row'><input name='{field}' placeholder='paste key here' style='width:320px'>"
                     "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         newscard = (newskey("tavily", "Tavily key (free: finds the team news for the AI news check)",
-                            "Free, no card: 1,000 searches a month. Sign up at app.tavily.com and copy the API key here. Used together with the Groq key below; the news check tries this pair first and Gemini when it is out of allowance.", "tavily_key")
-                    + newskey("groq", "Groq key (free: reads the news Tavily finds)",
-                              "Free, no card. Sign up at console.groq.com, press API Keys, create one and copy it here. Free plans have daily limits.", "groq_key"))
+                            "Free, no card: 1,000 searches a month. Sign up at app.tavily.com and copy the API key here. Used with the Groq or OpenRouter key below; the news check tries this first and Gemini when it is out of allowance.", "tavily_key")
+                    + newskey("serper", "Serper key (free: a second web search for the AI news check)",
+                              "Free, no card: 2,500 searches to start. Sign up at serper.dev and copy the API key here. It is asked too when Tavily finds little, so the news is checked against two search indexes.", "serper_key")
+                    + newskey("groq", "Groq key (free: reads the news the search finds)",
+                              "Free, no card. Sign up at console.groq.com, press API Keys, create one and copy it here. Free plans have daily limits.", "groq_key")
+                    + newskey("openrouter", "OpenRouter key (free: another AI that reads the news)",
+                              "Free, no card: free models, about 50 questions a day. Sign up at openrouter.ai, press Keys, create one and copy it here. Used when Groq is out of allowance (or instead of it).", "openrouter_key"))
+        afcard = newskey("apifootball", "API-Football key (free: injuries and starting lineups, saved every day)",
+                         "Free, no card: 100 requests a day. Sign up at dashboard.api-football.com and copy the API key here. Each Refresh saves the injury lists and the starting elevens "
+                         "as history. The history is used to find which missing players are regular starters (team news) and is graded in the calibration test before it changes any chance.", "apifootball_key")
         claudecard = ("<div class='card'><h3>Claude key (reads slip screenshots)</h3><p class='mut'>Optional. With your own key from console.anthropic.com the app can read a "
                       "screenshot of a slip into picks, which you check before they are saved. It costs a little per picture and needs internet. The picture is sent only when you press the button.</p>"
                       + (f"<p>Key saved (ends …{escape(ck[-4:])}).</p>" if ck else "<p class='mut'>No key saved yet.</p>")
@@ -1524,7 +1531,7 @@ class App:
                 + group("Menu and refresh", "other pages, refresh buttons", f"{every}", True)
                 + group("Calculation switches", "turn each correction step on or off", switches.card(c))
                 + group("My model prediction mode", "own, balanced or market-led", modecard)
-                + group("Slip readers and AI news keys", "phone, Gemini, Tavily, Groq, Claude", f"{readercard}{geminicard}{newscard}{claudecard}")
+                + group("Slip readers and AI news keys", "phone, Gemini, Tavily, Serper, Groq, OpenRouter, API-Football, Claude", f"{readercard}{geminicard}{newscard}{afcard}{claudecard}")
                 + group("Data sources", "odds key, sources, add a source", f"{keycard}{plcard}{cards}{add}")
                 + group("Team name fixes", "when two sources spell a team differently", fix))
 
@@ -1565,10 +1572,10 @@ class App:
                 if "gemini_key" in form:
                     set_setting(c, "gemini_key", one("gemini_key").strip())
                     self._set_message("Gemini key saved. You can now read slip screenshots in My picks.")
-                for fld in ("tavily_key", "groq_key"):
+                for fld, nice in (("tavily_key", "Tavily"), ("groq_key", "Groq"), ("serper_key", "Serper"), ("openrouter_key", "OpenRouter"), ("apifootball_key", "API-Football")):
                     if fld in form:
                         set_setting(c, fld, one(fld).strip())
-                        self._set_message(f"{fld.split('_')[0].title()} key saved. The AI news check now uses it.")
+                        self._set_message(f"{nice} key saved. " + ("Press Refresh data to save the injuries and lineups." if fld == "apifootball_key" else "The AI news check now uses it."))
                 if "claude_key" in form:
                     set_setting(c, "claude_key", one("claude_key").strip())
                     self._set_message("Claude key saved. You can now read slip screenshots in My picks.")

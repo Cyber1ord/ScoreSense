@@ -97,6 +97,12 @@ def _news_lookup(conn):
                 out[(r[0], r[1], r[2])] = (r[3] or 0, r[4] or 0)
         except Exception:
             pass
+    try:
+        from scoresense import apifootball
+        for k, v in apifootball.news_table(conn).items():      # the injury lists saved from API-Football, replayed as of each game's own day
+            out.setdefault(k, v)
+    except Exception:
+        pass
     return out
 
 

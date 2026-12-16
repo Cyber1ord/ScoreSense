@@ -9,7 +9,8 @@ KINDS = {"oddsapi": "Games and bookmaker odds (The Odds API, needs a free key)",
          "basketball": "Past basketball scores (ESPN, EuroLeague)", "cups": "European cup results for the Elo line (ESPN)",
          "fpl": "Premier League team news (Fantasy Premier League)", "espnleagues": "More leagues, games, results and odds (ESPN)",
          "sofascore": "Sofascore odds as another market line (unofficial feed, weighed by its own record)",
-         "propline": "A second set of bookmaker odds (PropLine, needs a free key)", "ainews": "AI news check: a free Gemini model searches the latest team news (needs your free Gemini key)"}
+         "propline": "A second set of bookmaker odds (PropLine, needs a free key)", "ainews": "AI news check: a free AI searches the latest team news (needs a free key: Gemini, or a search key with a reading key)",
+         "apifootball": "Injuries and starting lineups saved every day (API-Football, needs a free key)"}
 BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("football-data.co.uk fixtures", "fixtures_csv", FIXTURES_URL),
            ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL),
@@ -19,7 +20,8 @@ BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("European cup results (Elo line)", "cups", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("More leagues worldwide (ESPN)", "espnleagues", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("Sofascore odds (outside market line)", "sofascore", "https://api.sofascore.com/api/v1"),
-           ("AI news check (free Gemini key)", "ainews", "https://generativelanguage.googleapis.com/v1beta"),
+           ("AI news check (free keys)", "ainews", "https://generativelanguage.googleapis.com/v1beta"),
+           ("API-Football injuries + lineups (free key, saved as history)", "apifootball", "https://v3.football.api-sports.io"),
            ("Premier League team news (FPL)", "fpl", "https://fantasy.premierleague.com/api/bootstrap-static/"),
            ("Basketball scores (NBA, WNBA, NCAA, EuroLeague, EuroCup)", "basketball", "https://site.api.espn.com/apis/site/v2/sports/basketball")]
 
@@ -126,9 +128,14 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
         if src["kind"] == "ainews":
             from scoresense import ainews
             ks = ainews.keys_from(fetch_conn) if fetch_conn is not None else {}
-            has = bool(ks.get("gemini") or (ks.get("tavily") and ks.get("groq")))
-            return ("OK: a free key is saved (" + ("Tavily + Groq" if ks.get("tavily") and ks.get("groq") else "Gemini")
-                    + "). Team news is read for the next 2 days when you press Refresh") if has else "needs a free key: Tavily + Groq, or Gemini (Settings)"
+            pair = (ks.get("tavily") or ks.get("serper")) and (ks.get("groq") or ks.get("openrouter"))
+            has = bool(ks.get("gemini") or pair)
+            label = " + ".join(n for n in ("Tavily", "Serper", "Groq", "OpenRouter") if ks.get(n.lower())) if pair else "Gemini"
+            return (f"OK: a free key is saved ({label}). Team news is read for the next 2 days when you press Refresh") if has else \
+                "needs a free key: Tavily or Serper with Groq or OpenRouter, or Gemini (Settings)"
+        if src["kind"] == "apifootball":
+            from scoresense import apifootball
+            return apifootball.probe(fetch_conn, fetch, apifootball.key_from(fetch_conn), today.isoformat()) if fetch_conn is not None else "needs a free API-Football key (Settings)"
         if src["kind"] == "fpl":
             from scoresense import fpl
             rows = fpl.parse(fetch(src["url"], headers=fpl.UA))

@@ -100,31 +100,69 @@ SEARCH_NOTE = ("You cannot browse. Use ONLY the search results below; if they do
 
 
 def norm(key):
-    """A plain Gemini key (older callers) or a dict of keys -> {"gemini":..., "tavily":..., "groq":...} with empty ones left out."""
+    """A plain Gemini key (older callers) or a dict of keys -> {"gemini":..., "tavily":..., "groq":..., "serper":..., "openrouter":...} with empty ones left out."""
     d = {"gemini": key} if isinstance(key, str) else dict(key or {})
     return {k: v.strip() for k, v in d.items() if isinstance(v, str) and v.strip()}
 
 
 def keys_from(conn):
     from scoresense.sources import get_setting
-    return norm({k: get_setting(conn, f"{k}_key") for k in ("gemini", "tavily", "groq")})
+    return norm({k: get_setting(conn, f"{k}_key") for k in ("gemini", "tavily", "groq", "serper", "openrouter")})
 
 
-def ask_search(fx, keys, post):
-    """Tavily finds the articles, a free Groq model reads them. Raises RateLimited when either free plan is used up."""
-    q = f"{fx['home']} vs {fx['away']} {fx['league']} {'basketball injury report' if fx.get('sport') == 'basketball' else 'team news injuries suspensions'} {fx['day']}"
+SERPER_URL = "https://google.serper.dev/search"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_MODELS = ("openrouter/free", "openai/gpt-oss-120b:free", "meta-llama/llama-3.3-70b-instruct:free")      # free models come and go: try the router first, then two named ones
+MIN_ITEMS = 3          # fewer articles than this from one search engine and the other is asked too (a second index to cross-check)
+
+
+def _query(fx):
+    return f"{fx['home']} vs {fx['away']} {fx['league']} {'basketball injury report' if fx.get('sport') == 'basketball' else 'team news injuries suspensions'} {fx['day']}"
+
+
+def _tavily(fx, keys, post):
     try:
         found = json.loads(post(TAVILY_URL, dict(UA, Authorization="Bearer " + keys["tavily"]),
-                                json.dumps({"query": q, "search_depth": "basic", "max_results": 6}).encode()))
+                                json.dumps({"query": _query(fx), "search_depth": "basic", "max_results": 6}).encode()))
     except Exception as e:
         if any(c in str(e) for c in LIMIT_CODES):
             raise RateLimited("Tavily's free credits are used up for now")
         raise
-    items = [x for x in (found.get("results") or []) if x.get("content")]
-    if not items:
-        return {"home_out": [], "away_out": [], "home_key": 0, "away_key": 0, "note": "no news found", "found": False}
-    results = "\n".join(f"- {str(x.get('title', ''))[:120]}: {str(x.get('content', ''))[:500]}" for x in items[:6])
-    prompt = _prompt(fx) + "\n\n" + SEARCH_NOTE.format(results=results)
+    return [(str(x.get("title", "")), str(x.get("content", ""))) for x in (found.get("results") or []) if x.get("content")]
+
+
+def _serper(fx, keys, post):
+    try:
+        found = json.loads(post(SERPER_URL, dict(UA, **{"X-API-KEY": keys["serper"]}), json.dumps({"q": _query(fx), "num": 6}).encode()))
+    except Exception as e:
+        if any(c in str(e) for c in ("429", "402", "403")):      # too many requests / out of credits
+            raise RateLimited("Serper's free credits are used up for now")
+        raise
+    return [(str(x.get("title", "")), str(x.get("snippet", ""))) for x in (found.get("organic") or []) if x.get("snippet")]
+
+
+def _gather(fx, keys, post):
+    """Articles from the search engines that have a key. A second engine is asked only when the first found little. Raises RateLimited when every engine is used up."""
+    items, limited, tried = [], 0, 0
+    for name, fn in (("tavily", _tavily), ("serper", _serper)):
+        if not keys.get(name):
+            continue
+        tried += 1
+        if items and len(items) >= MIN_ITEMS:
+            break
+        try:
+            more = fn(fx, keys, post)
+        except RateLimited:
+            limited += 1
+            continue
+        seen = {t for t, _ in items}
+        items += [(t, c) for t, c in more if t not in seen]
+    if not items and tried and limited == tried:
+        raise RateLimited("The free search credits are used up for now")
+    return items
+
+
+def _read_groq(prompt, keys, post):
     last, limited = None, False
     for model in GROQ_MODELS:
         try:
@@ -147,11 +185,56 @@ def ask_search(fx, keys, post):
     raise ValueError(f"unreadable answer from Groq ({last})")
 
 
+def _read_openrouter(prompt, keys, post):
+    last, limited = None, False
+    for model in OPENROUTER_MODELS:
+        try:
+            body = json.dumps({"model": model, "temperature": 0, "messages": [{"role": "user", "content": prompt}]}).encode()
+            reply = json.loads(post(OPENROUTER_URL, dict(UA, Authorization="Bearer " + keys["openrouter"]), body))
+            return parse(reply["choices"][0]["message"]["content"])
+        except (KeyError, IndexError, ValueError, TypeError) as e:
+            last = e          # a free model that answered badly or is retired: the next one may do better
+            continue
+        except Exception as e:
+            last = e
+            if "429" in str(e) or "402" in str(e):
+                limited = True
+                continue
+            if "404" in str(e) or "400" in str(e):
+                continue
+            raise
+    if limited:
+        raise RateLimited("OpenRouter's free limit is used up for now")
+    raise ValueError(f"unreadable answer from OpenRouter ({last})")
+
+
+def ask_search(fx, keys, post):
+    """Tavily and/or Serper find the articles, a free Groq or OpenRouter model reads them. Raises RateLimited when every free plan in the chain is used up."""
+    items = _gather(fx, keys, post)
+    if not items:
+        return {"home_out": [], "away_out": [], "home_key": 0, "away_key": 0, "note": "no news found", "found": False}
+    results = "\n".join(f"- {t[:120]}: {c[:500]}" for t, c in items[:8])
+    prompt = _prompt(fx) + "\n\n" + SEARCH_NOTE.format(results=results)
+    limited, last = False, None
+    for name, fn in (("groq", _read_groq), ("openrouter", _read_openrouter)):
+        if not keys.get(name):
+            continue
+        try:
+            return fn(prompt, keys, post)
+        except RateLimited:
+            limited = True
+        except Exception as e:
+            last = e
+    if limited and not last:
+        raise RateLimited("The free reading models are used up for now")
+    raise last or ValueError("needs a free reading model key: Groq or OpenRouter (Settings)")
+
+
 def ask(fx, key, post):
-    """One game: Tavily + Groq first when both keys are saved, Gemini otherwise or when the first pair is out of free allowance."""
+    """One game: a search key (Tavily or Serper) with a reading key (Groq or OpenRouter) first, Gemini otherwise or when those are out of free allowance."""
     keys = norm(key)
     limited, last = False, None
-    if keys.get("tavily") and keys.get("groq"):
+    if (keys.get("tavily") or keys.get("serper")) and (keys.get("groq") or keys.get("openrouter")):
         try:
             return ask_search(fx, keys, post)
         except RateLimited:
@@ -169,14 +252,14 @@ def ask(fx, key, post):
         raise RateLimited("The free limit is used up on every provider with a key")
     if last:
         raise last
-    raise ValueError("needs a free key: Tavily + Groq, or Gemini (Settings)")
+    raise ValueError("needs a free key: a search key (Tavily or Serper) with a reading key (Groq or OpenRouter), or Gemini (Settings)")
 
 
 def run(conn, post, today, key, days=2, limit=14):
     """Read the news for the next few days' games that have not been read yet. Returns (games saved, status, errors)."""
     ensure(conn)
     if not norm(key):
-        return 0, "needs a free key (Settings): Tavily + Groq, or Gemini", []
+        return 0, "needs a free key (Settings): Tavily or Serper with Groq or OpenRouter, or Gemini", []
     marks = ",".join("?" * len(PRIORITY))
     fixtures = conn.execute("SELECT date, league, home, away FROM fixtures WHERE date BETWEEN ? AND date(?, '+%d day') AND league IN (%s) "
                             "ORDER BY date, time" % (days, marks), (today, today, *PRIORITY)).fetchall()
@@ -211,7 +294,7 @@ def run_basketball(conn, post, today, key, days=1, limit=BB_LIMIT):
     """Read the injury news for today's and tomorrow's basketball games. Returns (games saved, status, errors)."""
     ensure(conn)
     if not norm(key):
-        return 0, "needs a free key (Settings): Tavily + Groq, or Gemini", []
+        return 0, "needs a free key (Settings): Tavily or Serper with Groq or OpenRouter, or Gemini", []
     games = []
     for tbl in ("viti_bb", "bb_odds"):
         try:
@@ -256,13 +339,21 @@ def point_shifts(home_out, away_out):
 
 
 def for_game(conn, day, home, away):
+    """The team news for a game: the AI read when it found something, else the injury list saved from API-Football (counted only for regular starters)."""
     try:
         r = conn.execute("SELECT * FROM ai_news WHERE day=? AND home=? AND away=?", (day, home, away)).fetchone()
     except Exception:
-        return None
-    if not r:
-        return None
-    return {"home_out": json.loads(r["home_out"] or "[]"), "away_out": json.loads(r["away_out"] or "[]"), "home_n": r["home_n"], "away_n": r["away_n"], "note": r["note"]}
+        r = None
+    ai = ({"home_out": json.loads(r["home_out"] or "[]"), "away_out": json.loads(r["away_out"] or "[]"), "home_n": r["home_n"], "away_n": r["away_n"], "note": r["note"]}
+          if r else None)
+    if ai and (ai["home_n"] or ai["away_n"] or ai["home_out"] or ai["away_out"]):
+        return ai
+    try:
+        from scoresense import apifootball
+        saved = apifootball.news_for(conn, day, home, away)
+    except Exception:
+        saved = None
+    return saved or ai
 
 
 PER_PLAYER = 0.025      # a starter missing cuts his team's expected goals by about this much; the other side gains a fraction of it
