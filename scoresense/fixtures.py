@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import ainews, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
+from scoresense import switches, ainews, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share
 
@@ -54,9 +54,10 @@ def fixture_rows(conn, today: str) -> list:
     elo_state = None   # club Elo ratings, built only if a game has no model (European cup nights)
     mode = _my_mode(conn)
     w_mkt = MODE_W[mode]
+    sw_ai, sw_anchor, sw_out = (switches.on(conn, k) for k in ("ainews", "goalanchor", "outside"))
     res_state = residual.state(conn)        # once for all games (each call counts the whole results table)
     if w_mkt is None:                       # learned blend: the weights are whatever the results have supported
-        w_mkt = 1.0 - stack.model_weight(conn)[0]
+        w_mkt = 1.0 if not switches.on(conn, "appweight") else 1.0 - stack.model_weight(conn)[0]
     for f in fixtures:
         row = {k: f[k] for k in ("date", "time", "league", "home", "away")}
         model = models[f["league"]]
@@ -77,7 +78,7 @@ def fixture_rows(conn, today: str) -> list:
             row["cards_mean"] = cards
         row["ai_scale"] = None
         kh0, ka0 = kh, ka      # the expected-goals scales before the AI news touched them
-        if ai_news:
+        if ai_news and sw_ai:
             fh, fa = ainews.goal_factors(ai_news["home_n"], ai_news["away_n"])
             kh, ka = kh * fh, ka * fa
             if fh != 1.0 or fa != 1.0:
@@ -116,13 +117,13 @@ def fixture_rows(conn, today: str) -> list:
         row["market_src"] = "Bookmaker"
         if row["odds"]:
             row["m_h"], row["m_d"], row["m_a"] = shin(f["odds_h"], f["odds_d"], f["odds_a"])   # Shin: fairer to long shots than even scaling
-            pin = extlines.latest(conn, "pinnacle", f["date"], f["home"], f["away"])         # Pinnacle is the sharpest price: it leads when we have it
+            pin = extlines.latest(conn, "pinnacle", f["date"], f["home"], f["away"]) if sw_out else None         # Pinnacle is the sharpest price: it leads when we have it
             if pin:
                 row["m_h"], row["m_d"], row["m_a"] = pin
                 row["market_src"] = "Pinnacle"
         else:
             row["m_h"] = row["m_d"] = row["m_a"] = None
-        fin = extlines.pooled(conn, f["date"], f["home"], f["away"], (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, ext_w)
+        fin = None if not sw_out else extlines.pooled(conn, f["date"], f["home"], f["away"], (row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None, ext_w)
         row["market_pooled"] = bool(fin) and fin != ((row["m_h"], row["m_d"], row["m_a"]) if row["odds"] else None)
         if fin:
             row["m_h"], row["m_d"], row["m_a"] = fin
@@ -145,7 +146,7 @@ def fixture_rows(conn, today: str) -> list:
         w_row = w_mkt if grid is not None else 1.0
         ou = conn.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
         row["over25_mkt"] = mymodel.over_chance(ou["over_odds"], ou["under_odds"]) if ou else None
-        ou_in = row["over25_mkt"] if w_row > 0 else None      # "own" mode: the app does not borrow the bookmaker's goals line either
+        ou_in = row["over25_mkt"] if (w_row > 0 and sw_anchor) else None      # "own" mode: the app does not borrow the bookmaker's goals line either
         row["mine"] = mymodel.options(grid, share, base_mkt if has_mkt else None, ou_in, w_row)   # his kinds of pick, with chances
         row["blend"], row["blend_w"] = mymodel.blend_hda(grid, base_mkt if has_mkt else None, w_row)   # the chances My model really uses
         row["breakdown"] = mymodel.breakdown(grid, share, base_mkt if has_mkt else None, ou_in, cards, w_row, cards_team, corners_team)   # the expanded My model view
@@ -256,8 +257,8 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
         notes.append("Nothing to go on: no past matches for the pair and no odds typed in.")
         return row
     mode = _my_mode(conn)
-    w = MODE_W[mode] if MODE_W[mode] is not None else 1.0 - stack.model_weight(conn)[0]
+    w = MODE_W[mode] if MODE_W[mode] is not None else (1.0 if not switches.on(conn, "appweight") else 1.0 - stack.model_weight(conn)[0])
     w = w if grid is not None else 1.0
     row["mode"] = "mine" if (grid is not None and base_mkt is not None) else "market" if base_mkt is not None else "app"
-    row["breakdown"] = mymodel.breakdown(grid, half_share(conn), base_mkt, ou if w > 0 else None, cards, w, cards_team, corners_team)
+    row["breakdown"] = mymodel.breakdown(grid, half_share(conn), base_mkt, ou if (w > 0 and switches.on(conn, "goalanchor")) else None, cards, w, cards_team, corners_team)
     return row

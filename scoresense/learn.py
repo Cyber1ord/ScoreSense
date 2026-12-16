@@ -293,8 +293,9 @@ def ensure_retrained(conn):
 
 def adjuster(conn):
     """A function (chance, label) -> adjusted chance. The retrained calibration when it passed its test, otherwise the per-kind nudge."""
+    from scoresense import switches
     st = ensure_retrained(conn)
-    if st and st.get("enabled") and st.get("beta"):
+    if st and st.get("enabled") and st.get("beta") and switches.on(conn, "retrain"):
         beta, w = np.asarray(st["beta"]), min(1.0, st["n"] / FULL_WEIGHT_AT)
 
         def f(p, label):
@@ -304,5 +305,7 @@ def adjuster(conn):
             cal = float(_predict(beta, [_features(kind, p, _side_of(label), 0)])[0])
             return max(0.01, min(0.99, p + max(-MAX_MOVE, min(MAX_MOVE, w * (cal - p)))))
         return f
+    if not switches.on(conn, "nudge"):
+        return lambda p, label: p
     adj = adjustments(conn)
     return lambda p, label: apply(p, kind_of(label), adj)

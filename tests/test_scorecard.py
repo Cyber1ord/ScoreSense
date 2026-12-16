@@ -121,3 +121,19 @@ def test_ticket_basketball_legs_get_a_model_chance():
     assert learn.model_chance([], "Valencia Basket", "Dubai Basketball", "Basketball over 185.5", "Over 185.5", bb) < .1
     assert learn.model_chance([], "Nobody", "Else", "Basketball winner", "Home", bb) is None
     assert learn.kind_of("Basketball winner") is None
+
+
+def test_switches_default_on_and_turn_steps_off():
+    import sqlite3
+    from scoresense import switches, learn
+    from scoresense.db import init_schema
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    init_schema(c)
+    assert all(switches.on(c, k) for k in switches.KEYS) and switches.banner(c) == ""
+    switches.set_(c, "nudge", False)
+    switches.set_(c, "retrain", False)
+    assert not switches.on(c, "nudge") and "Per-kind nudge" in switches.banner(c)
+    assert learn.adjuster(c)(0.7, "Home win") == 0.7          # both calibration steps off: the chance is untouched
+    switches.set_(c, "nope", False)
+    assert switches.off_list(c) == ["Retrain calibration", "Per-kind nudge"]

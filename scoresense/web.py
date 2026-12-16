@@ -13,7 +13,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
+from scoresense import switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
@@ -690,6 +690,29 @@ class App:
             self._busy = True
         threading.Thread(target=self._compute, daemon=True).start()
 
+    def recompute_now(self):
+        """Rebuilds every forecast with the current switches. The pages show "Getting ready" until it is done."""
+        with self._lock:
+            if self._busy:
+                return False
+            self._busy = True
+            self._rows = None
+        self._bb_mine, self._bb_key = {}, None
+
+        def job():
+            try:
+                c = self.conn()
+                try:
+                    snapshot.drop(c, "basketball")
+                finally:
+                    c.close()
+            except Exception:
+                pass
+            self._page_cache.clear()
+            self._compute(force=True)
+        threading.Thread(target=job, daemon=True).start()
+        return True
+
     def _compute(self, force=False):
         day = self.today_fn()
         try:
@@ -878,7 +901,7 @@ class App:
                 hit = self._page_cache.get(key)
                 if hit and time.time() - hit[0] < 15:
                     return hit[1]
-            msgs = self._take_messages()
+            msgs = self._take_messages() + (switches.banner(c) if path in ("/", "/fixtures", "/mymodel", "/basketball", "/slip", "/modelreport", "/scorecard") else "")
             theme = get_setting(c, "theme", "yellow")
             body = getattr(self, "_p" + (path.strip("/") or "home"))(c, rows or [], day or self.today_fn(), query)
         finally:
@@ -1489,6 +1512,7 @@ class App:
         return ("<h1><i>Settings</i></h1><p class='sub'>Tap a group to open it. Nothing is downloaded until you press Refresh data.</p>"
                 f"<p class='mut' id='ver'>{escape(version.label())}</p>"
                 + group("Menu and refresh", "other pages, refresh buttons", f"{every}", True)
+                + group("Calculation switches", "turn each correction step on or off", switches.card(c))
                 + group("My model prediction mode", "own, balanced or market-led", modecard)
                 + group("Slip readers and AI news keys", "phone, Gemini, Tavily, Groq, Claude", f"{readercard}{geminicard}{newscard}{claudecard}")
                 + group("Data sources", "odds key, sources, add a source", f"{keycard}{plcard}{cards}{add}")
@@ -1538,6 +1562,12 @@ class App:
                 if "claude_key" in form:
                     set_setting(c, "claude_key", one("claude_key").strip())
                     self._set_message("Claude key saved. You can now read slip screenshots in My picks.")
+                if one("sw_key") in switches.KEYS:
+                    switches.set_(c, one("sw_key"), one("sw_val") == "1")
+                    c.commit()
+                    self._page_cache.clear()
+                    if not self.recompute_now():
+                        self._set_message("Switch saved. A calculation is running; press Refresh data to apply it everywhere.")
                 if one("my_mode") in ("learned", "own", "balanced", "market"):
                     set_setting(c, "my_mode", one("my_mode"))
                     self._page_cache.clear() if hasattr(self, "_page_cache") else None

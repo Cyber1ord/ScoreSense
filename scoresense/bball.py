@@ -186,8 +186,8 @@ def predict_upcoming(conn, today):
                 conn.execute("INSERT INTO bb_pred VALUES (?,?,?,?,?,?,?,?,?,?)",     # the pure model line is what is kept for grading
                              (d, h, a, fam, ch, ca, p["p_home"], p["pts_h"], p["pts_a"], str(today)))
             try:
-                from scoresense import ainews
-                news = ainews.for_game(conn, d, h, a)
+                from scoresense import ainews, switches
+                news = ainews.for_game(conn, d, h, a) if switches.on(conn, "ainews") else None
             except Exception:
                 news = None
             if news and (news["home_n"] or news["away_n"]):         # AI injury news moves the points a little (prior, tested forward in the ledger)

@@ -1485,3 +1485,12 @@ def test_slip_builder_page_builds_by_number_of_games_and_fills_my_slip(served):
     assert "Built from My model" in body or "No game has a pick" in body
     assert get(port, "/slip?run=1&n=abc&sport=nope&floor=x&target=zz")[0] == 200
     assert post_form(port, "/slip/fill", {"when": "all", "sport": "football", "source": "mine", "n": "3", "floor": "50"})[0] in (200, 303)
+
+
+def test_calculation_switch_page_toggle_and_banner(served):
+    _, port, _ = served
+    assert "Calculation switches" in get(port, "/settings")[1]
+    assert post_form(port, "/setting", {"sw_key": "ainews", "sw_val": "0"})[0] in (200, 303)
+    assert "Calibration OFF" in get(port, "/scorecard")[1] and "AI news" in get(port, "/scorecard")[1]
+    assert post_form(port, "/setting", {"sw_key": "ainews", "sw_val": "1"})[0] in (200, 303)
+    assert "Calibration OFF" not in get(port, "/scorecard")[1]
