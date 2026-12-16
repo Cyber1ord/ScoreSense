@@ -9,6 +9,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
+from scoresense import logo
 from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
@@ -578,7 +579,7 @@ def shell(title, active, body, show_quit=True, today="", theme="yellow", here="/
     return (f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>ProofPick</title><style>{CSS}</style></head><body class='{'green' if theme == 'green' else 'yellow'}'><div class='app'>"
             f"<div class='scrim' onclick=\"document.body.classList.remove('nav-open')\"></div>"
-            f"<nav class='side'><button class='navtog' aria-label='Menu' onclick=\"document.body.classList.toggle('nav-open')\">☰</button><div class='logo'>Proof<b>Pick</b></div>{items}"
+            f"<nav class='side'><button class='navtog' aria-label='Menu' onclick=\"document.body.classList.toggle('nav-open')\">☰</button><div class='logo'><img src='{logo.SMALL}' width='26' height='26' alt='' style='vertical-align:-6px;margin-right:6px'>Proof<b>Pick</b></div>{items}"
             f"<div class='note'>18+ Play responsibly. Estimates, never guarantees. ProofPick never places bets or holds money.</div></nav>"
             f"<div class='main'>{strip}<div class='sbar'>{SEARCH_BOX}</div><header class='topbar'><div><h2 style='display:inline'>{escape(title)}</h2><span class='dt'>{escape(d)}</span></div>"
             f"<div>{theme_btn}{refresh_btn} {quit_btn}</div></header>"
