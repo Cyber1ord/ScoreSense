@@ -14,7 +14,7 @@ import datetime as dt
 import json
 from urllib.parse import urlencode
 
-from scoresense import names, residual
+from scoresense import kickoff, names, residual
 
 BASE = "https://v3.football.api-sports.io"
 BUDGET = 90                  # the free plan allows 100 a day: keep a few for the Test button
@@ -131,9 +131,17 @@ def save_fixtures(conn, items, today):
     return saved, miss
 
 
-def save_injuries(conn, items, today):
-    """One snapshot per day: who was listed as out or doubtful as of `today`. Returns rows saved (games we do not track are skipped)."""
+def save_injuries(conn, items, today, now=None):
+    """One snapshot per day: who was listed as out or doubtful as of `today`. Returns rows saved (games we do not track are skipped).
+    With `now`, a game that has already kicked off is skipped, so every saved list was a pre-match list."""
     known = {r[0] for r in conn.execute("SELECT fid FROM af_fixtures")}
+    if now is not None:
+        late = set()
+        for r in conn.execute("SELECT fid, kickoff FROM af_fixtures"):
+            k = _kick(r["kickoff"])
+            if k and (k if k.tzinfo else k.replace(tzinfo=dt.timezone.utc)) <= now:
+                late.add(r["fid"])
+        known -= late
     n = 0
     for it in items:
         p, t, fx = it.get("player") or {}, it.get("team") or {}, it.get("fixture") or {}
@@ -300,7 +308,7 @@ def run(conn, fetch, today, key, now=None):
                 notes.append(f"the free plan does not reach {d}: {str(e)[:110]}")
         for d in days[1:]:
             try:
-                inj += save_injuries(conn, call("injuries", date=d.isoformat()), today)
+                inj += save_injuries(conn, call("injuries", date=d.isoformat()), today, kickoff.aware(now))
                 conn.execute("INSERT OR IGNORE INTO af_snaps VALUES (?,?)", (today, d.isoformat()))
             except NoAccess as e:
                 notes.append(f"injuries for {d}: {str(e)[:110]}")

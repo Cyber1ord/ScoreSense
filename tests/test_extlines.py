@@ -196,3 +196,17 @@ def test_clv_counts_market_moving_toward_the_model(tmp_path):
     r = extlines.clv(c)
     assert r["n"] == 6 and r["mean"] > 0.05 and r["hit"] == 1.0
     assert extlines.clv(db(tmp_path.parent / "empty")) is None if (tmp_path.parent / "empty").exists() else True
+
+
+def test_vitibet_and_the_football_data_copy_never_pull_the_market_line():
+    import sqlite3
+    from scoresense import extlines
+    c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row
+    extlines.ensure(c)
+    for src, p in (("vitibet", (.1, .1, .8)), ("football-data", (.2, .2, .6)), ("pinnacle", (.5, .3, .2))):
+        c.execute("INSERT INTO ext_lines VALUES (?,?,?,?,?,?,?,?)", (src, "2026-01-01", "A", "B", *p, "2026-01-01"))
+    main = (.4, .3, .3)
+    w = {s: {"weight": 1.0} for s in ("vitibet", "football-data", "pinnacle")}
+    mixed = extlines.pooled(c, "2026-01-01", "A", "B", main, w)
+    alone = extlines.pooled(c, "2026-01-01", "A", "B", main, {"pinnacle": {"weight": 1.0}})
+    assert mixed == alone and mixed != main

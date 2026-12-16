@@ -4,7 +4,7 @@ the same game, market, selection and source, so the ledger shows how a forecast 
 import json
 from datetime import datetime
 
-from scoresense import version
+from scoresense import kickoff, version
 
 CHANGE = 0.005          # half a percentage point
 CALIB_VERSION = "sidecal-1"      # bump when sidecal.py or the learned adjustments change how chances are made
@@ -39,12 +39,15 @@ def record_football(conn, rows, now=None):
     conn.executescript(SCHEMA)
     now = now or datetime.now().isoformat(timespec="seconds")
     n = 0
+    clock = kickoff.clock(datetime.now().date().isoformat())      # the real time (the `now` argument is only a label for the saved rows)
     for r in rows:
+        if kickoff.started(conn, r["date"], r["home"], r["away"], clock):
+            continue                      # a forecast made after kick-off is not a forecast
         ai = r.get("ai") or {}
         feats = json.dumps({"market_source": r.get("market_src"), "blend_market_weight": r.get("blend_w"), "rest_h": r.get("rest_h"), "rest_a": r.get("rest_a"),
                             "ai_home_out": ai.get("home_n"), "ai_away_out": ai.get("away_n"), "unseen_teams": r.get("unseen") or [],
                             "odds": r.get("odds")}, sort_keys=True, default=str)
-        for src, vals in (("market", (r.get("m_h"), r.get("m_d"), r.get("m_a"))), ("app", (r.get("p_h"), r.get("p_d"), r.get("p_a"))),
+        for src, vals in (("market", ((r["m_pure"] or (None, None, None)) if "m_pure" in r else (r.get("m_h"), r.get("m_d"), r.get("m_a")))), ("app", (r.get("p_h"), r.get("p_d"), r.get("p_a"))),
                           ("my_model", r.get("blend") or (None, None, None)),
                           ("elo", tuple((r.get("elo") or {}).get(k) for k in "hda"))):
             for sel, p in zip(("home", "draw", "away"), vals):

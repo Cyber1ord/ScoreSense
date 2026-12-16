@@ -130,26 +130,27 @@ def model_chance(rows, home, away, market, pick, bb=None):
     return None
 
 
-def report(conn):
-    """Per kind of pick: graded legs that have a model chance, the model's average chance, how often they really won, the shift in use."""
+def report(conn, odds_fallback=False):
+    """Per kind of pick: graded legs that have a model chance, the model's average chance, how often they really won, the shift in use.
+    odds_fallback=True (the Model report's slips page only, which just shows how the picks did) lets a leg with no saved chance stand in with its own odds
+    less about 5% margin; learning never does."""
     acc = {k: [0, 0, 0.0, 0] for k in KINDS}
     for r in conn.execute("SELECT home, away, market, pick, result, model_p, odds FROM my_picks WHERE result IN ('Won','Lost')"):
         k = kind_of(leg_label(r["market"], r["pick"], r["home"], r["away"]))
-        ref, from_odds = r["model_p"], 0
-        if ref is None and r["odds"] and r["odds"] > 1:        # every slip trains it: with no saved chance, the leg is compared with what its own odds said (less ~5% margin)
-            ref, from_odds = min(0.99, 1 / r["odds"] / 1.05), 1
+        ref = r["model_p"]          # learning uses only legs with the chance My model really gave: a pick's own odds are the bookmaker's view, not My model's
+        if ref is None and odds_fallback and r["odds"] and r["odds"] > 1:
+            ref = min(0.99, 1 / r["odds"] / 1.05)
         if k and ref is not None:
             a = acc[k]
             a[0] += 1
             a[1] += r["result"] == "Won"
             a[2] += ref
-            a[3] += from_odds
     out = []
     for k in KINDS:
         n, wins, s, fo = acc[k]
         rate, mean = (wins / n, s / n) if n else (None, None)
         shift = max(-MAX_SHIFT, min(MAX_SHIFT, rate - mean)) if n >= MIN_PICKS else 0
-        out.append({"kind": k, "n": n, "rate": rate, "model": mean, "shift": shift, "from_odds": fo})
+        out.append({"kind": k, "n": n, "rate": rate, "model": mean, "shift": shift, "from_odds": 0})
     return out
 
 
@@ -206,11 +207,9 @@ def _dataset(conn):
     for r in conn.execute("SELECT home, away, market, pick, result, model_p, odds FROM my_picks WHERE result IN ('Won','Lost') ORDER BY rowid"):
         label = leg_label(r["market"], r["pick"], r["home"], r["away"])
         kind = kind_of(label)
-        ref, from_odds = r["model_p"], 0
-        if ref is None and r["odds"] and r["odds"] > 1:
-            ref, from_odds = min(0.99, 1 / r["odds"] / 1.05), 1
+        ref = r["model_p"]
         if kind and ref is not None:
-            out.append((_features(kind, ref, _side_of(label), from_odds), 1.0 if r["result"] == "Won" else 0.0, ref))
+            out.append((_features(kind, ref, _side_of(label), 0), 1.0 if r["result"] == "Won" else 0.0, ref))
     return out
 
 

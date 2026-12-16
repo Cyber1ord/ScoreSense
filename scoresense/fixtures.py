@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import switches, ainews, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
+from scoresense import kickoff, switches, ainews, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share
 
@@ -54,6 +54,7 @@ def fixture_rows(conn, today: str) -> list:
     elo_state = None   # club Elo ratings, built only if a game has no model (European cup nights)
     mode = _my_mode(conn)
     w_mkt = MODE_W[mode]
+    clock = kickoff.clock(today)
     sw_ai, sw_anchor, sw_out = (switches.on(conn, k) for k in ("ainews", "goalanchor", "outside"))
     res_state = residual.state(conn)        # once for all games (each call counts the whole results table)
     learned = w_mkt is None                 # learned blend: the weights are whatever the results have supported
@@ -82,7 +83,7 @@ def fixture_rows(conn, today: str) -> list:
             row["cards_mean"] = cards
         row["ai_scale"] = None
         kh0, ka0 = kh, ka      # the expected-goals scales before the AI news touched them
-        if ai_news and sw_ai:
+        if ai_news and sw_ai and mode != "learned":     # plain Learned blend stays news-free: the news belongs to Learned blend + AI news and My own model
             fh, fa = ainews.goal_factors(ai_news["home_n"], ai_news["away_n"])
             kh, ka = kh * fh, ka * fa
             if fh != 1.0 or fa != 1.0:
@@ -119,8 +120,10 @@ def fixture_rows(conn, today: str) -> list:
         bk = (fb["best_bk"] or "").split("|") if fb else []
         row["best"] = {k: (fb[f"best_{k}"], bk[i] if i < len(bk) else "") for i, k in enumerate("hda") if fb[f"best_{k}"]} if fb else {}
         row["market_src"] = "Bookmaker"
+        row["m_pure"] = None
         if row["odds"]:
             row["m_h"], row["m_d"], row["m_a"] = shin(f["odds_h"], f["odds_d"], f["odds_a"])   # Shin: fairer to long shots than even scaling
+            row["m_pure"] = (row["m_h"], row["m_d"], row["m_a"])        # the plain bookmaker line: this is what the saved Market benchmark records
             pin = extlines.latest(conn, "pinnacle", f["date"], f["home"], f["away"]) if sw_out else None         # Pinnacle is the sharpest price: it leads when we have it
             if pin:
                 row["m_h"], row["m_d"], row["m_a"] = pin
@@ -140,7 +143,7 @@ def fixture_rows(conn, today: str) -> list:
         extra = {}
         if f["league"] == "E0":
             extra["fpl_diff"] = fplmod.missing_points(conn, f["away"]) - fplmod.missing_points(conn, f["home"])
-            if extra["fpl_diff"]:
+            if extra["fpl_diff"] and not kickoff.started(conn, f["date"], f["home"], f["away"], clock):     # a value seen after kick-off is not a pre-match fact
                 residual.log_signal(conn, f["date"], f["home"], f["away"], "fpl_diff", extra["fpl_diff"])
         if row["ai"]:
             extra["ai_diff"] = row["ai"]["away_n"] - row["ai"]["home_n"]
@@ -150,10 +153,10 @@ def fixture_rows(conn, today: str) -> list:
         w_row = w_mkt if grid is not None else 1.0
         row["news_shift"] = None
         if mode == "learned_ai" and base_mkt is not None and row.get("noai") and mk:
-            # Learned blend + AI news (its own mode; plain Learned blend is unchanged): the AI news moves the market-weighted part too. The app's own part already carries the news with weight (1 - w);
-            # the market part gets the rest, so the full news effect (app with news minus app without) lands on the final chances.
+            # Learned blend + AI news (its own mode): the app part carries the news with weight (1 - w), the market part gets the same full shift with weight w,
+            # so the full news effect (app with news minus app without) lands on the final chances once, and the Model test replays it the same way.
             dlt = [mk[k] - row["noai"][i] for i, k in enumerate("hda")]
-            shifted = [max(0.001, b + w_row * d_) for b, d_ in zip(base_mkt, dlt)]
+            shifted = [max(0.001, b + d_) for b, d_ in zip(base_mkt, dlt)]
             tot = sum(shifted)
             base_mkt = tuple(x / tot for x in shifted)
             row["news_shift"] = tuple(d_ * 100 for d_ in dlt)
@@ -178,7 +181,10 @@ def fixture_rows(conn, today: str) -> list:
         row["risk"] = risk.assess(row, row["news_n"])
         row["dq"] = dataquality.check_row(row, today, dq_ctx)                  # free rule-based data check
         row["mi"] = matchintel.score(row, league_n, dq_ctx)                    # 0 to 100 review score, not a probability
-        if mk and not row["unseen"]:  # never record a guess about an unknown team as a real prediction
+        began = kickoff.started(conn, f["date"], f["home"], f["away"], clock)
+        if mk and not row["unseen"] and began:     # kicked off: show what was kept before, save nothing new
+            lock.apply(conn, row, frozen=True)
+        elif mk and not row["unseen"]:             # no unknown teams, and nothing is saved after kick-off
             _save_prediction_once(conn, row)
             feedback.save_market(conn, row)
             feedback.save_goals(conn, row, grid)

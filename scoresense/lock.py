@@ -59,8 +59,9 @@ def reason(old_ctx, row, old_res, new_res):
     return "; ".join(why[:2])
 
 
-def apply(conn, row, now=None):
-    """Keep or extend this game's prediction history and make the row show the LATEST KEPT prediction. Sets row['rev']."""
+def apply(conn, row, now=None, frozen=False):
+    """Keep or extend this game's prediction history and make the row show the LATEST KEPT prediction. Sets row['rev'].
+    frozen=True (the game has kicked off): nothing new is saved, the kept history is only shown."""
     row["rev"] = None
     res = result_of(row.get("breakdown"))
     if res is None:
@@ -73,7 +74,12 @@ def apply(conn, row, now=None):
         conn.execute("INSERT OR IGNORE INTO pred_rev VALUES (?,?,?,?,?,?,?,?,?)",
                      (*k, n, now, json.dumps(res), json.dumps(row["breakdown"], default=float), json.dumps(_ctx(row)), why))
 
-    if not revs:
+    if frozen:
+        if not revs:
+            return
+        if revs[-1]["snap"]:
+            row["breakdown"] = json.loads(revs[-1]["snap"])
+    elif not revs:
         save(1, "First prediction")
         revs = [{"rev": 1, "made_at": now, "res": json.dumps(res), "snap": None, "ctx": json.dumps(_ctx(row)), "reason": "First prediction"}]
     else:

@@ -78,7 +78,7 @@ def _legs_by_day(legs, pc):
 
 def slips(conn):
     """Settled legs against what the app expected (its saved chance, else the leg's own odds less margin), per kind, plus the newest slip."""
-    kinds = [r for r in learn.report(conn) if r["n"]]
+    kinds = [r for r in learn.report(conn, odds_fallback=True) if r["n"]]      # display only: how the picks did against the app's saved chance or the odds
     tot_n = sum(r["n"] for r in kinds)
     won = sum(r["rate"] * r["n"] for r in kinds)
     exp = sum(r["model"] * r["n"] for r in kinds)

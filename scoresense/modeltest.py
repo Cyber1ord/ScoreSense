@@ -119,7 +119,7 @@ def football(conn, n, keys, progress=None):
     if test.empty:
         return {"error": "No finished games with bookmaker prices are stored yet."}
     gw = stack.model_weight(conn)[0]
-    lw_prev = stack.league_weights(conn)             # the per-league shares the live Learned blend uses right now (from the previous test)
+    proven = {}                                      # per-league own-model shares proven on EARLIER games of this test only (walk-forward, no peeking)
     wm = 1.0 - gw
     news = _news_lookup(conn) if ("learned_ai" in keys or "own" in keys) else {}
     elo_probs = {}
@@ -153,6 +153,8 @@ def football(conn, n, keys, progress=None):
             progress(wi, len(windows))
         part = test[(test["date"] >= t0) & (test["date"] < t1)]
         for lg, g in part.groupby("league"):
+            w_lg = stack.prove_league(lg_rows[lg])[0] if lg in lg_rows else 0.0
+            proven[lg] = {"w": w_lg} if w_lg > 0 else None       # shares come only from games before this window
             hist = df[(df["league"] == lg) & (df["date"] < t0)]
             model = None
             if len(hist) >= 30:
@@ -187,12 +189,12 @@ def football(conn, n, keys, progress=None):
                     if "own" in rows:
                         rows["own"].append((app_news, y, m))
                     lg_rows.setdefault(lg, []).append((app, m, y))
-                    wm_g = 1.0 - stack.app_weight_for(lg, lw_prev, gw)
+                    wm_g = 1.0 - stack.app_weight_for(lg, {k: v for k, v in proven.items() if v}, gw)
                     mixed = [(1 - wm_g) * a + wm_g * b for a, b in zip(app, m)]
                     if "learned" in rows:
                         rows["learned"].append((mixed, y, m))
                     if "learned_ai" in rows:
-                        shifted = [max(0.001, x + wm_g * (an - a)) for x, a, an in zip(mixed, app, app_news)]
+                        shifted = [max(0.001, x + (an - a)) for x, a, an in zip(mixed, app, app_news)]     # the full news effect, as the live mode applies it
                         rows["learned_ai"].append((shifted, y, m))
                     if "balanced" in rows:
                         rows["balanced"].append(([0.5 * a + 0.5 * b for a, b in zip(app, m)], y, m))
@@ -223,7 +225,10 @@ def football(conn, n, keys, progress=None):
     league_table.sort(key=lambda r: -r["n"])
     if "app" in keys:
         stack.save_league_weights(conn, adopted)       # Learned blend gives the app model a share only in these leagues
-    notes = [f"Learned blend used the weights your app used before this test: {wm * 100:.0f}% market overall" + (f", and a larger app share in {len(lw_prev)} proven league(s)." if lw_prev else "."),
+    n_proven = sum(1 for v in proven.values() if v)
+    notes = [f"Learned blend gives the app model a share only in leagues where it had already beaten the market on EARLIER games of this test ({n_proven} league(s) by the end); everywhere else it uses {wm * 100:.0f}% market. "
+             "At 0% own share it is the market row by construction, so a tie with the market is expected, not a finding. Live, it uses prices from before the close, which score about 0.0025 worse than closing prices.",
+             "The App model row here is the plain fitted model. The live App model also uses the small form signals (thin leagues) and, when the AI news switch is on, saved team news.",
              "Models are refitted every 14 days while replaying, per league."]
     if skipped:
         notes.append(f"{skipped} games could not be scored by the app model (the fit failed): they are left out of the app-model rows. Games with a team the model had not seen yet are scored with a rough starting estimate for that team.")

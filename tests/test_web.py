@@ -1684,3 +1684,15 @@ def test_new_news_and_injury_keys_show_on_settings_save_and_light_the_status_pil
     for q, title in (("serper", "Serper key"), ("openrouter", "OpenRouter key"), ("injuries", "API-Football key")):
         groups = {g["g"]: [i["t"] for i in g["items"]] for g in _json.loads(get(port, "/search?q=" + q)[1])["groups"]}
         assert title in groups.get("Pages and settings", []), q
+
+
+def test_model_test_learned_blend_never_uses_shares_saved_by_an_earlier_run(tmp_path):
+    """The test replays Learned blend with shares proven only on EARLIER games of the same test, so a share saved by a previous run (tuned on these same games) must change nothing."""
+    from scoresense import modeltest, stack
+    c = connect(str(tmp_path / "mt.db")); init_schema(c)
+    seed(str(tmp_path / "mt.db")); c.close()
+    c = connect(str(tmp_path / "mt.db"))
+    a = {r["key"]: r for r in modeltest.football(c, 400, ["market", "learned", "app"])["rows"]}
+    stack.save_league_weights(c, {"E0": {"w": 0.9, "n": 999, "gain": -0.1, "ci": 0.01}})
+    b = {r["key"]: r for r in modeltest.football(c, 400, ["market", "learned", "app"])["rows"]}
+    assert a["learned"]["ll"] == b["learned"]["ll"] and a["learned"]["n"] > 0

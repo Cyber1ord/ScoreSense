@@ -295,3 +295,12 @@ def test_a_free_model_that_is_retired_falls_through_to_the_next_one():
         return json.dumps({"choices": [{"message": {"content": '{"home_out": [], "away_out": [], "home_key": 2, "away_key": 0, "note": "n", "found": true}'}}]}).encode()
     r = ainews.ask(FX, {"serper": "s", "openrouter": "o"}, post)
     assert r["home_key"] == 2 and calls[:2] == ["openrouter/free", "openai/gpt-oss-120b:free"]
+
+
+def test_injury_lists_are_not_saved_for_games_that_have_kicked_off(conn):
+    _game(conn, TODAY, "Man United", "Arsenal")
+    af.ensure(conn)
+    af.save_fixtures(conn, [_fx(1, TODAY, "Manchester United", "Arsenal", 33, 42, hour=20)], TODAY)
+    items = [_inj(1, 33, "Manchester United", 7, "Star One")]
+    assert af.save_injuries(conn, items, TODAY, dt.datetime(2026, 12, 16, 20, 30, tzinfo=dt.timezone.utc)) == 0      # 20:30: the 20:00 game is under way
+    assert af.save_injuries(conn, items, TODAY, dt.datetime(2026, 12, 16, 12, 0, tzinfo=dt.timezone.utc)) == 1

@@ -4,6 +4,8 @@ import math
 from datetime import date as _date, timedelta
 from html import escape
 
+from scoresense import kickoff
+
 NEEDED = 150            # finished games before a winner is named
 CLEAR = 0.003           # log-loss gap that counts as a real difference
 TEAM_MIN = 8            # games before a team is listed as a pattern
@@ -32,12 +34,26 @@ def _result_basket(conn, day, home, away):
 def _latest(conn, sport, since):
     """{(date, home, away): {source: {selection: probability}}} using the last forecast stored for each."""
     out = {}
-    q = ("SELECT date, home, away, source, selection, probability FROM prediction_ledger WHERE sport=? AND date>=? ORDER BY rowid")
+    q = ("SELECT date, home, away, source, selection, probability, created_at FROM prediction_ledger WHERE sport=? AND date>=? ORDER BY rowid")
     try:
         rows = conn.execute(q, (sport, since)).fetchall()
     except Exception:
         return out
-    for d, h, a, src, sel, p in rows:
+    cut = {}
+    for d, h, a, src, sel, p, made in rows:
+        # only forecasts made BEFORE kick-off count (football: the fixture time; basketball has no time, so the game's own date)
+        k = cut.get((d, h, a), 0)
+        if k == 0:
+            k = cut[(d, h, a)] = (kickoff.kickoff_utc(conn, d, h, a) if sport == "football" else None) or False
+        try:
+            if k:
+                late = kickoff.aware(made) >= k
+            else:
+                late = len(str(made)) >= 10 and str(made)[4] == "-" and str(made)[:10] > d
+        except Exception:
+            late = False
+        if late:
+            continue
         out.setdefault((d, h, a), {}).setdefault(src, {})[sel] = p
     return out
 

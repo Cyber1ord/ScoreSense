@@ -214,12 +214,15 @@ def scoreboard(conn):
     return out
 
 
+NOT_POOLED = ("vitibet", "football-data")      # Vitibet's tips are not prices, and football-data is the main line again: neither may pull the market line
+
+
 def pooled(conn, day, home, away, main, weights):
     """The final market line: the main bookmaker line (weight 1) pooled with every proven outside line. main is (h, d, a) or None.
     Returns (h, d, a) or None when there is nothing to base a market line on."""
     parts = [(1.0, main)] if main and main[0] is not None else []
     for src, sc in weights.items():
-        if sc["weight"] <= 0:
+        if sc["weight"] <= 0 or src in NOT_POOLED:
             continue
         r = conn.execute("SELECT p_h, p_d, p_a FROM ext_lines WHERE source=? AND date=? AND home=? AND away=?", (src, day, home, away)).fetchone()
         if r:

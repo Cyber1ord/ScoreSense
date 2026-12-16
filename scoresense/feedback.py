@@ -39,10 +39,11 @@ def half_life(conn):
 
 def save_market(conn, row):
     """Keep what the bookmakers said and how risky the game looked, next to the saved prediction."""
-    if row.get("m_h") is None and row.get("risk") is None:
+    pure = (row["m_pure"] or (None, None, None)) if "m_pure" in row else (row.get("m_h"), row.get("m_d"), row.get("m_a"))     # the plain bookmaker line, never the pooled or swapped one
+    if pure[0] is None and row.get("risk") is None:
         return
     conn.execute("INSERT OR IGNORE INTO pred_market VALUES (?,?,?,?,?,?,?,?)",
-                 (row["date"], row["home"], row["away"], row.get("m_h"), row.get("m_d"), row.get("m_a"),
+                 (row["date"], row["home"], row["away"], pure[0], pure[1], pure[2],
                   (row.get("risk") or {}).get("level"), (row.get("risk") or {}).get("score")))
 
 

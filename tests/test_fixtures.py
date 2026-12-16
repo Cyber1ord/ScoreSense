@@ -150,6 +150,7 @@ def test_my_model_own_mode_is_its_own_prediction_and_the_market_stays_beside_it(
 
 def test_ai_news_scales_expected_goals_and_shows_on_the_row(conn):
     from scoresense import ainews
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('my_mode', 'learned_ai')"); conn.commit()      # the news only moves the chances in the news modes
     base = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
     ainews.ensure(conn)
     conn.execute("INSERT INTO ai_news VALUES (?,?,?,?,?,?,?,?,?)", (base["date"], "Strong", "Weak", '["A","B","C"]', "[]", 3, 0, "three out", TODAY))
@@ -176,6 +177,7 @@ def test_thin_leagues_get_a_stronger_pull_towards_average_than_deep_ones():
 
 def test_ai_news_keeps_a_no_ai_line_beside_the_ai_line_only_for_games_it_changed(conn):
     from scoresense import ainews
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('my_mode', 'learned_ai')"); conn.commit()
     ainews.ensure(conn)
     conn.execute("INSERT INTO ai_news VALUES (?,?,?,?,?,?,?,?,?)", ("2025-06-01", "Strong", "Weak", '["A","B"]', "[]", 2, 0, "two out", TODAY))
     conn.commit()
@@ -488,3 +490,42 @@ def test_ai_news_moves_only_the_learned_blend_plus_ai_mode_and_not_when_switched
     set_setting(conn, "my_mode", "learned_ai"); switches.set_(conn, "ainews", False); conn.commit()
     off = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
     assert off["news_shift"] is None and abs(off["blend"][0] - base["blend"][0]) < 1e-9
+
+
+def test_plain_learned_blend_ignores_the_news_but_the_news_modes_use_it(conn):
+    from scoresense import ainews
+    ainews.ensure(conn)
+    conn.execute("INSERT INTO ai_news VALUES (?,?,?,?,?,?,?,?,?)", ("2025-06-01", "Strong", "Weak", '["A","B","C"]', "[]", 3, 0, "three out", TODAY)); conn.commit()
+    got = {}
+    for mode in ("learned", "learned_ai", "own"):
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('my_mode', ?)", (mode,)); conn.commit()
+        got[mode] = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert got["learned"]["ai_scale"] is None and got["learned"]["ai"] is not None      # news still shown, never used in plain Learned blend
+    assert got["learned_ai"]["ai_scale"] is not None and got["own"]["ai_scale"] is not None
+
+
+def test_after_kickoff_nothing_new_is_saved_for_the_game(conn, monkeypatch):
+    from scoresense import kickoff
+    conn.execute("UPDATE fixtures SET time='15:00'"); conn.commit()
+    fixture_rows(conn, TODAY)                                         # before kick-off (the clock is the start of TODAY): forecasts are kept
+    kept = conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0]
+    revs = conn.execute("SELECT COUNT(*) FROM pred_rev").fetchone()[0]
+    assert kept > 0 and revs > 0
+    conn.execute("DELETE FROM predictions"); conn.execute("DELETE FROM pred_rev"); conn.commit()
+    monkeypatch.setattr(kickoff, "clock", lambda today, now=None: kickoff.aware("2099-01-01T00:00:00+00:00"))
+    rows = fixture_rows(conn, TODAY)                                  # every game has "kicked off": nothing new is saved
+    assert rows and conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM pred_rev").fetchone()[0] == 0
+
+
+def test_the_saved_market_benchmark_is_the_plain_bookmaker_line_even_when_pinnacle_leads_the_screen(conn):
+    from scoresense import extlines
+    base = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    assert base["m_pure"] is not None
+    extlines.ensure(conn)
+    conn.execute("INSERT OR REPLACE INTO ext_lines VALUES ('pinnacle',?,?,?,?,?,?,?)", (base["date"], "Strong", "Weak", .30, .30, .40, TODAY)); conn.commit()
+    row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
+    if row["market_src"] == "Pinnacle":
+        assert (row["m_h"], row["m_d"], row["m_a"]) != row["m_pure"]
+    saved = conn.execute("SELECT m_h, m_d, m_a FROM pred_market WHERE home='Strong'").fetchone()
+    assert tuple(saved) == pytest.approx(base["m_pure"])

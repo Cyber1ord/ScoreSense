@@ -6,7 +6,7 @@ chance until then."""
 import json
 import re
 
-from scoresense import residual
+from scoresense import kickoff, residual
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ai_news (
@@ -255,7 +255,7 @@ def ask(fx, key, post):
     raise ValueError("needs a free key: a search key (Tavily or Serper) with a reading key (Groq or OpenRouter), or Gemini (Settings)")
 
 
-def run(conn, post, today, key, days=2, limit=14):
+def run(conn, post, today, key, days=2, limit=14, now=None):
     """Read the news for the next few days' games that have not been read yet. Returns (games saved, status, errors)."""
     ensure(conn)
     if not norm(key):
@@ -265,6 +265,8 @@ def run(conn, post, today, key, days=2, limit=14):
                             "ORDER BY date, time" % (days, marks), (today, today, *PRIORITY)).fetchall()
     done, errs, saved = 0, [], 0
     for f in fixtures:
+        if kickoff.started(conn, f["date"], f["home"], f["away"], kickoff.clock(today, now)):
+            continue                      # news read after kick-off is not pre-match news: never ask, never save
         if conn.execute("SELECT 1 FROM ai_news WHERE day=? AND home=? AND away=? AND fetched=?", (f["date"], f["home"], f["away"], today)).fetchone():
             continue
         if done >= limit:
