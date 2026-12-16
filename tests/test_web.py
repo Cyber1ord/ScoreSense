@@ -1648,3 +1648,11 @@ def test_learned_blend_uses_the_proven_league_share_and_the_model_test_shows_the
         time.sleep(0.2)
     body = get(port, "/modeltest")[1]
     assert "Where the App model can beat the market" in body and "E0" in body
+
+
+def test_model_test_verdict_ignores_rows_scored_on_far_fewer_games():
+    from scoresense import modeltest
+    res = [{"key": "market", "label": "Market price", "n": 54, "ll": 0.5475, "gap": None},
+           {"key": "bball", "label": "Basketball model", "n": 12585, "ll": 0.6439, "gap": 0.036, "ci": 0.07}]
+    text = " ".join(modeltest.verdict(res))
+    assert "Lowest log-loss: Basketball model" in text and "only 54 games" in text

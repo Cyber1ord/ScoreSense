@@ -65,9 +65,14 @@ def verdict(res):
     by = {r["key"]: r for r in res if r.get("n")}
     mk = by.get("market")
     notes = []
-    best = min(by.values(), key=lambda r: r["ll"]) if by else None
+    top_n = max((r["n"] for r in by.values()), default=0)
+    comparable = [r for r in by.values() if r["n"] >= 0.8 * top_n]       # a row scored on far fewer games is not comparable with the rest
+    best = min(comparable, key=lambda r: r["ll"]) if comparable else None
     if best:
         notes.append(f"Lowest log-loss: {best['label']} ({best['ll']:.4f}).")
+    for r in by.values():
+        if r["n"] < 0.8 * top_n:
+            notes.append(f"{r['label']} was scored on only {r['n']:,} games against {top_n:,}, so its log-loss ({r['ll']:.4f}) cannot be compared with the others.")
     for r in res:
         if r["key"] == "market" or not r.get("n") or r.get("gap") is None:
             continue
