@@ -1,14 +1,15 @@
 """Learned blend: how much My model should trust the market's price and how much its own model (which already includes the AI news check and
 what it learned from your slips). Nobody sets this by hand and it does not follow who disagrees with whom: it is whatever weight gave the smallest
 error on finished games, starting from the weight the earlier offline test found best and moving toward the app's own saved record as that record grows.
-In the 2,858-game offline test the best mix was about 15% own model, 85% market (a 10% mix scored 1.0231 against 1.0234 for the market alone)."""
+The first offline test (2,858 games) favoured about 15% own model; the larger one (10,822 games, 2022-26, walk-forward) put the best own-model weight at 0%: a 15% mix scored
+0.9894 against 0.9887 for the market alone (gap +0.0007, error bar 0.0002). So the starting weight is 0 and the app's own record has to earn any share."""
 import math
 from scoresense.feedback import _ll
 
 from scoresense import feedback
 
-PRIOR_MODEL_WEIGHT = 0.15      # share given to the app's own model before it has a record of its own
-PRIOR_GAMES = 300              # the offline test counts as this many games when mixing it with the live record
+PRIOR_MODEL_WEIGHT = 0.0       # share given to the app's own model before it has a record of its own
+PRIOR_GAMES = 2000             # the offline test counts as this many games when mixing it with the live record
 GRID = [i / 20 for i in range(21)]
 
 

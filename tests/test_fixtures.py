@@ -124,13 +124,13 @@ def test_rows_use_the_over_under_line_for_goal_picks(conn):
 
 
 def test_default_is_the_learned_blend_and_the_market_stays_beside_it(conn):
-    """Learned blend (default): mostly the market until the app's own record says otherwise, with a real share for its own model and the AI news."""
+    """Learned blend (default): mostly the market until the app's own record says otherwise, and a share for its own model only once its record earns one."""
     from scoresense import stack
     row = next(r for r in fixture_rows(conn, TODAY) if r["home"] == "Strong")
     lrn = {o["label"]: o for o in row["mine"]}["Home win"]
     w = stack.model_weight(conn)[0]
-    assert lrn["src"] == "App + Market" and lrn["p"] == pytest.approx((1 - w) * row["m_h"] + w * row["markets"]["h"], abs=1e-9)
-    assert 0.0 < w < 0.5
+    assert lrn["src"] in ("App + Market", "Market") and lrn["p"] == pytest.approx((1 - w) * row["m_h"] + w * row["markets"]["h"], abs=1e-9)
+    assert 0.0 <= w < 0.5                                   # starts at 0: the larger offline test found no gain from mixing the app model in
 
 
 def test_my_model_own_mode_is_its_own_prediction_and_the_market_stays_beside_it(conn):
