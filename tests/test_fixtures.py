@@ -529,3 +529,22 @@ def test_the_saved_market_benchmark_is_the_plain_bookmaker_line_even_when_pinnac
         assert (row["m_h"], row["m_d"], row["m_a"]) != row["m_pure"]
     saved = conn.execute("SELECT m_h, m_d, m_a FROM pred_market WHERE home='Strong'").fetchone()
     assert tuple(saved) == pytest.approx(base["m_pure"])
+
+
+def test_news_test_without_a_limit_asks_every_game_saves_each_answer_and_can_be_stopped(conn):
+    import json as _json
+    from scoresense import ainews
+    conn.execute("DELETE FROM matches"); conn.commit()
+    _bt_games(conn, 20)
+    ans = _json.dumps({"candidates": [{"content": {"parts": [{"text": _json.dumps({"home_out": [], "away_out": [], "home_key": 0, "away_key": 1, "note": "One out.", "found": True})}]}}]})
+    seen = []
+    asked, usable, errs = ainews.backfill(conn, lambda u, h, b: ans, "key", "2025-06-30", limit=None, days=400, sleep=lambda s: None, progress=lambda a, u, t: seen.append((a, t)))
+    assert asked == 20 and seen[-1] == (20, 20) and conn.execute("SELECT COUNT(*) FROM ai_bt").fetchone()[0] == 20
+    conn.execute("DELETE FROM ai_bt"); conn.commit()
+    n = {"k": 0}
+
+    def stop():
+        n["k"] += 1
+        return n["k"] > 5
+    asked, usable, errs = ainews.backfill(conn, lambda u, h, b: ans, "key", "2025-06-30", limit=None, days=400, sleep=lambda s: None, stop=stop)
+    assert asked == 5 and conn.execute("SELECT COUNT(*) FROM ai_bt").fetchone()[0] == 5       # stopped: what was done is kept

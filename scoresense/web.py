@@ -601,7 +601,10 @@ function readOne(img){var usePhone=window.AndroidOCR&&(READER==='auto'||READER==
 if(!usePhone&&READER==='phone')throw new Error('The phone reader is only in the Android app. Pick Gemini or Claude in Settings.');
 if(!usePhone)return viaKey(img);
 return phone(crop(img,0,img.height)).then(function(t){var ps=t.split('\u0001');raw.textContent=ps.join('\n---- read row by row ----\n');
-return Promise.all(ps.map(function(x){return post('/mypicks/parse','text='+encodeURIComponent(x));})).then(function(js){var best=js[0],sc=function(j){var n=(j.lines||'').split('\n').filter(Boolean);return n.length*10+n.filter(function(l){return/\| (Won|Lost)/.test(l);}).length;};js.forEach(function(j){if(sc(j)>sc(best))best=j;});js.forEach(function(j){if(!best.ticket&&j.ticket)best.ticket=j.ticket;if(!best.placed&&j.placed)best.placed=j.placed;});return best;});}).then(function(j){return(!j.lines&&READER==='auto'&&HASKEY)?viaKey(img):j;});}
+return Promise.all(ps.map(function(x){return post('/mypicks/parse','text='+encodeURIComponent(x));})).then(function(js){var best=js[0],sc=function(j){var n=(j.lines||'').split('\n').filter(Boolean);return n.length*10+n.filter(function(l){return/\| (Won|Lost)/.test(l);}).length;};js.forEach(function(j){if(sc(j)>sc(best))best=j;});js.forEach(function(j){if(!best.ticket&&j.ticket)best.ticket=j.ticket;if(!best.placed&&j.placed)best.placed=j.placed;});return best;});}).then(function(j){return(!j.lines&&img.height>img.width*1.6)?phoneTiles(img).then(function(k){return k.lines?k:j;}):j;}).then(function(j){return(!j.lines&&READER==='auto'&&HASKEY)?viaKey(img):j;});}
+function parseBest(t){var ps=t.split('\u0001');return Promise.all(ps.map(function(x){return post('/mypicks/parse','text='+encodeURIComponent(x));})).then(function(js){var best=js[0],sc=function(j){var n=(j.lines||'').split('\n').filter(Boolean);return n.length*10+n.filter(function(l){return/\| (Won|Lost)/.test(l);}).length;};js.forEach(function(j){if(sc(j)>sc(best))best=j;});js.forEach(function(j){if(!best.ticket&&j.ticket)best.ticket=j.ticket;if(!best.placed&&j.placed)best.placed=j.placed;});return best;});}
+function phoneTiles(img){var th=Math.round(img.width*1.5),step=th-Math.round(img.width*0.35),ys=[],y=0;while(true){ys.push(y);if(y+th>=img.height)break;y+=step;}
+var all=[],bad=[],tk='',pl='',rawAll=[];return ys.reduce(function(p,y0){return p.then(function(){var h=Math.min(th,img.height-y0);return phone(crop(img,y0,h)).then(function(t){rawAll.push(t.split('\u0001')[0]);return parseBest(t);}).then(function(j){(j.lines||'').split('\n').filter(Boolean).forEach(function(l){if(all.indexOf(l)<0)all.push(l);});(j.bad||[]).forEach(function(b){if(bad.indexOf(b)<0)bad.push(b);});if(!tk&&j.ticket)tk=j.ticket;if(!pl&&j.placed)pl=j.placed;});});},Promise.resolve()).then(function(){raw.textContent=rawAll.join('\n---- next slice ----\n');return{lines:all.join('\n'),bad:bad,ticket:tk,placed:pl};});}
 var list=document.getElementById('shotlist');
 function el(t,css,txt){var e=document.createElement(t);if(css)e.style.cssText=css;if(txt!=null)e.textContent=txt;return e;}
 function join(g,lines){lines.forEach(function(l){if(g.lines.indexOf(l)<0)g.lines.push(l);});}
@@ -1634,12 +1637,14 @@ class App:
                     self._set_message("That setting is not one the test found worth switching to.", True)
                 return "/modelreport"
             elif path == "/ainews/backtest":
-                from scoresense import ainews, slipread
-                asked, ok, errs = ainews.backfill(c, slipread._default_post, ainews.keys_from(c), self.today_fn())
-                msg = f"News test: {asked} finished games asked, {ok} usable." + ("".join(" " + e for e in errs))
-                c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bt_last', ?)", (datetime.now().strftime("%H:%M") + " " + msg,))
-                c.commit()
-                self._set_message(msg, bool(errs))
+                started = self.handle_ainews_test()
+                self._set_message("News test started: it asks about every finished game it can reach, newest first, until your free limits run out. You can leave this page; "
+                                  "answers are saved as they come." if started else "The news test is already running.", not started)
+                return "/modelreport"
+            elif path == "/ainews/backtest/stop":
+                from scoresense import ainews
+                ainews.BT["stop"] = True
+                self._set_message("Stopping after the question in progress. What was saved is kept.")
                 return "/modelreport"
             elif path == "/ask/track":
                 lg = one("league")
@@ -1684,6 +1689,31 @@ class App:
             st["sport"] = sport
             st["keys"] = None if sport != self._mt.get("sport") else st.get("keys")
         return modeltest.render(c, st)
+
+    def handle_ainews_test(self):
+        """Runs the news test over every finished game it can reach, in the background, until the free limits are used up or nothing is left."""
+        from scoresense import ainews, slipread
+        if ainews.BT["running"]:
+            return False
+        ainews.BT.update(running=True, stop=False, asked=0, usable=0, total=0, msg="")
+
+        def job():
+            c = self.conn()
+            try:
+                key = ainews.keys_from(c)
+                asked, ok, errs = ainews.backfill(c, slipread._default_post, key, self.today_fn(), limit=None, days=400,
+                                                  progress=lambda a, u, t: ainews.BT.update(asked=a, usable=u, total=t), stop=lambda: ainews.BT["stop"])
+                msg = f"News test: {asked} finished games asked, {ok} usable." + "".join(" " + e for e in errs)
+                ainews.BT["msg"] = msg
+                c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bt_last', ?)", (datetime.now().strftime("%H:%M") + " " + msg,))
+                c.commit()
+            except Exception as e:
+                ainews.BT["msg"] = f"News test stopped: {str(e)[:200]}"
+            finally:
+                c.close()
+                ainews.BT["running"] = False
+        threading.Thread(target=job, daemon=True).start()
+        return True
 
     def handle_modeltest(self, sport, size, keys):
         """Starts a model test in the background (one at a time, never alongside a refresh)."""
@@ -2756,7 +2786,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/mypicks/read":
             status, payload = self.app.handle_read(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))
-        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track", "/ainews/backtest", "/tuning/run", "/tuning/apply", "/lab/run"):
+        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track", "/ainews/backtest", "/ainews/backtest/stop", "/tuning/run", "/tuning/apply", "/lab/run"):
             try:
                 where = self.app.handle_post(path, parse_qs(self._body))
             except Exception as e:

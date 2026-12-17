@@ -193,8 +193,16 @@ def _bt_card(conn):
     from scoresense import ainews
     t = ainews.backtest(conn)
     head = "<div class='card'><h3>News test on finished games</h3>"
-    btn = ("<form method='post' action='/ainews/backtest'><button class='go'>Test the AI news on 8 more finished games</button></form>"
-           "<p class='mut'>Uses your free keys (Tavily + Groq first, then Gemini): asks for the news as it stood before each game, drops any answer that mentions the result, "
+    st = ainews.BT
+    if st["running"]:
+        btn = (f"<p><b>Running:</b> {st['asked']} of {st['total'] or '…'} finished games asked, {st['usable']} usable so far. It stops by itself when your free limits run out. "
+               "This page refreshes every few seconds.</p><form method='post' action='/ainews/backtest/stop'><button>Stop</button></form>"
+               "<script>setTimeout(function(){location.reload();},6000);</script>")
+    else:
+        btn = ("<form method='post' action='/ainews/backtest'><button class='go'>Test the AI news on every finished game it can reach</button></form>")
+        if st["msg"]:
+            btn += f"<p class='mut'>{escape(st['msg'])}</p>"
+    btn += ("<p class='mut'>Uses your free keys (Tavily + Groq first, then Gemini): asks for the news as it stood before each game, drops any answer that mentions the result, "
            "and checks whether the side with fewer key players missing did better than the bookmaker's price expected.</p>")
     if not t["asked"]:
         try:

@@ -392,19 +392,25 @@ def leaked(r):
     return bool(LEAK.search(text))
 
 
-def backfill(conn, post, key, today, limit=8, days=75, sleep=None):
-    """Ask the news question, pre-match wording, for finished games that have a bookmaker price and have not been asked yet. Returns (asked, usable, errors)."""
+BT = {"running": False, "stop": False, "asked": 0, "usable": 0, "total": 0, "msg": ""}      # live state of the background news test (one at a time)
+
+
+def backfill(conn, post, key, today, limit=8, days=75, sleep=None, progress=None, stop=None):
+    """Ask the news question, pre-match wording, for finished games that have a bookmaker price and have not been asked yet. Returns (asked, usable, errors).
+    limit=None asks every such game inside `days`, newest first, until the free limits run out. progress(asked, usable, total) is called after each answer; stop() ends it early."""
     conn.executescript(BT_SCHEMA)
     if not norm(key):
         return 0, 0, ["needs a free key (Settings): Tavily + Groq, or Gemini"]
     games = conn.execute("SELECT date, league, home, away FROM matches WHERE hg IS NOT NULL AND odds_h IS NOT NULL AND league NOT LIKE 'EX:%' "
                          "AND date >= date(?, ?) AND date < ? AND NOT EXISTS (SELECT 1 FROM ai_bt b WHERE b.day=matches.date AND b.home=matches.home AND b.away=matches.away) "
-                         "ORDER BY date DESC LIMIT ?", (today, f"-{days} day", today, limit)).fetchall()
+                         "ORDER BY date DESC LIMIT ?", (today, f"-{days} day", today, -1 if limit is None else limit)).fetchall()
     import time
     sleep = sleep or time.sleep
     asked = usable = 0
     errs = []
     for i, g in enumerate(games):
+        if stop and stop():
+            break
         if i:
             sleep(PACE)                                   # slow down so the free limit is not hit
         fx = {"home": g["home"], "away": g["away"], "league": g["league"], "day": g["date"]}
@@ -429,6 +435,9 @@ def backfill(conn, post, key, today, limit=8, days=75, sleep=None):
         usable += ok
         conn.execute("INSERT OR REPLACE INTO ai_bt VALUES (?,?,?,?,?,?,?,?,?,?)",
                      (g["date"], g["home"], g["away"], r["home_key"], r["away_key"], r["note"], int(r["found"]), ok, why, today))
+        conn.commit()                                     # every answer is kept at once, so a stop or a crash loses nothing
+        if progress:
+            progress(asked, usable, len(games))
     conn.commit()
     return asked, usable, errs[:3]
 

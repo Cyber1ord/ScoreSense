@@ -1710,3 +1710,23 @@ def test_model_test_alternative_models_are_scored_on_the_same_games(served):
         assert by[k]["n"] > 0 and 0.5 < by[k]["ll"] < 1.6, k
     assert by["bivar"]["n"] == by["app"]["n"]
     assert any("test-only rows" in n for n in res["notes"])
+
+
+def test_news_test_button_runs_in_the_background_and_shows_progress(served):
+    from scoresense import ainews
+    app, port, _ = served
+    r = post(port, "/ainews/backtest")
+    assert r[0] in (200, 303)
+    import time
+    for _ in range(50):
+        if not ainews.BT["running"]:
+            break
+        time.sleep(0.1)
+    page = get(port, "/modelreport")[1]
+    assert "every finished game it can reach" in page and "8 more finished games" not in page
+    ainews.BT.update(running=True, asked=3, usable=2, total=40)
+    try:
+        page = get(port, "/modelreport")[1]
+        assert "3 of 40 finished games asked" in page and "/ainews/backtest/stop" in page
+    finally:
+        ainews.BT.update(running=False)
