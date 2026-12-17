@@ -74,3 +74,15 @@ def test_stack_mix_and_weight():
     assert am.best_stack_weight([]) == 0.5
     past = [(a, e, 0)] * 200            # the app model was right every time: it should get the larger share
     assert am.best_stack_weight(past) >= 0.9
+
+
+def test_combo_mix_and_weights():
+    a, e, m = (0.6, 0.25, 0.15), (0.4, 0.3, 0.3), (0.5, 0.3, 0.2)
+    assert am.combo_mix(a, e, m, 0.0, 0.0) == pytest.approx(m)
+    assert am.combo_mix(a, e, m, 1.0, 0.0) == pytest.approx(a)
+    assert am.best_combo([]) == (0.0, 0.0)                        # too few games: plain market
+    past = [(a, e, m, 0)] * 200 + [(e, a, m, 1)] * 10
+    wa, we = am.best_combo(past)
+    assert wa + we <= 1.0 and wa > 0                               # the app model was the one that was right
+    market_right = [((0.3, 0.3, 0.4), (0.3, 0.4, 0.3), (0.8, 0.1, 0.1), 0)] * 200
+    assert am.best_combo(market_right) == (0.0, 0.0)               # the market was right every time: nothing moves off it

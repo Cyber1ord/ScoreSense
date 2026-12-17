@@ -26,6 +26,7 @@ FOOTBALL = (
     ("adapt", "App model, adaptive shrinkage"),
     ("bivar", "App model, shared goals (bivariate)"),
     ("stack", "App + Elo stack"),
+    ("combo", "App + Elo + Market combined"),
 )
 BASKET = (
     ("market", "Market price"),
@@ -128,7 +129,7 @@ def football(conn, n, keys, progress=None):
     wm = 1.0 - gw
     news = _news_lookup(conn) if ("learned_ai" in keys or "own" in keys) else {}
     elo_probs = {}
-    if "elo" in keys or "stack" in keys:
+    if "elo" in keys or "stack" in keys or "combo" in keys:
         games, names = elomod.load_games(conn)
         _, log = elomod.replay(games)
         for g, (p, _) in zip(games, log):
@@ -151,6 +152,7 @@ def football(conn, n, keys, progress=None):
         windows.append((t, t + pd.Timedelta(days=STEP_DAYS)))
         t += pd.Timedelta(days=STEP_DAYS)
     rows = {k: [] for k in keys}
+    combo_past = []                                   # (app, elo, market, outcome): the three-way mix is learned from these only
     stack_past = []                                   # (app, elo, outcome) of earlier games: the App + Elo mix is learned from these only
     alt_fail = {}
     skipped = 0
@@ -184,6 +186,7 @@ def football(conn, n, keys, progress=None):
                     except Exception:
                         alt_fail["bivar"] = alt_fail.get("bivar", 0) + 1
             mix_w = altmodels.best_stack_weight(stack_past) if "stack" in rows else 0.5
+            combo_w = altmodels.best_combo(combo_past) if "combo" in rows else (0.0, 0.0)
             for r in g.itertuples():
                 y = 0 if r.hg > r.ag else 1 if r.hg == r.ag else 2
                 m = shin(r.odds_h, r.odds_d, r.odds_a)
@@ -239,6 +242,9 @@ def football(conn, n, keys, progress=None):
                 if "stack" in rows and app is not None and pe:
                     rows["stack"].append((altmodels.stack_mix(app, pe, mix_w), y, m))
                     stack_past.append((app, pe, y))
+                if "combo" in rows and app is not None and pe:
+                    rows["combo"].append((altmodels.combo_mix(app, pe, m, *combo_w), y, m))
+                    combo_past.append((app, pe, m, y))
                 if "viti" in rows:
                     v = viti.get(key3)
                     if v:

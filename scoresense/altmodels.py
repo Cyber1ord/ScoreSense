@@ -237,3 +237,34 @@ def best_stack_weight(past, min_games=150):
         return 0.5
     best = min(GRID, key=lambda w: sum(-math.log(max(stack_mix(a, e, w)[y], 1e-9)) for a, e, y in past))
     return best
+
+
+# ---------------------------------------------------------------- App + Elo + Market combined
+COMBO_GRID = [(a / 10, e / 10) for a in range(0, 11) for e in range(0, 11 - a)]
+
+
+def combo_mix(app, elo, mk, wa, we):
+    """Weighted geometric mean of the app model, Elo and the market (the market gets what is left: 1 - wa - we)."""
+    wm = max(0.0, 1.0 - wa - we)
+    p = [max(a, 1e-9) ** wa * max(e, 1e-9) ** we * max(m, 1e-9) ** wm for a, e, m in zip(app, elo, mk)]
+    t = sum(p)
+    return tuple(x / t for x in p)
+
+
+def best_combo(past, min_games=150):
+    """past: [(app, elo, market, outcome)] from EARLIER games. The (app share, Elo share) with the lowest log-loss on them; plain market until there are enough games."""
+    if len(past) < min_games:
+        return (0.0, 0.0)
+    la = np.log(np.maximum(np.array([p[0] for p in past], dtype=float), 1e-9))
+    le = np.log(np.maximum(np.array([p[1] for p in past], dtype=float), 1e-9))
+    lm = np.log(np.maximum(np.array([p[2] for p in past], dtype=float), 1e-9))
+    y = np.array([p[3] for p in past])
+    idx = np.arange(len(past))
+    best, pick = None, (0.0, 0.0)
+    for wa, we in COMBO_GRID:
+        z = wa * la + we * le + max(0.0, 1.0 - wa - we) * lm
+        z = z - np.log(np.exp(z).sum(axis=1, keepdims=True))
+        ll = -float(z[idx, y].mean())
+        if best is None or ll < best - 1e-12:             # on a tie the earlier entry (more market) wins
+            best, pick = ll, (wa, we)
+    return pick
