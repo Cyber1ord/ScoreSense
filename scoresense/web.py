@@ -9,7 +9,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
-from scoresense import logo
+from scoresense import applock, logo
 from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
@@ -1521,6 +1521,7 @@ class App:
             return f"<details class='cg'{' open' if open_ else ''}><summary><b>{title}</b> <span class='mut'>· {note}</span></summary>{inner}</details>"
         return ("<h1><i>Settings</i></h1><p class='sub'>Tap a group to open it. Nothing is downloaded until you press Refresh data.</p>"
                 f"<p class='mut' id='ver'>{escape(version.label())}</p>"
+                + group("App lock", "PIN and fingerprint", applock.card())
                 + group("Menu and refresh", "other pages, refresh buttons", f"{every}", True)
                 + group("Calculation switches", "turn each correction step on or off", switches.card(c))
                 + group("My model prediction mode", "own, balanced or market-led", modecard)

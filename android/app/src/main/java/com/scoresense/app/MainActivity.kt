@@ -24,7 +24,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import com.chaquo.python.Python
@@ -34,7 +34,8 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONObject
 import com.chaquo.python.android.AndroidPlatform
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private lateinit var lock: AppLock
     private lateinit var web: WebView
     // In-app browser: a second web view beside the app's own pages (stacked in portrait, side by side in landscape), or full screen.
     private lateinit var root: LinearLayout
@@ -93,6 +94,17 @@ class MainActivity : ComponentActivity() {
             rows.add(mutableListOf(p))
         }
         return rows.joinToString("\n") { r -> r.sortedBy { it.left }.joinToString(" ") { it.text } }
+    }
+
+    /** The Settings page's App lock card talks to the lock through this (window.AndroidLock). */
+    inner class LockBridge {
+        private fun changed() { runOnUiThread { web.evaluateJavascript("window.__lockChanged&&window.__lockChanged()", null) } }
+        @JavascriptInterface fun state(): String = lock.stateJson()
+        @JavascriptInterface fun setup() { runOnUiThread { lock.startSetup { changed() } } }
+        @JavascriptInterface fun change() { runOnUiThread { lock.startChange { changed() } } }
+        @JavascriptInterface fun disable() { runOnUiThread { lock.startDisable { changed() } } }
+        @JavascriptInterface fun setFingerprint(on: Boolean) { lock.setFingerprint(on); changed() }
+        @JavascriptInterface fun setTimeout(ms: Int) { lock.setTimeout(ms.toLong()); changed() }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -246,6 +258,14 @@ class MainActivity : ComponentActivity() {
         applyLayout()
     }
 
+    override fun onStart() { super.onStart(); if (::lock.isInitialized) lock.onStart() }
+    override fun onStop() { super.onStop(); if (::lock.isInitialized) lock.onStop() }
+    override fun onPause() {      // with the lock on, the recent-apps picture is blank (screenshots while using the app still work)
+        super.onPause()
+        if (::lock.isInitialized && lock.enabled()) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    override fun onResume() { super.onResume(); window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (::root.isInitialized) applyLayout()
@@ -331,6 +351,7 @@ class MainActivity : ComponentActivity() {
         web.settings.allowContentAccess = false
         web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         web.addJavascriptInterface(OcrBridge(), "AndroidOCR")
+        web.addJavascriptInterface(LockBridge(), "AndroidLock")
         web.setDownloadListener { url, _, disposition, mime, _ -> saveDownload(url, disposition, mime) }   // a WebView does nothing with a download link unless told to: this saves the file to Downloads
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
@@ -348,11 +369,16 @@ class MainActivity : ComponentActivity() {
         root.addView(divider)
         root.addView(bpane)
         root.addView(fullBar)
-        setContentView(root)
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(root, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(frame)
+        lock = AppLock(this, frame)
+        lock.onCreate()
         applyLayout()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (leaving) return
+                if (lock.showing()) { if (lock.cancellable()) lock.backPressed() else moveTaskToBack(true); return }
                 if (browserOpen && bpane.visibility == View.VISIBLE && bweb.canGoBack()) bweb.goBack()
                 else if (!browserFull && web.canGoBack()) web.goBack()
                 else if (browserOpen) closeBrowser()
