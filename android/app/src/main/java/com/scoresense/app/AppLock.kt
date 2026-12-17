@@ -67,7 +67,7 @@ class AppLock(private val act: FragmentActivity, private val host: FrameLayout) 
         SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(secret.toCharArray(), salt, 100_000, 256)).encoded
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
-    private fun unhex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16) }
+    private fun unhex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
     private fun store(prefix: String, secret: String) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
