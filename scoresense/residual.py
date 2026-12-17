@@ -16,7 +16,8 @@ MIN_TEST = 1000        # scored games before a gain can switch the correction on
 MIN_FEAT = 150         # games with a logged feature before it is allowed into the fit
 RIDGE = 20.0
 BASE = ("rest_diff", "short_h", "short_a")      # computable for every game from the results table
-LOGGED = ("fpl_diff", "ai_diff")                 # only exist from the day they were first logged
+MIN_SIG = 300          # scored games before a logged signal (they exist only from the day logging began) can be admitted on its own proof
+LOGGED = ("fpl_diff", "ai_diff", "af_out_diff", "af_rot_diff", "move_diff")      # only exist from the day they were first logged
 
 
 def ensure(conn):
@@ -95,20 +96,21 @@ def _apply(W, x, k):
     return e / e.sum()
 
 
-def _columns(data):
-    """Which logged features have enough games to be used, and the base-plus-logged matrix builder."""
-    use = [f for f in LOGGED if sum(1 for d in data if f in d[4]) >= MIN_FEAT]
-    return use, lambda d: np.array(d[3] + [d[4].get(f, 0.0) for f in use])
+def _names_matrix(data, names):
+    """Matrix of the named features (base ones come from the rest-day vector, logged ones from the saved values, 0 when a game has none)."""
+    out = []
+    for d in data:
+        base = dict(zip(BASE, d[3]))
+        out.append([base[n] if n in base else d[4].get(n, 0.0) for n in names])
+    return np.array(out, dtype=float).reshape(len(data), len(names))
 
 
-def evaluate(conn, data=None):
-    """Walk-forward test of the correction against the market. Returns {"n", "gain", "ci", "live", "features"}; gain > 0 means better than the market."""
-    data = data if data is not None else dataset(conn)
-    use, mk = _columns(data)
-    out = {"n": 0, "gain": 0.0, "ci": 0.0, "live": False, "features": list(BASE) + use, "games": len(data)}
-    if len(data) < 400:
-        return out
-    X = np.array([mk(d) for d in data])
+def _walk(data, names):
+    """Walk-forward test of market + the named features. Every block is scored with a fit that never saw it.
+    Returns (scored games, gain, ci): gain > 0 means better than the market alone."""
+    if len(data) < 400 or not names:
+        return 0, 0.0, 0.0
+    X = _names_matrix(data, names)
     K = np.array([d[1] for d in data])
     y = np.array([d[2] for d in data])
     n = len(data)
@@ -119,10 +121,36 @@ def evaluate(conn, data=None):
         W = _fit(X[:a], K[:a], y[:a])
         for j in range(a, b):
             p = _apply(W, X[j], K[j])
-            diff.append(math.log(max(K[j][y[j]], 1e-9)) * -1 - (-math.log(max(p[y[j]], 1e-9))))   # market loss minus corrected loss
+            diff.append(math.log(max(p[y[j]], 1e-9)) - math.log(max(K[j][y[j]], 1e-9)))   # corrected log-chance minus the market's: > 0 = better
     d = np.array(diff)
-    out.update(n=len(d), gain=float(d.mean()), ci=float(1.96 * d.std() / math.sqrt(len(d))))
-    out["live"] = len(d) >= MIN_TEST and out["gain"] - out["ci"] > 0
+    return len(d), float(d.mean()), float(1.96 * d.std() / math.sqrt(len(d)))
+
+
+def evaluate(conn, data=None):
+    """Each signal is tested on its own against the market and admitted only on its own proof (enough scored games, low end of the 95% interval above zero).
+    The rest-day features count as one group. Returns {"n", "gain", "ci", "live", "features" (the admitted ones), "signals": {name: {...}}, "games"};
+    with nothing admitted the correction does not exist and the market passes through untouched."""
+    data = data if data is not None else dataset(conn)
+    out = {"n": 0, "gain": 0.0, "ci": 0.0, "live": False, "features": [], "games": len(data), "signals": {}}
+    if len(data) < 400:
+        return out
+    n, g, c = _walk(data, list(BASE))
+    base_live = n >= MIN_TEST and g - c > 0
+    out["signals"]["rest"] = {"n": n, "gain": g, "ci": c, "live": base_live, "games": len(data)}
+    out.update(n=n, gain=g, ci=c)
+    admitted = list(BASE) if base_live else []
+    for f in LOGGED:
+        sub = [d for d in data if f in d[4]]
+        if len(sub) < MIN_FEAT:
+            continue
+        fn, fg, fc = _walk(sub, [f])
+        live = fn >= MIN_SIG and fg - fc > 0
+        out["signals"][f] = {"n": fn, "gain": fg, "ci": fc, "live": live, "games": len(sub)}
+        if live:
+            admitted.append(f)
+    out["features"], out["live"] = admitted, bool(admitted)
+    if admitted and admitted != list(BASE):
+        out["n"], out["gain"], out["ci"] = _walk(data, admitted)       # the admitted set together, shown for information
     return out
 
 
@@ -139,12 +167,11 @@ def state(conn):
         ev = evaluate(conn, data)
         W = mk = None
         if ev["live"]:
-            use, mk = _columns(data)
-            W = _fit(np.array([mk(d) for d in data]), np.array([d[1] for d in data]), np.array([d[2] for d in data]))
+            W = _fit(_names_matrix(data, ev["features"]), np.array([d[1] for d in data]), np.array([d[2] for d in data]))
         _cache["key"], _cache["val"] = key, (ev, W, mk)
         return _cache["val"]
     except Exception:
-        return ({"n": 0, "gain": 0.0, "ci": 0.0, "live": False, "features": list(BASE), "games": 0}, None, None)
+        return ({"n": 0, "gain": 0.0, "ci": 0.0, "live": False, "features": [], "games": 0, "signals": {}}, None, None)
 
 
 def adjust(conn, k, rh, ra, extra=None, st=None):
@@ -153,5 +180,6 @@ def adjust(conn, k, rh, ra, extra=None, st=None):
     ev, W, mk = st if st is not None else state(conn)
     if not ev["live"] or W is None or not k or k[0] is None:
         return tuple(k) if k else k
-    x = np.array(feats(rh, ra) + [(extra or {}).get(f, 0.0) for f in ev["features"][len(BASE):]])
+    base, extra = dict(zip(BASE, feats(rh, ra))), extra or {}
+    x = np.array([base[f] if f in base else extra.get(f, 0.0) for f in ev["features"]])
     return tuple(float(v) for v in _apply(W, x, k))

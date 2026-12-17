@@ -8,8 +8,8 @@ How it is used:
   - a missing player counts as a KEY player only when he started most of his team's last saved games (needs 3 saved lineups for the team);
     the count then feeds the same team-news shift as the AI news check (ainews.for_game falls back to it when the AI read found nothing)
   - two signals are logged BEFORE kick-off in sig_log: af_out_diff (away minus home players out) and af_rot_diff (away minus home starters
-    changed since the previous saved game). They are kept to grade the MODEL's use of this news; they are deliberately NOT fed into residual.py,
-    the correction that adjusts the market's own chances: the market line stays untouched so it can be compared with the model."""
+    changed since the previous saved game). They are candidate signals for My model in residual.py: each is tested on its own against the market
+    (walk-forward) and admitted only when it has proven a gain. They only ever reach My model's chances; the market line itself stays untouched."""
 import datetime as dt
 import json
 from urllib.parse import urlencode

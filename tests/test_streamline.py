@@ -68,3 +68,26 @@ def test_adjust_with_a_given_state_is_the_same_as_without(tmp_path):
     live = ({"live": True, "features": list(residual.BASE)}, np.full((3, 2), 0.1), None)
     out = residual.adjust(c, k, 3, 7, st=live)
     assert out != k and pytest.approx(sum(out)) == 1.0
+
+
+def test_logged_signals_reach_my_model_only_and_only_when_admitted(tmp_path, monkeypatch):
+    path = str(tmp_path / "t.db")
+    seed(path)
+    c = connect(path)
+    init_schema(c)
+    base = [r for r in fixture_rows(c, TODAY) if r["m_h"] is not None]
+    assert base
+    g = base[0]
+    residual.log_signal(c, g["date"], g["home"], g["away"], "af_out_diff", 3.0)
+    c.commit()
+    seen = []
+    real = residual.adjust
+
+    def spy(conn, k, rh, ra, extra=None, st=None):
+        seen.append(dict(extra or {}))
+        return real(conn, k, rh, ra, extra, st=st)
+    monkeypatch.setattr(residual, "adjust", spy)
+    fixture_rows(c, TODAY)
+    assert any(e.get("af_out_diff") == 3.0 for e in seen)                 # the saved value is handed to the correction
+    after = next(r for r in fixture_rows(c, TODAY) if r["home"] == g["home"] and r["away"] == g["away"])
+    assert (after["m_h"], after["m_d"], after["m_a"]) == (g["m_h"], g["m_d"], g["m_a"])     # the market line itself is never changed

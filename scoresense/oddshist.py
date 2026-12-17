@@ -23,6 +23,34 @@ def _add(conn, sport, provider, day, home, away, market, selection, line, odds, 
     return 1
 
 
+def _dev(h, d, a):
+    t = 1 / h + 1 / d + 1 / a
+    return (1 / h) / t, (1 / a) / t
+
+
+def log_moves(conn, today, now=None):
+    """For each upcoming football game with at least two different saved prices: how far the (margin-removed) price has moved since the first one,
+    as away minus home chance, written to sig_log as `move_diff`. Only games that have not kicked off, so the value is what was knowable beforehand.
+    Returns the number of games logged. The market line is untouched: this is a candidate signal that only helps if its own test proves it."""
+    from scoresense import kickoff, residual
+    residual.ensure(conn)
+    clock = kickoff.aware(__import__("datetime").datetime.fromisoformat(now)) if now else None
+    n = 0
+    for g in conn.execute("SELECT DISTINCT date, home, away FROM odds_snapshots WHERE sport='football' AND market='1x2' AND date>=?", (today,)).fetchall():
+        first, last = {}, {}
+        for r in conn.execute("SELECT selection, odds FROM odds_snapshots WHERE sport='football' AND market='1x2' AND date=? AND home=? AND away=? "
+                              "ORDER BY rowid", (g[0], g[1], g[2])):
+            first.setdefault(r[0], r[1])
+            last[r[0]] = r[1]
+        if len(first) < 3 or first == last or kickoff.started(conn, g[0], g[1], g[2], clock):
+            continue
+        h0, a0 = _dev(first["home"], first["draw"], first["away"])
+        h1, a1 = _dev(last["home"], last["draw"], last["away"])
+        residual.log_signal(conn, g[0], g[1], g[2], "move_diff", (a1 - a0) - (h1 - h0))
+        n += 1
+    return n
+
+
 def record_all(conn, football=True, basketball=True, now=None):
     """Store the prices now in the database for upcoming games. Returns how many new rows were added."""
     conn.executescript(SCHEMA)
@@ -50,5 +78,10 @@ def record_all(conn, football=True, basketball=True, now=None):
                 n += _add(conn, "basketball", "oddsapi", r[0], r[1], r[2], mk, b, r[4], r[6], now)
         except Exception:
             pass          # the basketball tables do not exist until the first basketball refresh
+    if football:
+        try:
+            log_moves(conn, today, now)
+        except Exception:
+            pass          # a signal that cannot be computed must never stop the prices from being saved
     conn.commit()
     return n

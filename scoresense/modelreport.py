@@ -160,6 +160,22 @@ WEAK_OFFLINE = [("Paraguay Primera", 89, -0.0146, 0.0506), ("Ecuador Serie A", 1
 AI_MIN = 100      # flagged games needed before the card gives a verdict
 
 
+SIGNAL_NAMES = {"rest": "Rest days", "fpl_diff": "Premier League absentees", "ai_diff": "AI news check", "af_out_diff": "Players out (API-Football)",
+                "af_rot_diff": "Lineup changes (API-Football)", "move_diff": "Price movement since the first price"}
+
+
+def _signals_table(ev):
+    """One row per signal: games it has, its walk-forward gain over the market, and whether it is admitted to My model."""
+    sig = ev.get("signals") or {}
+    if not sig:
+        return ""
+    trs = "".join(f"<tr><td style='text-align:left'>{escape(SIGNAL_NAMES.get(k, k))}</td><td>{v['games']}</td><td>{v['n']}</td>"
+                  f"<td>{v['gain']:+.4f} ±{v['ci']:.4f}</td><td>{'<b>in</b>' if v['live'] else 'out'}</td></tr>" for k, v in sig.items())
+    return ("<table class='pt'><tr><th style='text-align:left'>Signal</th><th>Games</th><th>Scored</th><th>Gain vs market</th><th>My model</th></tr>" + trs + "</table>"
+            "<p class='mut'>Each signal is tested alone against the market on games it never trained on. It joins My model only when the low end of its 95% range is above zero; "
+            "until then the market's own chances are used.</p>")
+
+
 def _ai_card(conn):
     """Does the AI news make the app model better than it was without it, and than the market? Only games where the news changed the numbers count."""
     e = feedback.ai_effect(conn)
@@ -310,10 +326,11 @@ def _edge_cards(conn, v, league_name):
         ai_n = ai_all = 0
     status = "ON: it beat the market in the walk-forward test" if ev["live"] else "OFF: it has not yet beaten the market, so it does not touch the percentages"
     out += ("<div class='card'><h3>Extra signals on top of the market</h3>"
-            f"<p class='mut'>Rest days, Premier League absentees and the AI news check, tested as a correction to the market line. Status: <b>{status}</b>.</p>"
+            f"<p class='mut'>Rest days, absentees, lineup changes, price movement and the AI news check, each tested as a correction to the market line (My model only; the market line itself never changes). Status: <b>{status}</b>.</p>"
             + (f"<p class='mut'>Walk-forward test on {ev['n']} games: {ev['gain']:+.4f} ±{ev['ci']:.4f} log-loss against the market "
                f"(needs {residual.MIN_TEST} games and the low end above zero).</p>" if ev["n"] else
                f"<p class='mut'>Needs about 400 finished games with bookmaker prices before the test can run ({ev.get('games', 0)} so far).</p>")
+            + _signals_table(ev)
             + f"<p class='mut'>AI news check: {ai_all} games read, {ai_n} finished and graded (it joins the test after {residual.MIN_FEAT} graded games). "
             "Meanwhile it shows on the game card and feeds the risk rating.</p></div>")
     out += _ai_card(conn)

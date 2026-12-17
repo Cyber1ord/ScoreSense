@@ -59,6 +59,10 @@ def fixture_rows(conn, today: str) -> list:
     clock = kickoff.clock(today)
     sw_ai, sw_anchor, sw_out = (switches.on(conn, k) for k in ("ainews", "goalanchor", "outside"))
     res_state = residual.state(conn)        # once for all games (each call counts the whole results table)
+    try:
+        logged_sig = {(r[0], r[1], r[2], r[3]): r[4] for r in conn.execute("SELECT day, home, away, feat, value FROM sig_log WHERE day>=?", (today,))}
+    except Exception:
+        logged_sig = {}          # the table exists only after the first signal was saved
     learned = w_mkt is None                 # learned blend: the weights are whatever the results have supported
     if learned:
         gw0 = stack.model_weight(conn)[0] if switches.on(conn, "appweight") else 0.0
@@ -160,6 +164,10 @@ def fixture_rows(conn, today: str) -> list:
                 residual.log_signal(conn, f["date"], f["home"], f["away"], "fpl_diff", extra["fpl_diff"])
         if row["ai"]:
             extra["ai_diff"] = row["ai"]["away_n"] - row["ai"]["home_n"]
+        for feat in ("af_out_diff", "af_rot_diff", "move_diff"):        # saved before kick-off; used only if that signal has proven itself (residual.evaluate)
+            v_ = logged_sig.get((f["date"], f["home"], f["away"], feat))
+            if v_ is not None:
+                extra[feat] = v_
         # the correction (rest days, absentees, AI news) reaches the percentages only once its own walk-forward test has beaten the market
         base_mkt = residual.adjust(conn, (row["m_h"], row["m_d"], row["m_a"]), row["rest_h"], row["rest_a"], extra, st=res_state) if has_mkt and row["m_h"] is not None else None
         # My model's own view: with a score grid it uses the app's model (plus the AI news) and, in "own" mode, ignores the price; no grid -> the price is all there is

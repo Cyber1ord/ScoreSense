@@ -1,6 +1,9 @@
 import json
 import random
 
+import numpy as np
+import pytest
+
 from scoresense import ainews, residual, risk
 from scoresense.db import connect, init_schema
 
@@ -96,3 +99,47 @@ def test_learned_weight_starts_at_the_offline_prior_and_follows_the_record(tmp_p
     assert stack.fit(good_app)[0] == 1.0
     good_mkt = [{"p_h": .1, "p_d": .1, "p_a": .8, "m_h": .6, "m_d": .2, "m_a": .2, "res": 0}] * 40
     assert stack.fit(good_mkt)[0] == 0.0
+
+
+def _logged_data(n, seed, effect):
+    """Games whose result depends on a logged signal by `effect` (0 = no information), plus a second logged signal that never matters."""
+    random.seed(seed)
+    out = []
+    for i in range(n):
+        s = random.choice([-2, -1, 0, 0, 1, 2])
+        k = (0.40, 0.28, 0.32)
+        ph = 0.40 - effect * s
+        y = random.choices([0, 1, 2], (ph, 0.28, 1 - ph - 0.28))[0]
+        out.append(("2026-01-01", k, y, [0.0, 0.0, 0.0], {"af_out_diff": float(s), "move_diff": float(random.choice([-1, 0, 1]))}))
+    return out
+
+
+def test_each_logged_signal_is_admitted_on_its_own_proof():
+    ev = residual.evaluate(None, _logged_data(3000, 11, 0.05))
+    assert ev["signals"]["af_out_diff"]["live"] is True        # it really moves the result
+    assert ev["signals"]["move_diff"]["live"] is False         # pure noise: must stay out
+    assert "af_out_diff" in ev["features"] and "move_diff" not in ev["features"] and ev["live"] is True
+
+
+def test_signals_that_carry_nothing_leave_the_market_alone():
+    ev = residual.evaluate(None, _logged_data(3000, 12, 0.0))
+    assert ev["live"] is False and ev["features"] == []
+    assert not any(s["live"] for s in ev["signals"].values())
+
+
+def test_adjust_uses_only_admitted_signals():
+    k = (0.40, 0.28, 0.32)
+    W = np.array([[0.0, 0.5]])                                  # one admitted signal, pushes the away chance up
+    st = ({"live": True, "features": ["af_out_diff"]}, W, None)
+    up = residual.adjust(None, k, 5, 5, {"af_out_diff": 2.0, "move_diff": 9.0}, st=st)
+    assert up[2] > k[2] and up[0] < k[0]
+    same = residual.adjust(None, k, 5, 5, {"af_out_diff": 0.0, "move_diff": 9.0}, st=st)
+    assert same == pytest.approx(k)                              # a signal that is not admitted (move_diff) has no effect
+
+
+def test_model_report_lists_every_signal_with_its_status():
+    from scoresense import modelreport
+    ev = residual.evaluate(None, _logged_data(3000, 11, 0.05))
+    html = modelreport._signals_table(ev)
+    assert "Players out (API-Football)" in html and "<b>in</b>" in html and "out</td>" in html
+    assert modelreport._signals_table({"signals": {}}) == ""

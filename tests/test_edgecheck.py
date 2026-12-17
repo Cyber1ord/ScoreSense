@@ -45,3 +45,20 @@ def test_auditor_waits_for_games_and_reports_the_lab():
     rows = edgecheck.audit(c)
     assert rows[0]["name"] == "App model" and rows[0]["state"] == "collecting"
     assert "Model auditor" in edgecheck.audit_card(c) and "Closing-line value" in edgecheck.clv_card(c)
+
+
+def test_price_movement_is_logged_as_a_pre_kickoff_signal_away_minus_home():
+    c = _conn()
+    c.execute("INSERT INTO fixtures (league,date,time,home,away,odds_h,odds_d,odds_a) VALUES ('E0','2999-01-01','15:00','A','B',2.10,3.4,3.8)")
+    oddshist.record_all(c, now="2998-12-31T10:00:00")
+    assert c.execute("SELECT COUNT(*) FROM sig_log WHERE feat='move_diff'").fetchone()[0] == 0        # one price only: nothing has moved yet
+    c.execute("UPDATE fixtures SET odds_h=1.90")
+    oddshist.record_all(c, now="2999-01-01T09:00:00")
+
+    def dv(h, d, a):
+        t = 1 / h + 1 / d + 1 / a
+        return (1 / h) / t, (1 / a) / t
+    h0, a0 = dv(2.10, 3.4, 3.8)
+    h1, a1 = dv(1.90, 3.4, 3.8)
+    v = c.execute("SELECT value FROM sig_log WHERE feat='move_diff' AND home='A' AND away='B' AND day='2999-01-01'").fetchone()[0]
+    assert abs(v - ((a1 - a0) - (h1 - h0))) < 1e-9 and v < 0           # the home side shortened, so away minus home fell

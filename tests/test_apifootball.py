@@ -197,9 +197,11 @@ def test_rotation_counts_starters_changed_since_the_previous_saved_game(conn):
     assert conn.execute("SELECT value FROM sig_log WHERE feat='af_rot_diff'").fetchone()[0] == 4.0
 
 
-def test_the_market_correction_never_uses_these_signals():
+def test_these_signals_are_candidates_for_my_model_and_never_for_the_market_line():
     from scoresense import residual
-    assert "af_out_diff" not in residual.LOGGED and "af_rot_diff" not in residual.LOGGED         # the market line stays untouched
+    assert "af_out_diff" in residual.LOGGED and "af_rot_diff" in residual.LOGGED     # tested one by one, admitted only on their own proof
+    st = residual.evaluate(None, [])
+    assert st["live"] is False and st["features"] == []                              # nothing proven: the correction does not exist
 
 
 def test_model_test_replays_the_saved_lists_as_of_each_games_own_day(conn):
