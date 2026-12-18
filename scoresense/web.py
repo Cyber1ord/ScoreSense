@@ -460,22 +460,32 @@ def blend_note(r):
     return "all market" if w >= 0.995 else "all app" if w <= 0.005 else f"learned blend: {w * 100:.0f}% market, {(1 - w) * 100:.0f}% app"
 
 
-def picks_html(r, top=5):
-    """My model's pick options for one game, best chance first, with the fair odds (1 / chance). Skips near-certain picks that pay nothing."""
+def add_btn(r, label, inbasket):
+    """The + Slip button for one pick of one game (turns into Added ✓ when that pick is on the slip). BASKET_JS makes it work."""
+    on = (inbasket or {}).get((r["date"], r["home"], r["away"])) == label
+    return (f"<button type='button' class='addb{' done' if on else ''}' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\" "
+            f"data-l=\"{escape(label)}\" style='padding:4px 10px;font-size:12px'>{'Added ✓' if on else '+ Slip'}</button>")
+
+
+def picks_html(r, top=5, inbasket=None):
+    """My model's pick options for one game, best chance first, with the fair odds (1 / chance) and a + Slip button on every row the slip accepts.
+    Skips near-certain picks that pay nothing."""
     opts = [o for o in (r.get("mine") or []) if o.get("p") is not None and 0.30 <= o["p"] < 0.985]
     if not opts:
         return ""
     opts = sorted(opts, key=lambda o: -o["p"])
+    slip_ok = {x["label"] for g in (r.get("breakdown") or []) for x in g["rows"]}      # the slip only takes picks from the game's own list
     rows = "".join(f"<tr><td>{escape(o['label'])}</td><td style='text-align:right'>{o['p'] * 100:.0f}%</td>"
-                   f"<td style='text-align:right' class='mut'>{1 / o['p']:.2f}</td></tr>" for o in opts[:top])
+                   f"<td style='text-align:right' class='mut'>{1 / o['p']:.2f}</td>"
+                   f"<td style='text-align:right'>{add_btn(r, o['label'], inbasket) if o['label'] in slip_ok else ''}</td></tr>" for o in opts[:top])
     more = len(r.get("mine") or []) - min(top, len(opts))
     return (f"<div style='border-top:1px solid var(--line);margin-top:6px;padding-top:4px'><div style='font-size:11.5px;color:var(--acc);font-weight:700'>"
             f"MY MODEL PICKS <span class='mut' style='font-weight:400;float:right'>chance · fair odds</span></div>"
             f"<table style='width:100%;font-size:13px;border-collapse:collapse'>{rows}</table>"
-            + (f"<div class='mut' style='font-size:11px'>Tap the card for all {len(r.get('mine') or [])} picks and + Slip.</div>" if more > 0 else "") + "</div>")
+            + (f"<div class='mut' style='font-size:11px'>Tap the card for all {len(r.get('mine') or [])} picks.</div>" if more > 0 else "") + "</div>")
 
 
-def match_row(r, href="#", selected=False, favs=None):
+def match_row(r, href="#", selected=False, favs=None, inbasket=None):
     """One match card: the bookmakers' chances (MARKET) and the app's own (APP), whether they agree, and the goals line."""
     mk = r["markets"]
     st = agree.football(r)["status"]
@@ -499,7 +509,7 @@ def match_row(r, href="#", selected=False, favs=None):
             + _line("MARKET", mchances(r), "no odds yet")
             + _line("MY MODEL", blend_chances(r), "no model or price for this game")
             + (f"<div class='mut' style='font-size:11px;margin:-2px 0 3px 84px'>{blend_note(r)}</div>" if blend_note(r) else "")
-            + picks_html(r)
+            + picks_html(r, inbasket=inbasket)
             + (_line("ELO", r["elo"], "") if r.get("elo") else "")
             + (_line("VITIBET", r["viti"], "") if r.get("viti") else "")
             + edge_html(r) + draw_html(r) + goals + "</a>")
@@ -924,12 +934,19 @@ class App:
     def _phome(self, c, rows, day, q):
         return self._pmymodel(c, rows, day, q)
 
+    @staticmethod
+    def _basket_state(c):
+        """({(date, home, away): pick on the slip}, number of picks on the slip)."""
+        inb = {(b["date"], b["home"], b["away"]): b["label"] for b in c.execute("SELECT date, home, away, label FROM my_basket")}
+        return inb, len(inb)
+
     def _pfixtures(self, c, rows, day, q, home="/fixtures"):
         dates = sorted({r["date"] for r in rows})[:MAX_DAY_TABS]   # the tab strip scrolls sideways
         pick_day = q.get("d", [""])[0]
         pick_day = pick_day if pick_day in dates else (dates[0] if dates else "")
         league = q.get("league", ["all"])[0]
         sel = q.get("sel", [""])[0]
+        inbasket, nbasket = self._basket_state(c)
         tab = q.get("tab", ["pred"])[0]
         tab = tab if tab in ("pred", "stats", "slip") else "pred"
         pp, pdays = q.get("p", [""])[0], q.get("days", [""])[0].strip()
@@ -974,7 +991,7 @@ class App:
                     parts,
                     lambda g: "".join(f"<div class='lg'>{escape(league_name(code))}</div>" + "".join(
                         (result_line(r, fin_sc[(r["date"], r["home"], r["away"])]) if want == "fin" else "")
-                        + match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked), favs) for r in lr) for code, lr in g),
+                        + match_row(r, base(sel=sel_key(r)), picked is not None and sel_key(r) == sel_key(picked), favs, inbasket) for r in lr) for code, lr in g),
                     lambda c_, g: picked is not None and any(r is picked for _, lr in g for r in lr), controls)
 
             up_parts, up_html = block("up", True)
@@ -994,7 +1011,8 @@ class App:
         count = counter_card(npred, len({country_of(r["league"]) for r in shown}), (f" · {len(shown) - npred} more with no data yet" if len(shown) > npred else "")) if shown else ""
         prange = (f"<form method='get' action='{home}'><input type='hidden' name='league' value=\"{escape(league)}\">"
                   f"{period_chips(pp or '1', pdays, name='p')}</form>")
-        return ("<h1>Matches &amp; <i>predictions</i></h1>"
+        return (self.BASKET_JS.replace("__DISPLAY__", "block" if nbasket else "none").replace("__N__", str(nbasket))
+                + "<h1>Matches &amp; <i>predictions</i></h1>"
                 "<p class='sub'>MARKET = what the bookmakers think (margin removed). APP = our own model. Highlighted = the top pick of each line.</p>"
                 f"<div class='mut'>Show a period (today and the coming days), or pick one day below:</div>{prange}"
                 f"<div class='split{' has-sel' if picked else ''}'><div class='listcol'><div class='tabs'>{tabs}</div>"
@@ -1409,7 +1427,7 @@ class App:
         if r["m_h"] is None:
             out += ("<div class='msg'>No odds, so this is the app model alone. In our tests the app model alone is about 0.02 worse than the bookmaker's line "
                     "(log-loss), so treat it as weaker than a game with a price. Type the odds above to bring the market in.</div>")
-        own, inbasket = {}, {}
+        own, (inbasket, _) = {}, self._basket_state(c)
         fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
         out += "<div class='mmb'>" + self._mm_body(c, r, r["breakdown"], own, inbasket, fam) + "</div>"
         league_ok = r["league"] and when >= day
@@ -2270,9 +2288,7 @@ class App:
                 f"<div>Rest before kick-off: {rest or 'unknown'}</div><div>Head to head, {h2h}</div>{nudge}{cm}</div>")
 
     def _add_button(self, r, label, inbasket):
-        on = inbasket.get((r["date"], r["home"], r["away"])) == label
-        return (f"<button type='button' class='addb{' done' if on else ''}' data-d=\"{escape(r['date'])}\" data-h=\"{escape(r['home'])}\" data-a=\"{escape(r['away'])}\" "
-                f"data-l=\"{escape(label)}\" style='padding:4px 10px;font-size:12px'>{'Added ✓' if on else '+ Slip'}</button>")
+        return add_btn(r, label, inbasket)
 
     BASKET_JS = ("<a id='basketbar' href='/slip' style='position:fixed;right:12px;bottom:84px;z-index:20;background:var(--acc);color:var(--on);padding:10px 16px;border-radius:24px;"
                  "font-weight:700;text-decoration:none;display:__DISPLAY__'>My slip · <span id='basketn'>__N__</span> →</a>"

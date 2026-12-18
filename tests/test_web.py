@@ -1730,3 +1730,23 @@ def test_news_test_button_runs_in_the_background_and_shows_progress(served):
         assert "3 of 40 finished games asked" in page and "/ainews/backtest/stop" in page
     finally:
         ainews.BT.update(running=False)
+
+
+def test_football_matches_page_cards_have_add_to_slip_buttons_that_work(tmp_path):
+    import json
+    app, server, port, d1 = _basket_app(tmp_path)
+    try:
+        page = get(port, f"/fixtures?d={d1}")[1]
+        assert "id='basketbar'" in page                                         # the script that makes every + Slip button work is on this page too
+        card = page[page.index("Midtjylland"):]
+        card = card[:card.index("</a>")]
+        assert "class='addb" in card and "+ Slip" in card                       # a button on the pick rows of the card itself
+        label = re.search(r'data-l="([^"]+)"', card).group(1)
+        s, b = post_json_form(port, "/basket/add", {"d": d1, "h": "Midtjylland", "a": "Odense", "l": label})
+        assert s == 200 and json.loads(b)["count"] == 1                         # the label on the button is one the slip accepts
+        again = get(port, f"/fixtures?d={d1}")[1]
+        assert "Added ✓" in again[again.index("Midtjylland"):]                  # and it remembers what is on the slip
+        pane = get(port, f"/fixtures?d={d1}&sel={d1}|Midtjylland|Odense")[1]
+        assert "id='basketbar'" in pane and pane.count("id='basketbar'") == 1   # one script only, or a tap would add twice
+    finally:
+        server.shutdown()
