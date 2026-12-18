@@ -16,6 +16,7 @@ from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
 from scoresense import statusbar, switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
+from scoresense import confidence
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -235,6 +236,7 @@ nav.side a.item.on{background:var(--accbg);color:var(--acc);border:1px solid var
 .pt2 td{background:var(--chip);padding:7px 4px;font-size:13px;text-align:center}.pt2 td:first-child{text-align:left;border-radius:10px 0 0 10px;font-size:12.5px;width:34%;padding-left:9px}.pt2 td:last-child{border-radius:0 10px 10px 0}
 .pt2 b{font-size:15px}.pt2 b.pos{color:var(--acc)}.pt2 .pl{display:block;margin-top:2px}
 .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.po{display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--chip);border-radius:10px;padding:7px 9px;font-size:13px}.po .addb{margin-top:3px}
+.gr{display:inline-block;min-width:18px;text-align:center;border-radius:6px;padding:0 5px;margin-left:5px;font-size:11px;font-weight:800}.gA{background:#1f9d55;color:#fff}.gB{background:#7ccf84;color:#06210f}.gC{background:#e0a93a;color:#2a1c00}.gD{background:#d9534f;color:#fff}
 .po .pr{text-align:right;white-space:nowrap}
 .ab.split{background:#2b2a4a;color:#b9b6ff}.srcbox{background:var(--chip);border-radius:9px;padding:6px 9px;margin-top:7px;font-size:12px;color:var(--mut)}.srcbox b{color:#eee}.srcbox .un{color:#b9b6ff}
 .cmpbar{display:flex;gap:6px;margin-top:8px}.cmpbar div{flex:1;background:var(--chip);border-radius:9px;padding:5px 7px;font-size:11px;color:var(--mut)}.cmpbar b{display:block;color:#eee;font-size:12.5px}
@@ -460,6 +462,13 @@ def blend_note(r):
     return "all market" if w >= 0.995 else "all app" if w <= 0.005 else f"learned blend: {w * 100:.0f}% market, {(1 - w) * 100:.0f}% app"
 
 
+def gchip(r, p):
+    """The A-D confidence chip for one pick of one fixture row (the long-press text says what took points off)."""
+    g = confidence.grade(p, (r or {}).get("risk"), ((r or {}).get("mi") or {}).get("score"))
+    tip = f"{g['name']}: {g['score']:.0f}/100" + (" · " + "; ".join(g["why"]) if g["why"] else "")
+    return f"<span class='gr g{g['letter']}' title='{escape(tip)}'>{g['letter']}</span>"
+
+
 def add_btn(r, label, inbasket):
     """The + Slip button for one pick of one game (turns into Added ✓ when that pick is on the slip). BASKET_JS makes it work."""
     on = (inbasket or {}).get((r["date"], r["home"], r["away"])) == label
@@ -475,7 +484,7 @@ def picks_html(r, top=5, inbasket=None):
         return ""
     opts = sorted(opts, key=lambda o: -o["p"])
     slip_ok = {x["label"] for g in (r.get("breakdown") or []) for x in g["rows"]}      # the slip only takes picks from the game's own list
-    rows = "".join(f"<tr><td>{escape(o['label'])}</td><td style='text-align:right'>{o['p'] * 100:.0f}%</td>"
+    rows = "".join(f"<tr><td>{escape(o['label'])}</td><td style='text-align:right;white-space:nowrap'>{o['p'] * 100:.0f}%{gchip(r, o['p'])}</td>"
                    f"<td style='text-align:right' class='mut'>{1 / o['p']:.2f}</td>"
                    f"<td style='text-align:right'>{add_btn(r, o['label'], inbasket) if o['label'] in slip_ok else ''}</td></tr>" for o in opts[:top])
     more = len(r.get("mine") or []) - min(top, len(opts))
@@ -1879,19 +1888,37 @@ class App:
         picks = c.execute("SELECT * FROM my_basket ORDER BY date, time, home").fetchall()
         if not picks:
             return ""
+        rows, _ = self.state()
+        by_game = {(r["date"], r["home"], r["away"]): r for r in rows or []}
         chance = 1.0
-        lines = ""
+        lines, legs = "", []
         for p in picks:
             chance *= p["chance"]
+            g = confidence.grade(p["chance"], (by_game.get((p["date"], p["home"], p["away"])) or {}).get("risk"),
+                                 (((by_game.get((p["date"], p["home"], p["away"])) or {}).get("mi")) or {}).get("score"))
+            legs.append({"id": (p["home"], p["away"], p["label"]), "p": p["chance"], "score": g["score"], "letter": g["letter"]})
             lines += (f"<div class='pick'><span><b>{escape(p['home'])}</b> v <b>{escape(p['away'])}</b><br><span class='mut'>{escape(p['date'])} {escape(p['time'] or '')} · "
-                      f"{escape(league_name(p['league']))}</span></span><span style='text-align:right'><b class='pos'>{escape(p['label'])}</b><br>"
+                      f"{escape(league_name(p['league']))}</span></span><span style='text-align:right'><b class='pos'>{escape(p['label'])}</b>"
+                      f"<span class='gr g{g['letter']}' title='{escape(g['name'])}: {g['score']:.0f}/100'>{g['letter']}</span><br>"
                       f"<span class='mut'>{p['chance'] * 100:.0f}% · fair odds {1 / p['chance']:.2f}</span>"
                       f"<br><button type='button' class='rmb' data-d=\"{escape(p['date'])}\" data-h=\"{escape(p['home'])}\" data-a=\"{escape(p['away'])}\" style='padding:4px 10px;font-size:12px;margin-top:4px'>Remove</button></span></div>")
+        t = confidence.ticket(legs)
+        weak = t["weakest"]
+        notes = (f"<div class='msg' style='margin-top:10px'><b>Weakest leg:</b> {escape(weak['id'][0])} v {escape(weak['id'][1])}, {escape(weak['id'][2])} "
+                 f"({weak['p'] * 100:.0f}%, grade {weak['letter']})."
+                 + (f" <b>Without it</b> all win {t['without_weakest'] * 100:.1f}% instead of {t['all_win'] * 100:.1f}%." if t["without_weakest"] is not None else "") + "</div>")
+        if t["too_long"]:
+            keep = t["by_legs"][confidence.LEGS_WARN - 1]
+            notes = (f"<div class='msg err' style='margin-top:10px'><b>{len(picks)} legs are a lot.</b> Every leg multiplies the chance down: all win {t['all_win'] * 100:.1f}%. "
+                     f"Keeping only your best {confidence.LEGS_WARN} gives {keep['chance'] * 100:.1f}%.</div>") + notes
+        steps = "".join(f"<span style='margin-right:10px'>{x['legs']} legs {x['chance'] * 100:.0f}%</span>" for x in t["by_legs"][:8])
         return (f"<div class='card ticket' id='basketcard'><h3>Picked from My model ({len(picks)})</h3>{lines}"
                 f"<div class='row' style='margin-top:12px;justify-content:space-between'><div><div class='k mut'>Chance all win</div><div class='big'>{chance * 100:.1f}%</div></div>"
                 f"<div><div class='k mut'>Fair odds together</div><div class='big'>{1 / chance:.2f}</div></div>"
                 "<button type='button' id='basketclear'>Clear</button></div>"
-                "<p class='mut'>One pick per game. Chance all win multiplies each pick's chance. Take a screenshot of this card. Check the real prices on SportyBet. Estimates, never guarantees.</p></div>"
+                + notes + f"<p class='mut' style='font-size:12px'>Your strongest legs first: {steps}</p>"
+                "<p class='mut'>A to D is how much to trust a pick: its chance minus points for warning signs. It ranks risk, it does not remove it: even an A loses about one time in ten. "
+                "One pick per game. Take a screenshot of this card. Check the real prices on SportyBet. Estimates, never guarantees.</p></div>"
                 "<script>(function(){function go(p,b){return fetch(p,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b}).then(function(){location.reload();});}"
                 "document.querySelectorAll('.rmb').forEach(function(x){x.onclick=function(){go('/basket/remove','d='+encodeURIComponent(x.dataset.d)+'&h='+encodeURIComponent(x.dataset.h)+'&a='+encodeURIComponent(x.dataset.a));};});"
                 "var cl=document.getElementById('basketclear');if(cl)cl.onclick=function(){go('/basket/clear','x=1');};})();</script>")
@@ -2420,12 +2447,12 @@ class App:
             by = {x["label"]: x for x in g["rows"]}
             if g.get("pairs"):       # Home and Away side by side: one compact table, never a long list of boxes
                 trs = "".join(f"<tr><td>{escape(n)}</td>" + "".join(
-                    f"<td><b class='{'pos' if by[l]['p'] >= 0.8 else ''}'>{by[l]['p'] * 100:.0f}%</b><span class='pl'>{self._add_button(r, l, inbasket)}</span></td>"
+                    f"<td><b class='{'pos' if by[l]['p'] >= 0.8 else ''}'>{by[l]['p'] * 100:.0f}%</b>{gchip(r, by[l]['p'])}<span class='pl'>{self._add_button(r, l, inbasket)}</span></td>"
                     for l in (hl, al)) + "</tr>" for n, hl, al in g["pairs"] if hl in by and al in by)
                 cells = (f"<table class='pt2'><tr><th></th><th>{escape(r['home'])}</th><th>{escape(r['away'])}</th></tr>{trs}</table>")
             else:
                 cells = "<div class='pgrid'>" + "".join(f"<div class='po'><span><b>{escape(x['label'])}</b><br><span class='mut' style='font-size:11px'>{escape(x['src'])}</span></span>"
-                                                       f"<span class='pr'><b class='{'pos' if x['p'] >= 0.8 else ''}' style='font-size:16px'>{x['p'] * 100:.0f}%</b><br>{self._add_button(r, x['label'], inbasket)}</span></div>" for x in g["rows"]) + "</div>"
+                                                       f"<span class='pr'><b class='{'pos' if x['p'] >= 0.8 else ''}' style='font-size:16px'>{x['p'] * 100:.0f}%</b>{gchip(r, x['p'])}<br>{self._add_button(r, x['label'], inbasket)}</span></div>" for x in g["rows"]) + "</div>"
             panes.setdefault(self.TABS_OF.get(g["title"], g["title"]), []).append(
                 f"<div style='margin-top:8px'><b>{escape(g['title'])}</b> <span class='mut' style='float:right;font-size:11px'>{escape(hist)}</span>"
                 f"<div class='mut' style='font-size:12px'>{escape(g['note'])}</div>{cells}</div>")

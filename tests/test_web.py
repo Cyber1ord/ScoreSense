@@ -1780,3 +1780,38 @@ def test_weekly_model_test_runs_itself_only_when_due_and_switched_on(tmp_path):
         c.close()
     finally:
         server.shutdown()
+
+
+def test_picks_carry_a_confidence_grade_on_the_card_and_in_the_opened_game(tmp_path):
+    app, server, port, d1 = _basket_app(tmp_path)
+    try:
+        card = get(port, f"/fixtures?d={d1}")[1]
+        card = card[card.index("Midtjylland"):]
+        card = card[:card.index("</a>")]
+        assert re.search(r"class='gr g[ABCD]'", card)                              # a grade chip on the pick rows of the list card
+        opened = mm_card(port, d1, "Midtjylland", "Odense")
+        assert re.search(r"class='gr g[ABCD]'", opened)                            # and on the picks inside the opened game
+    finally:
+        server.shutdown()
+
+
+def test_slip_names_the_weakest_leg_and_warns_when_it_is_long(tmp_path):
+    app, server, port, d1 = _basket_app(tmp_path)
+    try:
+        c = app.conn()
+
+        def put(i, p):
+            c.execute("INSERT OR REPLACE INTO my_basket VALUES (?,?,?,?,?,?,?,?,?,?)", (d1, "15:00", "EX:den.1", f"Home{i}", f"Away{i}", "Home or draw", "Result", p, "mine", "2026-01-01T00:00:00"))
+        for i, p in enumerate((0.92, 0.88, 0.80), 1):
+            put(i, p)
+        c.commit()
+        card = app._basket_card(c)
+        assert "Weakest leg" in card and "Home3" in card and "Without it" in card and "legs are a lot" not in card
+        for i, p in enumerate((0.85, 0.85, 0.70, 0.60), 4):
+            put(i, p)
+        c.commit()
+        long_card = app._basket_card(c)
+        assert "legs are a lot" in long_card and "best 5" in long_card.lower()
+        c.close()
+    finally:
+        server.shutdown()
