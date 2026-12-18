@@ -876,6 +876,10 @@ class App:
             self._compute()
         else:
             self._compute(force=True)
+        try:
+            self.handle_autotest()                         # due once a week; never delays the refresh itself
+        except Exception:
+            pass
 
     def _take_messages(self):
         with self._lock:
@@ -1732,6 +1736,32 @@ class App:
                 ainews.BT["running"] = False
         threading.Thread(target=job, daemon=True).start()
         return True
+
+    AUTOTEST_EVERY = 7 * 86400          # seconds between the automatic Model tests
+
+    def handle_autotest(self, now=None):
+        """Once a week, runs the football Model test in the background (App model, Learned blend, market: the rows that refresh Learned blend's league shares
+        and the proven-signal tests). Skipped when the switch is off, when a week has not passed, or when a refresh or another test is running (it tries again next time).
+        The shares are adopted by the same walk-forward proof as a manual run. Returns True when a run was started."""
+        from scoresense import switches
+        now = time.time() if now is None else now
+        c = self.conn()
+        try:
+            if not switches.on(c, "autotest"):
+                return False
+            try:
+                last = float(get_setting(c, "autotest_at", "0") or 0)
+            except ValueError:
+                last = 0.0
+            if now - last < self.AUTOTEST_EVERY:
+                return False
+            if not self.handle_modeltest("football", "2000", ["market", "app", "learned"]):
+                return False
+            set_setting(c, "autotest_at", str(now))
+            c.commit()
+            return True
+        finally:
+            c.close()
 
     def handle_modeltest(self, sport, size, keys):
         """Starts a model test in the background (one at a time, never alongside a refresh)."""

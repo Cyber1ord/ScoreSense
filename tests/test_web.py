@@ -1750,3 +1750,33 @@ def test_football_matches_page_cards_have_add_to_slip_buttons_that_work(tmp_path
         assert "id='basketbar'" in pane and pane.count("id='basketbar'") == 1   # one script only, or a tap would add twice
     finally:
         server.shutdown()
+
+
+def test_weekly_model_test_runs_itself_only_when_due_and_switched_on(tmp_path):
+    from scoresense import switches
+    from scoresense.sources import get_setting, set_setting
+    path = str(tmp_path / "t.db")
+    seed(path)
+    app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
+    try:
+        started = []
+        app.handle_modeltest = lambda sport, size, keys: started.append((sport, size, keys)) or True
+        t0 = 1_800_000_000.0
+        assert app.handle_autotest(now=t0) is True                                    # never run: due now
+        assert started == [("football", "2000", ["market", "app", "learned"])]        # the keys that refresh Learned blend's shares
+        c = app.conn()
+        assert float(get_setting(c, "autotest_at", "0")) == t0
+        assert app.handle_autotest(now=t0 + 6 * 86400) is False                       # not yet a week
+        assert app.handle_autotest(now=t0 + 7 * 86400 + 1) is True                    # a week later
+        switches.set_(c, "autotest", False); c.commit()
+        assert app.handle_autotest(now=t0 + 30 * 86400) is False                      # switched off: never
+        switches.set_(c, "autotest", True); c.commit()
+        app.handle_modeltest = lambda *a: False                                       # another run already going: try again later, do not mark it done
+        before = get_setting(c, "autotest_at", "")
+        assert app.handle_autotest(now=t0 + 40 * 86400) is False and get_setting(c, "autotest_at", "") == before
+        assert "Weekly Model test" in switches.card(c) and switches.banner(c) == ""   # it is listed, and never shown as a calibration warning
+        switches.set_(c, "autotest", False); c.commit()
+        assert switches.banner(c) == ""
+        c.close()
+    finally:
+        server.shutdown()

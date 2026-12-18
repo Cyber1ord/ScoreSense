@@ -10,10 +10,12 @@ SWITCHES = (
     ("appweight", "Learned App weight in My model", "OFF: My model leans fully on the market price wherever a price exists."),
     ("ainews", "AI news", "Players-out shifts: football goals and basketball points. The news is still shown."),
     ("goalanchor", "Goals line anchoring", "Scales goal picks to the bookmaker's Over 2.5 line."),
+    ("autotest", "Weekly Model test", "ON: once a week, in the background while the app is open, re-runs the Model test so Learned blend's league shares and the proven signals refresh by themselves. OFF: only when you press Run."),
     ("outside", "Outside market lines", "Pinnacle and the other price sources blended into the market line."),
 )
 KEYS = tuple(k for k, _, _ in SWITCHES)
 DEFAULT_OFF = ("retrain", "nudge")
+NOT_A_STEP = ("autotest",)          # a schedule, not a calculation step: turning it off changes no chance on screen, so it is never a warning
 
 
 def on(conn, key):
@@ -33,7 +35,7 @@ def off_list(conn):
 
 
 def banner(conn):
-    off = [t for k, t, _ in SWITCHES if not on(conn, k) and k not in DEFAULT_OFF]   # the two default-off steps are not a warning
+    off = [t for k, t, _ in SWITCHES if not on(conn, k) and k not in DEFAULT_OFF + NOT_A_STEP]   # the two default-off steps are not a warning
     if not off:
         return ""
     return ("<div class='msg err'><b>Calibration OFF:</b> " + escape(", ".join(off)) + ". The chances on screen skip those steps. "
