@@ -16,7 +16,7 @@ from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
 from scoresense import statusbar, switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
-from scoresense import confidence
+from scoresense import confidence, gradelog
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -1876,6 +1876,8 @@ class App:
                 c.execute("INSERT OR REPLACE INTO my_basket VALUES (?,?,?,?,?,?,?,?,?,?)",
                           (r["date"], r["time"], r["league"], r["home"], r["away"], hit[0]["label"], learn.kind_of(hit[0]["label"]), hit[1], hit[0]["src"],
                            datetime.now().isoformat(timespec="seconds")))
+                g_ = confidence.grade(hit[1], r.get("risk"), (r.get("mi") or {}).get("score"))
+                gradelog.log(c, r["date"], r["home"], r["away"], hit[0]["label"], "football", hit[1], g_["letter"], g_["score"])   # kept to test the grades later
                 one_x2 = {"Home win": "h", "Away win": "a"}.get(hit[0]["label"])
                 if one_x2:             # a plain win leg is followed and graded on Results, the same as a leg added with + Slip
                     track.record(c, r, one_x2, "mine", str(self.today_fn()))

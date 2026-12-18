@@ -1815,3 +1815,19 @@ def test_slip_names_the_weakest_leg_and_warns_when_it_is_long(tmp_path):
         c.close()
     finally:
         server.shutdown()
+
+
+def test_adding_a_leg_saves_its_grade_and_model_report_shows_how_grades_hold_up(tmp_path):
+    app, server, port, d1 = _basket_app(tmp_path)
+    try:
+        s, b = post_json_form(port, "/basket/add", {"d": d1, "h": "Midtjylland", "a": "Odense", "l": "Home or draw"})
+        assert s == 200
+        post_json_form(port, "/basket/add", {"d": d1, "h": "Midtjylland", "a": "Odense", "l": "Home or draw"})        # same pick twice keeps one record
+        c = app.conn()
+        rows = c.execute("SELECT label, sport, letter, chance FROM grade_log").fetchall()
+        assert len(rows) == 1 and rows[0][0] == "Home or draw" and rows[0][1] == "football" and rows[0][2] in "ABCD" and 0 < rows[0][3] < 1
+        c.close()
+        page = get(port, "/modelreport")[1]
+        assert "Do the grades hold up?" in page and "waiting for results" in page
+    finally:
+        server.shutdown()
