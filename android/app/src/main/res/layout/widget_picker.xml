@@ -46,6 +46,18 @@
             android:textColor="@color/wc_text"
             android:textSize="11sp" />
         <TextView
+            android:id="@+id/btn_menu"
+            android:layout_width="wrap_content"
+            android:layout_height="24dp"
+            android:layout_marginLeft="4dp"
+            android:paddingLeft="9dp"
+            android:paddingRight="9dp"
+            android:gravity="center"
+            android:background="@drawable/btn_line"
+            android:text="Menu"
+            android:textColor="@color/wc_text"
+            android:textSize="11sp" />
+        <TextView
             android:id="@+id/btn_toggle"
             android:layout_width="wrap_content"
             android:layout_height="24dp"

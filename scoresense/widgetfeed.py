@@ -55,11 +55,31 @@ def _basketball(bb, conn, today, now):
     return out
 
 
-POOL_LETTERS = ("A", "B", "C")
+MIN_CHANCE = 0.50
+
+
+def _ms(t):
+    return int(t.timestamp() * 1000)
+
+
+def _bb_kick(conn, d, h, a, today):
+    """When a basketball game starts: Vitibet's listed time (UK clock, like the football list). A game with no listed time counts as unstarted only from the next day on."""
+    try:
+        r = conn.execute("SELECT time FROM viti_bb WHERE date=? AND home=? AND away=?", (d, h, a)).fetchone()
+    except Exception:
+        r = None
+    k = _kick({"date": d, "time": (r[0] if r else "") or ""})
+    if k is not None:
+        return k
+    if str(d) > str(today):
+        day = dt.date.fromisoformat(str(d))
+        return dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc) - dt.timedelta(hours=kickoff.uk_offset_hours(day))
+    return None
 
 
 def _pool(rows, bb, conn, today, now):
-    """One win leg per game for the random picker: the team My model likes more, at the bookmaker's price, graded A to C. Football not yet started; basketball from today on."""
+    """Every game for the random picker, from every division the app has: one win leg each, the team My model likes more, at the bookmaker's price.
+    Only picks the model puts above 50%. Each leg carries its chance (p), grade and kick-off (k, ms), so the phone can drop games that have started."""
     out = []
     for r in rows or []:
         o, b, k = r.get("odds"), r.get("blend"), _kick(r)
@@ -67,24 +87,27 @@ def _pool(rows, bb, conn, today, now):
             continue
         home = b[0] >= b[2]
         p, price = (b[0], o.get("h")) if home else (b[2], o.get("a"))
+        if not price or p < MIN_CHANCE:
+            continue
         g = confidence.grade(p, r.get("risk"), (r.get("mi") or {}).get("score"))
-        if price and g["letter"] in POOL_LETTERS:
-            out.append({"sport": "football", "d": str(r["date"]), "h": r["home"], "a": r["away"], "team": r["home"] if home else r["away"],
-                        "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"]})
+        out.append({"sport": "football", "d": str(r["date"]), "h": r["home"], "a": r["away"], "team": r["home"] if home else r["away"],
+                    "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"], "p": round(float(p), 4), "k": _ms(k)})
     try:
         prices = conn.execute("SELECT date, home, away, odds_h, odds_a FROM bb_odds WHERE date >= ?", (str(today),)).fetchall()
     except Exception:
         prices = []
     for d, h, a, oh, oa in prices:
-        p = (bb or {}).get((d, h, a))
-        if not p or p.get("p_home") is None:
+        pr = (bb or {}).get((d, h, a))
+        if not pr or pr.get("p_home") is None:
             continue
-        home = p["p_home"] >= p["p_away"]
-        price = oh if home else oa
-        g = confidence.grade(p["p_home"] if home else p["p_away"])
-        if price and g["letter"] in POOL_LETTERS:
-            out.append({"sport": "basketball", "d": d, "h": h, "a": a, "team": h if home else a,
-                        "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"]})
+        home = pr["p_home"] >= pr["p_away"]
+        p, price = (pr["p_home"], oh) if home else (pr["p_away"], oa)
+        k = _bb_kick(conn, d, h, a, today)
+        if not price or p < MIN_CHANCE or k is None or k <= now:
+            continue
+        g = confidence.grade(p)
+        out.append({"sport": "basketball", "d": d, "h": h, "a": a, "team": h if home else a,
+                    "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"], "p": round(float(p), 4), "k": _ms(k)})
     return out
 
 

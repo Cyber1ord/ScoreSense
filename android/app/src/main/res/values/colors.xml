@@ -8,4 +8,6 @@
     <color name="wc_odds">#15803D</color>
     <color name="wc_btn_fill">#0F1720</color>
     <color name="wc_btn_fill_text">#FFFFFF</color>
+    <color name="menu_bg">#FFFFFF</color>
+    <color name="menu_card">#F1F5F9</color>
 </resources>

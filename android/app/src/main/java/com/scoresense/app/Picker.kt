@@ -3,11 +3,12 @@ package com.scoresense.app
 import org.json.JSONArray
 import java.util.Random
 
-/** The random picker behind the ProofPick picker widget: n games whose prices multiply to about the total you asked for. */
+/** The picker behind the ProofPick widget: n games, not yet started, whose prices multiply to about the total you asked for, chosen for the best chance that they all win. */
 object Picker {
     data class Leg(
         val sport: String, val d: String, val h: String, val a: String,
-        val team: String, val label: String, val odds: Double, val letter: String
+        val team: String, val label: String, val odds: Double, val letter: String,
+        val p: Double, val k: Long
     )
 
     class Result(val legs: List<Leg>, val close: Boolean)
@@ -21,7 +22,8 @@ object Picker {
             out.add(
                 Leg(
                     o.optString("sport"), o.optString("d"), o.optString("h"), o.optString("a"),
-                    o.optString("team"), o.optString("label"), o.optDouble("odds", 0.0), o.optString("letter")
+                    o.optString("team"), o.optString("label"), o.optDouble("odds", 0.0), o.optString("letter"),
+                    o.optDouble("p", 0.0), o.optLong("k", 0L)
                 )
             )
         }
@@ -34,30 +36,48 @@ object Picker {
         return t
     }
 
-    /** A random set of n games. Among sets within 10% of the target one is chosen at random; if none is that close, the nearest set found. */
-    fun pick(pool: List<Leg>, target: Double, n: Int, rnd: Random, tries: Int = 4000): Result? {
-        if (n < 1 || target <= 1.0 || pool.size < n) return null
-        val idx = IntArray(pool.size) { it }
+    /** The chance that every game in the set wins (the chances multiplied). */
+    fun chance(legs: List<Leg>): Double {
+        var t = 1.0
+        for (l in legs) t *= l.p
+        return t
+    }
+
+    /**
+     * Games that have started (kick-off at or before now) are never used. Among sets whose total is within 10% of the target, one of the
+     * most confident ones (highest chance that all win) is picked at random, so each shuffle differs but stays strong.
+     * When no set is that close, the nearest set found.
+     */
+    fun pick(pool: List<Leg>, target: Double, n: Int, rnd: Random, now: Long, tries: Int = 3000): Result? {
+        val open = pool.filter { it.k > now }
+        if (n < 1 || target <= 1.0 || open.size < n) return null
+        val byChance = open.sortedByDescending { it.p }
+        val strong = byChance.subList(0, Math.max(n, (byChance.size * 6) / 10))
         val limit = Math.log(TOLERANCE)
-        var good: List<Leg>? = null
-        var goodCount = 0
+        val good = ArrayList<List<Leg>>()
         var nearest: List<Leg>? = null
         var nearestErr = Double.MAX_VALUE
-        for (t in 0 until tries) {
-            for (i in 0 until n) {
-                val j = i + rnd.nextInt(pool.size - i)
-                val tmp = idx[i]; idx[i] = idx[j]; idx[j] = tmp
-            }
-            val legs = ArrayList<Leg>(n)
-            for (i in 0 until n) legs.add(pool[idx[i]])
-            val err = Math.abs(Math.log(total(legs) / target))
-            if (err < nearestErr) { nearestErr = err; nearest = legs }
-            if (err <= limit) {
-                goodCount++
-                if (rnd.nextInt(goodCount) == 0) good = legs
+        for (round in 0 until 2) {
+            val src = if (round == 0) open else strong
+            if (src.size < n) continue
+            val idx = IntArray(src.size) { it }
+            for (t in 0 until tries) {
+                for (i in 0 until n) {
+                    val j = i + rnd.nextInt(src.size - i)
+                    val tmp = idx[i]; idx[i] = idx[j]; idx[j] = tmp
+                }
+                val legs = ArrayList<Leg>(n)
+                for (i in 0 until n) legs.add(src[idx[i]])
+                val err = Math.abs(Math.log(total(legs) / target))
+                if (err < nearestErr) { nearestErr = err; nearest = legs }
+                if (err <= limit) good.add(legs)
             }
         }
-        if (good != null) return Result(good, true)
+        if (good.isNotEmpty()) {
+            good.sortByDescending { chance(it) }
+            val top = Math.max(3, good.size / 10)
+            return Result(good[rnd.nextInt(Math.min(top, good.size))], true)
+        }
         return if (nearest != null) Result(nearest, false) else null
     }
 }

@@ -124,17 +124,17 @@ def test_the_picker_widget_has_its_settings_on_the_widget_and_adapts():
     base = os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main")
     read = lambda *p: open(os.path.join(base, *p)).read()
     manifest = read("AndroidManifest.xml")
-    assert ".PickerWidget" in manifest and "@xml/proofpick_picker_info" in manifest and "PickerSettingsActivity" not in manifest
+    assert ".PickerWidget" in manifest and "@xml/proofpick_picker_info" in manifest and "PickerSettingsActivity" not in manifest and ".PickerMenuActivity" in manifest
     assert 'resizeMode="horizontal|vertical"' in read("res", "xml", "proofpick_picker_info.xml")
-    for name in ("Picker.kt", "PickerWidget.kt"):
+    for name in ("Picker.kt", "PickerWidget.kt", "PickerMenuActivity.kt"):
         kt = read("java", "com", "scoresense", "app", name)
         assert kt.count("{") == kt.count("}") and kt.count("(") == kt.count(")")
     pw = read("java", "com", "scoresense", "app", "PickerWidget.kt")
     assert "widget_slip.json" in pw and "ACTION_SHUFFLE" in pw and "\"pool\"" in pw and "ACTION_TOGGLE" in pw and "ACTION_ODDS_UP" in pw
-    assert "legs.size <= perPage" in pw                       # slides only when the games do not fit
+    assert "legs.size <= perPage" in pw and "k <= System.currentTimeMillis()" in pw and "shuffleCount" in pw                       # slides only when the games do not fit
     assert "widget_slip.json" in read("java", "com", "scoresense", "app", "MainActivity.kt") and "PickerWidget.refreshAll" in read("java", "com", "scoresense", "app", "MainActivity.kt")
     layout = read("res", "layout", "widget_picker.xml")
-    assert all(i in layout for i in ("btn_shuffle", "btn_slip", "btn_toggle", "odds_minus", "odds_plus", "games_minus", "games_plus", "@+id/settings", "ViewFlipper", "autoStart"))
+    assert all(i in layout for i in ("btn_shuffle", "btn_slip", "btn_toggle", "odds_minus", "odds_plus", "games_minus", "games_plus", "btn_menu", "@+id/settings", "ViewFlipper", "autoStart"))
     for a in ("slide_in_up.xml", "slide_out_up.xml"):
         assert "translate" in read("res", "anim", a), a            # an empty animation file breaks the Android build
     light, dark = read("res", "values", "colors.xml"), read("res", "values-night", "colors.xml")
@@ -142,3 +142,30 @@ def test_the_picker_widget_has_its_settings_on_the_widget_and_adapts():
     assert "@color/wc_bg" in read("res", "drawable", "widget_bg.xml")
     for name in ("widget_picker.xml", "widget_row.xml", "widget_narrow.xml", "widget_wide.xml"):
         assert "#" not in read("res", "layout", name), name             # colours come from the light/dark theme, none fixed
+
+
+def test_pool_legs_carry_the_chance_and_the_kickoff_time_so_the_phone_can_skip_started_games(conn):
+    import datetime as dt
+    out = widgetfeed.build([fb("Strong", "Weak", 1.30, 8.0, 0.90, 0.08)], {}, conn, "2026-12-19", now=NOW)["pool"][0]
+    assert out["p"] == 0.9
+    assert out["k"] == int(dt.datetime(2026, 12, 19, 18, 0, tzinfo=dt.timezone.utc).timestamp() * 1000)
+
+
+def test_every_division_is_in_the_pool_but_only_picks_the_model_thinks_more_likely_than_not(conn):
+    weak_data = fb("Lower", "League", 1.9, 3.5, 0.52, 0.25)
+    weak_data["risk"] = {"score": 6, "level": "High"}                 # a rough, low-data game: grade D, still listed
+    coin = fb("Coin", "Flip", 2.6, 2.7, 0.40, 0.33)                    # nobody above 50%: left out
+    pool = widgetfeed.build([weak_data, coin], {}, conn, "2026-12-19", now=NOW)["pool"]
+    assert [x["team"] for x in pool] == ["Lower"] and pool[0]["letter"] == "D"
+
+
+def test_basketball_games_use_their_listed_time_and_a_game_with_no_time_must_be_on_a_later_day(conn):
+    import datetime as dt
+    for d, h, a in (("2026-12-19", "Early", "Away1"), ("2026-12-19", "Late", "Away2"), ("2026-12-19", "NoTime", "Away3"), ("2026-12-20", "Tomorrow", "Away4")):
+        conn.execute("INSERT INTO bb_odds (date, league, home, away, odds_h, odds_a, saved_at) VALUES (?,?,?,?,1.5,2.5,'x')", (d, "NBA", h, a))
+    conn.execute("INSERT INTO viti_bb (date, time, league, home, away) VALUES ('2026-12-19','07:30','NBA','Early','Away1')")      # before NOW (08:00): started
+    conn.execute("INSERT INTO viti_bb (date, time, league, home, away) VALUES ('2026-12-19','19:30','NBA','Late','Away2')")
+    bb = {(d, h, a): {"p_home": 0.7, "p_away": 0.3} for d, h, a in (("2026-12-19", "Early", "Away1"), ("2026-12-19", "Late", "Away2"), ("2026-12-19", "NoTime", "Away3"), ("2026-12-20", "Tomorrow", "Away4"))}
+    pool = {x["team"]: x for x in widgetfeed.build([], bb, conn, "2026-12-19", now=NOW)["pool"]}
+    assert set(pool) == {"Late", "Tomorrow"}
+    assert pool["Late"]["k"] == int(dt.datetime(2026, 12, 19, 19, 30, tzinfo=dt.timezone.utc).timestamp() * 1000)
