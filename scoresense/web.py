@@ -761,6 +761,30 @@ class App:
             self._rows, self._rows_day, self._busy = rows, day, False
         self.write_widget()
 
+    def handle_widgetslip(self):
+        """Adds the games the widget picked (widget_slip.json, written by the widget) to the slip. The file is used once."""
+        path = os.path.join(os.path.dirname(self.db_path), "widget_slip.json")
+        try:
+            with open(path) as f:
+                picks = json.load(f)
+            os.remove(path)
+        except Exception:
+            return 0
+        if not self._bb_mine:
+            c = self.conn()
+            try:
+                self._bb_mine = self._bb_for_chances(c)
+            finally:
+                c.close()
+        n = 0
+        for p in picks if isinstance(picks, list) else []:
+            try:
+                status, _ = self.handle_basket("/basket/add", {"d": [str(p["d"])], "h": [str(p["h"])], "a": [str(p["a"])], "l": [str(p["label"])]})
+                n += status == 200
+            except Exception:
+                pass
+        return n
+
     def write_widget(self):
         """Saves the list the phone's home-screen widget shows (widget.json beside the database). Never raises: the widget is an extra."""
         try:
@@ -2842,6 +2866,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, "application/json", json.dumps(self.app.handle_search((parse_qs(u.query).get("q") or [""])[0][:80])))
         if u.path == "/mmx":
             return self._send(200, "text/html", self.app.mm_fragment(parse_qs(u.query)))
+        if u.path == "/widgetslip":      # the widget's "Open in slip": its picked games go onto the slip, then the slip page opens
+            self.app.handle_widgetslip()
+            return self._send(303, "text/plain", "", {"Location": "/slip"})
         if u.path == "/ready":   # the loading page asks this instead of reloading itself blindly
             return self._send(200, "text/plain", "yes" if self.app.state()[0] is not None else "no")
         if u.path == "/report.csv":

@@ -79,6 +79,59 @@ def test_the_app_writes_the_widget_file_next_to_its_database_after_it_calculates
         app._compute()
         path = os.path.join(os.path.dirname(app.db_path), "widget.json")
         feed = json.load(open(path))
-        assert set(feed) == {"updated", "football", "basketball"}
+        assert set(feed) == {"updated", "football", "basketball", "pool"}
     finally:
         server.shutdown()
+
+
+def test_the_random_picker_pool_has_one_win_leg_per_game_graded_a_to_c(conn):
+    strong = fb("Strong", "Weak", 1.30, 8.0, 0.90, 0.08)          # grade A: 90%
+    shaky = fb("Aaa", "Bbb", 2.5, 2.6, 0.38, 0.33)                 # 38%: grade D, left out
+    away_fav = fb("Home2", "Away2", 3.5, 1.60, 0.20, 0.62)         # the away team is the favourite
+    no_price = fb("N1", "N2", 2.0, 2.0, 0.5, 0.3)
+    no_price["odds"] = None
+    past = fb("P1", "P2", 1.4, 5.0, 0.7, 0.1, date="2026-12-18")
+    pool = widgetfeed.build([strong, shaky, away_fav, no_price, past], {}, conn, "2026-12-19", now=NOW)["pool"]
+    assert [(x["team"], x["odds"], x["label"], x["sport"]) for x in pool] == [("Strong", 1.30, "Home win", "football"), ("Away2", 1.60, "Away win", "football")]
+    assert pool[0]["letter"] == "A" and pool[0]["d"] == "2026-12-19" and pool[0]["h"] == "Strong" and pool[0]["a"] == "Weak"
+
+
+def test_the_pool_includes_basketball_games_from_today_on(conn):
+    conn.execute("INSERT INTO bb_odds (date, league, home, away, odds_h, odds_a, saved_at) VALUES ('2026-12-21','NBA','Celtics','Heat',1.40,3.00,'x')")
+    bb = {("2026-12-21", "Celtics", "Heat"): {"p_home": 0.80, "p_away": 0.20}}
+    pool = widgetfeed.build([], bb, conn, "2026-12-19", now=NOW)["pool"]
+    assert [(x["sport"], x["team"], x["label"], x["odds"]) for x in pool] == [("basketball", "Celtics", "Home win", 1.4)]
+
+
+def test_opening_the_widget_slip_adds_the_picked_games_to_the_slip(tmp_path):
+    from tests.test_web import _basket_app, get
+    app, server, port, d1 = _basket_app(tmp_path)
+    try:
+        rows, _ = app.state()
+        r = rows[0]
+        path = os.path.join(os.path.dirname(app.db_path), "widget_slip.json")
+        json.dump([{"sport": "football", "d": r["date"], "h": r["home"], "a": r["away"], "label": "Home win"}], open(path, "w"))
+        st = get(port, "/widgetslip")
+        c = app.conn()
+        n = c.execute("SELECT COUNT(*) FROM my_basket WHERE home=? AND label='Home win'", (r["home"],)).fetchone()[0]
+        c.close()
+        assert n == 1 and not os.path.exists(path)
+    finally:
+        server.shutdown()
+
+
+def test_the_picker_widget_is_wired_with_settings_shuffle_and_slip():
+    base = os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main")
+    read = lambda *p: open(os.path.join(base, *p)).read()
+    manifest = read("AndroidManifest.xml")
+    assert ".PickerWidget" in manifest and ".PickerSettingsActivity" in manifest and "APPWIDGET_CONFIGURE" in manifest and "@xml/proofpick_picker_info" in manifest
+    info = read("res", "xml", "proofpick_picker_info.xml")
+    assert 'resizeMode="horizontal|vertical"' in info and "PickerSettingsActivity" in info
+    for name in ("Picker.kt", "PickerWidget.kt", "PickerSettingsActivity.kt"):
+        kt = read("java", "com", "scoresense", "app", name)
+        assert kt.count("{") == kt.count("}") and kt.count("(") == kt.count(")")
+    pw = read("java", "com", "scoresense", "app", "PickerWidget.kt")
+    assert "widget_slip.json" in pw and "ACTION_SHUFFLE" in pw and "\"pool\"" in pw
+    assert "widget_slip.json" in read("java", "com", "scoresense", "app", "MainActivity.kt") and "PickerWidget.refreshAll" in read("java", "com", "scoresense", "app", "MainActivity.kt")
+    layout = read("res", "layout", "widget_picker.xml")
+    assert all(i in layout for i in ("btn_shuffle", "btn_slip", "btn_set", "@+id/total", "@+id/list"))

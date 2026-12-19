@@ -259,12 +259,17 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStart() { super.onStart(); if (::lock.isInitialized) lock.onStart() }
-    override fun onStop() { super.onStop(); if (::lock.isInitialized) lock.onStop(); try { ProofPickWidget.refreshAll(this) } catch (e: Exception) { } }
+    override fun onStop() { super.onStop(); if (::lock.isInitialized) lock.onStop(); try { ProofPickWidget.refreshAll(this); PickerWidget.refreshAll(this) } catch (e: Exception) { } }
     override fun onPause() {      // with the lock on, the recent-apps picture is blank (screenshots while using the app still work)
         super.onPause()
         if (::lock.isInitialized && lock.enabled()) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     }
-    override fun onResume() { super.onResume(); window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+    override fun onResume() {
+        super.onResume()
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        // the picker widget's "Open in slip" leaves a file with its games; the app picks it up here and shows the slip
+        if (appPort > 0 && java.io.File(filesDir, "widget_slip.json").exists()) web.loadUrl("http://127.0.0.1:$appPort/widgetslip?k=$token")
+    }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -391,7 +396,8 @@ class MainActivity : FragmentActivity() {
             val wait = 2200 - (System.currentTimeMillis() - startedAt)   // show the startup screen for at least 2 seconds
             if (wait > 0) Thread.sleep(wait)
             appPort = port
-            runOnUiThread { web.loadUrl("http://127.0.0.1:$port/?k=$token") }
+            val start = if (intent?.getBooleanExtra("slip", false) == true) "widgetslip" else ""
+            runOnUiThread { web.loadUrl("http://127.0.0.1:$port/$start?k=$token") }
         }.start()
     }
 }

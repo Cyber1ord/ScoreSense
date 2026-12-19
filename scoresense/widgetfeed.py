@@ -7,7 +7,7 @@ import datetime as dt
 import json
 import os
 
-from scoresense import kickoff
+from scoresense import confidence, kickoff
 
 MIN_ODDS = 1.80
 TOP = 5
@@ -55,6 +55,39 @@ def _basketball(bb, conn, today, now):
     return out
 
 
+POOL_LETTERS = ("A", "B", "C")
+
+
+def _pool(rows, bb, conn, today, now):
+    """One win leg per game for the random picker: the team My model likes more, at the bookmaker's price, graded A to C. Football not yet started; basketball from today on."""
+    out = []
+    for r in rows or []:
+        o, b, k = r.get("odds"), r.get("blend"), _kick(r)
+        if not o or not b or k is None or k <= now:
+            continue
+        home = b[0] >= b[2]
+        p, price = (b[0], o.get("h")) if home else (b[2], o.get("a"))
+        g = confidence.grade(p, r.get("risk"), (r.get("mi") or {}).get("score"))
+        if price and g["letter"] in POOL_LETTERS:
+            out.append({"sport": "football", "d": str(r["date"]), "h": r["home"], "a": r["away"], "team": r["home"] if home else r["away"],
+                        "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"]})
+    try:
+        prices = conn.execute("SELECT date, home, away, odds_h, odds_a FROM bb_odds WHERE date >= ?", (str(today),)).fetchall()
+    except Exception:
+        prices = []
+    for d, h, a, oh, oa in prices:
+        p = (bb or {}).get((d, h, a))
+        if not p or p.get("p_home") is None:
+            continue
+        home = p["p_home"] >= p["p_away"]
+        price = oh if home else oa
+        g = confidence.grade(p["p_home"] if home else p["p_away"])
+        if price and g["letter"] in POOL_LETTERS:
+            out.append({"sport": "basketball", "d": d, "h": h, "a": a, "team": h if home else a,
+                        "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"]})
+    return out
+
+
 def _top(items):
     best = {}
     for p, team, price in sorted(items, reverse=True):
@@ -69,7 +102,8 @@ def build(football_rows, bb, conn, today, now=None):
         n = dt.datetime.fromisoformat(now)
     return {"updated": n.isoformat(timespec="minutes"),
             "football": _top(_football(football_rows, n)),
-            "basketball": _top(_basketball(bb, conn, today, n))}
+            "basketball": _top(_basketball(bb, conn, today, n)),
+            "pool": _pool(football_rows, bb, conn, today, n)}
 
 
 def save(path, feed):
