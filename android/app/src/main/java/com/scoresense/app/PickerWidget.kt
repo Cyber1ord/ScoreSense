@@ -103,6 +103,21 @@ class PickerWidget : AppWidgetProvider() {
             keep.put(entry)
             h.put("shuffles", keep)
             prefs(context).edit().putString("history", h.toString()).apply()
+            saveForApp(context, h.optString("day"), entry)
+        }
+
+        /** One line per set in widget_shuffles.jsonl: the app reads it into its shuffle log (scored when the games finish). Old lines are trimmed. */
+        private fun saveForApp(context: Context, day: String, entry: JSONObject) {
+            try {
+                val f = File(context.filesDir, "widget_shuffles.jsonl")
+                if (f.exists() && f.length() > 300000) {
+                    val keep = f.readLines().takeLast(500)
+                    f.writeText(keep.joinToString("\n") + "\n")
+                }
+                val line = JSONObject(entry.toString()).put("day", day)
+                f.appendText(line.toString() + "\n")
+            } catch (e: Exception) {
+            }
         }
 
         /** Picks a new set with the saved total and number of games (games already started are never used) and writes it into today's history. why: shuffle, settings, game started. */

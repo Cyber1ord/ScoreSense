@@ -169,3 +169,10 @@ def test_basketball_games_use_their_listed_time_and_a_game_with_no_time_must_be_
     pool = {x["team"]: x for x in widgetfeed.build([], bb, conn, "2026-12-19", now=NOW)["pool"]}
     assert set(pool) == {"Late", "Tomorrow"}
     assert pool["Late"]["k"] == int(dt.datetime(2026, 12, 19, 19, 30, tzinfo=dt.timezone.utc).timestamp() * 1000)
+
+
+def test_the_phone_saves_every_set_for_the_app_to_log():
+    base = os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main", "java", "com", "scoresense", "app")
+    pw = open(os.path.join(base, "PickerWidget.kt")).read()
+    assert "widget_shuffles.jsonl" in pw and "appendText" in pw and "saveForApp(context, h.optString(\"day\"), entry)" in pw
+    assert pw.count("{") == pw.count("}")

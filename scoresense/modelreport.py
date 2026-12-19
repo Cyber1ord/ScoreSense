@@ -4,7 +4,7 @@ import math
 from scoresense.feedback import _ll
 from html import escape
 
-from scoresense import feedback, learn, gradelog
+from scoresense import feedback, learn, gradelog, shufflelog, pricelog
 
 COIN = math.log(3)      # log-loss of saying 1/3 for everything
 
@@ -336,7 +336,7 @@ def _edge_cards(conn, v, league_name):
     out += _ai_card(conn)
     out += _bt_card(conn)
     out += _rev_card(conn)
-    out += gradelog.card(conn) + "<div style='height:14px'></div>"
+    out += shufflelog.card(conn) + pricelog.card(conn) + gradelog.card(conn) + "<div style='height:14px'></div>"
     rows = sorted([r for r in v["leagues"] if r["n"] >= 30], key=lambda r: r["app"] - r["mkt"])[:5]
     if rows:
         trs = "".join(f"<tr><td style='text-align:left'>{escape(league_name(r['league']))}</td><td>{r['n']}</td><td>{r['app'] - r['mkt']:+.3f}</td></tr>" for r in rows)

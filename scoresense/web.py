@@ -18,7 +18,7 @@ from scoresense import statusbar, switches, slip as slip_mod, ledger, oddshist, 
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 import os
 
-from scoresense import confidence, gradelog, widgetfeed
+from scoresense import confidence, gradelog, widgetfeed, pricelog, shufflelog, value as valuepage
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -205,9 +205,9 @@ SOURCE_NAME = SOURCES
 # Full menu (desktop side bar and the More page), grouped.
 NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None), ("/team", "Team profile", None), ("/ask", "Ask the model", None),
        ("/basketball", "Basketball", "Basketball"),
-       ("/slip", "Slip builder", "My slips"), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/modeltest", "Model test", None),
+       ("/slip", "Slip builder", "My slips"), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/value", "Value", None), ("/modeltest", "Model test", None),
        ("/modelreport", "Model report", "App"), ("/lab", "Lab", None), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
-ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅", "/scorecard": "📋", "/modeltest": "⚖",
+ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅", "/scorecard": "📋", "/value": "💲", "/modeltest": "⚖",
          "/modelreport": "🧪", "/lab": "🔬", "/browser": "🌐", "/mypicks": "📌", "/how": "❓", "/settings": "⚙"}
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -785,6 +785,13 @@ class App:
                 pass
         return n
 
+    def _sync_shuffles(self, c):
+        """Reads the sets the phone's picker saved (widget_shuffles.jsonl beside the database) into the shuffle log."""
+        try:
+            return shufflelog.sync(c, os.path.join(os.path.dirname(self.db_path), "widget_shuffles.jsonl"))
+        except Exception:
+            return 0
+
     def write_widget(self):
         """Saves the list the phone's home-screen widget shows (widget.json beside the database). Never raises: the widget is an extra."""
         try:
@@ -794,6 +801,15 @@ class App:
             finally:
                 c.close()
             widgetfeed.save(os.path.join(os.path.dirname(self.db_path), "widget.json"), feed)
+        except Exception:
+            pass
+        try:         # the Value page's flags and the phone's shuffles are saved here too, so the closing-line check has them when the games finish
+            c = self.conn()
+            try:
+                pricelog.log_value(c, valuepage.flags(self._rows or []))
+                self._sync_shuffles(c)
+            finally:
+                c.close()
         except Exception:
             pass
 
@@ -938,12 +954,12 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
-                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/lab": "Lab", "/scorecard": "Scorecard", "/modeltest": "Model test"}
+                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/lab": "Lab", "/scorecard": "Scorecard", "/modeltest": "Model test", "/value": "Value"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
         rows, day = self.state()
-        needs_rows = path in ("/", "/fixtures", "/slip", "/mymodel")
+        needs_rows = path in ("/", "/fixtures", "/slip", "/mymodel", "/value")
         if rows is None and needs_rows:
             self.start_compute()
             body = ("<h1>Getting <i>ready</i></h1><div class='msg'>Calculating predictions… this page opens by itself when they are ready. "
@@ -1747,6 +1763,9 @@ class App:
             c.close()
             self._page_cache.clear()
 
+    def _pvalue(self, c, rows, day, q):
+        return valuepage.render(rows)
+
     def _pscorecard(self, c, rows, day, q):
         from scoresense import scorecard
         return scorecard.render(c, day)
@@ -1915,6 +1934,7 @@ class App:
                 c.execute("INSERT OR REPLACE INTO my_basket VALUES (?,?,?,?,?,?,?,?,?,?)",
                           (r["date"], r["time"], r["league"], r["home"], r["away"], hit[0]["label"], learn.kind_of(hit[0]["label"]), hit[1], hit[0]["src"],
                            datetime.now().isoformat(timespec="seconds")))
+                pricelog.log_leg(c, r, hit[0]["label"])      # the price and fair chance now, to compare with the closing price later
                 g_ = confidence.grade(hit[1], r.get("risk"), (r.get("mi") or {}).get("score"))
                 gradelog.log(c, r["date"], r["home"], r["away"], hit[0]["label"], "football", hit[1], g_["letter"], g_["score"])   # kept to test the grades later
                 one_x2 = {"Home win": "h", "Away win": "a"}.get(hit[0]["label"])
@@ -2719,6 +2739,7 @@ class App:
                 "<p class='mut'>If you are seeing this page in the app, close and reopen ProofPick so the new version loads. In a normal web browser there is nothing to open here.</p></div>")
 
     def _pmodelreport(self, c, rows, day, q):
+        self._sync_shuffles(c)
         tab = q.get("tab", ["vs"])[0]
         return modelreport.render(c, tab if tab in ("vs", "slips", "goals", "calib") else "vs", league_name, rows=rows)
 

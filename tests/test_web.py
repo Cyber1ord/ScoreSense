@@ -1831,3 +1831,32 @@ def test_adding_a_leg_saves_its_grade_and_model_report_shows_how_grades_hold_up(
         assert "Do the grades hold up?" in page and "waiting for results" in page
     finally:
         server.shutdown()
+
+
+def test_adding_a_leg_logs_its_price_and_model_report_shows_shuffles_and_closing_line(tmp_path):
+    import json as _json
+    import os as _os
+    app, server, port, d1 = _basket_app(tmp_path)
+    try:
+        post_json_form(port, "/basket/add", {"d": d1, "h": "Midtjylland", "a": "Odense", "l": "Home or draw"})
+        c = app.conn()
+        r = c.execute("SELECT kind, sel, fair_p FROM price_log").fetchall()
+        assert len(r) == 1 and r[0][0] == "leg" and r[0][1] == "Home or draw" and 0 < r[0][2] < 1
+        c.close()
+        line = {"day": d1, "time": "10:00:00", "why": "shuffle", "total": 4.0, "chance": 0.4,
+                "picks": [{"sport": "football", "d": d1, "h": "Midtjylland", "a": "Odense", "team": "Midtjylland", "label": "Home win", "odds": 2.0, "letter": "B", "p": 0.6, "k": 0}]}
+        open(_os.path.join(_os.path.dirname(app.db_path), "widget_shuffles.jsonl"), "w").write(_json.dumps(line) + "\n")
+        page = get(port, "/modelreport")[1]
+        assert "Do the shuffled sets win?" in page and "Do your prices beat the close?" in page and d1[5:] + ": 1" in page
+    finally:
+        server.shutdown()
+
+
+def test_the_value_page_opens_and_is_in_the_menu(tmp_path):
+    app, server, port, d1 = _basket_app(tmp_path)
+    try:
+        s, page, _ = get(port, "/value")
+        assert s == 200 and "Value" in page and "not a tip" in page
+        assert "/value" in get(port, "/")[1]
+    finally:
+        server.shutdown()
