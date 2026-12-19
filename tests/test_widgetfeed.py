@@ -176,3 +176,18 @@ def test_the_phone_saves_every_set_for_the_app_to_log():
     pw = open(os.path.join(base, "PickerWidget.kt")).read()
     assert "widget_shuffles.jsonl" in pw and "appendText" in pw and "saveForApp(context, h.optString(\"day\"), entry)" in pw
     assert pw.count("{") == pw.count("}")
+
+
+def test_pool_legs_carry_their_league_so_a_set_never_has_two_from_one_league(conn):
+    rows = [fb("A", "B", 1.3, 7.0, 0.8, 0.1), fb("C", "D", 1.4, 6.0, 0.75, 0.1)]
+    rows[0]["league"], rows[1]["league"] = "Premier League", "Segunda"
+    conn.execute("INSERT INTO bb_odds (date, league, home, away, odds_h, odds_a, saved_at) VALUES ('2026-12-20','NBA','Celtics','Heat',1.40,3.00,'x')")
+    pool = widgetfeed.build(rows, {("2026-12-20", "Celtics", "Heat"): {"p_home": 0.8, "p_away": 0.2}}, conn, "2026-12-19", now=NOW)["pool"]
+    assert {x["team"]: x["lg"] for x in pool} == {"A": "Premier League", "C": "Segunda", "Celtics": "NBA"}
+
+
+def test_the_picker_allows_one_game_per_league():
+    base = os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main", "java", "com", "scoresense", "app")
+    pk = open(os.path.join(base, "Picker.kt")).read()
+    assert "val lg: String" in pk and "usedLeagues" in pk and "different leagues" in open(os.path.join(base, "PickerWidget.kt")).read()
+    assert pk.count("{") == pk.count("}")

@@ -84,7 +84,7 @@ class PickerWidget : AppWidgetProvider() {
         private fun legJson(l: Picker.Leg): JSONObject =
             JSONObject().put("sport", l.sport).put("d", l.d).put("h", l.h).put("a", l.a)
                 .put("team", l.team).put("label", l.label).put("odds", l.odds).put("letter", l.letter)
-                .put("p", l.p).put("k", l.k)
+                .put("p", l.p).put("k", l.k).put("lg", l.lg)
 
         private fun record(context: Context, legs: List<Picker.Leg>, why: String) {
             val h = history(context)
@@ -136,7 +136,7 @@ class PickerWidget : AppWidgetProvider() {
             val edit = p.edit()
             if (res == null) {
                 edit.putString("picks", "")
-                edit.putString("msg", if (pool.isEmpty()) "Open ProofPick once to load games" else "Not enough games left to pick " + count)
+                edit.putString("msg", if (pool.isEmpty()) "Open ProofPick once to load games" else "Not enough different leagues left to pick " + count + " games")
                 edit.apply()
             } else {
                 val arr = JSONArray()

@@ -140,6 +140,7 @@ class PickerMenuActivity : Activity() {
                 line.orientation = LinearLayout.HORIZONTAL
                 val name = label(g.optString("team") + "  (" + g.optString("letter") + ", " +
                     String.format(Locale.US, "%.0f", g.optDouble("p") * 100) + "%, " + clock.format(Date(k)) + ")" +
+                    (if (g.optString("lg").isEmpty()) "" else " · " + g.optString("lg")) +
                     (if (started) "  started" else ""), 12f, if (started) sub else text)
                 val odds = label(String.format(Locale.US, "%.2f", g.optDouble("odds")), 12f, green, true)
                 line.addView(name, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

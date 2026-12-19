@@ -91,12 +91,12 @@ def _pool(rows, bb, conn, today, now):
             continue
         g = confidence.grade(p, r.get("risk"), (r.get("mi") or {}).get("score"))
         out.append({"sport": "football", "d": str(r["date"]), "h": r["home"], "a": r["away"], "team": r["home"] if home else r["away"],
-                    "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"], "p": round(float(p), 4), "k": _ms(k)})
+                    "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"], "p": round(float(p), 4), "k": _ms(k), "lg": str(r.get("league") or "")})
     try:
-        prices = conn.execute("SELECT date, home, away, odds_h, odds_a FROM bb_odds WHERE date >= ?", (str(today),)).fetchall()
+        prices = conn.execute("SELECT date, home, away, odds_h, odds_a, league FROM bb_odds WHERE date >= ?", (str(today),)).fetchall()
     except Exception:
         prices = []
-    for d, h, a, oh, oa in prices:
+    for d, h, a, oh, oa, lg in prices:
         pr = (bb or {}).get((d, h, a))
         if not pr or pr.get("p_home") is None:
             continue
@@ -107,7 +107,7 @@ def _pool(rows, bb, conn, today, now):
             continue
         g = confidence.grade(p)
         out.append({"sport": "basketball", "d": d, "h": h, "a": a, "team": h if home else a,
-                    "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"], "p": round(float(p), 4), "k": _ms(k)})
+                    "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"], "p": round(float(p), 4), "k": _ms(k), "lg": str(lg or "")})
     return out
 
 

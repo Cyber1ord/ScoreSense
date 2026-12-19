@@ -8,7 +8,7 @@ object Picker {
     data class Leg(
         val sport: String, val d: String, val h: String, val a: String,
         val team: String, val label: String, val odds: Double, val letter: String,
-        val p: Double, val k: Long
+        val p: Double, val k: Long, val lg: String
     )
 
     class Result(val legs: List<Leg>, val close: Boolean)
@@ -23,7 +23,7 @@ object Picker {
                 Leg(
                     o.optString("sport"), o.optString("d"), o.optString("h"), o.optString("a"),
                     o.optString("team"), o.optString("label"), o.optDouble("odds", 0.0), o.optString("letter"),
-                    o.optDouble("p", 0.0), o.optLong("k", 0L)
+                    o.optDouble("p", 0.0), o.optLong("k", 0L), o.optString("lg")
                 )
             )
         }
@@ -43,7 +43,11 @@ object Picker {
         return t
     }
 
+    /** One game per league: a game with no league listed counts as its own league. */
+    private fun leagueKey(l: Leg): String = if (l.lg.isEmpty()) l.d + "|" + l.h + "|" + l.a else l.sport + "|" + l.lg
+
     /**
+     * Never two games from the same league in one set.
      * Games that have started (kick-off at or before now) are never used. Among sets whose total is within 10% of the target, one of the
      * most confident ones (highest chance that all win) is picked at random, so each shuffle differs but stays strong.
      * When no set is that close, the nearest set found.
@@ -51,6 +55,7 @@ object Picker {
     fun pick(pool: List<Leg>, target: Double, n: Int, rnd: Random, now: Long, tries: Int = 3000): Result? {
         val open = pool.filter { it.k > now }
         if (n < 1 || target <= 1.0 || open.size < n) return null
+        if (open.map { leagueKey(it) }.toSet().size < n) return null
         val byChance = open.sortedByDescending { it.p }
         val strong = byChance.subList(0, Math.max(n, (byChance.size * 6) / 10))
         val limit = Math.log(TOLERANCE)
@@ -62,12 +67,18 @@ object Picker {
             if (src.size < n) continue
             val idx = IntArray(src.size) { it }
             for (t in 0 until tries) {
-                for (i in 0 until n) {
-                    val j = i + rnd.nextInt(src.size - i)
+                for (i in src.size - 1 downTo 1) {
+                    val j = rnd.nextInt(i + 1)
                     val tmp = idx[i]; idx[i] = idx[j]; idx[j] = tmp
                 }
                 val legs = ArrayList<Leg>(n)
-                for (i in 0 until n) legs.add(src[idx[i]])
+                val usedLeagues = HashSet<String>()
+                for (i in idx) {
+                    if (legs.size == n) break
+                    val l = src[i]
+                    if (usedLeagues.add(leagueKey(l))) legs.add(l)
+                }
+                if (legs.size < n) continue
                 val err = Math.abs(Math.log(total(legs) / target))
                 if (err < nearestErr) { nearestErr = err; nearest = legs }
                 if (err <= limit) good.add(legs)
