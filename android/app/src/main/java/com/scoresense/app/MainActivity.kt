@@ -259,7 +259,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStart() { super.onStart(); if (::lock.isInitialized) lock.onStart() }
-    override fun onStop() { super.onStop(); if (::lock.isInitialized) lock.onStop() }
+    override fun onStop() { super.onStop(); if (::lock.isInitialized) lock.onStop(); try { ProofPickWidget.refreshAll(this) } catch (e: Exception) { } }
     override fun onPause() {      // with the lock on, the recent-apps picture is blank (screenshots while using the app still work)
         super.onPause()
         if (::lock.isInitialized && lock.enabled()) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)

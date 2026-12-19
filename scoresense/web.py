@@ -16,7 +16,9 @@ from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
 from scoresense import statusbar, switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
-from scoresense import confidence, gradelog
+import os
+
+from scoresense import confidence, gradelog, widgetfeed
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -757,6 +759,19 @@ class App:
         threading.Thread(target=self._self_check, args=(day,), daemon=True).start()
         with self._lock:
             self._rows, self._rows_day, self._busy = rows, day, False
+        self.write_widget()
+
+    def write_widget(self):
+        """Saves the list the phone's home-screen widget shows (widget.json beside the database). Never raises: the widget is an extra."""
+        try:
+            c = self.conn()
+            try:
+                feed = widgetfeed.build(self._rows or [], self._bb_for_chances(c), c, self.today_fn())
+            finally:
+                c.close()
+            widgetfeed.save(os.path.join(os.path.dirname(self.db_path), "widget.json"), feed)
+        except Exception:
+            pass
 
     def _theme(self):
         try:
@@ -2160,6 +2175,7 @@ class App:
                         except Exception:
                             pass
                 self._bb_key = "kept" if self._bb_mine else None
+                self.write_widget()
             mine = self._bb_mine
         except Exception:
             mine = {}
