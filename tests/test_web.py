@@ -1860,3 +1860,14 @@ def test_the_value_page_opens_and_is_in_the_menu(tmp_path):
         assert "/value" in get(port, "/")[1]
     finally:
         server.shutdown()
+
+
+def test_table_position_shows_beside_each_team_on_both_game_lists(served):
+    from scoresense.web import tpos
+    assert "#1" in tpos(1, 20) and "tpos top" in tpos(1, 20)
+    assert "tpos bot" in tpos(19, 20) and "tpos bot" not in tpos(10, 20) and "tpos top" not in tpos(10, 20)
+    assert tpos(None, 20) == "" and "tpos bot" not in tpos(3, 4)
+    _, port, _ = served
+    for path in ("/?days=30", "/fixtures"):
+        st, body, _h = get(port, path)
+        assert st == 200 and "<span class='tpos" in body, path

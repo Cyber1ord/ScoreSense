@@ -203,6 +203,14 @@ PICK_NAME = {"h": "Home win", "d": "Draw", "a": "Away win"}
 PICK_SHORT = {"h": "Home", "d": "Draw", "a": "Away"}
 SOURCE_NAME = SOURCES
 # Full menu (desktop side bar and the More page), grouped.
+def tpos(pos, n):
+    """League table place as a small badge beside a team: green in the top 4, red in the bottom 3 (only in a table of 10+ teams)."""
+    if not pos:
+        return ""
+    cls = " top" if pos <= 4 else " bot" if (n or 0) >= 10 and pos > n - 3 else ""
+    return f"<span class='tpos{cls}' title='Place in the league table'>#{pos}</span>"
+
+
 NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None), ("/team", "Team profile", None), ("/ask", "Ask the model", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/value", "Value", None), ("/modeltest", "Model test", None),
@@ -305,6 +313,7 @@ table.sp{border-collapse:collapse}.sp th,.sp td{padding:4px 12px;text-align:cent
 .ln .lb{width:62px;white-space:nowrap;flex:none;font-size:10px;letter-spacing:.06em;color:var(--mut);font-weight:700}
 .ln .c{flex:1;text-align:center;padding:6px 0;border-radius:6px;background:var(--chip);font-size:12px;color:#ddd}
 .ln .c.top{background:var(--acc);color:var(--on);font-weight:700}.ln .p{width:56px;text-align:right;font-size:11px;font-weight:600}
+.tpos{font-size:10px;margin-left:4px;padding:1px 5px;border-radius:6px;background:rgba(128,128,128,.18);font-weight:600}.tpos.top{background:rgba(46,160,67,.22);color:#2ea043}.tpos.bot{background:rgba(229,83,75,.22);color:#e5534b}
 .pill{font-size:10px;font-weight:700;letter-spacing:.05em;padding:3px 8px;border-radius:99px;white-space:nowrap}
 .ok{background:var(--okbg);color:var(--ok)}.no{background:var(--nobg);color:var(--no)}.gl{margin-top:8px;font-size:11px;color:var(--mut)}
 .split{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.back{display:inline-block;margin-bottom:8px}
@@ -516,7 +525,7 @@ def match_row(r, href="#", selected=False, favs=None, inbasket=None):
     key = (r["date"], r["home"], r["away"])
     st = star(favs, key) if favs is not None else ""
     return (f"<a class='mc fgame{' sel' if selected else ''}{' isfav' if favs and key in favs else ''}' href='{escape(href)}'{ag_attrs(agree.football(r))}><div class='mh'><span>{st}<span class='t'>{escape(r['time'] or '')}</span>"
-            f"<b>{escape(r['home'])}{' ⚠' if r['unseen'] else ''} – {escape(r['away'])}</b></span><span style='display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;min-width:0'>{tagh}</span></div>"
+            f"<b>{escape(r['home'])}</b>{tpos(r.get('pos_h'), r.get('pos_n'))}{' ⚠' if r['unseen'] else ''} – <b>{escape(r['away'])}</b>{tpos(r.get('pos_a'), r.get('pos_n'))}</span><span style='display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;min-width:0'>{tagh}</span></div>"
             + _line("MARKET", mchances(r), "no odds yet")
             + _line("MY MODEL", blend_chances(r), "no model or price for this game")
             + (f"<div class='mut' style='font-size:11px;margin:-2px 0 3px 84px'>{blend_note(r)}</div>" if blend_note(r) else "")
@@ -2676,8 +2685,8 @@ class App:
                 k_ = pick_index(r)
                 chips_ = (f"<span class='csc'>{score[0]} - {score[1]}</span>" + ("" if k_ is None else
                           f"<br><span class='{'cok' if k_ == won_ else 'cno'}'>{'right' if k_ == won_ else 'wrong'}</span>"))
-            hm = f"<b>{escape(r['home'])}</b>" if top == 0 else escape(r["home"])
-            aw_ = f"<b>{escape(r['away'])}</b>" if top == 2 else escape(r["away"])
+            hm = (f"<b>{escape(r['home'])}</b>" if top == 0 else escape(r["home"])) + tpos(r.get("pos_h"), r.get("pos_n"))
+            aw_ = (f"<b>{escape(r['away'])}</b>" if top == 2 else escape(r["away"])) + tpos(r.get("pos_a"), r.get("pos_n"))
             tags = f"{ag_badge(j)}{rev_badge(r)}{' · risk ' + escape(str(lvl)) if lvl else ''}"
             tag_line = f"<div class='mut' style='font-size:11.5px;margin:2px 0 0 52px'>{tags}</div>" if tags.strip() else ""
             tag_line += f"<div style='margin:2px 0 0 52px;font-size:12px'>{edge_html(r)}{draw_html(r)}</div>" if not score else ""

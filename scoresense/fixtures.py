@@ -128,6 +128,7 @@ def fixture_rows(conn, today: str) -> list:
         row["recent_h"], row["recent_a"] = (recent.get(f["league"], {}).get(t, 0) for t in (f["home"], f["away"]))   # games in the last year
         row["rest_h"], row["rest_a"] = rest_days(conn, f["home"], f["date"]), rest_days(conn, f["away"], f["date"])
         row["pos_h"], row["pos_a"] = tables[f["league"]].get(f["home"]), tables[f["league"]].get(f["away"])
+        row["pos_n"] = len(tables[f["league"]])      # teams in that table, so the app can mark the bottom three
         # teams the model has never seen get a starting estimate; a misspelt name looks the same
         row["unseen"] = [t for t in (f["home"], f["away"]) if t not in model.index] if model else []
         row["p_h"], row["p_d"], row["p_a"] = (mk["h"], mk["d"], mk["a"]) if mk else (None, None, None)
