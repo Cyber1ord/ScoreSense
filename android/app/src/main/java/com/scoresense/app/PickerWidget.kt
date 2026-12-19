@@ -53,9 +53,9 @@ class PickerWidget : AppWidgetProvider() {
         const val ACTION_ODDS_DOWN = "com.scoresense.app.PICKER_ODDS_DOWN"
         const val ACTION_GAMES_UP = "com.scoresense.app.PICKER_GAMES_UP"
         const val ACTION_GAMES_DOWN = "com.scoresense.app.PICKER_GAMES_DOWN"
-        private const val ROW_DP = 21
-        private const val CHROME_DP = 100
-        private const val SETTINGS_DP = 70
+        private const val ROW_DP = 18
+        private const val CHROME_DP = 52
+        private const val SETTINGS_DP = 84
         private const val PREFS = "picker"
 
         fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -160,7 +160,7 @@ class PickerWidget : AppWidgetProvider() {
             val target = p.getString("target", "5.00") ?: "5.00"
             val count = p.getInt("count", 4)
             views.setTextViewText(R.id.hdr, "ProofPick picker · updated " + clock)
-            views.setTextViewText(R.id.btn_toggle, if (open) "Settings ▴" else "Settings ▾")
+            views.setTextViewText(R.id.btn_toggle, if (open) "Set ▴" else "Set ▾")
             views.setTextViewText(R.id.odds_val, target)
             views.setTextViewText(R.id.games_val, count.toString())
             views.setViewVisibility(R.id.settings, if (open) View.VISIBLE else View.GONE)
@@ -170,7 +170,10 @@ class PickerWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.total, totalText)
 
             // as many rows as fit; when there are more games than that, the list slides up a page at a time
-            val heightDp = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 180)
+            val opts = manager.getAppWidgetOptions(id)
+            val portrait = context.resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val heightDp = if (portrait) opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
+                           else opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 180)
             val room = heightDp - CHROME_DP - (if (open) SETTINGS_DP else 0)
             val perPage = if (room / ROW_DP < 1) 1 else room / ROW_DP
             views.removeAllViews(R.id.list)
@@ -182,12 +185,11 @@ class PickerWidget : AppWidgetProvider() {
             } else {
                 views.setViewVisibility(R.id.list, View.GONE)
                 views.setViewVisibility(R.id.flipper, View.VISIBLE)
-                var i = 0
-                while (i < legs.size) {
+                // a window of rows that moves up one game at a time, wrapping round: several games are always on show
+                for (start in 0 until legs.size) {
                     val page = RemoteViews(context.packageName, R.layout.widget_page)
-                    for (k in i until Math.min(i + perPage, legs.size)) page.addView(R.id.page, legRow(context, legs[k]))
+                    for (k in 0 until perPage) page.addView(R.id.page, legRow(context, legs[(start + k) % legs.size]))
                     views.addView(R.id.flipper, page)
-                    i += perPage
                 }
             }
             views.setOnClickPendingIntent(R.id.btn_shuffle, broadcast(context, ACTION_SHUFFLE, 1))
