@@ -52,8 +52,8 @@ object Picker {
      * most confident ones (highest chance that all win) is picked at random, so each shuffle differs but stays strong.
      * When no set is that close, the nearest set found.
      */
-    fun pick(pool: List<Leg>, target: Double, n: Int, rnd: Random, now: Long, tries: Int = 3000): Result? {
-        val open = pool.filter { it.k > now }
+    fun pick(pool: List<Leg>, target: Double, n: Int, rnd: Random, now: Long, today: String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now)), tries: Int = 3000): Result? {
+        val open = pool.filter { it.k > now && it.d == today }
         if (n < 1 || target <= 1.0 || open.size < n) return null
         if (open.map { leagueKey(it) }.toSet().size < n) return null
         val byChance = open.sortedByDescending { it.p }

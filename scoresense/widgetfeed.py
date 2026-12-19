@@ -79,11 +79,11 @@ def _bb_kick(conn, d, h, a, today):
 
 def _pool(rows, bb, conn, today, now):
     """Every game for the random picker, from every division the app has: one win leg each, the team My model likes more, at the bookmaker's price.
-    Only picks the model puts above 50%. Each leg carries its chance (p), grade and kick-off (k, ms), so the phone can drop games that have started."""
+    Only games dated today, and only picks the model puts above 50%. Each leg carries its chance (p), grade and kick-off (k, ms), so the phone can drop games that have started."""
     out = []
     for r in rows or []:
         o, b, k = r.get("odds"), r.get("blend"), _kick(r)
-        if not o or not b or k is None or k <= now:
+        if not o or not b or k is None or k <= now or str(r.get("date")) != str(today):
             continue
         home = b[0] >= b[2]
         p, price = (b[0], o.get("h")) if home else (b[2], o.get("a"))
@@ -93,7 +93,7 @@ def _pool(rows, bb, conn, today, now):
         out.append({"sport": "football", "d": str(r["date"]), "h": r["home"], "a": r["away"], "team": r["home"] if home else r["away"],
                     "label": "Home win" if home else "Away win", "odds": round(float(price), 2), "letter": g["letter"], "p": round(float(p), 4), "k": _ms(k), "lg": str(r.get("league") or "")})
     try:
-        prices = conn.execute("SELECT date, home, away, odds_h, odds_a, league FROM bb_odds WHERE date >= ?", (str(today),)).fetchall()
+        prices = conn.execute("SELECT date, home, away, odds_h, odds_a, league FROM bb_odds WHERE date = ?", (str(today),)).fetchall()
     except Exception:
         prices = []
     for d, h, a, oh, oa, lg in prices:

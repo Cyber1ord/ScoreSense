@@ -96,11 +96,28 @@ def test_the_random_picker_pool_has_one_win_leg_per_game_graded_a_to_c(conn):
     assert pool[0]["letter"] == "A" and pool[0]["d"] == "2026-12-19" and pool[0]["h"] == "Strong" and pool[0]["a"] == "Weak"
 
 
-def test_the_pool_includes_basketball_games_from_today_on(conn):
-    conn.execute("INSERT INTO bb_odds (date, league, home, away, odds_h, odds_a, saved_at) VALUES ('2026-12-21','NBA','Celtics','Heat',1.40,3.00,'x')")
-    bb = {("2026-12-21", "Celtics", "Heat"): {"p_home": 0.80, "p_away": 0.20}}
-    pool = widgetfeed.build([], bb, conn, "2026-12-19", now=NOW)["pool"]
-    assert [(x["sport"], x["team"], x["label"], x["odds"]) for x in pool] == [("basketball", "Celtics", "Home win", 1.4)]
+def test_the_pool_only_has_games_dated_today(conn):
+    from scoresense import vitibet
+    vitibet.ensure_bb(conn) if hasattr(vitibet, "ensure_bb") else None
+    conn.execute("INSERT INTO bb_odds (date, league, home, away, odds_h, odds_a, saved_at) VALUES ('2026-12-19','NBA','Celtics','Heat',1.40,3.00,'x')")
+    conn.execute("INSERT INTO bb_odds (date, league, home, away, odds_h, odds_a, saved_at) VALUES ('2026-12-21','NBA','Lakers','Suns',1.50,2.60,'x')")
+    try:
+        conn.execute("INSERT INTO viti_bb (date, time, league, home, away) VALUES ('2026-12-19','20:00','NBA','Celtics','Heat')")
+    except Exception:
+        pass
+    bb = {("2026-12-19", "Celtics", "Heat"): {"p_home": 0.80, "p_away": 0.20}, ("2026-12-21", "Lakers", "Suns"): {"p_home": 0.70, "p_away": 0.30}}
+    rows = [fb("Strong", "Weak", 1.30, 7.0, 0.8, 0.1), fb("Later", "Other", 1.40, 6.0, 0.8, 0.1, date="2026-12-20")]
+    pool = widgetfeed.build(rows, bb, conn, "2026-12-19", now=NOW)["pool"]
+    assert {x["d"] for x in pool} == {"2026-12-19"}
+    assert sorted(x["team"] for x in pool) == ["Celtics", "Strong"]
+
+
+def test_the_picker_only_picks_games_dated_on_the_phones_today():
+    base = os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main", "java", "com", "scoresense", "app")
+    pk = open(os.path.join(base, "Picker.kt")).read()
+    assert "it.d == today" in pk and "today: String" in pk
+    assert "Picker.pick(" in open(os.path.join(base, "PickerWidget.kt")).read()
+    assert pk.count("{") == pk.count("}")
 
 
 def test_opening_the_widget_slip_adds_the_picked_games_to_the_slip(tmp_path):
@@ -159,7 +176,7 @@ def test_every_division_is_in_the_pool_but_only_picks_the_model_thinks_more_like
     assert [x["team"] for x in pool] == ["Lower"] and pool[0]["letter"] == "D"
 
 
-def test_basketball_games_use_their_listed_time_and_a_game_with_no_time_must_be_on_a_later_day(conn):
+def test_basketball_games_use_their_listed_time_and_a_game_with_no_time_is_left_out(conn):
     import datetime as dt
     for d, h, a in (("2026-12-19", "Early", "Away1"), ("2026-12-19", "Late", "Away2"), ("2026-12-19", "NoTime", "Away3"), ("2026-12-20", "Tomorrow", "Away4")):
         conn.execute("INSERT INTO bb_odds (date, league, home, away, odds_h, odds_a, saved_at) VALUES (?,?,?,?,1.5,2.5,'x')", (d, "NBA", h, a))
@@ -167,7 +184,7 @@ def test_basketball_games_use_their_listed_time_and_a_game_with_no_time_must_be_
     conn.execute("INSERT INTO viti_bb (date, time, league, home, away) VALUES ('2026-12-19','19:30','NBA','Late','Away2')")
     bb = {(d, h, a): {"p_home": 0.7, "p_away": 0.3} for d, h, a in (("2026-12-19", "Early", "Away1"), ("2026-12-19", "Late", "Away2"), ("2026-12-19", "NoTime", "Away3"), ("2026-12-20", "Tomorrow", "Away4"))}
     pool = {x["team"]: x for x in widgetfeed.build([], bb, conn, "2026-12-19", now=NOW)["pool"]}
-    assert set(pool) == {"Late", "Tomorrow"}
+    assert set(pool) == {"Late"}
     assert pool["Late"]["k"] == int(dt.datetime(2026, 12, 19, 19, 30, tzinfo=dt.timezone.utc).timestamp() * 1000)
 
 
@@ -181,8 +198,9 @@ def test_the_phone_saves_every_set_for_the_app_to_log():
 def test_pool_legs_carry_their_league_so_a_set_never_has_two_from_one_league(conn):
     rows = [fb("A", "B", 1.3, 7.0, 0.8, 0.1), fb("C", "D", 1.4, 6.0, 0.75, 0.1)]
     rows[0]["league"], rows[1]["league"] = "Premier League", "Segunda"
-    conn.execute("INSERT INTO bb_odds (date, league, home, away, odds_h, odds_a, saved_at) VALUES ('2026-12-20','NBA','Celtics','Heat',1.40,3.00,'x')")
-    pool = widgetfeed.build(rows, {("2026-12-20", "Celtics", "Heat"): {"p_home": 0.8, "p_away": 0.2}}, conn, "2026-12-19", now=NOW)["pool"]
+    conn.execute("INSERT INTO bb_odds (date, league, home, away, odds_h, odds_a, saved_at) VALUES ('2026-12-19','NBA','Celtics','Heat',1.40,3.00,'x')")
+    conn.execute("INSERT INTO viti_bb (date, time, league, home, away) VALUES ('2026-12-19','20:00','NBA','Celtics','Heat')")
+    pool = widgetfeed.build(rows, {("2026-12-19", "Celtics", "Heat"): {"p_home": 0.8, "p_away": 0.2}}, conn, "2026-12-19", now=NOW)["pool"]
     assert {x["team"]: x["lg"] for x in pool} == {"A": "Premier League", "C": "Segunda", "Celtics": "NBA"}
 
 
