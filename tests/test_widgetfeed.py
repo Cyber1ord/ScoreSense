@@ -135,6 +135,8 @@ def test_the_picker_widget_has_its_settings_on_the_widget_and_adapts():
     assert "widget_slip.json" in read("java", "com", "scoresense", "app", "MainActivity.kt") and "PickerWidget.refreshAll" in read("java", "com", "scoresense", "app", "MainActivity.kt")
     layout = read("res", "layout", "widget_picker.xml")
     assert all(i in layout for i in ("btn_shuffle", "btn_slip", "btn_toggle", "odds_minus", "odds_plus", "games_minus", "games_plus", "@+id/settings", "ViewFlipper", "autoStart"))
+    for a in ("slide_in_up.xml", "slide_out_up.xml"):
+        assert "translate" in read("res", "anim", a), a            # an empty animation file breaks the Android build
     light, dark = read("res", "values", "colors.xml"), read("res", "values-night", "colors.xml")
     assert "wc_bg" in light and "wc_bg" in dark and light != dark
     assert "@color/wc_bg" in read("res", "drawable", "widget_bg.xml")
