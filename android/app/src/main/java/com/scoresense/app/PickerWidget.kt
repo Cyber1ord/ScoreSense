@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,12 +28,34 @@ class PickerWidget : AppWidgetProvider() {
         when (intent.action) {
             ACTION_SHUFFLE -> { reshuffle(context); refreshAll(context) }
             ACTION_SLIP -> openSlip(context)
+            ACTION_TOGGLE -> {
+                val p = prefs(context)
+                p.edit().putBoolean("open", !p.getBoolean("open", true)).apply()
+                refreshAll(context)
+            }
+            ACTION_ODDS_UP, ACTION_ODDS_DOWN, ACTION_GAMES_UP, ACTION_GAMES_DOWN -> {
+                change(context, intent.action ?: "")
+                reshuffle(context)
+                refreshAll(context)
+            }
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: android.os.Bundle) {
+        draw(context, manager, id)
     }
 
     companion object {
         const val ACTION_SHUFFLE = "com.scoresense.app.PICKER_SHUFFLE"
         const val ACTION_SLIP = "com.scoresense.app.PICKER_SLIP"
+        const val ACTION_TOGGLE = "com.scoresense.app.PICKER_TOGGLE"
+        const val ACTION_ODDS_UP = "com.scoresense.app.PICKER_ODDS_UP"
+        const val ACTION_ODDS_DOWN = "com.scoresense.app.PICKER_ODDS_DOWN"
+        const val ACTION_GAMES_UP = "com.scoresense.app.PICKER_GAMES_UP"
+        const val ACTION_GAMES_DOWN = "com.scoresense.app.PICKER_GAMES_DOWN"
+        private const val ROW_DP = 21
+        private const val CHROME_DP = 100
+        private const val SETTINGS_DP = 70
         private const val PREFS = "picker"
 
         fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -74,6 +97,26 @@ class PickerWidget : AppWidgetProvider() {
             edit.apply()
         }
 
+        private fun step(t: Double): Double = if (t < 10.0) 0.5 else if (t < 50.0) 2.0 else 10.0
+
+        /** The + and - buttons on the widget: total odds in steps of 0.50 (bigger above 10), games 1 to 12. */
+        private fun change(context: Context, action: String) {
+            val p = prefs(context)
+            var t = p.getString("target", "5.00")?.toDoubleOrNull() ?: 5.0
+            var n = p.getInt("count", 4)
+            when (action) {
+                ACTION_ODDS_UP -> t += step(t)
+                ACTION_ODDS_DOWN -> t -= step(t - 0.01)
+                ACTION_GAMES_UP -> n += 1
+                ACTION_GAMES_DOWN -> n -= 1
+            }
+            if (t < 1.5) t = 1.5
+            if (t > 1000.0) t = 1000.0
+            if (n < 1) n = 1
+            if (n > 12) n = 12
+            p.edit().putString("target", String.format(Locale.US, "%.2f", t)).putInt("count", n).apply()
+        }
+
         private fun openSlip(context: Context) {
             val raw = prefs(context).getString("picks", "") ?: ""
             if (raw.isEmpty()) return
@@ -99,34 +142,61 @@ class PickerWidget : AppWidgetProvider() {
             return PendingIntent.getBroadcast(context, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
+        private fun legRow(context: Context, l: Picker.Leg): RemoteViews {
+            val row = RemoteViews(context.packageName, R.layout.widget_row)
+            row.setTextViewText(R.id.team, l.team)
+            row.setTextViewText(R.id.odds, String.format(Locale.US, "%.2f", l.odds))
+            return row
+        }
+
         private fun draw(context: Context, manager: AppWidgetManager, id: Int) {
             val p = prefs(context)
             if ((p.getString("picks", "") ?: "").isEmpty()) reshuffle(context)
             val raw = p.getString("picks", "") ?: ""
             val legs = if (raw.isEmpty()) emptyList() else Picker.parse(JSONArray(raw))
             val views = RemoteViews(context.packageName, R.layout.widget_picker)
+            val open = p.getBoolean("open", true)
             val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             val target = p.getString("target", "5.00") ?: "5.00"
-            views.setTextViewText(R.id.hdr, "ProofPick · " + p.getInt("count", 4) + " games · odds " + target + " · " + clock)
-            views.removeAllViews(R.id.list)
-            for (l in legs) {
-                val row = RemoteViews(context.packageName, R.layout.widget_row)
-                row.setTextViewText(R.id.team, l.team)
-                row.setTextViewText(R.id.odds, String.format(Locale.US, "%.2f", l.odds))
-                views.addView(R.id.list, row)
-            }
+            val count = p.getInt("count", 4)
+            views.setTextViewText(R.id.hdr, "ProofPick picker · updated " + clock)
+            views.setTextViewText(R.id.btn_toggle, if (open) "Settings ▴" else "Settings ▾")
+            views.setTextViewText(R.id.odds_val, target)
+            views.setTextViewText(R.id.games_val, count.toString())
+            views.setViewVisibility(R.id.settings, if (open) View.VISIBLE else View.GONE)
             val note = p.getString("msg", "") ?: ""
             val totalText = if (legs.isEmpty()) note else
-                "Total odds " + String.format(Locale.US, "%.2f", Picker.total(legs)) + (if (note.isEmpty()) "" else " · $note")
+                "Total " + String.format(Locale.US, "%.2f", Picker.total(legs)) + " · " + legs.size + " games" + (if (note.isEmpty()) "" else " · $note")
             views.setTextViewText(R.id.total, totalText)
+
+            // as many rows as fit; when there are more games than that, the list slides up a page at a time
+            val heightDp = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 180)
+            val room = heightDp - CHROME_DP - (if (open) SETTINGS_DP else 0)
+            val perPage = if (room / ROW_DP < 1) 1 else room / ROW_DP
+            views.removeAllViews(R.id.list)
+            views.removeAllViews(R.id.flipper)
+            if (legs.size <= perPage) {
+                views.setViewVisibility(R.id.list, View.VISIBLE)
+                views.setViewVisibility(R.id.flipper, View.GONE)
+                for (l in legs) views.addView(R.id.list, legRow(context, l))
+            } else {
+                views.setViewVisibility(R.id.list, View.GONE)
+                views.setViewVisibility(R.id.flipper, View.VISIBLE)
+                var i = 0
+                while (i < legs.size) {
+                    val page = RemoteViews(context.packageName, R.layout.widget_page)
+                    for (k in i until Math.min(i + perPage, legs.size)) page.addView(R.id.page, legRow(context, legs[k]))
+                    views.addView(R.id.flipper, page)
+                    i += perPage
+                }
+            }
             views.setOnClickPendingIntent(R.id.btn_shuffle, broadcast(context, ACTION_SHUFFLE, 1))
             views.setOnClickPendingIntent(R.id.btn_slip, broadcast(context, ACTION_SLIP, 2))
-            val set = Intent(context, PickerSettingsActivity::class.java)
-            set.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-            views.setOnClickPendingIntent(
-                R.id.btn_set,
-                PendingIntent.getActivity(context, 3, set, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            )
+            views.setOnClickPendingIntent(R.id.btn_toggle, broadcast(context, ACTION_TOGGLE, 3))
+            views.setOnClickPendingIntent(R.id.odds_plus, broadcast(context, ACTION_ODDS_UP, 4))
+            views.setOnClickPendingIntent(R.id.odds_minus, broadcast(context, ACTION_ODDS_DOWN, 5))
+            views.setOnClickPendingIntent(R.id.games_plus, broadcast(context, ACTION_GAMES_UP, 6))
+            views.setOnClickPendingIntent(R.id.games_minus, broadcast(context, ACTION_GAMES_DOWN, 7))
             manager.updateAppWidget(id, views)
         }
     }

@@ -12,14 +12,14 @@
         android:layout_weight="1"
         android:singleLine="true"
         android:ellipsize="end"
-        android:textColor="#FFFFFF"
+        android:textColor="@color/wc_text"
         android:textSize="13sp" />
     <TextView
         android:id="@+id/odds"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginLeft="6dp"
-        android:textColor="#4ADE80"
+        android:textColor="@color/wc_odds"
         android:textStyle="bold"
         android:textSize="13sp" />
 </LinearLayout>

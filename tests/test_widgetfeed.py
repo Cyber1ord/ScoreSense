@@ -120,18 +120,23 @@ def test_opening_the_widget_slip_adds_the_picked_games_to_the_slip(tmp_path):
         server.shutdown()
 
 
-def test_the_picker_widget_is_wired_with_settings_shuffle_and_slip():
+def test_the_picker_widget_has_its_settings_on_the_widget_and_adapts():
     base = os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main")
     read = lambda *p: open(os.path.join(base, *p)).read()
     manifest = read("AndroidManifest.xml")
-    assert ".PickerWidget" in manifest and ".PickerSettingsActivity" in manifest and "APPWIDGET_CONFIGURE" in manifest and "@xml/proofpick_picker_info" in manifest
-    info = read("res", "xml", "proofpick_picker_info.xml")
-    assert 'resizeMode="horizontal|vertical"' in info and "PickerSettingsActivity" in info
-    for name in ("Picker.kt", "PickerWidget.kt", "PickerSettingsActivity.kt"):
+    assert ".PickerWidget" in manifest and "@xml/proofpick_picker_info" in manifest and "PickerSettingsActivity" not in manifest
+    assert 'resizeMode="horizontal|vertical"' in read("res", "xml", "proofpick_picker_info.xml")
+    for name in ("Picker.kt", "PickerWidget.kt"):
         kt = read("java", "com", "scoresense", "app", name)
         assert kt.count("{") == kt.count("}") and kt.count("(") == kt.count(")")
     pw = read("java", "com", "scoresense", "app", "PickerWidget.kt")
-    assert "widget_slip.json" in pw and "ACTION_SHUFFLE" in pw and "\"pool\"" in pw
+    assert "widget_slip.json" in pw and "ACTION_SHUFFLE" in pw and "\"pool\"" in pw and "ACTION_TOGGLE" in pw and "ACTION_ODDS_UP" in pw
+    assert "legs.size <= perPage" in pw                       # slides only when the games do not fit
     assert "widget_slip.json" in read("java", "com", "scoresense", "app", "MainActivity.kt") and "PickerWidget.refreshAll" in read("java", "com", "scoresense", "app", "MainActivity.kt")
     layout = read("res", "layout", "widget_picker.xml")
-    assert all(i in layout for i in ("btn_shuffle", "btn_slip", "btn_set", "@+id/total", "@+id/list"))
+    assert all(i in layout for i in ("btn_shuffle", "btn_slip", "btn_toggle", "odds_minus", "odds_plus", "games_minus", "games_plus", "@+id/settings", "ViewFlipper", "autoStart"))
+    light, dark = read("res", "values", "colors.xml"), read("res", "values-night", "colors.xml")
+    assert "wc_bg" in light and "wc_bg" in dark and light != dark
+    assert "@color/wc_bg" in read("res", "drawable", "widget_bg.xml")
+    for name in ("widget_picker.xml", "widget_row.xml", "widget_narrow.xml", "widget_wide.xml"):
+        assert "#" not in read("res", "layout", name), name             # colours come from the light/dark theme, none fixed

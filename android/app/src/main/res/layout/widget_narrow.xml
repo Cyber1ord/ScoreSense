@@ -12,7 +12,7 @@
         android:layout_height="wrap_content"
         android:singleLine="true"
         android:ellipsize="end"
-        android:textColor="#94A3B8"
+        android:textColor="@color/wc_sub"
         android:textSize="10sp" />
     <TextView
         android:id="@+id/f_title"
@@ -20,7 +20,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:text="Football"
-        android:textColor="#FBBF24"
+        android:textColor="@color/wc_accent"
         android:textStyle="bold"
         android:textSize="11sp" />
     <LinearLayout
@@ -34,7 +34,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:text="Basketball"
-        android:textColor="#FBBF24"
+        android:textColor="@color/wc_accent"
         android:textStyle="bold"
         android:textSize="11sp" />
     <LinearLayout

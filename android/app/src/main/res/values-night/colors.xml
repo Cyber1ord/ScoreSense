@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wc_bg">#A60F1720</color>
+    <color name="wc_text">#FFFFFF</color>
+    <color name="wc_sub">#CBD5E1</color>
+    <color name="wc_line">#66CBD5E1</color>
+    <color name="wc_accent">#FBBF24</color>
+    <color name="wc_odds">#4ADE80</color>
+    <color name="wc_btn_fill">#FBBF24</color>
+    <color name="wc_btn_fill_text">#0F1720</color>
+</resources>
