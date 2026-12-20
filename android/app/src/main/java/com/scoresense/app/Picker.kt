@@ -43,13 +43,16 @@ object Picker {
         return t
     }
 
+    /** What a ticket pays back on average per 1 staked: the chance that all win times the total price. Below 1.00 the price taken out by the bookmaker is bigger than the edge. */
+    fun ev(legs: List<Leg>): Double = chance(legs) * total(legs)
+
     /** One game per league: a game with no league listed counts as its own league. */
     private fun leagueKey(l: Leg): String = if (l.lg.isEmpty()) l.d + "|" + l.h + "|" + l.a else l.sport + "|" + l.lg
 
     /**
      * Never two games from the same league in one set.
      * Games that have started (kick-off at or before now) are never used. Among sets whose total is within 10% of the target, one of the
-     * most confident ones (highest chance that all win) is picked at random, so each shuffle differs but stays strong.
+     * best ones (highest average return per 1 staked, which counts the price taken out as well as the chance that all win) is picked at random, so each shuffle differs but stays strong.
      * When no set is that close, the nearest set found.
      */
     fun pick(pool: List<Leg>, target: Double, n: Int, rnd: Random, now: Long, today: String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now)), tries: Int = 3000): Result? {
@@ -85,7 +88,7 @@ object Picker {
             }
         }
         if (good.isNotEmpty()) {
-            good.sortByDescending { chance(it) }
+            good.sortByDescending { ev(it) }
             val top = Math.max(3, good.size / 10)
             return Result(good[rnd.nextInt(Math.min(top, good.size))], true)
         }

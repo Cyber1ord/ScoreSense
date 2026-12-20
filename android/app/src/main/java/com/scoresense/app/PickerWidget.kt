@@ -96,6 +96,7 @@ class PickerWidget : AppWidgetProvider() {
                 .put("why", why)
                 .put("total", Picker.total(legs))
                 .put("chance", Picker.chance(legs))
+                .put("ev", Picker.ev(legs))
                 .put("picks", picks)
             val keep = JSONArray()
             val from = if (list.length() >= 150) list.length() - 149 else 0
@@ -231,7 +232,7 @@ class PickerWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.settings, if (open) View.VISIBLE else View.GONE)
             val note = p.getString("msg", "") ?: ""
             val totalText = if (legs.isEmpty()) note else
-                "Total " + String.format(Locale.US, "%.2f", Picker.total(legs)) + " · " + legs.size + " games · " + String.format(Locale.US, "%.0f", Picker.chance(legs) * 100) + "% all win" + (if (note.isEmpty()) "" else " · $note")
+                "Total " + String.format(Locale.US, "%.2f", Picker.total(legs)) + " · " + legs.size + " games · " + String.format(Locale.US, "%.0f", Picker.chance(legs) * 100) + "% all win · back " + String.format(Locale.US, "%.0f", Picker.ev(legs) * 100) + "% of stake" + (if (note.isEmpty()) "" else " · $note")
             views.setTextViewText(R.id.total, totalText)
 
             // as many rows as fit; when there are more games than that, the list slides up a page at a time

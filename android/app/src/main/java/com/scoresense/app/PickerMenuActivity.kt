@@ -128,7 +128,8 @@ class PickerMenuActivity : Activity() {
             card.addView(
                 label(
                     "Total " + String.format(Locale.US, "%.2f", s.optDouble("total")) + " · " +
-                        String.format(Locale.US, "%.0f", s.optDouble("chance") * 100) + "% all win", 13f, accent, true
+                        String.format(Locale.US, "%.0f", s.optDouble("chance") * 100) + "% all win" +
+                        (if (s.has("ev")) " · back " + String.format(Locale.US, "%.0f", s.optDouble("ev") * 100) + "% of stake" else ""), 13f, accent, true
                 )
             )
             val picks = s.getJSONArray("picks")

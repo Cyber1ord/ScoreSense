@@ -209,3 +209,11 @@ def test_the_picker_allows_one_game_per_league():
     pk = open(os.path.join(base, "Picker.kt")).read()
     assert "val lg: String" in pk and "usedLeagues" in pk and "different leagues" in open(os.path.join(base, "PickerWidget.kt")).read()
     assert pk.count("{") == pk.count("}")
+
+
+def test_the_picker_ranks_sets_by_average_return_and_shows_it():
+    base = os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main", "java", "com", "scoresense", "app")
+    pk = open(os.path.join(base, "Picker.kt")).read()
+    assert "fun ev(legs" in pk and "good.sortByDescending { ev(it) }" in pk
+    assert "of stake" in open(os.path.join(base, "PickerWidget.kt")).read()
+    assert "of stake" in open(os.path.join(base, "PickerMenuActivity.kt")).read()
