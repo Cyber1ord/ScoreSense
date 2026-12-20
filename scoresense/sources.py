@@ -10,7 +10,8 @@ KINDS = {"oddsapi": "Games and bookmaker odds (The Odds API, needs a free key)",
          "fpl": "Premier League team news (Fantasy Premier League)", "espnleagues": "More leagues, games, results and odds (ESPN)",
          "sofascore": "Sofascore odds as another market line (unofficial feed, weighed by its own record)",
          "propline": "A second set of bookmaker odds (PropLine, needs a free key)", "ainews": "AI news check: a free AI searches the latest team news (needs a free key: Gemini, or a search key with a reading key)",
-         "apifootball": "Injuries and starting lineups saved every day (API-Football, needs a free key)"}
+         "apifootball": "Injuries and starting lineups saved every day (API-Football, needs a free key)",
+         "gdelt": "News mood saved before each game, graded later (GDELT, free, no key; changes no chance)"}
 BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("football-data.co.uk fixtures", "fixtures_csv", FIXTURES_URL),
            ("openfootball fixtures", "openfootball", OPENFOOTBALL_URL),
@@ -22,6 +23,7 @@ BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("Sofascore odds (outside market line)", "sofascore", "https://api.sofascore.com/api/v1"),
            ("AI news check (free keys)", "ainews", "https://generativelanguage.googleapis.com/v1beta"),
            ("API-Football injuries + lineups (free key, saved as history)", "apifootball", "https://v3.football.api-sports.io"),
+           ("News mood (GDELT, free)", "gdelt", "https://api.gdeltproject.org/api/v2/doc/doc"),
            ("Premier League team news (FPL)", "fpl", "https://fantasy.premierleague.com/api/bootstrap-static/"),
            ("Basketball scores (NBA, WNBA, NCAA, EuroLeague, EuroCup)", "basketball", "https://site.api.espn.com/apis/site/v2/sports/basketball")]
 

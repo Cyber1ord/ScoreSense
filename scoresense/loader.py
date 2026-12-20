@@ -367,6 +367,12 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 if scope in ("basketball", "all", "full"):
                     n2, st2, e2 = ainews.run_basketball(conn, post, today.isoformat(), ainews.keys_from(conn))
                     n, status, errs = n + n2, (status + "; " if status else "") + st2, errs + e2
+            elif src["kind"] == "gdelt":
+                from scoresense import buzz
+                if scope == "basketball":
+                    n, status, errs = 0, "football only", []
+                else:
+                    n, status, errs = buzz.run(conn, fetch, today.isoformat())
             elif src["kind"] == "sofascore":
                 from scoresense import extlines
                 n, status, errs = extlines.run_sofascore(conn, fetch, today.isoformat())
