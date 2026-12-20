@@ -1871,3 +1871,25 @@ def test_table_position_shows_beside_each_team_on_both_game_lists(served):
     for path in ("/?days=30", "/fixtures"):
         st, body, _h = get(port, path)
         assert st == 200 and "<span class='tpos" in body, path
+
+
+def test_export_zip_has_every_table_and_no_secrets(served):
+    import io, zipfile
+    app, port, _ = served
+    c = app.conn()
+    c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('oddsapi_key', 'SECRET123'), ('my_mode', 'learned')")
+    c.execute("INSERT INTO sources(name, kind, url, enabled, builtin) VALUES ('x', 'csv', 'http://a.b/c?apikey=SECRET456', 1, 0)")
+    c.commit()
+    c.close()
+    st, body, hd = get(port, "/settings")
+    assert st == 200 and "/export.zip" in body
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    conn.request("GET", "/export.zip")
+    r = conn.getresponse()
+    data = r.read()
+    assert r.status == 200 and "proofpick-data.zip" in r.getheader("Content-Disposition")
+    z = zipfile.ZipFile(io.BytesIO(data))
+    names = z.namelist()
+    assert "matches.csv" in names and "settings.csv" in names and "README.txt" in names
+    allt = b"".join(z.read(n) for n in names).decode()
+    assert "SECRET123" not in allt and "SECRET456" not in allt and "my_mode" in allt

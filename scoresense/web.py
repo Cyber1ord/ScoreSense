@@ -847,6 +847,39 @@ class App:
         except Exception:
             pass
 
+    def export_zip(self):
+        """Every table the app has saved, one CSV each, in one zip, to share for analysis. Settings keep only the harmless ones: any key, token, PIN, secret or password is left out, and source web addresses lose their query part."""
+        import csv, io, re, zipfile
+        secret = re.compile(r"key|token|pin|secret|passw|salt|hash|auth|cookie", re.I)
+        c = self.conn()
+        buf = io.BytesIO()
+        try:
+            names = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                notes = ["ProofPick data export", "One CSV per table. Settings: secrets (keys, tokens, PIN) are left out. Sources: web address query parts removed.", ""]
+                for name in names:
+                    cur = c.execute(f'SELECT * FROM "{name}"')
+                    cols = [d[0] for d in cur.description]
+                    out = io.StringIO()
+                    w = csv.writer(out)
+                    w.writerow(cols)
+                    n = 0
+                    for row in cur:
+                        row = list(row)
+                        if name == "settings" and secret.search(str(row[0])):
+                            continue
+                        if name == "sources" and "url" in cols:
+                            i = cols.index("url")
+                            row[i] = str(row[i] or "").split("?")[0]
+                        w.writerow(row)
+                        n += 1
+                    z.writestr(name + ".csv", out.getvalue())
+                    notes.append(f"{name}: {n} rows")
+                z.writestr("README.txt", "\n".join(notes) + "\n")
+        finally:
+            c.close()
+        return buf.getvalue()
+
     def report_csv(self):
         import csv, io
         c = self.conn()
@@ -1615,6 +1648,8 @@ class App:
                  "Use this now and then: it downloads every old season again (slow).</p>"
                  "<form method='post' action='/refresh' class='row'><input type='hidden' name='scope' value='full'><input type='hidden' name='next' value='/settings'>"
                  "<button>Re-download all seasons</button></form></div>")
+        every += ("<div class='card' style='margin:10px 0'><h3>Export all data</h3><p class='mut'>One zip file with every table the app has saved (games, odds, predictions, tickets, logs), "
+                  "to share for analysis. Your API keys and PIN are not included.</p><a class='go' href='/export.zip'>Download all data</a></div>")
         def group(title, note, inner, open_=False):
             return f"<details class='cg'{' open' if open_ else ''}><summary><b>{title}</b> <span class='mut'>· {note}</span></summary>{inner}</details>"
         return ("<h1><i>Settings</i></h1><p class='sub'>Tap a group to open it. Nothing is downloaded until you press Refresh data.</p>"
@@ -2877,9 +2912,9 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _send(self, code, ctype, body, extra=None):
-        data = body.encode("utf-8")
+        data = body if isinstance(body, bytes) else body.encode("utf-8")
         self.send_response(code)
-        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Type", ctype if isinstance(body, bytes) else ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         for k, v in (extra or {}).items():
             self.send_header(k, v)
@@ -2901,6 +2936,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(303, "text/plain", "", {"Location": "/slip"})
         if u.path == "/ready":   # the loading page asks this instead of reloading itself blindly
             return self._send(200, "text/plain", "yes" if self.app.state()[0] is not None else "no")
+        if u.path == "/export.zip":
+            return self._send(200, "application/zip", self.app.export_zip(),
+                              {"Content-Disposition": "attachment; filename=proofpick-data.zip"})
         if u.path == "/report.csv":
             return self._send(200, "text/csv", self.app.report_csv(),
                               {"Content-Disposition": "attachment; filename=scoresense-graded-games.csv"})
