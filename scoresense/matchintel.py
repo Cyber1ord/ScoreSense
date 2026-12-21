@@ -50,11 +50,6 @@ def score(r, league_n=None, ctx=None):
         lose("agreement", 8, "the outside sources split on the favourite")
     elif r.get("viti") and r.get("markets") and max("hda", key=r["viti"].get) != max("hda", key=lambda k: r["markets"][k]):
         lose("agreement", 4, "Vitibet picks a different result")
-    # track record of this league
-    if league_n is not None:
-        n = league_n.get(r.get("league"), 0)
-        if n < MIN_LEAGUE_GAMES:
-            lose("history", 15 if n < 10 else 8, f"only {n} graded games saved for this league")
     # price movement
     mv = r.get("move")
     if mv:

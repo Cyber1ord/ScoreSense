@@ -11,23 +11,14 @@ def assess(row, news_n=0):
         pts += n
         why.append(text)
     mk = row.get("markets")
+    # The chance shown is the market's, so the app model's own history says nothing about this pick's price.
+    # Thin history is shown as a label (no points) and never lowers the grade.
     if mk is None:
-        add(3 if not row.get("elo") else 2, "no model for this competition" + (" (only a rough Elo line)" if row.get("elo") else ""))
-    if row.get("unseen"):
-        add(3, "the model has never seen " + ", ".join(row["unseen"]))
-    thin = min(row.get("recent_h") or 0, row.get("recent_a") or 0)
-    if mk is not None and not row.get("unseen"):
-        if thin < 10:
-            add(2, "very little recent data on one team")
-        elif thin < 25:
-            add(1, "limited recent data on one team")
-    gap = row.get("gap_top")
-    if gap is not None and abs(gap) >= 10:
-        add(2, f"APP and MARKET are {abs(gap):.0f} points apart on the top pick")
-    elif gap is not None and abs(gap) >= 5:
-        add(1, f"APP and MARKET are {abs(gap):.0f} points apart on the top pick")
-    if mk is not None and row.get("m_h") is not None and max("hda", key=mk.get) != max(("h", "d", "a"), key=lambda k: row[f"m_{k}"]):
-        add(1, "APP and MARKET pick different results")
+        why.append("thin history: no model for this competition" + (" (rough Elo line only)" if row.get("elo") else ""))
+    elif row.get("unseen"):
+        why.append("thin history: the model has never seen " + ", ".join(row["unseen"]))
+    elif min(row.get("recent_h") or 0, row.get("recent_a") or 0) < 10:
+        why.append("thin history: little recent data on one team")
     if mk is not None and row.get("viti") and max("hda", key=mk.get) != max("hda", key=row["viti"].get):
         add(1, "Vitibet picks a different result")
     if mk is not None and max(mk.values()) < 0.40:

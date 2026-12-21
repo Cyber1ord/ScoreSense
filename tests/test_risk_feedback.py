@@ -14,10 +14,12 @@ def row(**kw):
 
 def test_clean_game_is_low_risk_and_warnings_add_up():
     assert risk.assess(row())["level"] == "Low"
-    r = risk.assess(row(gap_top=12.0, recent_h=5, rest_h=1))
-    assert r["level"] == "High" and any("points apart" in t for t in r["reasons"]) and any("very little" in t for t in r["reasons"])
-    assert risk.assess(row(markets=None, elo={"h": .4, "d": .3, "a": .3}, m_h=None, odds=None))["level"] in ("Medium", "High")
-    assert risk.assess(row(unseen=["X"]))["score"] >= 3
+    r = risk.assess(row(split=True, rest_h=1, odds=None, markets={"h": 0.38, "d": 0.32, "a": 0.30}, m_h=0.38, m_d=0.32, m_a=0.30))
+    assert r["level"] == "High" and any("toss-up" in t for t in r["reasons"]) and any("split" in t for t in r["reasons"])
+    thin = risk.assess(row(recent_h=5, unseen=["X"]))                    # little history is a label, never points: the chance shown is the market's
+    assert thin["score"] == risk.assess(row())["score"] and any("thin history" in t for t in thin["reasons"])
+    assert risk.assess(row(gap_top=12.0))["score"] == risk.assess(row())["score"]
+    assert "thin history" in " ".join(risk.assess(row(markets=None, elo={"h": .4, "d": .3, "a": .3}, m_h=None, odds=None))["reasons"])
     assert risk.assess(row(), news_n=3)["score"] == risk.assess(row())["score"] + 1
 
 
