@@ -4,12 +4,12 @@ import random
 import numpy as np
 import pytest
 
-from scoresense import ainews, residual, risk
+from scoresense import residual, risk
 from scoresense.db import connect, init_schema
 
 
 def db(tmp_path):
-    c = connect(str(tmp_path / "r.db")); init_schema(c); residual.ensure(c); ainews.ensure(c)
+    c = connect(str(tmp_path / "r.db")); init_schema(c); residual.ensure(c)
     return c
 
 
@@ -48,47 +48,11 @@ def test_adjust_returns_the_market_unchanged_while_off(tmp_path):
     assert residual.adjust(c, k, 2, 9, {}) == k and residual.adjust(c, None, 1, 1) is None
 
 
-GOOD = json.dumps({"candidates": [{"content": {"parts": [{"text": '```json\n{"home_out": ["Saka (knee)"], "away_out": ["Rice (ill)", "Havertz (hamstring)"], '
-                                                              '"home_key": 1, "away_key": 2, "note": "Arsenal missing two.", "found": true}\n```'}]}}]})
-
-
-def test_ainews_parses_a_fenced_answer_and_logs_the_difference(tmp_path):
-    c = db(tmp_path)
-    c.execute("INSERT INTO fixtures (date, time, league, home, away) VALUES ('2026-12-13','15:00','E0','Arsenal','Chelsea')"); c.commit()
-    calls = []
-
-    def post(url, headers, body):
-        calls.append((url, headers, json.loads(body)))
-        return GOOD
-    n, status, errs = ainews.run(c, post, "2026-12-13", "KEY123")
-    assert n == 1 and not errs
-    assert calls[0][2]["tools"] == [{"google_search": {}}] and calls[0][1]["x-goog-api-key"] == "KEY123"
-    g = ainews.for_game(c, "2026-12-13", "Arsenal", "Chelsea")
-    assert g["home_n"] == 1 and g["away_n"] == 2 and g["away_out"][0].startswith("Rice")
-    assert c.execute("SELECT value FROM sig_log WHERE feat='ai_diff'").fetchone()[0] == 1.0       # away minus home key players missing
-    assert ainews.run(c, post, "2026-12-13", "KEY123")[0] == 0 and len(calls) == 1                # already read today: not asked again
-
-
-def test_ainews_needs_a_key_and_survives_bad_answers(tmp_path):
-    c = db(tmp_path)
-    assert ainews.run(c, None, "2026-12-13", "")[0] == 0
-    c.execute("INSERT INTO fixtures (date, time, league, home, away) VALUES ('2026-12-13','15:00','E0','A','B')"); c.commit()
-    n, status, errs = ainews.run(c, lambda u, h, b: json.dumps({"candidates": [{"content": {"parts": [{"text": "no idea"}]}}]}), "2026-12-13", "K")
-    assert n == 0 and errs
-
-
 def test_risk_counts_ai_news_and_split_sources():
     base = {"markets": {"h": 0.5, "d": 0.25, "a": 0.25}, "m_h": 0.5, "m_d": 0.25, "m_a": 0.25, "odds": {"h": 2.0}, "recent_h": 40, "recent_a": 40}
     quiet = risk.assess(base)["score"]
     hot = risk.assess(dict(base, ai={"home_n": 3, "away_n": 1, "home_out": [], "away_out": [], "note": ""}, split=True))
     assert hot["score"] >= quiet + 3 and any("AI news check" in r for r in hot["reasons"]) and any("split" in r for r in hot["reasons"])
-
-
-def test_goal_factors_are_neutral_without_absences_and_capped():
-    assert ainews.goal_factors(0, 0) == (1.0, 1.0)
-    h, a = ainews.goal_factors(3, 0)
-    assert h < 1.0 and a > 1.0 and abs(h - (1 - 3 * ainews.PER_PLAYER)) < 1e-9
-    assert ainews.goal_factors(9, 0) == ainews.goal_factors(4, 0)
 
 
 def test_learned_weight_starts_at_the_offline_prior_and_follows_the_record(tmp_path):

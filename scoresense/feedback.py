@@ -47,44 +47,6 @@ def save_market(conn, row):
                   (row.get("risk") or {}).get("level"), (row.get("risk") or {}).get("score")))
 
 
-def save_noai(conn, row):
-    """When the AI news changed the app model's numbers, keep BOTH lines side by side (with the AI and without), taken at the same moment,
-    so the Model report can tell whether the AI made the app model better or worse."""
-    if not row.get("noai") or not row.get("ai_scale") or row.get("p_h") is None:
-        return
-    fh, fa = row["ai_scale"]
-    conn.execute("INSERT OR IGNORE INTO pred_noai VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                 (row["date"], row["home"], row["away"], row["p_h"], row["p_d"], row["p_a"], *row["noai"], fh, fa))
-
-
-def ai_effect(conn):
-    """Finished games where the AI news changed the app model: the app with AI, the app without AI and the market, scored on the same games."""
-    sql = ("SELECT a.ai_h, a.ai_d, a.ai_a, a.no_h, a.no_d, a.no_a, m.m_h, m.m_d, m.m_a, x.hg, x.ag FROM pred_noai a "
-           "LEFT JOIN pred_market m ON m.date=a.date AND m.home=a.home AND m.away=a.away "
-           "JOIN matches x ON x.home=a.home AND x.away=a.away AND x.date BETWEEN date(a.date,'-1 day') AND date(a.date,'+1 day') "
-           "WHERE x.hg IS NOT NULL")
-    rows = conn.execute(sql).fetchall()
-    out = {"n": len(rows), "n_mkt": 0}
-    if not rows:
-        return out
-    res = [0 if r["hg"] > r["ag"] else 1 if r["hg"] == r["ag"] else 2 for r in rows]
-    ll = lambda p, k: -math.log(max(p[k], 1e-9))
-    ai = [ll((r["ai_h"], r["ai_d"], r["ai_a"]), k) for r, k in zip(rows, res)]
-    no = [ll((r["no_h"], r["no_d"], r["no_a"]), k) for r, k in zip(rows, res)]
-    hit = lambda cols: sum(max(range(3), key=lambda i: tuple(r[c] for c in cols)[i]) == k for r, k in zip(rows, res)) / len(rows)
-    out.update(ai=sum(ai) / len(ai), no=sum(no) / len(no), ai_hit=hit(("ai_h", "ai_d", "ai_a")), no_hit=hit(("no_h", "no_d", "no_a")),
-               d_ai_no=_paired([a - b for a, b in zip(ai, no)]))
-    mk = [(r, k) for r, k in zip(rows, res) if r["m_h"] is not None]
-    out["n_mkt"] = len(mk)
-    if mk:
-        ml = [ll((r["m_h"], r["m_d"], r["m_a"]), k) for r, k in mk]
-        al = [ll((r["ai_h"], r["ai_d"], r["ai_a"]), k) for r, k in mk]
-        out.update(mkt=sum(ml) / len(ml), ai_on_mkt=sum(al) / len(al),
-                   mkt_hit=sum(max(range(3), key=lambda i: (r["m_h"], r["m_d"], r["m_a"])[i]) == k for r, k in mk) / len(mk),
-                   d_ai_mkt=_paired([a - b for a, b in zip(al, ml)]))
-    return out
-
-
 def _paired(d):
     """(mean, 95% half-width) of paired log-loss differences."""
     n = len(d)

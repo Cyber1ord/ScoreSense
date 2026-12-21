@@ -985,7 +985,7 @@ def test_loading_page_does_not_reload_itself_blindly_and_settings_is_grouped(tmp
         assert 'http-equiv="refresh"' not in loading and "/ready" in loading and "menu below" in loading
         assert "class='side'" in loading           # the menu is on the loading page too, so a tap can leave it
         page = get(port, "/settings")[1]
-        for title in ("Menu and refresh", "Slip readers and AI news keys", "Data sources", "Team name fixes"):
+        for title in ("Menu and refresh", "Slip readers and data keys", "Data sources", "Team name fixes"):
             assert f"<b>{title}</b>" in page
         assert page.count("<details class='cg'") >= 4
         app.start_compute()
@@ -1008,7 +1008,7 @@ def test_model_report_tabs_render_and_slips_compare_with_results(served):
     body = get(port, "/modelreport")[1]
     assert "Earlier offline test" in body                                   # no graded games yet: says so and shows the earlier test
     assert "Opening line or closing line?" in body and "Extra signals on top of the market" in body and "Where the market looked weakest" in body
-    assert "OFF: it has not yet beaten the market" in body and "Is the AI news helping the app model?" in body and "No finished game yet" in body
+    assert "OFF: it has not yet beaten the market" in body
 
 
 def test_model_report_slips_tab_shows_won_vs_expected(tmp_path):
@@ -1447,17 +1447,17 @@ def test_slip_builder_page_builds_by_number_of_games_and_fills_my_slip(served):
 def test_calculation_switch_page_toggle_and_banner(served):
     _, port, _ = served
     assert "Calculation switches" in get(port, "/settings")[1]
-    assert post_form(port, "/setting", {"sw_key": "ainews", "sw_val": "0"})[0] in (200, 303)
-    assert "Calibration OFF" in get(port, "/scorecard")[1] and "AI news" in get(port, "/scorecard")[1]
-    assert post_form(port, "/setting", {"sw_key": "ainews", "sw_val": "1"})[0] in (200, 303)
+    assert post_form(port, "/setting", {"sw_key": "outside", "sw_val": "0"})[0] in (200, 303)
+    assert "Calibration OFF" in get(port, "/scorecard")[1]
+    assert post_form(port, "/setting", {"sw_key": "outside", "sw_val": "1"})[0] in (200, 303)
     assert "Calibration OFF" not in get(port, "/scorecard")[1]
 
 
 def test_model_test_page_runs_every_football_model_and_shows_the_table(served):
     app, port, _ = served
     status, body, _ = get(port, "/modeltest")
-    assert status == 200 and "Model test" in body and "Run test" in body and "Learned blend + AI news" in body
-    assert post_form(port, "/modeltest/run", {"sport": "football", "size": "500", "m": ["market", "app", "learned", "learned_ai", "own", "balanced", "elo"]})[0] in (200, 303)
+    assert status == 200 and "Model test" in body and "Run test" in body
+    assert post_form(port, "/modeltest/run", {"sport": "football", "size": "500", "m": ["market", "app", "learned", "elo"]})[0] in (200, 303)
     end = time.time() + 120
     while app._mt["running"] and time.time() < end:
         time.sleep(0.2)
@@ -1470,24 +1470,7 @@ def test_model_test_page_runs_every_football_model_and_shows_the_table(served):
     c.close()
     by = {r["key"]: r for r in res["rows"]}
     assert by["market"]["n"] > 50 and 0 < by["market"]["ll"] < 1.2
-    assert by["learned"]["n"] > 0 and by["balanced"]["n"] > 0
-    assert abs(by["learned_ai"]["ll"] - by["learned"]["ll"]) < 1e-9        # no saved news: the AI row equals the plain one
-    assert any("No saved team news" in n for n in res["notes"])
-
-
-def test_model_test_ai_row_differs_where_news_is_saved(served):
-    app, port, _ = served
-    from scoresense import modeltest, ainews
-    c = app.conn()
-    ainews.ensure(c)
-    for r in c.execute("SELECT date, home, away FROM matches WHERE odds_h IS NOT NULL ORDER BY date DESC LIMIT 60").fetchall():
-        c.execute("INSERT OR IGNORE INTO ai_news VALUES (?,?,?,?,?,?,?,?,?)", (str(r[0])[:10], r[1], r[2], "[]", "[]", 3, 0, "x", "2025-01-01"))
-    c.commit()
-    res = modeltest.run(c, "football", "500", ["market", "learned", "learned_ai", "own", "app"])
-    c.close()
-    by = {r["key"]: r for r in res["rows"]}
-    assert by["learned_ai"]["ll"] != by["learned"]["ll"] and by["own"]["ll"] != by["app"]["ll"]
-    assert not any("No saved team news" in n for n in res["notes"])
+    assert by["learned"]["n"] > 0
 
 
 def test_model_test_basketball_and_empty_data_are_handled(tmp_path):
@@ -1615,34 +1598,6 @@ def test_model_test_verdict_ignores_rows_scored_on_far_fewer_games():
     assert "Lowest log-loss: Basketball model" in text and "only 54 games" in text
 
 
-def test_new_news_and_injury_keys_show_on_settings_save_and_light_the_status_pill(served):
-    from datetime import datetime, timedelta
-    from scoresense import statusbar
-    from scoresense.sources import get_setting
-    app, port, _ = served
-    body = get(port, "/settings")[1]
-    for title in ("Serper key", "OpenRouter key", "API-Football key"):
-        assert title in body
-    for field, val in (("serper_key", "SKEY1234"), ("openrouter_key", "OKEY5678"), ("apifootball_key", "AFKEY9999")):
-        post_form(port, "/setting", {field: val})
-        assert get_setting(app.conn(), field) == val
-    assert "…9999" in get(port, "/settings")[1] and "AFKEY9999" not in get(port, "/settings")[1]          # only the last four characters are shown
-    c = app.conn()
-    now = datetime(2026, 12, 16, 12, 0)
-    c.execute("UPDATE sources SET last_status='3 games matched', last_run=? WHERE kind='apifootball'", ((now - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"),))
-    c.commit()
-    by = {p["name"]: p for p in statusbar.pills(c, now)}
-    assert by["API-Football"]["state"] == "ok"
-    c.execute("DELETE FROM settings WHERE key='apifootball_key'")
-    c.commit()
-    assert {p["name"]: p for p in statusbar.pills(c, now)}["API-Football"]["note"] == "no key"
-    c.close()
-    import json as _json
-    for q, title in (("serper", "Serper key"), ("openrouter", "OpenRouter key"), ("injuries", "API-Football key")):
-        groups = {g["g"]: [i["t"] for i in g["items"]] for g in _json.loads(get(port, "/search?q=" + q)[1])["groups"]}
-        assert title in groups.get("Pages and settings", []), q
-
-
 def test_model_test_learned_blend_never_uses_shares_saved_by_an_earlier_run(tmp_path):
     """The test replays Learned blend with shares proven only on EARLIER games of the same test, so a share saved by a previous run (tuned on these same games) must change nothing."""
     from scoresense import modeltest, stack
@@ -1653,26 +1608,6 @@ def test_model_test_learned_blend_never_uses_shares_saved_by_an_earlier_run(tmp_
     stack.save_league_weights(c, {"E0": {"w": 0.9, "n": 999, "gain": -0.1, "ci": 0.01}})
     b = {r["key"]: r for r in modeltest.football(c, 400, ["market", "learned", "app"])["rows"]}
     assert a["learned"]["ll"] == b["learned"]["ll"] and a["learned"]["n"] > 0
-
-
-def test_news_test_button_runs_in_the_background_and_shows_progress(served):
-    from scoresense import ainews
-    app, port, _ = served
-    r = post(port, "/ainews/backtest")
-    assert r[0] in (200, 303)
-    import time
-    for _ in range(50):
-        if not ainews.BT["running"]:
-            break
-        time.sleep(0.1)
-    page = get(port, "/modelreport")[1]
-    assert "every finished game it can reach" in page and "8 more finished games" not in page
-    ainews.BT.update(running=True, asked=3, usable=2, total=40)
-    try:
-        page = get(port, "/modelreport")[1]
-        assert "3 of 40 finished games asked" in page and "/ainews/backtest/stop" in page
-    finally:
-        ainews.BT.update(running=False)
 
 
 def test_football_matches_page_cards_have_add_to_slip_buttons_that_work(tmp_path):

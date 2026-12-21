@@ -188,20 +188,6 @@ def predict_upcoming(conn, today):
             if not conn.execute("SELECT 1 FROM bb_pred WHERE date=? AND home=? AND away=?", (d, h, a)).fetchone():
                 conn.execute("INSERT INTO bb_pred VALUES (?,?,?,?,?,?,?,?,?,?)",     # the pure model line is what is kept for grading
                              (d, h, a, fam, ch, ca, p["p_home"], p["pts_h"], p["pts_a"], str(today)))
-            try:
-                from scoresense import ainews, switches
-                news = ainews.for_game(conn, d, h, a) if switches.on(conn, "ainews") else None
-            except Exception:
-                news = None
-            if news and (news["home_n"] or news["away_n"]):         # AI injury news moves the points a little (prior, tested forward in the ledger)
-                sh, sa = ainews.point_shifts(news["home_n"], news["away_n"])
-                p["pts_h"] += sh
-                p["pts_a"] += sa
-                p["margin"] = p["pts_h"] - p["pts_a"]
-                p["total"] = p["pts_h"] + p["pts_a"]
-                p["p_home"] = _phi(p["p_scale"] * p["margin"] / p["sd_margin"])
-                p["p_away"] = 1 - p["p_home"]
-                p["news"] = {**news, "shift_h": sh, "shift_a": sa}
             out[(d, h, a)] = p
             break
     conn.commit()

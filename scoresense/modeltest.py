@@ -16,9 +16,6 @@ FOOTBALL = (
     ("market", "Market price"),
     ("app", "App model"),
     ("learned", "Learned blend"),
-    ("learned_ai", "Learned blend + AI news"),
-    ("own", "Own model + AI"),
-    ("balanced", "Balanced"),
     ("viti", "ViTiBet"),
 )
 BASKET = (
@@ -87,26 +84,8 @@ def verdict(res):
 
 
 # ---------------------------------------------------------------- football
-def _news_lookup(conn):
-    """(date, home, away) -> (home_n, away_n) from the saved news (live checks and the backfill of finished games)."""
-    out = {}
-    for sql in ("SELECT day, home, away, home_n, away_n FROM ai_bt WHERE usable=1", "SELECT day, home, away, home_n, away_n FROM ai_news"):
-        try:
-            for r in conn.execute(sql):
-                out[(r[0], r[1], r[2])] = (r[3] or 0, r[4] or 0)
-        except Exception:
-            pass
-    try:
-        from scoresense import apifootball
-        for k, v in apifootball.news_table(conn).items():      # the injury lists saved from API-Football, replayed as of each game's own day
-            out.setdefault(k, v)
-    except Exception:
-        pass
-    return out
-
-
 def football(conn, n, keys, progress=None):
-    from scoresense import divisions, stack, feedback, ainews
+    from scoresense import divisions, stack, feedback
     from scoresense.backtest import shin
     from scoresense.fixtures import ridge_for
     from scoresense.model import DixonColes, markets
@@ -120,7 +99,6 @@ def football(conn, n, keys, progress=None):
     gw = stack.model_weight(conn)[0]
     proven = {}                                      # per-league own-model shares proven on EARLIER games of this test only (walk-forward, no peeking)
     wm = 1.0 - gw
-    news = _news_lookup(conn) if ("learned_ai" in keys or "own" in keys) else {}
     viti = {}
     if "viti" in keys:
         try:
@@ -160,36 +138,23 @@ def football(conn, n, keys, progress=None):
                 key3 = (r.day, r.home, r.away)
                 if "market" in rows:
                     rows["market"].append((m, y, None))
-                app = app_news = None
+                app = None
                 if model is not None:
                     try:
                         mk = markets(model.score_grid(r.home, r.away))
                         app = (mk["h"], mk["d"], mk["a"])
-                        app_news = app
-                        nw = news.get(key3)
-                        if nw:
-                            fh, fa = ainews.goal_factors(nw[0], nw[1])
-                            mk2 = markets(model.score_grid(r.home, r.away, scale_h=fh, scale_a=fa))
-                            app_news = (mk2["h"], mk2["d"], mk2["a"])
                     except Exception:
-                        app = app_news = None
+                        app = None
                 if app is None:
                     skipped += 1
                 else:
                     if "app" in rows:
                         rows["app"].append((app, y, m))
-                    if "own" in rows:
-                        rows["own"].append((app_news, y, m))
                     lg_rows.setdefault(lg, []).append((app, m, y))
                     wm_g = 1.0 - stack.app_weight_for(lg, {k: v for k, v in proven.items() if v}, gw)
                     mixed = [(1 - wm_g) * a + wm_g * b for a, b in zip(app, m)]
                     if "learned" in rows:
                         rows["learned"].append((mixed, y, m))
-                    if "learned_ai" in rows:
-                        shifted = [max(0.001, x + (an - a)) for x, a, an in zip(mixed, app, app_news)]     # the full news effect, as the live mode applies it
-                        rows["learned_ai"].append((shifted, y, m))
-                    if "balanced" in rows:
-                        rows["balanced"].append(([0.5 * a + 0.5 * b for a, b in zip(app, m)], y, m))
                 if "viti" in rows:
                     v = viti.get(key3)
                     if v:
@@ -200,7 +165,6 @@ def football(conn, n, keys, progress=None):
         s = score(rows[k], "football")
         s.update({"key": k, "label": label[k]})
         res.append(s)
-    news_games = sum(1 for r in test.itertuples() if (r.day, r.home, r.away) in news)
     league_table, adopted = [], {}
     for lg, lr in lg_rows.items():
         w_, n_, gain, ci = stack.prove_league(lr)
@@ -223,13 +187,10 @@ def football(conn, n, keys, progress=None):
     n_proven = sum(1 for v in proven.values() if v)
     notes = [f"Learned blend gives the app model a share only in leagues where it had already beaten the market on EARLIER games of this test ({n_proven} league(s) by the end); everywhere else it uses {wm * 100:.0f}% market. "
              "At 0% own share it is the market row by construction, so a tie with the market is expected, not a finding. Live, it uses prices from before the close, which score about 0.0025 worse than closing prices.",
-             "The App model row here is the plain fitted model. The live App model also uses the small form signals (thin leagues) and, when the AI news switch is on, saved team news.",
+             "The App model row here is the plain fitted model. The live App model also uses the small form signals (thin leagues) and.",
              "Models are refitted every 14 days while replaying, per league."]
     if skipped:
         notes.append(f"{skipped} games could not be scored by the app model (the fit failed): they are left out of the app-model rows. Games with a team the model had not seen yet are scored with a rough starting estimate for that team.")
-    if ("learned_ai" in keys or "own" in keys):
-        notes.append(f"Saved team news exists for {news_games} of these games. Where there is none, the AI rows equal their plain versions."
-                     if news_games else "No saved team news exists for these games yet, so the AI rows equal their plain versions. Use the AI news backfill in Settings to build it.")
     return {"sport": "football", "games": len(test), "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "rows": res, "notes": notes, "leagues": league_table[:25], "adopted": adopted, "xdiv": xd}
 
 
@@ -291,7 +252,7 @@ def basketball(conn, n, keys, progress=None):
         s.update({"key": k, "label": label[k]})
         res.append(s)
     note = ["Basketball chances are home win / away win. The market row only covers games that have saved bookmaker odds, so it may have fewer games.",
-            "Basketball AI news is not in this test: team news is only saved for upcoming games, so there is no past record to replay."]
+            "Basketball has too few priced games to compare with the market yet."]
     return {"sport": "basketball", "games": len(test), "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "rows": res, "notes": note}
 
 

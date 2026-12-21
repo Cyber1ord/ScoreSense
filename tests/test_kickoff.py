@@ -2,7 +2,7 @@
 import datetime as dt
 import sqlite3
 
-from scoresense import ainews, kickoff, ledger, scorecard
+from scoresense import kickoff, ledger, scorecard
 from scoresense.db import init_schema
 from scoresense.sources import set_setting
 
@@ -49,22 +49,6 @@ def test_a_game_without_a_time_counts_as_starting_at_midday():
 
 def test_the_clock_is_the_start_of_the_day_when_working_as_of_another_day():
     assert kickoff.clock("2020-01-05") == _utc(2020, 1, 5, 0, 0)
-
-
-def test_the_ai_news_check_skips_games_that_have_kicked_off():
-    c = _conn()
-    ainews.ensure(c)
-    _game(c, home="Arsenal", away="Chelsea")
-    asked = []
-
-    def post(*a, **k):
-        asked.append(a)
-        raise RuntimeError("no network in tests")
-
-    ainews.run(c, post, "2026-12-16", "KEY", now=_utc(2026, 12, 16, 21, 0))        # 21:00: the 20:00 game is under way
-    assert not asked
-    ainews.run(c, post, "2026-12-16", "KEY", now=_utc(2026, 12, 16, 9, 0))         # morning: it may be read
-    assert asked
 
 
 def test_the_ledger_ignores_games_that_have_kicked_off():

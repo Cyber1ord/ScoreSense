@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from scoresense import ainews, apifootball as af
+from scoresense import apifootball as af
 from scoresense.db import connect, init_schema
 from scoresense.sources import seed_builtin, set_setting
 
@@ -149,24 +149,13 @@ def _history(conn, team_id, games, ids_each):
 def test_a_missing_player_counts_as_key_only_when_he_is_a_regular_starter(conn):
     _game(conn, TODAY, "Man United", "Arsenal")
     af.run(conn, Fake(_routes()), TODAY, "KEY", NOW)
-    n0 = ainews.for_game(conn, TODAY, "Man United", "Arsenal")
+    n0 = af.news_for(conn, TODAY, "Man United", "Arsenal")
     assert n0["source"] == "API-Football" and n0["home_n"] == 0 and n0["away_n"] == 0 and "still building" in n0["note"]
     assert n0["home_out"] == ["Star One (Knee Injury)"] and n0["away_out"] == ["Bench Three (Knee Injury)"]      # the doubtful player is not counted as out
     _history(conn, 33, 4, [7, 1, 2, 3, 4, 5, 6, 10, 11, 12, 13])      # Star One (7) starts every game
     _history(conn, 42, 4, [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31])      # Bench Three (9) never does
-    n1 = ainews.for_game(conn, TODAY, "Man United", "Arsenal")
+    n1 = af.news_for(conn, TODAY, "Man United", "Arsenal")
     assert (n1["home_n"], n1["away_n"]) == (1, 0) and "regular starters" in n1["note"]
-
-
-def test_the_ai_read_wins_when_it_found_something_and_the_saved_list_fills_in_when_it_did_not(conn):
-    _game(conn, TODAY, "Man United", "Arsenal")
-    af.run(conn, Fake(_routes()), TODAY, "KEY", NOW)
-    ainews.ensure(conn)
-    conn.execute("INSERT INTO ai_news VALUES (?,?,?,?,?,?,?,?,?)", (TODAY, "Man United", "Arsenal", "[]", "[]", 0, 0, "nothing found", TODAY))
-    assert ainews.for_game(conn, TODAY, "Man United", "Arsenal")["source"] == "API-Football"
-    conn.execute("UPDATE ai_news SET home_out='[\"X\"]', home_n=2")
-    got = ainews.for_game(conn, TODAY, "Man United", "Arsenal")
-    assert got["home_n"] == 2 and "source" not in got
 
 
 def test_signals_are_logged_before_kickoff_only_and_never_for_uncovered_games(conn):
@@ -204,18 +193,6 @@ def test_these_signals_are_candidates_for_my_model_and_never_for_the_market_line
     assert st["live"] is False and st["features"] == []                              # nothing proven: the correction does not exist
 
 
-def test_model_test_replays_the_saved_lists_as_of_each_games_own_day(conn):
-    from scoresense import modeltest
-    _game(conn, TODAY, "Man United", "Arsenal")
-    af.run(conn, Fake(_routes()), TODAY, "KEY", NOW)
-    _history(conn, 33, 4, [7, 1, 2, 3, 4, 5, 6, 10, 11, 12, 13])
-    _history(conn, 42, 4, [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31])
-    assert modeltest._news_lookup(conn)[(TODAY, "Man United", "Arsenal")] == (1, 0)
-    conn.execute("UPDATE af_snaps SET snap='2026-12-20'")            # a snapshot taken after the game's day cannot be seen by a replay
-    conn.execute("UPDATE af_injuries SET snap='2026-12-20'")
-    assert (TODAY, "Man United", "Arsenal") not in modeltest._news_lookup(conn)
-
-
 def test_probe_reports_plan_and_usage_and_key_never_in_the_text(conn):
     fetch = lambda url, headers=None: json.dumps({"errors": [], "response": {"subscription": {"plan": "Free"}, "requests": {"current": 12, "limit_day": 100}}})
     assert "plan Free, 12 of 100" in af.probe(conn, fetch, "KEY", TODAY)
@@ -223,81 +200,6 @@ def test_probe_reports_plan_and_usage_and_key_never_in_the_text(conn):
 
 
 # ---- Serper and OpenRouter in the news check ----
-
-def _post(tavily=None, serper=None, groq=None, openrouter=None, seen=None):
-    reply = '{"home_out": ["Smith (knee)"], "away_out": [], "home_key": 1, "away_key": 0, "note": "n", "found": true}'
-
-    def post(url, headers, body):
-        if seen is not None:
-            seen.append(url)
-        for host, spec in (("tavily", tavily), ("serper", serper), ("groq", groq), ("openrouter", openrouter)):
-            if host in url:
-                if isinstance(spec, str):
-                    raise Exception(spec)
-                if host == "tavily":
-                    return json.dumps({"results": spec if spec is not None else [{"title": "T1", "content": "A will miss Smith."}]}).encode()
-                if host == "serper":
-                    return json.dumps({"organic": spec if spec is not None else [{"title": "S1", "snippet": "Smith is out."}]}).encode()
-                return json.dumps({"choices": [{"message": {"content": reply}}]}).encode()
-        raise AssertionError(url)
-    return post
-
-
-FX = {"home": "A", "away": "B", "league": "E0", "day": "2026-12-20"}
-
-
-def test_serper_alone_with_openrouter_reads_the_news():
-    seen = []
-    r = ainews.ask(FX, {"serper": "s", "openrouter": "o"}, _post(seen=seen))
-    assert r["home_key"] == 1 and any("serper.dev" in u for u in seen) and any("openrouter.ai" in u for u in seen)
-
-
-def test_a_second_search_engine_is_asked_only_when_the_first_found_little():
-    seen = []
-    ainews.ask(FX, {"tavily": "t", "serper": "s", "groq": "g"}, _post(seen=seen))
-    assert any("serper.dev" in u for u in seen)               # one article is less than MIN_ITEMS: cross-check with the second index
-    seen2 = []
-    many = [{"title": f"T{i}", "content": "x"} for i in range(5)]
-    ainews.ask(FX, {"tavily": "t", "serper": "s", "groq": "g"}, _post(tavily=many, seen=seen2))
-    assert not any("serper.dev" in u for u in seen2)
-
-
-def test_serper_is_used_when_tavily_is_out_of_credits():
-    r = ainews.ask(FX, {"tavily": "t", "serper": "s", "groq": "g"}, _post(tavily="HTTP Error 432: credits"))
-    assert r["home_key"] == 1
-
-
-def test_openrouter_reads_when_groq_is_out_and_everything_limited_is_reported():
-    r = ainews.ask(FX, {"tavily": "t", "groq": "g", "openrouter": "o"}, _post(groq="HTTP Error 429: Too Many Requests"))
-    assert r["home_key"] == 1
-    with pytest.raises(ainews.RateLimited):
-        ainews.ask(FX, {"tavily": "t", "groq": "g", "openrouter": "o"}, _post(groq="HTTP Error 429", openrouter="HTTP Error 429: Too Many Requests"))
-    with pytest.raises(ainews.RateLimited):
-        ainews.ask(FX, {"tavily": "t", "serper": "s", "groq": "g"}, _post(tavily="HTTP Error 432", serper="HTTP Error 429"))
-
-
-def test_keys_from_reads_the_new_keys_and_without_any_the_message_names_them(conn):
-    for k, v in (("serper_key", " s "), ("openrouter_key", "o")):
-        set_setting(conn, k, v)
-    assert ainews.keys_from(conn) == {"serper": "s", "openrouter": "o"}
-    with pytest.raises(ValueError, match="Serper"):
-        ainews.ask(FX, {}, _post())
-
-
-def test_a_free_model_that_is_retired_falls_through_to_the_next_one():
-    calls = []
-
-    def post(url, headers, body):
-        if "serper" in url:
-            return json.dumps({"organic": [{"title": "S", "snippet": "Smith out."}]}).encode()
-        model = json.loads(body)["model"]
-        calls.append(model)
-        if model == "openrouter/free":
-            raise Exception("HTTP Error 404: Not Found")
-        return json.dumps({"choices": [{"message": {"content": '{"home_out": [], "away_out": [], "home_key": 2, "away_key": 0, "note": "n", "found": true}'}}]}).encode()
-    r = ainews.ask(FX, {"serper": "s", "openrouter": "o"}, post)
-    assert r["home_key"] == 2 and calls[:2] == ["openrouter/free", "openai/gpt-oss-120b:free"]
-
 
 def test_injury_lists_are_not_saved_for_games_that_have_kicked_off(conn):
     _game(conn, TODAY, "Man United", "Arsenal")

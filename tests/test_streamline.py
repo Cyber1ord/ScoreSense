@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from scoresense import ainews, residual
+from scoresense import apifootball, residual
 from scoresense.backtest import shin, shin_many
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows
@@ -43,7 +43,7 @@ def test_fixture_rows_asks_residual_and_news_once_per_run(tmp_path, monkeypatch)
     c = connect(path)
     init_schema(c)
     calls = {"state": 0, "news": 0}
-    real_state, real_news = residual.state, ainews.for_game
+    real_state, real_news = residual.state, apifootball.news_for
 
     def counting_state(conn):
         calls["state"] += 1
@@ -53,7 +53,7 @@ def test_fixture_rows_asks_residual_and_news_once_per_run(tmp_path, monkeypatch)
         calls["news"] += 1
         return real_news(*a)
     monkeypatch.setattr(residual, "state", counting_state)
-    monkeypatch.setattr(ainews, "for_game", counting_news)
+    monkeypatch.setattr(apifootball, "news_for", counting_news)
     rows = fixture_rows(c, TODAY)
     assert len(rows) >= 4
     assert calls["state"] == 1

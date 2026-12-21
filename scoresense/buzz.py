@@ -7,7 +7,7 @@ import time
 from html import escape
 from urllib.parse import quote
 
-from scoresense import ainews, extlines, kickoff
+from scoresense import extlines, kickoff
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS buzz_log (
@@ -39,9 +39,8 @@ def tone(team, get):
 def run(conn, get, today, days=2, limit=LIMIT, now=None, sleep=time.sleep):
     """Save the mood for the next days' games not yet read today. Returns (games saved, status, errors)."""
     ensure(conn)
-    marks = ",".join("?" * len(ainews.PRIORITY))
-    fixtures = conn.execute("SELECT date, league, home, away FROM fixtures WHERE date BETWEEN ? AND date(?, '+%d day') AND league IN (%s) "
-                            "ORDER BY date, time" % (days, marks), (today, today, *ainews.PRIORITY)).fetchall()
+    fixtures = conn.execute("SELECT date, league, home, away FROM fixtures WHERE date BETWEEN ? AND date(?, '+%d day') "
+                            "ORDER BY date, time" % days, (today, today)).fetchall()
     done, saved, errs = 0, 0, []
     for f in fixtures:
         if kickoff.started(conn, f["date"], f["home"], f["away"], kickoff.clock(today, now)):

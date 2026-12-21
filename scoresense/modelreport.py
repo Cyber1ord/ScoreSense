@@ -176,72 +176,6 @@ def _signals_table(ev):
             "until then the market's own chances are used.</p>")
 
 
-def _ai_card(conn):
-    """Does the AI news make the app model better than it was without it, and than the market? Only games where the news changed the numbers count."""
-    e = feedback.ai_effect(conn)
-    head = "<div class='card'><h3>Is the AI news helping the app model?</h3>"
-    if not e["n"]:
-        return head + ("<p class='mut'>No finished game yet where the AI news changed the app model's numbers. For each such game the app now keeps two lines "
-                       "(with the AI news and without it) and the market's line, so this card can compare them. It needs a free key (Tavily + Groq, or Gemini) and the AI news source turned on.</p></div>")
-    m, ci = e["d_ai_no"]
-    rows = [("App model with AI news", e["ai"], e["ai_hit"]), ("App model without AI news", e["no"], e["no_hit"])]
-    if e["n_mkt"]:
-        rows.append((f"Market (on the {e['n_mkt']} games that have a price)", e["mkt"], e["mkt_hit"]))
-    trs = "".join(f"<tr><td style='text-align:left'>{n}</td><td>{l:.4f}</td><td>{h * 100:.1f}%</td></tr>" for n, l, h in rows)
-    if e["n"] < AI_MIN:
-        verdict = f"Too early: {e['n']} finished games so far, a verdict needs {AI_MIN}."
-    elif m + ci < 0:
-        verdict = "The AI news is HELPING the app model: it scores better with it than without it."
-    elif m - ci > 0:
-        verdict = "The AI news is HURTING the app model: it scores worse with it. Consider the Settings mode that ignores it."
-    else:
-        verdict = "No clear effect yet: with and without the AI news are too close to tell apart."
-    line = f"<p class='mut'>With AI minus without AI: <b>{m:+.4f}</b> ±{ci:.4f} log-loss (negative = the AI helped). "
-    if e["n_mkt"]:
-        m2, c2 = e["d_ai_mkt"]
-        line += f"With AI minus market: <b>{m2:+.4f}</b> ±{c2:.4f} (negative = the app beat the market on these games)."
-    return (head + f"<p><b>{verdict}</b></p><table class='pt'><tr><th style='text-align:left'>{e['n']} finished games the news changed</th><th>Log-loss</th><th>Right</th></tr>"
-            + trs + "</table>" + line + "</p></div>")
-
-
-def _bt_card(conn):
-    """The AI news tried on finished games (pre-match wording, answers that leak the result thrown out)."""
-    from scoresense import ainews
-    t = ainews.backtest(conn)
-    head = "<div class='card'><h3>News test on finished games</h3>"
-    st = ainews.BT
-    if st["running"]:
-        btn = (f"<p><b>Running:</b> {st['asked']} of {st['total'] or '…'} finished games asked, {st['usable']} usable so far. It stops by itself when your free limits run out. "
-               "This page refreshes every few seconds.</p><form method='post' action='/ainews/backtest/stop'><button>Stop</button></form>"
-               "<script>setTimeout(function(){location.reload();},6000);</script>")
-    else:
-        btn = ("<form method='post' action='/ainews/backtest'><button class='go'>Test the AI news on every finished game it can reach</button></form>")
-        if st["msg"]:
-            btn += f"<p class='mut'>{escape(st['msg'])}</p>"
-    btn += ("<p class='mut'>Uses your free keys (Tavily + Groq first, then Gemini): asks for the news as it stood before each game, drops any answer that mentions the result, "
-           "and checks whether the side with fewer key players missing did better than the bookmaker's price expected.</p>")
-    if not t["asked"]:
-        try:
-            last = conn.execute("SELECT value FROM settings WHERE key='bt_last'").fetchone()
-        except Exception:
-            last = None
-        what = (f"<p class='mut'>No game has been read yet. Last try at {escape(last[0])}</p>" if last else "<p class='mut'>Not run yet.</p>")
-        return head + what + btn + "</div>"
-    line = f"<p class='mut'>{t['asked']} games asked, {t['usable']} usable (the rest found nothing before the game, or leaked the result). {t['n']} of those had one side missing more key players.</p>"
-    if not t["n"]:
-        return head + line + btn + "</div>"
-    if t["n"] < ainews.BT_MIN:
-        verdict = f"Too early: {t['n']} games with a difference, a verdict needs {ainews.BT_MIN}."
-    elif t["edge"] - t["ci"] > 0:
-        verdict = "The news is finding something the price missed."
-    elif t["edge"] + t["ci"] < 0:
-        verdict = "The news points the wrong way: no use."
-    else:
-        verdict = "No clear edge: the price already knew what the news says."
-    return (head + f"<p><b>{verdict}</b></p><p>The side with fewer key players missing did <b>{t['edge'] * 100:+.1f}</b> points (±{t['ci'] * 100:.1f}) better "
-            f"at not losing than the bookmaker expected.</p>" + line + btn + "</div>")
-
-
 def _rev_card(conn):
     """When a prediction was revised before kickoff, did the revision score better than the first one?"""
     from scoresense import lock
@@ -300,8 +234,6 @@ def _edge_cards(conn, v, league_name):
             + _signals_table(ev)
             + f"<p class='mut'>AI news check: {ai_all} games read, {ai_n} finished and graded (it joins the test after {residual.MIN_FEAT} graded games). "
             "Meanwhile it shows on the game card and feeds the risk rating.</p></div>")
-    out += _ai_card(conn)
-    out += _bt_card(conn)
     out += _rev_card(conn)
     out += shufflelog.card(conn) + pricelog.card(conn) + buzz.card(conn) + gradelog.card(conn) + "<div style='height:14px'></div>"
     rows = sorted([r for r in v["leagues"] if r["n"] >= 30], key=lambda r: r["app"] - r["mkt"])[:5]

@@ -5,7 +5,7 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import divisions, kickoff, switches, ainews, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
+from scoresense import divisions, kickoff, switches, apifootball, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share
 
@@ -57,7 +57,7 @@ def fixture_rows(conn, today: str) -> list:
     mode = _my_mode(conn)
     w_mkt = MODE_W[mode]
     clock = kickoff.clock(today)
-    sw_ai, sw_anchor, sw_out = (switches.on(conn, k) for k in ("ainews", "goalanchor", "outside"))
+    sw_anchor, sw_out = (switches.on(conn, k) for k in ("goalanchor", "outside"))
     res_state = residual.state(conn)        # once for all games (each call counts the whole results table)
     try:
         logged_sig = {(r[0], r[1], r[2], r[3]): r[4] for r in conn.execute("SELECT day, home, away, feat, value FROM sig_log WHERE day>=?", (today,))}
@@ -75,7 +75,7 @@ def fixture_rows(conn, today: str) -> list:
         row = {k: f[k] for k in ("date", "time", "league", "home", "away")}
         model = models[f["league"]]
         kh = ka = 1.0
-        ai_news = ainews.for_game(conn, f["date"], f["home"], f["away"])
+        ai_news = apifootball.news_for(conn, f["date"], f["home"], f["away"])      # saved injury lists: shown and used for risk, never moves the chances
         row["signals"] = None
         row["cards_mean"] = None
         cards = cards_team = corners_team = None
@@ -89,13 +89,6 @@ def fixture_rows(conn, today: str) -> list:
             cards_team = signals.cards_team_means(logs, f["home"], f["away"], when)
             corners_team = signals.corners_team_means(logs, f["home"], f["away"], when)
             row["cards_mean"] = cards
-        row["ai_scale"] = None
-        kh0, ka0 = kh, ka      # the expected-goals scales before the AI news touched them
-        if ai_news and sw_ai and mode != "learned":     # plain Learned blend stays news-free: the news belongs to Learned blend + AI news and My own model
-            fh, fa = ainews.goal_factors(ai_news["home_n"], ai_news["away_n"])
-            kh, ka = kh * fh, ka * fa
-            if fh != 1.0 or fa != 1.0:
-                row["ai_scale"] = (fh, fa)
         grid = model.score_grid(f["home"], f["away"], scale_h=kh, scale_a=ka) if model else None
         row["xdiv"] = None
         if divisions.is_cup(f["league"]):         # a cup tie: clubs from different leagues are weighed by their own league's strength, learned from earlier cup results
@@ -108,10 +101,6 @@ def fixture_rows(conn, today: str) -> list:
                 row["xdiv"]["label"] = divisions.label(dp)
         mk = markets(grid) if (model or row["xdiv"]) else None
         row["markets"] = mk
-        row["noai"] = None     # what the app model would have said without the AI news (only kept when the news changed the numbers)
-        if mk and row["ai_scale"]:
-            m0 = markets(model.score_grid(f["home"], f["away"], scale_h=kh0, scale_a=ka0))
-            row["noai"] = (m0["h"], m0["d"], m0["a"])
         row["elo"] = None
         if mk is None:
             if elo_state is None:
@@ -173,15 +162,6 @@ def fixture_rows(conn, today: str) -> list:
         base_mkt = residual.adjust(conn, (row["m_h"], row["m_d"], row["m_a"]), row["rest_h"], row["rest_a"], extra, st=res_state) if has_mkt and row["m_h"] is not None else None
         # My model's own view: with a score grid it uses the app's model (plus the AI news) and, in "own" mode, ignores the price; no grid -> the price is all there is
         w_row = w_mkt if grid is not None else 1.0
-        row["news_shift"] = None
-        if mode == "learned_ai" and base_mkt is not None and row.get("noai") and mk:
-            # Learned blend + AI news (its own mode): the app part carries the news with weight (1 - w), the market part gets the same full shift with weight w,
-            # so the full news effect (app with news minus app without) lands on the final chances once, and the Model test replays it the same way.
-            dlt = [mk[k] - row["noai"][i] for i, k in enumerate("hda")]
-            shifted = [max(0.001, b + d_) for b, d_ in zip(base_mkt, dlt)]
-            tot = sum(shifted)
-            base_mkt = tuple(x / tot for x in shifted)
-            row["news_shift"] = tuple(d_ * 100 for d_ in dlt)
         ou = conn.execute("SELECT over_odds, under_odds FROM fixture_ou WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
         row["over25_mkt"] = mymodel.over_chance(ou["over_odds"], ou["under_odds"]) if ou else None
         ou_in = row["over25_mkt"] if (w_row > 0 and sw_anchor) else None      # "own" mode: the app does not borrow the bookmaker's goals line either
@@ -210,7 +190,6 @@ def fixture_rows(conn, today: str) -> list:
             _save_prediction_once(conn, row)
             feedback.save_market(conn, row)
             feedback.save_goals(conn, row, grid)
-            feedback.save_noai(conn, row)
             lock.apply(conn, row)       # keep the first prediction, add a revision only when something real changed
         else:
             row["rev"] = None
@@ -219,7 +198,7 @@ def fixture_rows(conn, today: str) -> list:
     return rows
 
 
-MODE_W = {"learned": None, "learned_ai": None, "own": 0.0, "balanced": 0.5, "market": 1.0}      # learned: weight comes from stack.model_weight      # how much My model leans on the bookmaker's price
+MODE_W = {"learned": None, "market": 1.0}      # learned: weight comes from stack.model_weight      # how much My model leans on the bookmaker's price
 
 
 def _my_mode(conn):

@@ -9,7 +9,7 @@ KINDS = {"oddsapi": "Games and bookmaker odds (The Odds API, needs a free key)",
          "basketball": "Past basketball scores (ESPN, EuroLeague)", "cups": "European cup results for the Elo line (ESPN)",
          "fpl": "Premier League team news (Fantasy Premier League)", "espnleagues": "More leagues, games, results and odds (ESPN)",
          "sofascore": "Sofascore odds as another market line (unofficial feed, weighed by its own record)",
-         "propline": "A second set of bookmaker odds (PropLine, needs a free key)", "ainews": "AI news check: a free AI searches the latest team news (needs a free key: Gemini, or a search key with a reading key)",
+         "propline": "A second set of bookmaker odds (PropLine, needs a free key)",
          "apifootball": "Injuries and starting lineups saved every day (API-Football, needs a free key)",
          "gdelt": "News mood saved before each game, graded later (GDELT, free, no key; changes no chance)"}
 BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
@@ -21,7 +21,6 @@ BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("European cup results (Elo line)", "cups", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("More leagues worldwide (ESPN)", "espnleagues", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("Sofascore odds (outside market line)", "sofascore", "https://api.sofascore.com/api/v1"),
-           ("AI news check (free keys)", "ainews", "https://generativelanguage.googleapis.com/v1beta"),
            ("API-Football injuries + lineups (free key, saved as history)", "apifootball", "https://v3.football.api-sports.io"),
            ("News mood (GDELT, free)", "gdelt", "https://api.gdeltproject.org/api/v2/doc/doc"),
            ("Premier League team news (FPL)", "fpl", "https://fantasy.premierleague.com/api/bootstrap-static/"),
@@ -51,7 +50,7 @@ def set_setting(conn, key, value):
 
 def load_sources(conn, enabled_only=False):
     q = "SELECT * FROM sources" + (" WHERE enabled=1" if enabled_only else "") + " ORDER BY builtin DESC, id"
-    return [dict(r) for r in conn.execute(q)]
+    return [dict(r) for r in conn.execute(q) if r["kind"] != "ainews"]      # the AI news source was retired: an old row is ignored
 
 
 def add_source(conn, name, kind, url):
@@ -127,14 +126,6 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
             from scoresense import extlines
             ev = extlines.parse_sofa_events(fetch(f"{extlines.SOFA}/sport/football/scheduled-events/{today.isoformat()}", headers=extlines.UA))
             return f"OK: Sofascore answers ({len(ev)} games listed today). Odds are read for games we already list when you press Refresh"
-        if src["kind"] == "ainews":
-            from scoresense import ainews
-            ks = ainews.keys_from(fetch_conn) if fetch_conn is not None else {}
-            pair = (ks.get("tavily") or ks.get("serper")) and (ks.get("groq") or ks.get("openrouter"))
-            has = bool(ks.get("gemini") or pair)
-            label = " + ".join(n for n in ("Tavily", "Serper", "Groq", "OpenRouter") if ks.get(n.lower())) if pair else "Gemini"
-            return (f"OK: a free key is saved ({label}). Team news is read for the next 2 days when you press Refresh") if has else \
-                "needs a free key: Tavily or Serper with Groq or OpenRouter, or Gemini (Settings)"
         if src["kind"] == "apifootball":
             from scoresense import apifootball
             return apifootball.probe(fetch_conn, fetch, apifootball.key_from(fetch_conn), today.isoformat()) if fetch_conn is not None else "needs a free API-Football key (Settings)"

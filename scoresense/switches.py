@@ -8,7 +8,6 @@ SWITCHES = (
     ("retrain", "Retrain calibration", "OFF by default. Learns from your graded slips; moves a chance up to 8 points. Turn on only after the slips are graded against saved model chances."),
     ("nudge", "Per-kind nudge", "OFF by default. A simple fix per kind of pick (up to 5 points), from your own graded slips."),
     ("appweight", "Learned App weight in My model", "OFF: My model leans fully on the market price wherever a price exists."),
-    ("ainews", "AI news", "Players-out shifts: football goals and basketball points. The news is still shown."),
     ("goalanchor", "Goals line anchoring", "Scales goal picks to the bookmaker's Over 2.5 line."),
     ("autotest", "Weekly Model test", "ON: once a week, in the background while the app is open, re-runs the Model test so Learned blend's league shares and the proven signals refresh by themselves. OFF: only when you press Run."),
     ("outside", "Outside market lines", "Pinnacle and the other price sources blended into the market line."),

@@ -160,7 +160,7 @@ OPENFOOTBALL_URL = "https://raw.githubusercontent.com/openfootball/football.json
 OPENFOOTBALL_CODE = {"E0": "en.1", "SP1": "es.1", "D1": "de.1", "I1": "it.1"}
 LEGACY_SOURCES = [{"name": "football-data results", "kind": "results_csv", "url": RESULTS_URL},
                   {"name": "football-data fixtures", "kind": "fixtures_csv", "url": FIXTURES_URL}]
-KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "propline": 3, "vitibet": 4, "basketball": 5, "cups": 6, "espnleagues": 7, "fpl": 8, "sofascore": 9, "apifootball": 10, "ainews": 11}   # results first: they teach us the team names
+KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "propline": 3, "vitibet": 4, "basketball": 5, "cups": 6, "espnleagues": 7, "fpl": 8, "sofascore": 9, "apifootball": 10}   # results first: they teach us the team names
 
 
 def long_season(today: date) -> str:
@@ -196,8 +196,8 @@ def _span(dates: list) -> str:
     return f"{min(dates)} to {max(dates)}" if dates else "no dates"
 
 
-FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "propline", "vitibet", "cups", "espnleagues", "fpl", "sofascore", "apifootball", "ainews"}
-BASKETBALL_KINDS = {"basketball", "oddsapi", "vitibet", "ainews"}
+FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "propline", "vitibet", "cups", "espnleagues", "fpl", "sofascore", "apifootball"}
+BASKETBALL_KINDS = {"basketball", "oddsapi", "vitibet"}
 SCORE_KINDS = {"results_csv", "openfootball", "espnleagues", "basketball", "vitibet"}
 
 
@@ -358,15 +358,6 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 from scoresense import apifootball
                 n, status, errs = apifootball.run(conn, fetch, today.isoformat(), apifootball.key_from(conn))
                 report.rows_added += n
-            elif src["kind"] == "ainews":
-                from scoresense import ainews, slipread
-                post = lambda *a, **k: (conn.commit(), slipread._default_post(*a, **k))[1]
-                n, status, errs = 0, "", []
-                if scope != "basketball":
-                    n, status, errs = ainews.run(conn, post, today.isoformat(), ainews.keys_from(conn))
-                if scope in ("basketball", "all", "full"):
-                    n2, st2, e2 = ainews.run_basketball(conn, post, today.isoformat(), ainews.keys_from(conn))
-                    n, status, errs = n + n2, (status + "; " if status else "") + st2, errs + e2
             elif src["kind"] == "gdelt":
                 from scoresense import buzz
                 if scope == "basketball":

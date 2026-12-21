@@ -1584,15 +1584,14 @@ class App:
                       "Claude reads more accurately.</p><form method='post' action='/setting' class='row'>"
                       f"<select name='slip_reader'>{ropts}</select><button class='go'>Save</button></form></div><div style='height:14px'></div>")
         mode = get_setting(c, "my_mode", "learned")
-        modecard = ("<div class='card'><h3>How My model makes its prediction</h3><p class='mut'>Learned blend: the app weighs its own model (with the AI news check and what it learned from your slips) against the market's price, "
-                    "and the weights are set by which did better on finished games, not by who disagrees. Own only and Market-led are fixed settings if you prefer them. "
-                    "In tests the market's price alone scored about 0.02 better on win/draw/win than the app's own model.</p><form method='post' action='/setting' class='row'><select name='my_mode'>"
-                    + "".join(f"<option value='{v}'{' selected' if v == mode else ''}>{t}</option>" for v, t in (("learned", "Learned blend (recommended): weights set by the results, from every source"), ("learned_ai", "Learned blend + AI news: the same, and the team news also moves the chances"), ("own", "Own model + AI only (the market is shown beside it)"),
-                                                                                                            ("balanced", "Balanced: half own model, half market"),
-                                                                                                            ("market", "Market-led: the bookmaker's chances")))
+        mode = mode if mode in ("learned", "market") else "learned"
+        modecard = ("<div class='card'><h3>How My model makes its prediction</h3><p class='mut'>Learned blend: the market's price, plus the app's own model in any league where it has beaten the market on earlier games. "
+                    "In tests the market's price alone scored about 0.02 better on win/draw/win than the app's own model, so for now this is the market's price. Market-led: always the bookmaker's chances.</p>"
+                    "<form method='post' action='/setting' class='row'><select name='my_mode'>"
+                    + "".join(f"<option value='{v}'{' selected' if v == mode else ''}>{t}</option>" for v, t in (("learned", "Learned blend (recommended): weights set by the results"), ("market", "Market-led: the bookmaker's chances")))
                     + "</select><button class='go'>Save</button></form></div><div style='height:14px'></div>")
         gk = get_setting(c, "gemini_key")
-        geminicard = ("<div class='card'><h3>Gemini key (free: reads slip screenshots and the AI news check)</h3><p class='mut'>Free. Sign in at aistudio.google.com with a Google account, press Get API key, copy it here. "
+        geminicard = ("<div class='card'><h3>Gemini key (free: reads slip screenshots)</h3><p class='mut'>Free. Sign in at aistudio.google.com with a Google account, press Get API key, copy it here. "
                       "Google's free plan may use what you send to improve its products, and it has daily limits. The picture is sent only when you press the button, and you check every line before it is saved.</p>"
                       + (f"<p>Key saved (ends …{escape(gk[-4:])}).</p>" if gk else "<p class='mut'>No key saved yet.</p>")
                       + "<form method='post' action='/setting' class='row'><input name='gemini_key' placeholder='paste key here' style='width:320px'>"
@@ -1603,14 +1602,6 @@ class App:
                     + (f"<p>Key saved (ends …{escape(k[-4:])}).</p>" if k else "<p class='mut'>No key saved yet.</p>")
                     + f"<form method='post' action='/setting' class='row'><input name='{field}' placeholder='paste key here' style='width:320px'>"
                     "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
-        newscard = (newskey("tavily", "Tavily key (free: finds the team news for the AI news check)",
-                            "Free, no card: 1,000 searches a month. Sign up at app.tavily.com and copy the API key here. Used with the Groq or OpenRouter key below; the news check tries this first and Gemini when it is out of allowance.", "tavily_key")
-                    + newskey("serper", "Serper key (free: a second web search for the AI news check)",
-                              "Free, no card: 2,500 searches to start. Sign up at serper.dev and copy the API key here. It is asked too when Tavily finds little, so the news is checked against two search indexes.", "serper_key")
-                    + newskey("groq", "Groq key (free: reads the news the search finds)",
-                              "Free, no card. Sign up at console.groq.com, press API Keys, create one and copy it here. Free plans have daily limits.", "groq_key")
-                    + newskey("openrouter", "OpenRouter key (free: another AI that reads the news)",
-                              "Free, no card: free models, about 50 questions a day. Sign up at openrouter.ai, press Keys, create one and copy it here. Used when Groq is out of allowance (or instead of it).", "openrouter_key"))
         afcard = newskey("apifootball", "API-Football key (free: injuries and starting lineups, saved every day)",
                          "Free, no card: 100 requests a day. Sign up at dashboard.api-football.com and copy the API key here. Each Refresh saves the injury lists and the starting elevens "
                          "as history. The history is used to find which missing players are regular starters (team news) and is graded in the calibration test before it changes any chance.", "apifootball_key")
@@ -1658,7 +1649,7 @@ class App:
                 + group("Menu and refresh", "other pages, refresh buttons", f"{every}", True)
                 + group("Calculation switches", "turn each correction step on or off", switches.card(c))
                 + group("My model prediction mode", "own, balanced or market-led", modecard)
-                + group("Slip readers and AI news keys", "phone, Gemini, Tavily, Serper, Groq, OpenRouter, API-Football, Claude", f"{readercard}{geminicard}{newscard}{afcard}{claudecard}")
+                + group("Slip readers and data keys", "phone, Gemini, API-Football, Claude", f"{readercard}{geminicard}{afcard}{claudecard}")
                 + group("Data sources", "odds key, sources, add a source", f"{keycard}{plcard}{cards}{add}")
                 + group("Team name fixes", "when two sources spell a team differently", fix))
 
@@ -1699,10 +1690,10 @@ class App:
                 if "gemini_key" in form:
                     set_setting(c, "gemini_key", one("gemini_key").strip())
                     self._set_message("Gemini key saved. You can now read slip screenshots in My picks.")
-                for fld, nice in (("tavily_key", "Tavily"), ("groq_key", "Groq"), ("serper_key", "Serper"), ("openrouter_key", "OpenRouter"), ("apifootball_key", "API-Football")):
+                for fld, nice in (("apifootball_key", "API-Football"),):
                     if fld in form:
                         set_setting(c, fld, one(fld).strip())
-                        self._set_message(f"{nice} key saved. " + ("Press Refresh data to save the injuries and lineups." if fld == "apifootball_key" else "The AI news check now uses it."))
+                        self._set_message(f"{nice} key saved. " + ("Press Refresh data to save the injuries and lineups."))
                 if "claude_key" in form:
                     set_setting(c, "claude_key", one("claude_key").strip())
                     self._set_message("Claude key saved. You can now read slip screenshots in My picks.")
@@ -1712,7 +1703,7 @@ class App:
                     self._page_cache.clear()
                     if not self.recompute_now():
                         self._set_message("Switch saved. A calculation is running; press Refresh data to apply it everywhere.")
-                if one("my_mode") in ("learned", "learned_ai", "own", "balanced", "market"):
+                if one("my_mode") in ("learned", "market"):
                     set_setting(c, "my_mode", one("my_mode"))
                     self._page_cache.clear() if hasattr(self, "_page_cache") else None
                     self._set_message("My model mode saved.")
@@ -1737,16 +1728,6 @@ class App:
                     self._set_message("That result is not one I know.", True)
             elif path in ("/slip/add", "/slip/remove", "/slip/clear", "/slip/fill"):
                 self._slip_post(c, path, form, one)
-            elif path == "/ainews/backtest":
-                started = self.handle_ainews_test()
-                self._set_message("News test started: it asks about every finished game it can reach, newest first, until your free limits run out. You can leave this page; "
-                                  "answers are saved as they come." if started else "The news test is already running.", not started)
-                return "/modelreport"
-            elif path == "/ainews/backtest/stop":
-                from scoresense import ainews
-                ainews.BT["stop"] = True
-                self._set_message("Stopping after the question in progress. What was saved is kept.")
-                return "/modelreport"
             elif path == "/ask/track":
                 lg = one("league")
                 if lg and one("home") and one("away") and one("date"):
@@ -1781,31 +1762,6 @@ class App:
             st["sport"] = sport
             st["keys"] = None if sport != self._mt.get("sport") else st.get("keys")
         return modeltest.render(c, st)
-
-    def handle_ainews_test(self):
-        """Runs the news test over every finished game it can reach, in the background, until the free limits are used up or nothing is left."""
-        from scoresense import ainews, slipread
-        if ainews.BT["running"]:
-            return False
-        ainews.BT.update(running=True, stop=False, asked=0, usable=0, total=0, msg="")
-
-        def job():
-            c = self.conn()
-            try:
-                key = ainews.keys_from(c)
-                asked, ok, errs = ainews.backfill(c, slipread._default_post, key, self.today_fn(), limit=None, days=400,
-                                                  progress=lambda a, u, t: ainews.BT.update(asked=a, usable=u, total=t), stop=lambda: ainews.BT["stop"])
-                msg = f"News test: {asked} finished games asked, {ok} usable." + "".join(" " + e for e in errs)
-                ainews.BT["msg"] = msg
-                c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bt_last', ?)", (datetime.now().strftime("%H:%M") + " " + msg,))
-                c.commit()
-            except Exception as e:
-                ainews.BT["msg"] = f"News test stopped: {str(e)[:200]}"
-            finally:
-                c.close()
-                ainews.BT["running"] = False
-        threading.Thread(target=job, daemon=True).start()
-        return True
 
     AUTOTEST_EVERY = 7 * 86400          # seconds between the automatic Model tests
 
@@ -2951,7 +2907,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/mypicks/read":
             status, payload = self.app.handle_read(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))
-        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track", "/ainews/backtest", "/ainews/backtest/stop"):
+        if path.startswith(("/sources/", "/slip/", "/mypicks/")) or path in ("/alias", "/setting", "/ask/track"):
             try:
                 where = self.app.handle_post(path, parse_qs(self._body))
             except Exception as e:

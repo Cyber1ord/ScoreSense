@@ -6,7 +6,7 @@ What is saved (nothing is thrown away, so it can be graded later):
   af_lineups   the starting eleven of each team once published (kept for finished games too)
 How it is used:
   - a missing player counts as a KEY player only when he started most of his team's last saved games (needs 3 saved lineups for the team);
-    the count then feeds the same team-news shift as the AI news check (ainews.for_game falls back to it when the AI read found nothing)
+    the count then feeds the same team-news shift as the AI news check (the former AI news check falls back to it when the AI read found nothing)
   - two signals are logged BEFORE kick-off in sig_log: af_out_diff (away minus home players out) and af_rot_diff (away minus home starters
     changed since the previous saved game). They are candidate signals for My model in residual.py: each is tested on its own against the market
     (walk-forward) and admitted only when it has proven a gain. They only ever reach My model's chances; the market line itself stays untouched."""
@@ -212,7 +212,7 @@ def _side(conn, fx, team_id, day):
 
 
 def news_for_fixture(conn, fx, day=None):
-    """The same shape ainews.for_game returns, built from the saved lists, or None when no snapshot exists for the game."""
+    """The team-news dict shape the fixture rows use, built from the saved lists, or None when no snapshot exists for the game."""
     day = day or fx["app_date"]
     h = _side(conn, fx, fx["home_id"], day)
     a = _side(conn, fx, fx["away_id"], day)

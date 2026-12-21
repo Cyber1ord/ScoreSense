@@ -61,7 +61,7 @@ def test_finished_card_marks_my_model_pick():
 def test_score_recheck_scope_runs_only_score_sources():
     from scoresense import loader
     seen = []
-    srcs = [{"kind": k, "name": k, "url": "", "enabled": 1, "id": i} for i, k in enumerate(("results_csv", "oddsapi", "ainews", "vitibet"))]
+    srcs = [{"kind": k, "name": k, "url": "", "enabled": 1, "id": i} for i, k in enumerate(("results_csv", "oddsapi", "vitibet"))]
     c = _conn()
     try:
         loader.refresh(c, sources=srcs, scope="scores", fetch=lambda *a, **k: seen.append(a) or "")
