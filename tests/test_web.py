@@ -1893,3 +1893,20 @@ def test_export_zip_has_every_table_and_no_secrets(served):
     assert "matches.csv" in names and "settings.csv" in names and "README.txt" in names
     allt = b"".join(z.read(n) for n in names).decode()
     assert "SECRET123" not in allt and "SECRET456" not in allt and "my_mode" in allt
+
+
+def test_ticket_totals_page_saves_stakes_and_adds_them_up(served):
+    app, port, _ = served
+    c = app.conn()
+    c.execute("DELETE FROM my_picks")
+    for n, res in enumerate(("Won", "Won")):
+        c.execute("INSERT INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,result,partial) VALUES ('TT1','01/12','01/12',?,?,'Win/Draw/Win','Home',2.0,?,0)", (f"H{n}", f"A{n}", res))
+    c.commit(); c.close()
+    status, body, _ = get(port, "/tickets")
+    assert status == 200 and "Ticket" in body and "TT1" in body and "Every ticket" in body
+    st, _, hdr = post_form(port, "/mypicks/stake", {"ticket": "TT1", "stake": "1,000", "next": "/tickets"})
+    assert st == 303 and hdr["Location"] == "/tickets"
+    body = get(port, "/tickets")[1]
+    print(re.sub("<[^>]+>"," ",body)[300:1500]) if False else None
+    assert "\u20a64,000" in body and "\u20a63,000" in body          # returned 1000 x 4.0, profit 3000
+    assert "/tickets" in get(port, "/")[1]                          # in the menu

@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS my_picks (
     odds REAL, score TEXT, result TEXT DEFAULT 'Pending', partial INTEGER DEFAULT 0, model_p REAL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS my_picks_uq ON my_picks(ticket, home, away, market, pick);
+CREATE TABLE IF NOT EXISTS ticket_stakes (ticket TEXT PRIMARY KEY, stake REAL);
 """
 RESULTS = ("Won", "Lost", "Void", "Pending")
 F_RESULT, F_TEAM, F_O15, F_BH, F_OTHER = ("Result (1X2 / double chance)", "Team to score (over 0.5)", "Over 1.5 goals",

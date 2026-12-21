@@ -14,7 +14,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import statusbar, switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
+from scoresense import ticketbook, statusbar, switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 import os
 
@@ -214,9 +214,9 @@ def tpos(pos, n):
 NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None), ("/team", "Team profile", None), ("/ask", "Ask the model", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/value", "Value", None), ("/modeltest", "Model test", None),
-       ("/modelreport", "Model report", "App"), ("/lab", "Lab", None), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
+       ("/modelreport", "Model report", "App"), ("/lab", "Lab", None), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/tickets", "Ticket totals", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
 ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅", "/scorecard": "📋", "/value": "💲", "/modeltest": "⚖",
-         "/modelreport": "🧪", "/lab": "🔬", "/browser": "🌐", "/mypicks": "📌", "/how": "❓", "/settings": "⚙"}
+         "/modelreport": "🧪", "/lab": "🔬", "/browser": "🌐", "/mypicks": "📌", "/tickets": "💰", "/how": "❓", "/settings": "⚙"}
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
 body.green{--bg:#0e1a13;--panel:#12221a;--card:#16261c;--chip:#20352a;--line:#254032;--acc:#1fd36e;--on:#07140c;--mut:#9db3a5;--accbg:#12382a;--accbd:#1c6b44;--ok:#5eead4;--okbg:#12383a;--no:#fb923c;--nobg:#3a2a18}
@@ -996,7 +996,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
-                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/lab": "Lab", "/scorecard": "Scorecard", "/modeltest": "Model test", "/value": "Value"}
+                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/tickets": "Ticket totals", "/lab": "Lab", "/scorecard": "Scorecard", "/modeltest": "Model test", "/value": "Value"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -1724,6 +1724,14 @@ class App:
                 n, bad = mypicks.add_slip(c, one("ticket").strip() or "my-slip", one("placed").strip(), one("picks"),
                                           chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p, bb_now))
                 self._set_message(f"Added {n} pick(s)." + (f" Could not read {len(bad)} line(s): {'; '.join(bad)}" if bad else ""), bool(bad) and not n)
+            elif path == "/mypicks/stake":
+                if not ticketbook.set_stake(c, one("ticket"), one("stake")):
+                    self._set_message("That stake is not a number.", True)
+                c.commit()
+            elif path == "/mypicks/stakeall":
+                n = ticketbook.fill_stake(c, one("stake"))
+                c.commit()
+                self._set_message(f"Stake added to {n} ticket(s)." if n else "Type a stake above 0 first, or every ticket already has one.", not n)
             elif path == "/mypicks/result":
                 if not mypicks.set_result(c, sid, one("result")):
                     self._set_message("That result is not one I know.", True)
@@ -1793,7 +1801,7 @@ class App:
         nxt = one("next")
         if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt and "\n" not in nxt and "\r" not in nxt:
             return nxt   # back to the page the person was on
-        return "/slip" if path.startswith("/slip") else "/mypicks" if path.startswith("/mypicks") else "/settings"
+        return "/slip" if path.startswith("/slip") else "/tickets" if path.startswith("/mypicks/stake") else "/mypicks" if path.startswith("/mypicks") else "/settings"
 
     def _lab_job(self):
         from scoresense import lab
@@ -2404,6 +2412,41 @@ class App:
                 f"<button class='go'>Work it out</button></form><div class='big' style='margin-top:10px'>{mypicks.chance_all_win(rate / 100, legs) * 100:.1f}%</div>"
                 f"<div class='mut'>chance all {legs} picks win at {rate:g}% each</div><table class='pt' style='margin-top:10px'>{steps}</table></div>")
         return out + self._mypicks_forms(c)
+
+    def _ptickets(self, c, rows, day, q):
+        """Every ticket added up: what was staked, what came back and the profit, from the stakes typed in beside each ticket."""
+        m = lambda v: ("-" if v < 0 else "") + "\u20a6" + f"{abs(v):,.0f}"
+        sm = ticketbook.summary(c)
+        out = ("<h1>Ticket <i>totals</i></h1><p class='sub'>Type what you staked on each ticket. The app adds it all up. "
+               "Amounts are in naira. Tickets still waiting are not counted.</p>")
+        if not sm["tickets"]:
+            return out + "<div class='card'><p class='mut'>No tickets yet. Add a slip on the My picks page.</p></div>"
+        pcls = "" if not sm["staked_n"] else (" style='color:var(--ok)'" if sm["profit"] >= 0 else " style='color:var(--no)'")
+        roi = "" if sm["roi"] is None else f"{sm['roi'] * 100:+.0f}% of what you staked"
+        out += ("<div class='cards'>"
+                f"<div class='card'><div class='k mut'>Staked</div><div class='big'>{m(sm['staked'])}</div><div class='mut'>{sm['staked_n']} tickets with a stake</div></div>"
+                f"<div class='card'><div class='k mut'>Returned</div><div class='big'>{m(sm['back'])}</div></div>"
+                f"<div class='card'><div class='k mut'>Profit</div><div class='big'{pcls}>{m(sm['profit'])}</div><div class='mut'>{roi}</div></div>"
+                f"<div class='card'><div class='k mut'>Tickets won</div><div class='big'>{sm['won']} of {sm['settled']}</div><div class='mut'>{sm['open']} still open</div></div></div>")
+        if sm["unstaked"]:
+            out += f"<p class='mut'>{sm['unstaked']} finished tickets have no stake yet, so they are not in the money totals.</p>"
+        lrows = "".join(f"<tr><td>{escape(r['label'])}</td><td>{r['tickets']}</td><td>{r['won']}</td><td>{pct(r['won'] / r['tickets'])}</td><td>{r['flat']:+.1f}</td></tr>"
+                        for r in sm["lengths"] if r["tickets"])
+        out += ("<div class='card' style='margin-top:14px'><h3>By ticket length</h3><table class='pt'><tr><th></th><th>Tickets</th><th>Won</th><th>Win rate</th><th>Units</th></tr>"
+                f"{lrows}</table><p class='mut'>Units: the profit if every ticket had a stake of 1, whatever you really staked. "
+                f"All finished tickets together: {sm['flat']:+.1f} units. A few large wins can carry this number, so look at it over many tickets.</p></div>")
+        out += ("<div class='card' style='margin-top:14px'><h3>Same stake on the rest</h3><form method='post' action='/mypicks/stakeall' class='row'>"
+                "<input type='hidden' name='next' value='/tickets'><div><label class='f'>Stake (naira)</label><input name='stake' inputmode='decimal' size='8'></div>"
+                "<button class='go'>Fill empty stakes</button></form><p class='mut'>Only tickets with no stake yet get it. Stakes you typed stay as they are.</p></div>")
+        lines = ""
+        for t in reversed(ticketbook.tickets(c)):
+            chip = {"won": "<b style='color:var(--ok)'>Won</b>", "lost": "<b style='color:var(--no)'>Lost</b>", "open": "<span class='mut'>Open</span>"}[t["status"]]
+            back = "" if t["back"] is None else f" · back {m(t['back'])} · <b>{m(t['profit'])}</b>"
+            val = "" if t["stake"] is None else f"{t['stake']:g}"
+            lines += (f"<div class='pick'><span><b>{escape(t['ticket'])}</b> {chip}<br><span class='mut'>{escape(t['placed'])} · {t['legs']} games · odds {t['odds']:.2f}{back}</span></span>"
+                      f"<form method='post' action='/mypicks/stake' style='display:inline'><input type='hidden' name='ticket' value='{escape(t['ticket'])}'>"
+                      f"<input type='hidden' name='next' value='/tickets'><input name='stake' value='{val}' placeholder='stake' inputmode='decimal' size='7'> <button>Save</button></form></div>")
+        return out + "<div class='card' style='margin-top:14px'><h3>Every ticket</h3>" + lines + "</div>"
 
     def _mypicks_forms(self, c):
         pend = c.execute("SELECT rowid, ticket, home, away, market, pick, odds FROM my_picks WHERE result='Pending' ORDER BY rowid").fetchall()
