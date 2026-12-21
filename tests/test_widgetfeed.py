@@ -217,3 +217,10 @@ def test_the_picker_ranks_sets_by_average_return_and_shows_it():
     assert "fun ev(legs" in pk and "good.sortByDescending { ev(it) }" in pk
     assert "of stake" in open(os.path.join(base, "PickerWidget.kt")).read()
     assert "of stake" in open(os.path.join(base, "PickerMenuActivity.kt")).read()
+
+
+def test_a_leg_with_an_impossible_price_is_left_out_of_the_pool(conn):
+    good = fb("Strong", "Weak", 1.30, 8.0, 0.90, 0.08)
+    typo = fb("Typo", "Other", 3.0, 100.0, 0.20, 0.54)        # away price 100 against a 54% chance: bad data
+    pool = widgetfeed.build([good, typo], {}, conn, "2026-12-19", now=NOW)["pool"]
+    assert [x["team"] for x in pool] == ["Strong"]

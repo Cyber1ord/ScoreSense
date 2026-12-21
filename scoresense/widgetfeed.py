@@ -56,6 +56,7 @@ def _basketball(bb, conn, today, now):
 
 
 MIN_CHANCE = 0.50
+MAX_PAYOUT = 1.30   # chance x price above this is a bad price (a typo or a wrong match), never a real edge: the leg is left out
 
 
 def _ms(t):
@@ -87,7 +88,7 @@ def _pool(rows, bb, conn, today, now):
             continue
         home = b[0] >= b[2]
         p, price = (b[0], o.get("h")) if home else (b[2], o.get("a"))
-        if not price or p < MIN_CHANCE:
+        if not price or p < MIN_CHANCE or p * float(price) > MAX_PAYOUT:
             continue
         g = confidence.grade(p, r.get("risk"), (r.get("mi") or {}).get("score"))
         out.append({"sport": "football", "d": str(r["date"]), "h": r["home"], "a": r["away"], "team": r["home"] if home else r["away"],
@@ -103,7 +104,7 @@ def _pool(rows, bb, conn, today, now):
         home = pr["p_home"] >= pr["p_away"]
         p, price = (pr["p_home"], oh) if home else (pr["p_away"], oa)
         k = _bb_kick(conn, d, h, a, today)
-        if not price or p < MIN_CHANCE or k is None or k <= now:
+        if not price or p < MIN_CHANCE or p * float(price) > MAX_PAYOUT or k is None or k <= now:
             continue
         g = confidence.grade(p)
         out.append({"sport": "basketball", "d": d, "h": h, "a": a, "team": h if home else a,
