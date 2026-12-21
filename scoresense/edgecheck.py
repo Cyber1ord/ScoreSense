@@ -99,11 +99,6 @@ def audit(conn):
     if w is not None:
         out.append({"name": "Weight on the App inside My model", "state": "off" if w < 0.05 else "on",
                     "text": f"{w * 100:.0f}% (learned from {n} games). {'It is effectively switched off: My model is the market price.' if w < 0.05 else 'It still adds something to the market price.'}"})
-    from scoresense import lab
-    res = lab.saved(conn)
-    if res:
-        ready = any((res.get(k) or {}).get("ready") for k in ("calibration", "boost", "basketball"))
-        out.append({"name": "Lab corrections", "state": "on" if ready else "off", "text": "A Lab test beat the market." if ready else "No Lab test has beaten the market, so none is used."})
     return out
 
 

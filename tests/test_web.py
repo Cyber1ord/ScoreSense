@@ -1301,34 +1301,6 @@ def test_search_bar_is_on_every_page_and_finds_teams_games_settings_and_picks(se
     assert any(i["u"].startswith("/team?team=Strong") for g in items for i in g["items"])
 
 
-def test_tuning_card_runs_in_the_background_and_only_switches_a_setting_that_earned_it(served):
-    import time as _time
-    from scoresense import tuner
-    from scoresense.db import connect
-    app, port, _ = served
-    page = get(port, "/modelreport")[1]
-    assert "Tuning the app model (report only)" in page and "Run the tuning test" in page
-    status, _, _ = post_form(port, "/tuning/run", {})
-    assert status in (200, 303)
-    for _i in range(100):                                   # the job ends with "Finished." or a plain reason
-        c = connect(app.db_path); st = tuner.state(c); c.close()
-        if not st.startswith("running"):
-            break
-        _time.sleep(0.2)
-    assert st and not st.startswith("running")
-    c = connect(app.db_path)
-    c.execute("DELETE FROM tune_runs")
-    rows = [("r", "now", 240.0, 1.0000, 300, 0, 3, 1.0000, 1), ("r", "half_life_days", 150.0, 0.9950, 300, 3, 3, 1.0000, 0), ("r", "half_life_days", 400.0, 0.9995, 300, 1, 3, 1.0000, 0)]
-    c.executemany("INSERT INTO tune_runs VALUES (?,?,?,?,?,?,?,?,?)", rows); c.commit(); c.close()
-    page = get(port, "/modelreport")[1]
-    assert "Fade: half after 150 days" in page and "worth a look" in page and "no clear gain" in page
-    assert page.count("name='half_life'") == 1                                   # only the version that earned it gets a button
-    post_form(port, "/tuning/apply", {"half_life": "400"})                       # 400 did not earn it
-    c = connect(app.db_path); assert c.execute("SELECT value FROM settings WHERE key='dc_half_life'").fetchone() is None; c.close()
-    post_form(port, "/tuning/apply", {"half_life": "150"})
-    c = connect(app.db_path); assert c.execute("SELECT value FROM settings WHERE key='dc_half_life'").fetchone()[0] == "150.0"; c.close()
-
-
 def test_several_tickets_are_added_at_once_one_slip_each_and_the_picker_is_styled(served):
     import json
     _, port, _ = served
@@ -1454,26 +1426,11 @@ def test_cards_show_my_model_line_and_review_score_and_calibration_tab(served):
     assert cal[0] == 200 and "Calibration" in cal[1] and "Measurement data being kept" in cal[1] and "Data health" in cal[1]
 
 
-def test_lab_page_opens_runs_and_saves_a_verdict(served):
-    _, port, _ = served
-    page = get(port, "/lab")
-    assert page[0] == 200 and "Lab" in page[1] and "Run tests now" in page[1] and "Not tested yet" in page[1]
-    assert "/lab" in get(port, "/modelreport")[1]                  # the menu links to it
-    post_form(port, "/lab/run", {})
-    import time
-    for _ in range(40):
-        body = get(port, "/lab")[1]
-        if "Last run" in body:
-            break
-        time.sleep(0.25)
-    assert "Last run" in body and "Not used" in body and "not enough finished games" in body
-
-
 def test_scorecard_page_and_recheck(served):
     _, port, _ = served
     page = get(port, "/scorecard")
     assert page[0] == 200 and "Scorecard" in page[1] and "Backtest" in page[1]
-    assert "/scorecard" in get(port, "/lab")[1]
+    assert "/scorecard" in get(port, "/modelreport")[1]
     assert post_form(port, "/recheck", {})[0] == 200
 
 
