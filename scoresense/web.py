@@ -211,7 +211,7 @@ def tpos(pos, n):
     return f"<span class='tpos{cls}' title='Place in the league table'>#{pos}</span>"
 
 
-NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None), ("/team", "Team profile", None), ("/ask", "Ask the model", None),
+NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/slip", "Slip builder", "My slips"), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/value", "Value", None), ("/modeltest", "Model test", None),
        ("/modelreport", "Model report", "App"), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/tickets", "Ticket totals", None), ("/how", "How it works", None), ("/settings", "Settings", None)]

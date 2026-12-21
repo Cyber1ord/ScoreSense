@@ -1178,7 +1178,7 @@ def test_ask_the_model_answers_for_any_two_teams_without_saving_or_inventing_odd
     app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
     app.start_compute(); wait_ready(app)
     try:
-        assert "Ask the model" in get(port, "/")[1]                                              # in the menu
+        assert "Ask the model" not in get(port, "/")[1].split("<main")[0]                       # off the menu (page still opens by address)
         empty = get(port, "/ask")[1]
         assert "Home team" in empty and "Away team" in empty
         c = connect(path)
