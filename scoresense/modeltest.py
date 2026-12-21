@@ -19,14 +19,7 @@ FOOTBALL = (
     ("learned_ai", "Learned blend + AI news"),
     ("own", "Own model + AI"),
     ("balanced", "Balanced"),
-    ("elo", "Rating only (Elo)"),
     ("viti", "ViTiBet"),
-    ("dyn", "Drifting strengths"),
-    ("pi", "Pi-ratings"),
-    ("adapt", "App model, adaptive shrinkage"),
-    ("bivar", "App model, shared goals (bivariate)"),
-    ("stack", "App + Elo stack"),
-    ("combo", "App + Elo + Market combined"),
 )
 BASKET = (
     ("market", "Market price"),
@@ -113,7 +106,7 @@ def _news_lookup(conn):
 
 
 def football(conn, n, keys, progress=None):
-    from scoresense import altmodels, divisions, elo as elomod, stack, feedback, ainews
+    from scoresense import divisions, stack, feedback, ainews
     from scoresense.backtest import shin
     from scoresense.fixtures import ridge_for
     from scoresense.model import DixonColes, markets
@@ -128,13 +121,6 @@ def football(conn, n, keys, progress=None):
     proven = {}                                      # per-league own-model shares proven on EARLIER games of this test only (walk-forward, no peeking)
     wm = 1.0 - gw
     news = _news_lookup(conn) if ("learned_ai" in keys or "own" in keys) else {}
-    elo_probs = {}
-    if "elo" in keys or "stack" in keys or "combo" in keys:
-        games, names = elomod.load_games(conn)
-        _, log = elomod.replay(games)
-        for g, (p, _) in zip(games, log):
-            elo_probs[(g[0], g[1], g[2])] = p
-        canon = names.canon
     viti = {}
     if "viti" in keys:
         try:
@@ -152,9 +138,6 @@ def football(conn, n, keys, progress=None):
         windows.append((t, t + pd.Timedelta(days=STEP_DAYS)))
         t += pd.Timedelta(days=STEP_DAYS)
     rows = {k: [] for k in keys}
-    combo_past = []                                   # (app, elo, market, outcome): the three-way mix is learned from these only
-    stack_past = []                                   # (app, elo, outcome) of earlier games: the App + Elo mix is learned from these only
-    alt_fail = {}
     skipped = 0
     lg_rows = {}
     for wi, (t0, t1) in enumerate(windows):
@@ -171,22 +154,6 @@ def football(conn, n, keys, progress=None):
                     model = DixonColes().fit(hist, as_of=t0, half_life_days=hl, ridge=ridge_for(len(hist)))
                 except Exception:
                     model = None
-            alts = {}
-            if len(hist) >= 30:
-                for key, build in (("dyn", lambda: altmodels.fit_dyn(hist)), ("pi", lambda: altmodels.fit_pi(hist)),
-                                   ("adapt", lambda: altmodels.fit_adapt(hist, t0, hl, ridge_for(len(hist)))[0])):
-                    if key in rows:
-                        try:
-                            alts[key] = build()
-                        except Exception:
-                            alt_fail[key] = alt_fail.get(key, 0) + 1
-                if "bivar" in rows and model is not None:
-                    try:
-                        alts["bivar"] = altmodels.estimate_cov(model, hist)
-                    except Exception:
-                        alt_fail["bivar"] = alt_fail.get("bivar", 0) + 1
-            mix_w = altmodels.best_stack_weight(stack_past) if "stack" in rows else 0.5
-            combo_w = altmodels.best_combo(combo_past) if "combo" in rows else (0.0, 0.0)
             for r in g.itertuples():
                 y = 0 if r.hg > r.ag else 1 if r.hg == r.ag else 2
                 m = shin(r.odds_h, r.odds_d, r.odds_a)
@@ -223,28 +190,6 @@ def football(conn, n, keys, progress=None):
                         rows["learned_ai"].append((shifted, y, m))
                     if "balanced" in rows:
                         rows["balanced"].append(([0.5 * a + 0.5 * b for a, b in zip(app, m)], y, m))
-                pe = elo_probs.get((r.day, canon(r.home), canon(r.away))) if elo_probs else None
-                if "elo" in rows and pe:
-                    rows["elo"].append((pe, y, m))
-                for key in ("dyn", "pi", "adapt"):
-                    if key in alts:
-                        try:
-                            pr = (altmodels.dyn_chances(alts[key], r.home, r.away) if key == "dyn" else alts[key].chances(r.home, r.away) if key == "pi"
-                                  else altmodels.chances(alts[key].score_grid(r.home, r.away)))
-                            rows[key].append((pr, y, m))
-                        except Exception:
-                            alt_fail[key] = alt_fail.get(key, 0) + 1
-                if "bivar" in alts and model is not None and app is not None:
-                    try:
-                        rows["bivar"].append((altmodels.bivar_chances(model, r.home, r.away, alts["bivar"]), y, m))
-                    except Exception:
-                        alt_fail["bivar"] = alt_fail.get("bivar", 0) + 1
-                if "stack" in rows and app is not None and pe:
-                    rows["stack"].append((altmodels.stack_mix(app, pe, mix_w), y, m))
-                    stack_past.append((app, pe, y))
-                if "combo" in rows and app is not None and pe:
-                    rows["combo"].append((altmodels.combo_mix(app, pe, m, *combo_w), y, m))
-                    combo_past.append((app, pe, m, y))
                 if "viti" in rows:
                     v = viti.get(key3)
                     if v:
@@ -280,10 +225,6 @@ def football(conn, n, keys, progress=None):
              "At 0% own share it is the market row by construction, so a tie with the market is expected, not a finding. Live, it uses prices from before the close, which score about 0.0025 worse than closing prices.",
              "The App model row here is the plain fitted model. The live App model also uses the small form signals (thin leagues) and, when the AI news switch is on, saved team news.",
              "Models are refitted every 14 days while replaying, per league."]
-    notes.append("Drifting strengths, Pi-ratings, adaptive shrinkage, shared goals and App + Elo stack are test-only rows: they are replayed the same way, with their small settings "
-                 "(learning speed, shrinkage, mix) chosen only from games before each one. None of them changes the live app until it beats the market on earlier games.")
-    if alt_fail:
-        notes.append("Some alternative models could not be fitted on a few league windows: " + ", ".join(f"{k} {v}" for k, v in alt_fail.items()) + ".")
     if skipped:
         notes.append(f"{skipped} games could not be scored by the app model (the fit failed): they are left out of the app-model rows. Games with a team the model had not seen yet are scored with a rough starting estimate for that team.")
     if ("learned_ai" in keys or "own" in keys):

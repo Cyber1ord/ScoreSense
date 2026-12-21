@@ -1698,20 +1698,6 @@ def test_model_test_learned_blend_never_uses_shares_saved_by_an_earlier_run(tmp_
     assert a["learned"]["ll"] == b["learned"]["ll"] and a["learned"]["n"] > 0
 
 
-def test_model_test_alternative_models_are_scored_on_the_same_games(served):
-    app, port, _ = served
-    from scoresense import modeltest
-    c = app.conn()
-    keys = ["market", "app", "dyn", "pi", "adapt", "bivar", "stack", "elo"]
-    res = modeltest.run(c, "football", "500", keys)
-    c.close()
-    by = {r["key"]: r for r in res["rows"]}
-    for k in ("dyn", "pi", "adapt", "bivar", "stack"):
-        assert by[k]["n"] > 0 and 0.5 < by[k]["ll"] < 1.6, k
-    assert by["bivar"]["n"] == by["app"]["n"]
-    assert any("test-only rows" in n for n in res["notes"])
-
-
 def test_news_test_button_runs_in_the_background_and_shows_progress(served):
     from scoresense import ainews
     app, port, _ = served
