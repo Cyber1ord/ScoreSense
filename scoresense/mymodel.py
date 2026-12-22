@@ -3,6 +3,7 @@ at least 2 goals in one half), each with a chance. Result and double-chance chan
 the more accurate line in the benchmarks; goal chances come from the app's score grid."""
 import math
 
+import numpy as np
 from scipy.optimize import brentq
 
 from scoresense import mypicks, sidecal
@@ -33,6 +34,23 @@ def anchor_factor(total_mean, p_over25):
         return brentq(lambda c: poisson_over(c * total_mean, 3) - p_over25, 0.3, 3.0)
     except ValueError:
         return 1.0
+
+
+_GOALS = np.arange(16)
+_FACT = np.array([math.factorial(k) for k in _GOALS], dtype=float)
+
+
+def split_by_price(total, market):
+    """(home goals, away goals): the expected total shared out so that home and away win in the proportion the win price gives them. The price knows better than the app who
+    will do the scoring (7,321 games of 2024/25: better on both team-to-score picks and on both teams to score, with or without an over/under price)."""
+    want, lo, hi = market[0] / (market[0] + market[2]), 0.005, 0.995          # a game so lopsided that this few goals cannot show it stops at 0.995
+    for _ in range(4):                                                         # try 25 shares at once, then zoom in around the right one
+        s = np.linspace(lo, hi, 25)
+        x, y = (np.exp(-m) * m ** _GOALS / _FACT for m in ((total * s)[:, None], (total * (1 - s))[:, None]))
+        home, away = (x[:, 1:] * np.cumsum(y, 1)[:, :-1]).sum(1), (y[:, 1:] * np.cumsum(x, 1)[:, :-1]).sum(1)
+        best, step = float(np.interp(want, home / (home + away), s)), s[1] - s[0]
+        lo, hi = max(lo, best - step), min(hi, best + step)
+    return total * best, total * (1 - best)
 
 
 def blend_hda(grid, market, w_market=None):
@@ -98,11 +116,14 @@ def options(grid, share, market=None, over25=None, w_market=None):
         tot = eh + ea
         k = anchor_factor(tot, over25) if over25 is not None else 1.0
         src = "App + O/U line" if over25 is not None else "App"
+        p_h, p_a = 1 - grid[0, :].sum(), 1 - grid[:, 0].sum()
+        p_o15 = sum(grid[i, j] for i in range(n) for j in range(n) if i + j >= 2)
+        if market is not None and wm > 0:
+            eh, ea = split_by_price(tot, market)
+        if over25 is not None or (market is not None and wm > 0):
+            p_h, p_a = 1 - math.exp(-k * eh), 1 - math.exp(-k * ea)
         if over25 is not None:
-            p_h, p_a, p_o15, tot = 1 - math.exp(-k * eh), 1 - math.exp(-k * ea), poisson_over(k * tot, 2), k * tot
-        else:
-            p_h, p_a = 1 - grid[0, :].sum(), 1 - grid[:, 0].sum()
-            p_o15 = sum(grid[i, j] for i in range(n) for j in range(n) if i + j >= 2)
+            p_o15, tot = poisson_over(k * tot, 2), k * tot
         two_halves = _poisson_le1(tot * share) * _poisson_le1(tot * (1 - share))
         out += [_opt(mypicks.F_TEAM, "Home team to score", p_h, src),
                 _opt(mypicks.F_TEAM, "Away team to score", p_a, src),
@@ -154,9 +175,7 @@ def _groups_from_line_only(market, over25):
         tot = brentq(lambda m: poisson_over(m, 3) - over25, 0.2, 9.0)
     except ValueError:
         return []
-    mh, _, ma = market
-    lh = tot * min(0.8, max(0.2, 0.5 + 0.35 * (mh - ma)))
-    la = tot - lh
+    lh, la = split_by_price(tot, market)
     src = "Market line only (rough)"
     return [{"title": "Team to score", "note": "Over 0.5 and over 1.5 for each team",
              "rows": [_row("Home team to score", poisson_over(lh, 1), src), _row("Away team to score", poisson_over(la, 1), src),
@@ -184,6 +203,8 @@ def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, 
     n = grid.shape[0]
     eh = float(sum(i * grid[i, :].sum() for i in range(n)))
     ea = float(sum(j * grid[:, j].sum() for j in range(n)))
+    if market is not None and (w_market is None or w_market > 0):
+        eh, ea = split_by_price(eh + ea, market)
     k = anchor_factor(eh + ea, over25) if over25 is not None else 1.0
     lh, la = k * eh, k * ea
     tot = lh + la
@@ -226,12 +247,12 @@ def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, 
     up = (side_rows("{} leads by 1 at any time", lambda a, b: ever_leads_by(a, b, 1), est) + side_rows("{} leads by 2 at any time", lambda a, b: ever_leads_by(a, b, 2), est))
     groups.append({"title": "1UP and 2UP", "note": "Pays as soon as the team goes 1 or 2 goals up", "rows": up,
                    "pairs": [pr("Leads by 1 (1UP)", "Home leads by 1 at any time", "Away leads by 1 at any time"), pr("Leads by 2 (2UP)", "Home leads by 2 at any time", "Away leads by 2 at any time")]})
-    anchored = over25 is not None or trained      # half the correction: a bookmaker line or the trained model has already taken out part of the over-spread
-    for g in groups[1:]:      # goal markets: pull the over-confident chances back (fitted on 3,055 finished games)
+    anchored = over25 is not None      # half the correction: a bookmaker line has already taken out part of the over-spread
+    for g in groups[1:]:      # goal markets: pull the old model's over-confident chances back; the trained one needs it only for both teams to score (sidecal.py)
         if g["title"] != "Cards":
             for r in g["rows"]:
                 if r["src"] != "Market":
-                    r["p"] = float(sidecal.calibrate(r["label"], r["p"], anchored))
+                    r["p"] = float(sidecal.calibrate(r["label"], r["p"], anchored, trained))
     by_l = {r["label"]: r for g in groups for r in g["rows"]}
     for side, other in (("Home", "Away"), ("Away", "Home")):     # keep the clean sheet in step with the (calibrated) chance the other team scores
         cs = 1 - by_l[f"{other} team to score"]["p"]

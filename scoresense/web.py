@@ -1287,8 +1287,9 @@ class App:
         return ("<div class='card'><div class='k'>Data behind the APP line</div>"
                 f"<p>Only <b>games already played before {escape(r['date'])}</b>: {n} results in this league ({escape(first or '-')} to {escape(last or '-')}). "
                 "Nothing from this game or later is ever used.</p>"
-                "<p><b>Used:</b> goals scored and conceded, shots on target, corners, points, rating, rest days, who was at home, and how long ago each game was (a game counts half as much after about 8 months).<br>"
-                "<b>Not used:</b> bookmaker odds (they only make the MARKET line), injuries, line-ups, news, weather.</p>"
+                "<p><b>Used:</b> goals scored and conceded, shots on target, corners, points, rating, rest days, who was at home, how long ago each game was (a game counts half as much after about 8 months), "
+                "and in the main leagues the closing prices of both teams' <b>past</b> games (half as much after 30 days).<br>"
+                "<b>Not used:</b> this game's own price (it only makes the MARKET line), injuries, line-ups, news, weather.</p>"
                 f"<p><b>Latest games of {escape(r['home'])}</b></p>{games(r['home'])}<p><b>Latest games of {escape(r['away'])}</b></p>{games(r['away'])}</div>")
 
     def _explain_card(self, r):
@@ -1315,7 +1316,8 @@ class App:
             "Most likely scores: " + ", ".join(f"{s} ({p * 100:.0f}%)" for s, p in ex["scores"]) + ".",
             f"Data: {h} has {r.get('recent_h', 0)} league games in the last year ({conf(r.get('recent_h', 0))}); "
             f"{a} has {r.get('recent_a', 0)} ({conf(r.get('recent_a', 0))}).",
-            "The expected goals also take in each team's last 8 games (goals, shots on target, corners, points), its rating and its rest. Injuries and line-ups are not known to the model.",
+            "The expected goals also take in what bookmakers priced each team at in its past games (main leagues), its last 8 games (goals, shots on target, corners, points), its rating and its rest. "
+            "This game's own price, injuries and line-ups are not known to the model.",
         ]
         return "<div class='card'><div class='k'>Why the APP says this</div><ul>" + "".join(f"<li>{x}</li>" for x in lines) + "</ul></div>"
 
@@ -1564,8 +1566,8 @@ class App:
             tabs.append(("My model", res, ""))
         out += "".join(line(t, v, n) for t, v, n in tabs)
         if r["m_h"] is None:
-            out += ("<div class='msg'>No odds, so this is the app model alone. In our tests the app model alone is about 0.015 worse than the bookmaker's line "
-                    "(log-loss), so treat it as weaker than a game with a price. Type the odds above to bring the market in.</div>")
+            out += ("<div class='msg'>No odds, so this is the app model alone. In our tests the app model alone is about 0.005 worse than the bookmaker's line in the main leagues "
+                    "and 0.02 worse in small ones (log-loss), so treat it as weaker than a game with a price. Type the odds above to bring the market in.</div>")
         own, (inbasket, _) = {}, self._basket_state(c)
         fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
         out += "<div class='mmb'>" + self._mm_body(c, r, r["breakdown"], own, inbasket, fam) + "</div>"
@@ -1615,7 +1617,8 @@ class App:
         mode = get_setting(c, "my_mode", "learned")
         mode = mode if mode in ("learned", "market") else "learned"
         modecard = ("<div class='card'><h3>How My model makes its prediction</h3><p class='mut'>Learned blend: the market's price, plus the app's own model in any league where it has beaten the market on earlier games. "
-                    "In tests the market's price alone scored about 0.015 better on win/draw/win than the app's own model, so for now this is the market's price. Market-led: always the bookmaker's chances.</p>"
+                    "In tests the market's price alone scored better on win/draw/win than the app's own model (by about 0.005 in the main leagues and 0.02 in small ones), so for now this is the market's price. "
+                    "Market-led: always the bookmaker's chances.</p>"
                     "<form method='post' action='/setting' class='row'><select name='my_mode'>"
                     + "".join(f"<option value='{v}'{' selected' if v == mode else ''}>{t}</option>" for v, t in (("learned", "Learned blend (recommended): weights set by the results"), ("market", "Market-led: the bookmaker's chances")))
                     + "</select><button class='go'>Save</button></form></div><div style='height:14px'></div>")
@@ -2458,7 +2461,7 @@ class App:
         sg = r.get("signals")
         nudge = ""
         if sg and (abs(sg["scale_h"] - 1) >= 0.01 or abs(sg["scale_a"] - 1) >= 0.01):
-            nudge = (f"<div>Recent games, ratings and rest moved the expected goals: {escape(r['home'])} {(sg['scale_h'] - 1) * 100:+.0f}%, "
+            nudge = (f"<div>Past prices, recent games, ratings and rest moved the expected goals: {escape(r['home'])} {(sg['scale_h'] - 1) * 100:+.0f}%, "
                      f"{escape(r['away'])} {(sg['scale_a'] - 1) * 100:+.0f}%</div>")
         cm = f"<div>Expected yellow cards: {r['cards_mean']:.1f}</div>" if r.get("cards_mean") else ""
         return (f"<div class='mut' style='font-size:12px;margin-top:10px;border-top:1px solid var(--line);padding-top:8px'>"
@@ -2692,7 +2695,7 @@ class App:
                + f"<details class='cg' style='margin:6px 0'><summary class='mut'>Pick dates</summary>{rangeform}</details>"
                "<details class='cg' style='margin:6px 0'><summary class='mut'>How to read this page</summary><p class='sub'>Each game with the chance of a home win, a draw and an away win. "
                "Tap a game for every kind of pick, each with its chance. Result chances lean on the market's prices (the market beat the app's own model in every test) and learn from your slips. Goal chances come from the app's score grid, "
-               "tied to the bookmaker's over/under 2.5 line when there is one. It cannot see line-ups, injuries or odds moves: check those yourself.</p></details>")
+               "tied to the bookmaker's over/under 2.5 line when there is one, and shared between the two teams the way the win price says. It cannot see line-ups, injuries or odds moves: check those yourself.</p></details>")
         cards, fcards, acards, nopred, thin, style_items = [], [], [], 0, 0, []
         favs = fav_set(c)
         fin_sc = finished_scores(c, [r for r in rows if first <= r["date"] <= last], day)
@@ -2805,10 +2808,10 @@ class App:
     def _phow(self, c, rows, day, q):
         return ("<h1>How it <i>works</i></h1>"
                 "<div class='card'><h3>Two opinions on every game</h3><p><b>MARKET</b> is what the bookmakers think, with their profit margin taken out. "
-                "<b>APP</b> is our own model: it learns each team's attack and defence from past results and from shots on target, then corrects that with recent form, corners, ratings and rest. "
-                "How much each of those counts was learned from 69,308 finished games.</p></div>"
-                "<div class='card'><h3>What testing showed</h3><p>We replayed 5,532 real games from 7 leagues (2024-25 and 2025-26), predicting each week using only earlier games. "
-                "The model is clearly better than guessing, and it keeps improving, but <b>the bookmakers' final odds were still the more accurate probability</b>. "
+                "<b>APP</b> is our own model: it learns each team's attack and defence from past results and from shots on target, then corrects that with what bookmakers priced both teams at in their past games (main leagues), "
+                "recent form, corners, ratings and rest. It never sees this game's own price. How much each of those counts was learned from 69,669 finished games.</p></div>"
+                "<div class='card'><h3>What testing showed</h3><p>We replayed 10,557 real games from 20 leagues (July 2025 to December 2026) that the model had not learned from, using only what was known before each one. "
+                "Error, lower is better: blind guessing 1.099, our model 1.003, the bookmakers' prices 0.997. So the model is close, but <b>the bookmakers' odds were still the more accurate probability</b>. "
                 "Adding our numbers to the odds did not help. So where odds exist, MARKET is the safer line. APP matters most where there are no odds.</p></div>"
                 "<div class='card'><h3>League table of predictors</h3><p>Same 3,504 games from 5 leagues (Aug 2024 onwards), each predicted before it was played. "
                 "Average penalty for the chance given to what happened (lower is better): bookmakers' closing odds 0.969, opening odds 0.971, "

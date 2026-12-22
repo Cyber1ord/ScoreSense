@@ -9,7 +9,7 @@ from scoresense import bball, kickoff
 NEEDED = 150            # finished games before a winner is named
 CLEAR = 0.003           # log-loss gap that counts as a real difference
 TEAM_MIN = 8            # games before a team is listed as a pattern
-BACKTEST = (("Market", 10556, 0.9973), ("App model", 10556, 1.0118), ("App model before training", 10556, 1.0187))   # football 1X2, 20 leagues, games the App model was not trained on
+BACKTEST = (("Market", 10557, 0.9973), ("App model", 10557, 1.0027), ("App model before training", 10557, 1.0190))   # football 1X2, 20 leagues, games the App model was not trained on
 NAMES = {"market": "Market", "my_model": "My model", "app": "App model", "app_base": "App model (before news)", "vitibet": "ViTiBet"}
 
 

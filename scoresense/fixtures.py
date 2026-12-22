@@ -11,7 +11,7 @@ from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share
 
 LOOKAHEAD_DAYS = 31        # games further off have no price and squads will change: working them out only made every rebuild slow (2,042 games -> about 800)
-MODEL_VERSION = "dc-v3"   # v3: Dixon-Coles corrected by the trained goal model (trained.py)
+MODEL_VERSION = "dc-v3"   # v3: Dixon-Coles corrected by the trained goal model, which also reads the closing prices of past games (trained.py)
 
 
 def _history(conn, league: str, today: str) -> pd.DataFrame:
@@ -77,7 +77,7 @@ def fixture_rows(conn, today: str) -> list:
                 w_mkt = 1.0 - xw        # cup ties between leagues: the division model's own proven share (0 until it has beaten the market on earlier games)
         row = {k: f[k] for k in ("date", "time", "league", "home", "away")}
         model = models[f["league"]]
-        kh = ka = 1.0
+        grid, kh, ka = (model.score_grid(f["home"], f["away"]) if model else None), 1.0, 1.0
         ai_news = apifootball.news_for(conn, f["date"], f["home"], f["away"])      # saved injury lists: shown and used for risk, never moves the chances
         row["signals"] = None
         row["cards_mean"] = None
@@ -85,14 +85,13 @@ def fixture_rows(conn, today: str) -> list:
         if model and sig.get(f["league"]):
             logs, form = sig[f["league"]]
             when = pd.Timestamp(f["date"])
-            kh, ka = trained.scales(form, when, f["home"], f["away"], *model.means(f["home"], f["away"]))
+            grid, kh, ka = trained.forecast(model, form, when, f["home"], f["away"])
             row["signals"] = {"scale_h": kh, "scale_a": ka}
             cards = signals.cards_mean(logs, f["home"], f["away"], when)
             cards_team = signals.cards_team_means(logs, f["home"], f["away"], when)
             corners_team = signals.corners_team_means(logs, f["home"], f["away"], when)
             row["cards_mean"] = cards
-        grid = model.score_grid(f["home"], f["away"], scale_h=kh, scale_a=ka) if model else None
-        row["xdiv"] = None
+        own_grid, row["xdiv"] = grid, None
         if divisions.is_cup(f["league"]):         # a cup tie: clubs from different leagues are weighed by their own league's strength, learned from earlier cup results
             if div_state is None:
                 div_state = divisions.state(conn, today)
@@ -112,7 +111,7 @@ def fixture_rows(conn, today: str) -> list:
             if eh in rat and ea in rat:
                 ph, pdr, pa = elomod.outcome_probs(rat[eh], rat[ea])
                 row["elo"] = {"h": ph, "d": pdr, "a": pa}
-        row["explain"] = explain(model, f["home"], f["away"], kh, ka) if model else None
+        row["explain"] = explain(model, f["home"], f["away"], kh, ka, own_grid) if model else None
         row["recent_h"], row["recent_a"] = (recent.get(f["league"], {}).get(t, 0) for t in (f["home"], f["away"]))   # games in the last year
         row["rest_h"], row["rest_a"] = rest_days(conn, f["home"], f["date"]), rest_days(conn, f["away"], f["date"])
         row["pos_h"], row["pos_a"] = tables[f["league"]].get(f["home"]), tables[f["league"]].get(f["away"])
@@ -263,8 +262,7 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
     full = pd.read_sql_query("SELECT * FROM matches WHERE league = ? AND date < ?", conn, params=(lg, day), parse_dates=["date"]) if model else None
     grid = None
     if model:
-        kh, ka = trained.scales(Form(full), pd.Timestamp(day), home, away, *model.means(home, away))
-        grid = model.score_grid(home, away, scale_h=kh, scale_a=ka)
+        grid = trained.forecast(model, Form(full), pd.Timestamp(day), home, away)[0]
     mk = markets(grid) if model else None
     if mk:
         row["p_h"], row["p_d"], row["p_a"] = mk["h"], mk["d"], mk["a"]

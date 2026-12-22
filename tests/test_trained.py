@@ -1,4 +1,4 @@
-"""The trained goal model: Dixon-Coles expected goals corrected by recent form, ratings and rest, with weights learned from finished games."""
+"""The trained goal model: Dixon-Coles expected goals corrected by past prices, recent form, ratings and rest, with weights learned from finished games."""
 import math
 
 import pandas as pd
@@ -6,7 +6,7 @@ import pytest
 
 from scoresense import fixtures as fx, modeltest, mymodel, sidecal, trained
 from scoresense.db import connect, init_schema
-from scoresense.form import NAMES, SHOTS, Form
+from scoresense.form import NAMES, PRICES, SHOTS, Form
 from scoresense.model import DixonColes, explain, markets
 from tests.sim import simulate
 
@@ -58,21 +58,41 @@ def test_the_hot_team_is_expected_to_score_more_than_dixon_coles_said_and_the_co
     day = D0 + pd.Timedelta(days=80)
     for shots in (True, False):
         f = Form(games(shots))
-        kh, ka = trained.scales(f, day, "HOT", "COLD", 1.3, 1.3)
+        h, a = f.rows(day, "HOT", "COLD", 1.3, 1.3)
+        kh, ka = trained.expected(h) / 1.3, trained.expected(a) / 1.3
         assert kh > 1.05 and ka < 0.95
         assert 0.4 < ka and kh < 2.5
 
 
 def test_a_team_with_no_past_games_still_gets_a_sane_answer():
-    kh, ka = trained.scales(Form(games().iloc[:0]), D0, "New A", "New B", 1.4, 1.1)
+    h, a = Form(games().iloc[:0]).rows(D0, "New A", "New B", 1.4, 1.1)
+    kh, ka = trained.expected(h) / 1.4, trained.expected(a) / 1.1
     assert all(math.isfinite(k) and 0.6 < k < 1.6 for k in (kh, ka))
 
 
-def test_the_weights_match_the_features_and_the_goals_only_set_uses_no_shots():
-    assert set(trained.WEIGHTS) == {"shots", "goals"}
+def test_the_weights_match_the_numbers_they_are_for():
+    assert set(trained.WEIGHTS) == {"prices", "shots", "goals"}
     for w in trained.WEIGHTS.values():
-        assert len(w["weight"]) == len(w["mean"]) == len(NAMES)
-    assert all(trained.WEIGHTS["goals"]["weight"][i] == 0 for i in SHOTS)
+        assert len(w["weight"]) == len(w["mean"]) == len(NAMES) and len(w["result"]) == 2 and all(len(r) == 3 for r in w["result"])
+    assert all(trained.WEIGHTS["goals"]["weight"][i] == 0 for i in SHOTS + PRICES) and all(trained.WEIGHTS["shots"]["weight"][i] == 0 for i in PRICES)
+    assert trained.WEIGHTS["prices"]["weight"][NAMES.index("price_own")] > 0.3          # past prices carry most of the load where they exist
+
+
+def test_which_weights_are_used_depends_only_on_what_is_known():
+    row = [0.2] * len(NAMES)
+    blank = lambda *idx: [float("nan") if i in idx else x for i, x in enumerate(row)]
+    assert trained.weights(row) is trained.WEIGHTS["prices"] and trained.weights(blank(*SHOTS)) is trained.WEIGHTS["prices"]
+    assert trained.weights(blank(*PRICES)) is trained.WEIGHTS["shots"] and trained.weights(blank(*PRICES, *SHOTS)) is trained.WEIGHTS["goals"]
+
+
+def test_the_result_calibration_moves_the_three_results_and_leaves_the_scores_inside_them_alone():
+    g = DixonColes().fit(simulate(rounds=4), as_of=pd.Timestamp("2030-01-01")).score_grid("Strong", "Weak")
+    same = trained.calibrated(g, ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
+    assert same == pytest.approx(g)
+    more_draws = trained.calibrated(g, ((-0.1, 1.0, 0.0), (-0.1, 0.0, 1.0)))
+    a, b = markets(g), markets(more_draws)
+    assert more_draws.sum() == pytest.approx(1) and b["d"] > a["d"] and b["h"] / b["a"] == pytest.approx(a["h"] / a["a"])
+    assert more_draws[2, 0] / more_draws[1, 0] == pytest.approx(g[2, 0] / g[1, 0]) and more_draws[1, 1] / more_draws[0, 0] == pytest.approx(g[1, 1] / g[0, 0])
 
 
 def _db(rounds=10):
@@ -92,14 +112,26 @@ def test_the_app_line_is_the_trained_model_and_everything_shown_comes_from_it():
     row = fx.fixture_rows(c, today)[0]
     hist = pd.read_sql_query("SELECT * FROM matches", c, parse_dates=["date"])
     m = DixonColes().fit(hist, as_of=pd.Timestamp(today), ridge=fx.ridge_for(len(hist)))
-    kh, ka = trained.scales(Form(hist), pd.Timestamp("2025-06-01"), "Strong", "Weak", *m.means("Strong", "Weak"))
-    want = markets(m.score_grid("Strong", "Weak", scale_h=kh, scale_a=ka))
+    grid, kh, ka = trained.forecast(m, Form(hist), pd.Timestamp("2025-06-01"), "Strong", "Weak")
+    want = markets(grid)
     assert (row["p_h"], row["p_d"], row["p_a"]) == pytest.approx((want["h"], want["d"], want["a"]))
     assert row["p_h"] != pytest.approx(markets(m.score_grid("Strong", "Weak"))["h"], abs=1e-4)
-    ex = explain(m, "Strong", "Weak", kh, ka)
+    ex = explain(m, "Strong", "Weak", kh, ka, grid)
     assert row["explain"] == ex and ex["xg_h"] == pytest.approx(m.means("Strong", "Weak")[0] * kh)
-    g = m.score_grid("Strong", "Weak", scale_h=kh, scale_a=ka)
-    assert ex["scores"][0][1] == pytest.approx(g.max())                     # the likeliest scores come from the same line as the chances
+    assert ex["scores"][0][1] == pytest.approx(grid.max())                  # the likeliest scores come from the same line as the chances
+
+
+def test_the_app_line_uses_past_prices_but_never_the_price_of_the_game_itself():
+    line = lambda c: [(r["p_h"], r["p_d"], r["p_a"]) for r in fx.fixture_rows(c, "2025-05-28")][0]
+    c = _db()
+    c.execute("INSERT INTO fixtures VALUES ('2025-06-01','17:30','E0','Strong','Weak',NULL,NULL,NULL)")
+    alone = line(c)
+    c.execute("UPDATE fixtures SET odds_h=9.0, odds_d=5.0, odds_a=1.30")    # today's price says the opposite
+    assert line(c) == pytest.approx(alone)
+    d = _db()
+    d.execute("INSERT INTO fixtures VALUES ('2025-06-01','17:30','E0','Strong','Weak',NULL,NULL,NULL)")
+    d.execute("UPDATE matches SET odds_h=odds_a, odds_a=odds_h WHERE home='Strong' OR away='Strong'")          # every past price for Strong upside down
+    assert line(d)[0] < alone[0] - 0.05
 
 
 def test_a_game_already_on_record_keeps_its_first_forecast_after_the_model_changes():
@@ -110,14 +142,16 @@ def test_a_game_already_on_record_keeps_its_first_forecast_after_the_model_chang
     assert [r["p_h"] for r in c.execute("SELECT p_h FROM predictions")] == [0.6]
 
 
-def test_trained_goal_chances_get_half_the_old_correction_because_they_are_already_steadier():
+def test_trained_goal_chances_need_no_correction_except_both_teams_to_score():
     g = DixonColes().fit(simulate(rounds=4), as_of=pd.Timestamp("2030-01-01")).score_grid("Strong", "Weak")
-    pick = lambda **kw: next(x["p"] for s in mymodel.breakdown(g, 0.45, **kw) for x in s["rows"] if x["label"] == "Over 1.5 goals")
+    pick = lambda label, **kw: next(x["p"] for s in mymodel.breakdown(g, 0.45, **kw) for x in s["rows"] if x["label"] == label)
     n = range(g.shape[0])
-    tot = sum((i + j) * g[i, j] for i in n for j in n)
-    raw = mymodel.poisson_over(tot, 2)
-    assert pick(trained=True) == pytest.approx(sidecal.calibrate("Over 1.5 goals", raw, True))
-    assert pick() == pytest.approx(sidecal.calibrate("Over 1.5 goals", raw, False))
+    eh, ea = sum(i * g[i, j] for i in n for j in n), sum(j * g[i, j] for i in n for j in n)
+    over15, both = mymodel.poisson_over(eh + ea, 2), mymodel.poisson_over(eh, 1) * mymodel.poisson_over(ea, 1)
+    assert pick("Over 1.5 goals", trained=True) == pytest.approx(over15) and pick("Over 1.5 goals", trained=True, over25=0.6) != pytest.approx(over15)
+    assert pick("Over 1.5 goals") == pytest.approx(sidecal.calibrate("Over 1.5 goals", over15, False))
+    assert pick("Both teams to score: Yes", trained=True) == pytest.approx(sidecal.calibrate("Both teams to score: Yes", both, trained=True)) != pytest.approx(both, abs=1e-4)
+    assert pick("Both teams to score: Yes", trained=True) + pick("Both teams to score: No", trained=True) == pytest.approx(1)
 
 
 def test_the_model_test_scores_the_trained_model_beside_the_old_one():

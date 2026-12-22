@@ -107,16 +107,7 @@ def _hda(lh, la):
 def goal_means(market, over25=None):
     """The two teams' expected goals that the market's own prices imply: the total from its over 2.5 line (or from its draw price when there is no line),
     split so that home and away win in the market's proportion."""
-    h, d, a = market
-    share = h / (h + a)
-
-    def split(total):
-        def off(s):
-            x = _hda(total * s, total * (1 - s))
-            return x[0] / (x[0] + x[2]) - share
-        if off(0.995) <= 0 or off(0.005) >= 0:             # so lopsided that this few goals cannot show it: all of them go to the favourite
-            return 0.995 if share > 0.5 else 0.005
-        return brentq(off, 0.005, 0.995)
+    d = market[1]
 
     def solve(f, lo, hi):
         a_, b_ = f(lo), f(hi)
@@ -124,9 +115,8 @@ def goal_means(market, over25=None):
     if over25:
         total = solve(lambda m: mymodel.poisson_over(m, 3) - over25, 0.3, 8.0)
     else:
-        total = solve(lambda m: _hda(m * split(m), m * (1 - split(m)))[1] - d, 0.6, 7.0)
-    s = split(total)
-    return total * s, total * (1 - s)
+        total = solve(lambda m: _hda(*mymodel.split_by_price(m, market))[1] - d, 0.6, 7.0)
+    return mymodel.split_by_price(total, market)
 
 
 def led_but_failed(mean_for, mean_against, target, ok_final, max_goals=12):

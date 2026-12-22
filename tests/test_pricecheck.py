@@ -36,7 +36,7 @@ def test_slip_spellings_find_the_apps_game_and_two_possible_games_find_none(conn
 def test_early_payout_chances_match_a_simulation_of_the_goals():
     rnd, mk = random.Random(3), (.55, .25, .20)
     lh, la = pc.goal_means(mk, .55)
-    assert pc._hda(lh, la)[0] / (1 - pc._hda(lh, la)[1]) == pytest.approx(.55 / .75, abs=1e-6)       # home's share of the wins is the market's
+    assert pc._hda(lh, la)[0] / (1 - pc._hda(lh, la)[1]) == pytest.approx(.55 / .75, abs=1e-4)       # home's share of the wins is the market's
 
     def goals(m):
         import math

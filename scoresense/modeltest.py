@@ -145,8 +145,7 @@ def football(conn, n, keys, progress=None):
                     try:
                         if lg not in forms:
                             forms[lg] = Form(df[df["league"] == lg])
-                        kh, ka = trained.scales(forms[lg], r.date, r.home, r.away, *model.means(r.home, r.away))
-                        mk, old = markets(model.score_grid(r.home, r.away, scale_h=kh, scale_a=ka)), markets(model.score_grid(r.home, r.away))
+                        mk, old = markets(trained.forecast(model, forms[lg], r.date, r.home, r.away)[0]), markets(model.score_grid(r.home, r.away))
                         app = (mk["h"], mk["d"], mk["a"])
                     except Exception:
                         app = None
@@ -194,7 +193,7 @@ def football(conn, n, keys, progress=None):
     n_proven = sum(1 for v in proven.values() if v)
     notes = [f"Learned blend gives the app model a share only in leagues where it had already beaten the market on EARLIER games of this test ({n_proven} league(s) by the end); everywhere else it uses {wm * 100:.0f}% market. "
              "At 0% own share it is the market row by construction, so a tie with the market is expected, not a finding. Live, it uses prices from before the close, which score about 0.0025 worse than closing prices.",
-             "The App model learned its weights from games up to June 2025, so games after that are the clean test of it.",
+             "The App model learned its weights from games up to June 2025, so games after that are the clean test of it. It reads the closing prices of earlier games, never the price of the game being scored.",
              "Models are refitted every 14 days while replaying, per league."]
     if skipped:
         notes.append(f"{skipped} games could not be scored by the app model (the fit failed): they are left out of the app-model rows. Games with a team the model had not seen yet are scored with a rough starting estimate for that team.")

@@ -129,7 +129,7 @@ def test_tables_and_how_it_works_pages_and_the_removed_pages_are_gone(served):
     tables = get(port, "/tables")
     assert tables[0] == 200 and "Tables" in tables[1] and "Pts" in tables[1]
     how = get(port, "/how")
-    assert how[0] == 200 and "MARKET" in how[1] and "5,532" in how[1] and "never guarantees" in how[1]
+    assert how[0] == 200 and "MARKET" in how[1] and "10,557" in how[1] and "never guarantees" in how[1]
 
 
 def test_fixtures_page_is_a_dense_list_with_day_tabs_and_predictions(served):
@@ -445,7 +445,7 @@ def test_match_detail_explains_the_app_line(served):
     _, port, _ = served
     body = get(port, "/fixtures?d=2025-06-01&sel=2025-06-01|Strong|Weak")[1]
     assert "Why the APP says this" in body and "Expected goals" in body and "Most likely scores" in body
-    assert "Injuries and line-ups are not known" in body
+    assert "This game's own price, injuries and line-ups are not known" in body
 
 
 def test_match_detail_shows_vitibet_opinion_and_results_shows_its_record(served):
@@ -624,7 +624,8 @@ def test_my_model_page_lists_his_kinds_of_pick_with_chances(served):
     _, port, _ = served
     status, body, _ = get(port, "/mymodel?days=60&min=40")
     assert status == 200 and "My model" in body and "Strong" in body and "%" in body
-    assert "Home win" in body and "estimates, never guarantees" in body
+    assert "Home team to score" in body and "estimates, never guarantees" in body
+    assert "Home wins either half" not in body           # the app rates Strong at 90%, the bookmaker at 65%: a pick that needs the app to be right about that is not a strong one
     hi = get(port, "/mymodel?days=60&min=95")[1]
     assert get(port, "/mymodel?days=junk&min=junk")[0] == 200
     assert hi.count("class='pick'") < body.count("class='pick'") or "No match has a pick" in hi
