@@ -6,12 +6,13 @@ What is saved (nothing is thrown away, so it can be graded later):
   af_lineups   the starting eleven of each team once published (kept for finished games too)
 How it is used:
   - a missing player counts as a KEY player only when he started most of his team's last saved games (needs 3 saved lineups for the team);
-    the count then feeds the same team-news shift as the AI news check (the former AI news check falls back to it when the AI read found nothing)
+    the count feeds the risk rating. It never moves a chance
   - two signals are logged BEFORE kick-off in sig_log: af_out_diff (away minus home players out) and af_rot_diff (away minus home starters
     changed since the previous saved game). They are candidate signals for My model in residual.py: each is tested on its own against the market
     (walk-forward) and admitted only when it has proven a gain. They only ever reach My model's chances; the market line itself stays untouched."""
 import datetime as dt
 import json
+import re
 from urllib.parse import urlencode
 
 from scoresense import kickoff, names, residual
@@ -25,7 +26,8 @@ LAST = 6
 OUT = "Missing Fixture"
 NOT_STARTED = ("NS", "TBD")
 GONE = ("PST", "CANC", "ABD", "AWD", "WO", "SUSP")
-UA = {"Accept": "application/json", "User-Agent": "ProofPick/0.8"}
+REFUSED = ("API-Football refused this key. Open dashboard.api-football.com, go to Account, then My Access, and copy the API key there again. "
+           "A key from RapidAPI does not work here.")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS af_fixtures (
@@ -58,9 +60,25 @@ def ensure(conn):
     conn.executescript(SCHEMA)
 
 
+def clean_key(text):
+    """A pasted key without the spaces, quotes, line breaks or 'x-apisports-key:' label that came along with it."""
+    return re.sub(r"[^0-9A-Za-z]", "", re.sub(r"(?i)x-apisports-key", "", text or ""))
+
+
 def key_from(conn):
     from scoresense.sources import get_setting
-    return (get_setting(conn, "apifootball_key") or "").strip()
+    return clean_key(get_setting(conn, "apifootball_key"))
+
+
+def _head(key):
+    """Only the header the provider documents: its guide warns against sending any other."""
+    return {"x-apisports-key": key}
+
+
+def _words(errs):
+    """The provider's error in plain words."""
+    text = "; ".join(f"{k}: {v}" for k, v in errs.items()) if isinstance(errs, dict) else "; ".join(str(x) for x in errs)
+    return REFUSED if "application key" in text.lower() else text
 
 
 def used_today(conn, today):
@@ -73,13 +91,13 @@ def _get(conn, fetch, key, today, path, **params):
     if used_today(conn, today) >= BUDGET:
         raise QuotaUsed("the app's daily budget for API-Football is used")
     url = f"{BASE}/{path}" + ("?" + urlencode(params) if params else "")
-    body = fetch(url, headers=dict(UA, **{"x-apisports-key": key}))
+    body = fetch(url, headers=_head(key))
     conn.execute("INSERT OR IGNORE INTO af_calls VALUES (?,0)", (today,))
     conn.execute("UPDATE af_calls SET n=n+1 WHERE day=?", (today,))
     d = json.loads(body)
     errs = d.get("errors")
     if errs:
-        text = "; ".join(f"{k}: {v}" for k, v in errs.items()) if isinstance(errs, dict) else "; ".join(str(x) for x in errs)
+        text = _words(errs)
         low = text.lower()
         if "do not have access" in low or "not have access" in low:
             raise NoAccess(text)
@@ -328,7 +346,7 @@ def run(conn, fetch, today, key, now=None):
     except QuotaUsed as e:
         notes.append(f"stopped: {str(e)[:110]}")
     except Exception as e:
-        errs.append(str(e)[:160])
+        errs.append(str(e)[:260])
     logged = 0
     try:
         logged = log_signals(conn, now)
@@ -347,10 +365,10 @@ def probe(conn, fetch, key, today):
     """Test button: the account's plan and today's usage (the /status call is not counted against the daily allowance by the provider)."""
     if not key:
         return "needs a free API-Football key (Settings)"
-    d = json.loads(fetch(f"{BASE}/status", headers=dict(UA, **{"x-apisports-key": key})))
+    d = json.loads(fetch(f"{BASE}/status", headers=_head(key)))
     errs = d.get("errors")
     if errs:
-        return "failed: " + (str(errs)[:160])
+        return "failed: " + _words(errs)[:260]
     r = d.get("response") or {}
     if isinstance(r, list):
         r = r[0] if r else {}

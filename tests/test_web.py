@@ -1,3 +1,4 @@
+import json
 import re
 import http.client
 from datetime import date, timedelta
@@ -1295,7 +1296,7 @@ def test_search_bar_is_on_every_page_and_finds_teams_games_settings_and_picks(se
         return {g["g"]: [i["t"] for i in g["items"]] for g in _json.loads(body)["groups"]}
     assert "Strong" in found("stro").get("Teams", [])
     assert any("Strong" in t for t in found("strong").get("Games", []))
-    assert "Tavily key" in found("tavily").get("Pages and settings", [])
+    assert "Price check" in found("sportybet").get("Pages and settings", [])
     assert "Settings" in found("slip%20reader").get("Pages and settings", []) or "Slip reader" in found("slip%20reader").get("Pages and settings", [])
     assert found("a") == {} and found("zzzzqq") == {}                                                # one letter: nothing; nonsense: nothing
     items = _json.loads(get(port, "/search?q=strong")[1])["groups"]
@@ -1347,7 +1348,7 @@ def test_basketball_options_edge_day_filter_and_slip(served):
     c.commit(); c.close()
     body = get(port, "/basketball")[1]
     assert "Total points" in body and "Handicap" in body and "Team totals" in body and "+ Slip" in body and "Over 180.5" in body
-    assert "Edge" in body and "Possible misses" in body
+    assert "Gap" in body and "Possible misses" in body
     assert "City T7" in get(port, "/basketball?bd=2025-06-01")[1]
     assert "City T7" not in get(port, "/basketball?bd=2025-06-02")[1]
     assert get(port, "/basketball?bd=not-a-date")[0] == 200
@@ -1789,3 +1790,28 @@ def test_ticket_totals_page_saves_stakes_and_adds_them_up(served):
     print(re.sub("<[^>]+>"," ",body)[300:1500]) if False else None
     assert "\u20a64,000" in body and "\u20a63,000" in body          # returned 1000 x 4.0, profit 3000
     assert "/tickets" in get(port, "/")[1]                          # in the menu
+
+
+# ---- price check and injury lists on the pages
+def test_price_check_answers_with_the_card_and_saves_nothing(served):
+    app, port, _ = served
+    app.start_compute(); wait_ready(app)
+    before = app.conn().execute("SELECT COUNT(*) FROM my_picks").fetchone()[0]
+    ask = lambda t: json.loads(post_form(port, "/mypicks/prices", {"picks": t})[1])
+    j = ask("Strong FC v Weak | Win/Draw/Win | Home | 1.50\nStrong FC v Weak | Win with 1UP | Home | 1.30 | kick 1/6 18:30\nnot a pick")
+    assert j["legs"] == 2 and j["bad"] == ["not a pick"] and "Price check" in j["html"] and "fair" in j["html"] and "Strong to win (1UP)" in j["html"]
+    assert ask("Strong v Weak | Win/Draw/Win | Home | 1.50 | Won") == {"html": "", "legs": 0, "bad": []}         # finished: no price left to check
+    assert app.conn().execute("SELECT COUNT(*) FROM my_picks").fetchone()[0] == before
+    page = get(port, "/mypicks")[1]
+    assert "id='pcgo'" in page and "/mypicks/prices" in page
+
+
+def test_saving_an_api_football_key_tests_it_straight_away(served):
+    app, port, _ = served
+    app.fetch_fn = lambda url, headers=None: json.dumps({"errors": {"token": "Error/Missing application key."}})
+    post_form(port, "/setting", {"apifootball_key": " 'abc123' "})
+    body = get(port, "/settings")[1]
+    assert "the test did not pass" in body and "My Access" in body
+    app.fetch_fn = lambda url, headers=None: json.dumps({"errors": [], "response": {"subscription": {"plan": "Free"}, "requests": {"current": 3, "limit_day": 100}}})
+    post_form(port, "/setting", {"apifootball_key": "abc123"})
+    assert "key works (plan Free, 3 of 100 requests used today)" in get(port, "/settings")[1]

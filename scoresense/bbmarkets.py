@@ -1,6 +1,7 @@
 """Basketball bet options for one game: the app's chance, the bookmaker's chance (margin removed) and the gap between them.
 Winner, total points and handicap use the model's expected score and margin with their usual spread; team totals have no bookmaker price, so they show the model only."""
 from math import erf, sqrt
+from statistics import NormalDist
 
 SHRINK = 0.5          # the gap shown is half of the app's distance from the market. The chance itself is the market's wherever a price exists:
                       # on 218 priced games every share given to the app made it worse (0.515 market, 0.521 half and half, 0.539 app)
@@ -15,6 +16,21 @@ def _phi(x):
 def _no_vig(a, b):
     ia, ib = 1 / a, 1 / b
     return ia / (ia + ib)
+
+
+def anchored(conn, bb):
+    """The basketball forecasts with each game's expected total points moved to what the bookmaker's own over/under price says, where there is one."""
+    out = {}
+    for (day, home, away), m in (bb or {}).items():
+        m = dict(m)
+        try:
+            r = conn.execute("SELECT line, price_a, price_b FROM bb_lines WHERE date=? AND home=? AND away=? AND kind='total'", (day, home, away)).fetchone()
+            if r and m.get("sd_total"):
+                m["total"] = r[0] + m["sd_total"] * NormalDist().inv_cdf(_no_vig(r[1], r[2]))
+        except Exception:
+            pass
+        out[(day, home, away)] = m
+    return out
 
 
 def _row(group, label, p_model, odds=None, p_market=None):

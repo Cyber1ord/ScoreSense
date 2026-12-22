@@ -439,6 +439,11 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 from scoresense import bloader
                 rows, status, errs = bloader.run_bball(conn, fetch, today.isoformat(), seasons=2 if conn.execute("SELECT COUNT(*) FROM bb_games").fetchone()[0] else 3)
                 bloader.save(conn, rows)
+                if scope != "scores":
+                    from scoresense import bbinjuries
+                    hurt, e2 = bbinjuries.run(conn, fetch, today.isoformat())
+                    status += f" · {hurt} NBA/WNBA players on the injury list"
+                    errs = list(errs) + e2
             elif src["kind"] == "vitibet":
                 from scoresense import vitibet
                 rows, status, errs = vitibet.run_vitibet(conn, fetch) if football else ([], "football tips skipped (basketball refresh)", [])

@@ -13,12 +13,12 @@ from scoresense import applock, logo
 from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
-from scoresense.loader import LEAGUE_NAMES, refresh
+from scoresense.loader import LEAGUE_NAMES, _http_get, refresh
 from scoresense import housekeeping, ticketbook, statusbar, switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 import os
 
-from scoresense import confidence, gradelog, widgetfeed, pricelog, shufflelog, value as valuepage
+from scoresense import apifootball, bbinjuries, dataquality, pricecheck, confidence, gradelog, widgetfeed, pricelog, shufflelog, value as valuepage
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -306,7 +306,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:13px;margin-top:6px}
 .big{font-size:30px;font-weight:800;color:var(--acc);font-family:ui-monospace,Menlo,monospace}
 .chip{display:inline-block;width:22px;height:22px;border-radius:5px;text-align:center;line-height:22px;font-weight:700;font-size:11px;margin-right:3px;color:var(--on)}
 .W{background:var(--acc)}.D{background:#8c8c8c}.L{background:#e5534b}
-table.sp{border-collapse:collapse}.sp th,.sp td{padding:4px 12px;text-align:center;border-bottom:1px solid var(--line)}
+table.sp{border-collapse:collapse;display:block;overflow-x:auto}.sp th,.sp td{padding:4px 12px;text-align:center;border-bottom:1px solid var(--line)}
 .mc{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;color:inherit}
 .mc.sel{outline:2px solid var(--acc)}.mh{display:flex;justify-content:space-between;align-items:center;gap:8px}.mh b{font-size:15px}
 .mh .t{color:var(--mut);font-weight:500;margin-right:8px}.ln{display:flex;align-items:center;gap:6px;margin-top:6px}
@@ -618,6 +618,10 @@ def shell(title, active, body, show_quit=True, today="", theme="yellow", here="/
 
 # Reads slip screenshots in the page. Tall screenshots are NOT shrunk to a small width (text turned unreadable): the phone reader gets the whole picture at up to 1400 px wide;
 # the key readers (Claude, Gemini) get it in overlapping slices, each about as tall as 1.5 times its width, and the answers are merged.
+PRICE_JS = r"""<script>(function(){var b=document.getElementById('pcgo'),o=document.getElementById('pcout');if(!b)return;
+b.onclick=function(){var t=b.form.elements['picks'].value;if(!t.trim()){o.textContent='Type at least one pick first.';return;}o.textContent='Checking...';
+fetch('/mypicks/prices',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'picks='+encodeURIComponent(t)}).then(function(r){return r.json();}).then(function(j){
+o.innerHTML=j.html;if(!j.legs)o.textContent=j.bad.length?'Could not read: '+j.bad.join('; '):'Nothing to check: those picks are already finished.';}).catch(function(){o.textContent='Could not check the prices.';});};})();</script>"""
 READER_JS = r"""<script>(function(){var READER='__READER__';var HASKEY=__HASKEY__;var f=document.getElementById('shots'),m=document.getElementById('shotmsg'),raw=document.getElementById('shotraw'),box=document.getElementById('shotrawbox');if(!f)return;
 var pend={};window.__ocrDone=function(id,text,err){var p=pend[id];if(p){delete pend[id];err?p.no(new Error(err)):p.ok(text);}};
 function post(path,body){return fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error);return j;});});}
@@ -638,6 +642,7 @@ var all=[],bad=[],tk='',pl='',rawAll=[];return ys.reduce(function(p,y0){return p
 var list=document.getElementById('shotlist');
 function el(t,css,txt){var e=document.createElement(t);if(css)e.style.cssText=css;if(txt!=null)e.textContent=txt;return e;}
 function join(g,lines){lines.forEach(function(l){if(g.lines.indexOf(l)<0)g.lines.push(l);});}
+function prices(g,to,btn){post('/mypicks/prices','picks='+encodeURIComponent(g.lines.join('\n'))).then(function(j){to.innerHTML=j.html;btn.style.display=j.legs?"":"none";}).catch(function(e){to.textContent=e.message||'Could not check the prices.';});}
 function count(g,w){return g.lines.filter(function(l){return new RegExp('\\| '+w+'(\\s*\\||$)').test(l);}).length;}
 function render(groups){list.textContent='';if(!groups.length){list.style.display='none';return;}list.style.display='block';
 var card=el('div','');card.className='card';card.style.marginTop='14px';card.appendChild(el('h3','',groups.length+(groups.length==1?' ticket found':' tickets found')));
@@ -654,7 +659,7 @@ tid.oninput=function(){g.ticket=tid.value.trim();};dt.oninput=function(){g.place
 var r=el('div','display:flex;gap:8px;margin-top:6px');r.appendChild(tid);r.appendChild(dt);d.appendChild(r);d.appendChild(ta);
 if(g.bad.length){d.appendChild(el('div','font-size:12px;margin-top:6px','Could not use: '+g.bad.join('; ')));d.lastChild.className='mut';}
 if(i>0){var jn=el('button','margin-top:6px','Join with ticket above');jn.type='button';jn.onclick=function(){var p=groups[i-1];join(p,g.lines);p.pics=p.pics.concat(g.pics);p.bad=p.bad.concat(g.bad);groups.splice(i,1);render(groups);};d.appendChild(jn);}
-box.appendChild(d);card.appendChild(box);});
+box.appendChild(d);var pc=el('div','');box.appendChild(pc);var pb=el('button','margin-top:8px','Check prices');pb.type='button';pb.onclick=function(){prices(g,pc,pb);};box.appendChild(pb);prices(g,pc,pb);card.appendChild(box);});
 var row=el('div','display:flex;gap:8px;flex-wrap:wrap;margin-top:12px');
 var go=el('button','','Add all '+groups.length+(groups.length==1?' slip':' slips'));go.type='button';go.className='go';
 go.onclick=function(){var b=[];groups.forEach(function(g){b.push('ticket='+encodeURIComponent(g.ticket||''));b.push('placed='+encodeURIComponent(g.placed||''));b.push('picks='+encodeURIComponent(g.lines.join('\n')));});
@@ -1649,7 +1654,7 @@ class App:
                 + group("App lock", "PIN and fingerprint", applock.card())
                 + group("Menu and refresh", "other pages, refresh buttons", f"{every}", True)
                 + group("Calculation switches", "turn each correction step on or off", switches.card(c))
-                + group("My model prediction mode", "own, balanced or market-led", modecard)
+                + group("My model prediction mode", "learned blend or market-led", modecard)
                 + group("Slip readers and data keys", "phone, Gemini, API-Football, Claude", f"{readercard}{geminicard}{afcard}{claudecard}")
                 + group("Data sources", "odds key, sources, add a source", f"{keycard}{plcard}{cards}{add}")
                 + group("Team name fixes", "when two sources spell a team differently", fix))
@@ -1691,10 +1696,20 @@ class App:
                 if "gemini_key" in form:
                     set_setting(c, "gemini_key", one("gemini_key").strip())
                     self._set_message("Gemini key saved. You can now read slip screenshots in My picks.")
-                for fld, nice in (("apifootball_key", "API-Football"),):
-                    if fld in form:
-                        set_setting(c, fld, one(fld).strip())
-                        self._set_message(f"{nice} key saved. " + ("Press Refresh data to save the injuries and lineups."))
+                if "apifootball_key" in form:
+                    key = apifootball.clean_key(one("apifootball_key"))
+                    set_setting(c, "apifootball_key", key)
+                    if key:              # try it now: a wrong key used to fail quietly on every refresh
+                        try:
+                            said = apifootball.probe(c, self.fetch_fn or _http_get, key, date.today().isoformat())
+                        except Exception as e:
+                            said = "failed: " + str(e).replace(key, "***")[:160]
+                        if said.startswith("OK"):
+                            self._set_message(f"API-Football key works ({said[4:].split('. ')[0]}). Press Refresh data to save the injury lists and lineups.")
+                        else:
+                            self._set_message("API-Football key saved, but the test did not pass. " + said.replace("failed: ", ""), True)
+                    else:
+                        self._set_message("API-Football key removed.")
                 if "claude_key" in form:
                     set_setting(c, "claude_key", one("claude_key").strip())
                     self._set_message("Claude key saved. You can now read slip screenshots in My picks.")
@@ -1714,7 +1729,7 @@ class App:
                 rows_now = self.state()[0] or []
                 bb_now = self._bb_for_chances(c)
                 n, bad = mypicks.add_slip(c, one("ticket").strip() or "my-slip", one("placed").strip(), one("picks"),
-                                          chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p, bb_now))
+                                          chance_fn=lambda h, a, m, p: pricecheck.leg_chance(c, rows_now, h, a, m, p, bb_now))
                 self._set_message(f"Added {n} pick(s)." + (f" Could not read {len(bad)} line(s): {'; '.join(bad)}" if bad else ""), bool(bad) and not n)
             elif path == "/mypicks/stake":
                 if not ticketbook.set_stake(c, one("ticket"), one("stake")):
@@ -1935,6 +1950,40 @@ class App:
         lines, bad = slipocr.parse(text)
         return 200, {"lines": lines, "bad": bad, "raw": text[:3000], "ticket": slipocr.ticket_id(text), "placed": slipocr.placed_date(text)}
 
+    def _bb_slip_price(self, c, day):
+        """(home, away) -> the bookmakers' home-win chance for a coming basketball game under the slip's spelling, or None."""
+        rows = [dict(r) for r in c.execute("SELECT date, home, away, odds_h, odds_a FROM bb_odds WHERE date>=? AND odds_h>1 AND odds_a>1 ORDER BY date", (day,))]
+
+        def price(home, away):
+            r = pricecheck.find_game(None, rows, home, away)
+            return widgetfeed._fair(r["odds_h"], r["odds_a"]) if r else None
+        return price
+
+    def handle_prices(self, form):
+        """The price check of the lines read from a slip (or typed): nothing is saved."""
+        legs, bad = [], []
+        for ln in (form.get("picks") or [""])[0].splitlines()[:60]:
+            parts = [x.strip() for x in ln.split("|")]
+            if len(parts) > 4 and any(x.lower() in ("won", "lost") for x in parts[4:]):
+                continue                      # already finished: there is no price left to check
+            got, b = mypicks.parse_lines(" | ".join(parts[:4])) if ln.strip() else ([], [])
+            legs += got
+            bad += b
+        if not legs:
+            return 200, {"html": "", "legs": 0, "bad": bad}
+        rows, day = self.state()
+        if rows is None:
+            self.start_compute()
+            return 200, {"html": "<div class='mut' style='margin-top:8px'>The app is still working out today's chances. Try again in a moment.</div>", "legs": len(legs), "bad": bad}
+        c = self.conn()
+        try:
+            day = day or self.today_fn()
+            res = pricecheck.check(c, rows, legs, bbmarkets.anchored(c, self._bb_for_chances(c)), self._bb_slip_price(c, day))
+            age = dataquality.context(c, day)["feed_age_h"]
+        finally:
+            c.close()
+        return 200, {"html": pricecheck.render(res, age), "legs": len(legs), "bad": bad}
+
     def handle_addmany(self, form):
         """Adds several slips at once: the form carries parallel lists ticket / placed / picks, one entry per slip."""
         tickets, placed, picks = form.get("ticket") or [], form.get("placed") or [], form.get("picks") or []
@@ -1948,7 +1997,7 @@ class App:
                     continue
                 t = (tickets[i] if i < len(tickets) else "").strip() or "my-slip"
                 n, b, found = mypicks.add_slip(c, t, (placed[i] if i < len(placed) else "").strip(), text,
-                                               chance_fn=lambda h, a, m, p: learn.model_chance(rows_now, h, a, m, p, bb_now), detail=True)
+                                               chance_fn=lambda h, a, m, p: pricecheck.leg_chance(c, rows_now, h, a, m, p, bb_now), detail=True)
                 seen += found
                 total += n
                 slips += 1 if n else 0
@@ -2104,18 +2153,18 @@ class App:
                     edge = f"<span class='mut'>fair {r['fair']:.2f}</span>" if r["fair"] else "-"
                     mkt = "<span class='mut'>-</span>"
                 else:
-                    edge = f"<span style='color:var(--{'ok' if r['edge'] > 0 else 'no'})'>{r['edge'] * 100:+.0f}</span>"
+                    edge = f"<span style='color:var(--{'ok' if r['edge'] > 0 else 'no'})'>{(r['p_model'] - r['p_market']) * 100:+.0f}</span>"
                     mkt = pct(r["p_market"])
                 price = f" <span class='mut'>@{r['odds']:.2f}</span>" if r["odds"] else ""
-                trs += (f"<tr><td>{escape(r['label'])}{price}</td><td>{pct(r['p'])}</td><td>{mkt}</td><td>{edge}</td>"
+                trs += (f"<tr><td>{escape(r['label'])}{price}</td><td>{pct(r['p_model'])}</td><td>{mkt}</td><td>{edge}</td>"
                         f"<td>{self._add_button(g, r['label'], inbasket)}</td></tr>")
             body += (f"<table class='pt ogrp' data-g=\"{escape(k)}\" style='{'' if (i == 0 or only_miss) else 'display:none;'}margin-top:6px'>"
-                     "<tr><th></th><th>App</th><th>Market</th><th>Edge</th><th></th></tr>" + trs + "</table>")
+                     "<tr><th></th><th>App</th><th>Market</th><th>Gap</th><th></th></tr>" + trs + "</table>")
         note = ""
         for r in rows:
             if bbmarkets.is_miss(r):
-                note = (f"<div class='msg' style='margin-top:8px;font-size:12px'>Possible miss: {escape(r['label'])} at {r['odds']:.2f}. The app gives it {pct(r['p'])}, "
-                        f"the bookmaker's price implies {pct(r['p_market'])}. Fair odds {r['fair']:.2f}. A lead to check, not a sure thing.</div>")
+                note = (f"<div class='msg' style='margin-top:8px;font-size:12px'>Possible miss: {escape(r['label'])} at {r['odds']:.2f}. The app gives it {pct(r['p_model'])}, "
+                        f"the bookmaker's price implies {pct(r['p_market'])}. The market's fair odds: {r['fair']:.2f}. A lead to check, not a sure thing.</div>")
                 break
         return (f"<div class='ochips' style='display:{'none' if only_miss else 'flex'};gap:6px;flex-wrap:wrap;margin-top:8px'>{chips}</div>" + body + note), nmiss
 
@@ -2198,6 +2247,11 @@ class App:
                 extra = (f"<div class='mut'>APP expects <b>{m['total']:.0f}</b> total points (±{m['sd_total']:.0f}) and {escape(fav)} by about <b>{sp:.0f}</b> (±{m['sd_margin']:.0f}). "
                          + (f"Back-to-back: {escape(', '.join(tired))}. " if tired else "")
                          + (f"⚠ Little data on {escape(', '.join(m['unseen']))}." if m["unseen"] else "") + "</div>")
+                hurt = bbinjuries.for_game(c, g["date"], m.get("canon_h"), m.get("canon_a")) if g["final"] is None else None
+                if hurt:
+                    say = lambda xs: "; ".join(f"{escape(p)} ({escape(st.lower())}{', ' + escape(w.lower()) if w else ''})" for p, st, w, _ in xs[:6]) + (f" and {len(xs) - 6} more" if len(xs) > 6 else "") if xs else "none listed"
+                    extra += (f"<div class='mut'><b>Injury list</b>, read {date.fromisoformat(hurt['snap']).strftime('%d %b')}<br>{escape(g['home'])}: {say(hurt['home'])}<br>{escape(g['away'])}: {say(hurt['away'])}<br>"
+                              "The market price already counts these.</div>")
                 nw = m.get("news")
                 if nw:
                     outs = "; ".join(x for x in (("Home out: " + ", ".join(nw["home_out"][:3])) if nw["home_out"] else "", ("Away out: " + ", ".join(nw["away_out"][:3])) if nw["away_out"] else "") if x)
@@ -2363,7 +2417,8 @@ class App:
                 "<div><label class='f'>Date (dd/mm)</label><input name='placed' size='6'></div></div>"
                 "<label class='f'>One pick per line: Home v Away | Market | Pick | Odds | (optional) the My model chance, like 82%</label>"
                 "<textarea name='picks' rows='5' style='width:100%' placeholder='Chelsea v Arsenal | Win with 1UP | Home | 1.35'></textarea>"
-                "<button class='go'>Add slip</button></form></div>")
+                "<div style='display:flex;gap:8px;flex-wrap:wrap'><button type='button' id='pcgo'>Check prices</button><button class='go'>Add slip</button></div><div id='pcout'></div></form></div>"
+                + PRICE_JS)
 
     def _why_box(self, c, r):
         """The team facts behind a game: recent form, rest, the last meetings, and how much (if at all) they moved the goal chances."""
@@ -2898,6 +2953,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(status, "application/json", json.dumps(payload))
         if path in ("/basket/add", "/basket/remove", "/basket/clear"):
             status, payload = self.app.handle_basket(path, parse_qs(self._body))
+            return self._send(status, "application/json", json.dumps(payload))
+        if path == "/mypicks/prices":
+            status, payload = self.app.handle_prices(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))
         if path == "/mypicks/addmany":
             status, payload = self.app.handle_addmany(parse_qs(self._body))

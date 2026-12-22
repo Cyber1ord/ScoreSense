@@ -25,6 +25,10 @@ def run(conn, today):
     # the full card copy is only ever shown from the newest entry of a game that is still near; every entry keeps its chances and its reason
     n += conn.execute("UPDATE pred_rev SET snap=NULL WHERE snap IS NOT NULL AND (date<? OR rev < (SELECT MAX(x.rev) FROM pred_rev x "
                       "WHERE x.date=pred_rev.date AND x.home=pred_rev.home AND x.away=pred_rev.away))", (old,)).rowcount
+    if not conn.execute("SELECT 1 FROM settings WHERE key='up_chance_v1'").fetchone():
+        # 1UP / 2UP legs were saved with the chance of a plain win, though they also pay when the team only leads: learning from them would be wrong
+        n += conn.execute("UPDATE my_picks SET model_p=NULL WHERE market LIKE '%UP' AND model_p IS NOT NULL").rowcount
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('up_chance_v1', '1')")
     conn.commit()
     free = conn.execute("PRAGMA freelist_count").fetchone()[0] * conn.execute("PRAGMA page_size").fetchone()[0]
     if free > VACUUM_OVER:
