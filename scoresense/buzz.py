@@ -25,11 +25,47 @@ def ensure(conn):
     conn.executescript(SCHEMA)
 
 
+ABBREV = {"Nott'm Forest": "Nottingham Forest", "Sheffield Weds": "Sheffield Wednesday", "M'gladbach": "Borussia Monchengladbach", "Ein Frankfurt": "Eintracht Frankfurt", "QPR": "Queens Park Rangers",
+          "Sp Lisbon": "Sporting Lisbon", "Sp Braga": "Sporting Braga", "Sp Gijon": "Sporting Gijon", "St Etienne": "Saint-Etienne", "West Brom": "West Bromwich Albion", "Espanol": "Espanyol",
+          "La Coruna": "Deportivo La Coruna", "Paris SG": "Paris Saint-Germain", "Peterboro": "Peterborough United", "Ath Madrid": "Atletico Madrid", "Ath Bilbao": "Athletic Bilbao", "Milan": "AC Milan", "Roma": "AS Roma", "Lyon": "Lyon"}
+
+
+def news_name(team):
+    """The name newspapers use: the results feed's short forms (Nott'm Forest, Man United) find almost nothing."""
+    if team in ABBREV:
+        return ABBREV[team]
+    from scoresense.oddsapi import ALIASES
+    full = [a for a, c in ALIASES.items() if c == team and a.isascii() and not any(ch.isdigit() for ch in a)
+            and not a.endswith((" FC", " Calcio", " BC", " CFC", " SC")) and not a.startswith(("AC ", "AS ", "SS ", "US ", "SSC ", "ACF ", "FC ", "OGC ", "RC ", "AFC "))]
+    return max(full, key=len) if full else team
+
+
+def _url(team):
+    name = news_name(team)
+    return URL.format(q=quote((f'"{name}"' if " " in name else name) + " (football OR soccer) sourcelang:english", safe=""))
+
+
+def _busy(err):
+    return "429" in str(err)
+
+
+def probe(get):
+    """Test button: one real question to the feed."""
+    try:
+        text = get(_url("Arsenal"))
+    except Exception as err:
+        return "failed: GDELT is busy (it allows one request every 5 seconds, shared by everyone on your connection). Try again in a minute" if _busy(err) else "failed: " + str(err)[:200]
+    try:
+        n = sum(len(s.get("data", [])) for s in json.loads(text).get("timeline", []))
+    except (ValueError, AttributeError):
+        return "failed: GDELT answered: " + " ".join(text.split())[:160]
+    return f"OK: GDELT answers ({n} readings of Arsenal news in the last 2 days). The mood of the next games is saved after each Refresh, in the background"
+
+
 def tone(team, get):
     """(average tone, number of readings) for one team, or None when the feed has nothing usable. Tone runs about -10 (bad news) to +10 (good news)."""
-    q = quote(f'"{team}" (football OR soccer) sourcelang:english', safe="")
     try:
-        data = json.loads(get(URL.format(q=q)))
+        data = json.loads(get(_url(team)))
         vals = [float(p["value"]) for s in data.get("timeline", []) for p in s.get("data", []) if p.get("value") is not None]
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -42,6 +78,15 @@ def run(conn, get, today, days=2, limit=LIMIT, now=None, sleep=time.sleep):
     fixtures = conn.execute("SELECT date, league, home, away FROM fixtures WHERE date BETWEEN ? AND date(?, '+%d day') "
                             "ORDER BY date, time" % days, (today, today)).fetchall()
     done, saved, errs = 0, 0, []
+
+    def ask(team):
+        try:
+            return tone(team, get)
+        except Exception as err:
+            if not _busy(err):
+                raise
+            sleep(PAUSE * 3)              # the feed turns a first request away now and then and takes the same one a little later
+            return tone(team, get)
     for f in fixtures:
         if kickoff.started(conn, f["date"], f["home"], f["away"], kickoff.clock(today, now)):
             continue                      # mood read after kick-off is not pre-match: never ask, never save
@@ -51,9 +96,9 @@ def run(conn, get, today, days=2, limit=LIMIT, now=None, sleep=time.sleep):
             break
         done += 1
         try:
-            h = tone(f["home"], get)
+            h = ask(f["home"])
             sleep(PAUSE)
-            a = tone(f["away"], get)
+            a = ask(f["away"])
             sleep(PAUSE)
         except Exception as e:
             errs.append(f"{f['home']} v {f['away']}: {str(e)[:120]}")
@@ -62,6 +107,7 @@ def run(conn, get, today, days=2, limit=LIMIT, now=None, sleep=time.sleep):
             continue
         conn.execute("INSERT OR REPLACE INTO buzz_log VALUES (?,?,?,?,?,?,?,?)",
                      (f["date"], f["home"], f["away"], h[0] if h else None, a[0] if a else None, h[1] if h else 0, a[1] if a else 0, today))
+        conn.commit()                     # game by game: the app may be closed before the slow feed is done
         saved += 1
     conn.commit()
     return saved, f"News mood saved for {saved} games ({done} asked)", errs[:3]

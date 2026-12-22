@@ -33,7 +33,7 @@ def test_tone_is_the_average_of_the_feed_and_bad_replies_give_none():
 def test_the_query_names_the_team_as_a_phrase_and_asks_for_english_football_news():
     seen = []
     buzz.tone("Man City", lambda url: (seen.append(url), reply(1.0))[1])
-    assert "%22Man%20City%22" in seen[0] and "timelinetone" in seen[0] and "sourcelang" in seen[0]
+    assert "%22Manchester%20City%22" in seen[0] and "timelinetone" in seen[0] and "sourcelang" in seen[0]
 
 
 def test_run_logs_both_teams_before_kick_off_once_per_day_and_changes_no_chance(conn):
@@ -92,3 +92,48 @@ def test_the_source_is_registered_and_the_card_shows_on_the_model_report(tmp_pat
     gd = [s for s in load_sources(c) if s["kind"] == "gdelt"]
     assert len(gd) == 1 and gd[0]["enabled"]
     assert "Does news mood add anything?" in modelreport.render(c, "vs", lambda x: x)
+
+
+def test_the_test_button_asks_the_feed_and_explains_a_busy_or_odd_answer():
+    assert buzz.probe(lambda url: reply(-1.0, 1.0)).startswith("OK: GDELT answers (2 readings")
+    assert "Your query was" in buzz.probe(lambda url: "Your query was too short")
+
+    def busy(url):
+        raise OSError("429 Client Error: Too Many Requests")
+    assert "Try again in a minute" in buzz.probe(busy)
+
+
+def test_short_feed_names_become_newspaper_names():
+    assert [buzz.news_name(t) for t in ("Nott'm Forest", "Man United", "Arsenal", "Ath Madrid", "Paris SG", "Napoli", "Inter")] == ["Nottingham Forest", "Manchester United", "Arsenal", "Atletico Madrid", "Paris Saint-Germain", "Napoli", "Inter Milan"]
+
+
+def test_a_request_turned_away_once_is_asked_again(conn):
+    fixture(conn)
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        if len(calls) == 1:
+            raise OSError("429 Client Error: Too Many Requests")
+        return reply(1.0)
+    n, _, errs = buzz.run(conn, get, "2026-12-20", now="2026-12-20T09:00:00+00:00", sleep=lambda s: None)
+    assert n >= 1 and errs == []
+
+
+def test_the_mood_is_read_after_the_refresh_not_during_it(conn):
+    from scoresense import loader
+    from scoresense.sources import load_sources
+    asked = []
+    loader.refresh(conn, sources=[s for s in load_sources(conn) if s["kind"] == "gdelt"], fetch=lambda url, headers=None: asked.append(url) or "")
+    assert asked == []
+    conn.execute("DELETE FROM fixtures"); conn.commit()
+    assert loader.run_mood(conn, lambda url: reply(1.0), "2026-12-20") == 0
+    assert conn.execute("SELECT last_status FROM sources WHERE kind='gdelt'").fetchone()[0].startswith("News mood saved for 0 games")
+    conn.execute("UPDATE sources SET enabled=0 WHERE kind='gdelt'")
+    assert loader.run_mood(conn, lambda url: reply(1.0), "2026-12-20") is None
+
+
+def test_every_built_in_source_has_a_working_test_button(conn):
+    from scoresense.sources import load_sources, probe
+    for s in load_sources(conn):
+        assert "unknown source type" not in probe(s, fetch=lambda url, headers=None: "{}", fetch_conn=conn), s["kind"]

@@ -129,6 +129,9 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
         if src["kind"] == "apifootball":
             from scoresense import apifootball
             return apifootball.probe(fetch_conn, fetch, apifootball.key_from(fetch_conn), today.isoformat()) if fetch_conn is not None else "needs a free API-Football key (Settings)"
+        if src["kind"] == "gdelt":
+            from scoresense import buzz
+            return buzz.probe(fetch)
         if src["kind"] == "fpl":
             from scoresense import fpl
             rows = fpl.parse(fetch(src["url"], headers=fpl.UA))

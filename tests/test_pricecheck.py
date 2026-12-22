@@ -133,13 +133,40 @@ def test_nba_injuries_are_saved_per_day_and_shown_only_for_games_close_to_the_li
     assert n == 0 and len(errs) == 2 and conn.execute("SELECT COUNT(*) FROM bb_injuries").fetchone()[0] == 2      # a failed read keeps the last list
 
 
-def test_a_refused_api_football_key_says_what_to_do_and_only_the_documented_header_is_sent(conn):
+GOOD, RAPIDKEY = "0123456789abcdef0123456789abcdef", "abcdef0123mshabcdef0123456789p1abcdjsn0123456789ab"
+NO_KEY = json.dumps({"errors": {"token": "Error/Missing application key. Go to https://www.api-football.com/documentation-v3"}, "response": []})
+
+
+def test_a_pasted_key_is_cleaned_and_an_odd_one_is_described_without_being_shown():
+    assert apifootball.clean_key(' "x-apisports-key: 0123456789ABCDEF0123456789abcdef"\n') == GOOD
+    assert apifootball.shape(GOOD) == "" and apifootball.shape(RAPIDKEY) == ""
+    assert "has 10 characters" in apifootball.shape("hello12345") and "letters after f" in apifootball.shape("z" * 32)
+
+
+def test_a_refused_key_says_what_is_wrong_with_it_and_where_to_find_the_right_one(conn):
     sent = []
 
     def get(url, headers=None):
-        sent.append(headers)
-        return json.dumps({"errors": {"token": "Error/Missing application key. Go to https://www.api-football.com/documentation-v3"}, "response": []})
-    assert apifootball.clean_key(' "x-apisports-key: ab12CD34"\n') == "ab12CD34"
-    assert apifootball.REFUSED in apifootball.probe(conn, get, "ab12", "2026-12-22")
-    _, _, errs = apifootball.run(conn, get, "2026-12-22", "ab12")
-    assert errs == [apifootball.REFUSED[:260]] and all(h == {"x-apisports-key": "ab12"} for h in sent)
+        sent.append((url, headers))
+        return NO_KEY
+    said = apifootball.probe(conn, get, "hello12345", "2026-12-22")
+    assert "something else was copied" in said and "My Access" in said and "hello12345" not in said
+    assert "right look" in apifootball.probe(conn, get, GOOD, "2026-12-22")
+    _, _, errs = apifootball.run(conn, get, "2026-12-22", GOOD)
+    assert len(errs) == 1 and "right look" in errs[0] and all(h == {"x-apisports-key": GOOD} for _, h in sent[1:])      # only the header their guide allows
+
+
+def test_a_rapidapi_key_goes_to_rapidapi(conn):
+    sent = []
+
+    def get(url, headers=None):
+        sent.append((url, headers))
+        return json.dumps({"errors": [], "response": ["Africa/Lagos"]})
+    assert apifootball.probe(conn, get, RAPIDKEY, "2026-12-22").startswith("OK: RapidAPI")
+    apifootball.run(conn, get, "2026-12-22", RAPIDKEY)
+    assert all(u.startswith("https://api-football-v1.p.rapidapi.com/v3/") and h["x-rapidapi-key"] == RAPIDKEY for u, h in sent)
+
+    def closed(url, headers=None):
+        raise OSError(f"403 Client Error: Forbidden for {RAPIDKEY}")
+    said = apifootball.probe(conn, closed, RAPIDKEY, "2026-12-22")
+    assert "free plan" in said and RAPIDKEY not in said

@@ -201,6 +201,19 @@ BASKETBALL_KINDS = {"basketball", "oddsapi", "vitibet"}
 SCORE_KINDS = {"results_csv", "openfootball", "espnleagues", "basketball", "vitibet"}
 
 
+def run_mood(conn, fetch=None, today=None):
+    """The slow news-mood feed, read after a refresh while the pages are already up. Does nothing when the source is off."""
+    from scoresense import buzz
+    src = conn.execute("SELECT id FROM sources WHERE kind='gdelt' AND enabled=1").fetchone()
+    if not src:
+        return None
+    n, status, errs = buzz.run(conn, fetch or _http_get, today or date.today().isoformat())
+    status += f" · {len(errs)} problem(s): {errs[0]}" if errs else ""
+    conn.execute("UPDATE sources SET last_status=?, last_run=? WHERE id=?", (status, datetime.now().strftime("%Y-%m-%d %H:%M"), src[0]))
+    conn.commit()
+    return n
+
+
 def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources=None, scope="all") -> RefreshReport:
     """Download from each source, save what it finds, and report what happened per source.
     scope: "football" or "basketball" refreshes only that sport; "all" does both; "full" is "all" and also re-downloads every old season.
@@ -223,6 +236,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     sources = [s for s in sources if (football and s["kind"] in FOOTBALL_KINDS) or (basketball and s["kind"] in BASKETBALL_KINDS) or s["kind"] not in FOOTBALL_KINDS | BASKETBALL_KINDS]
     if scope == "scores":      # light re-check: only the sources that carry finished scores
         sources = [s for s in sources if s["kind"] in SCORE_KINDS]
+    sources = [s for s in sources if s["kind"] != "gdelt"]      # one request every 5 seconds: read after the refresh, by run_mood, so nobody waits for it
     report = RefreshReport()
     known, alias_clean = {}, {}
 
@@ -358,12 +372,6 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 from scoresense import apifootball
                 n, status, errs = apifootball.run(conn, fetch, today.isoformat(), apifootball.key_from(conn))
                 report.rows_added += n
-            elif src["kind"] == "gdelt":
-                from scoresense import buzz
-                if scope == "basketball":
-                    n, status, errs = 0, "football only", []
-                else:
-                    n, status, errs = buzz.run(conn, fetch, today.isoformat())
             elif src["kind"] == "sofascore":
                 from scoresense import extlines
                 n, status, errs = extlines.run_sofascore(conn, fetch, today.isoformat())

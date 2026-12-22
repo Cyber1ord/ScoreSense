@@ -13,7 +13,7 @@ from scoresense import applock, logo
 from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
-from scoresense.loader import LEAGUE_NAMES, _http_get, refresh
+from scoresense.loader import LEAGUE_NAMES, _http_get, refresh, run_mood
 from scoresense import housekeeping, ticketbook, statusbar, switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 import os
@@ -271,7 +271,7 @@ h1{font-size:34px;margin:6px 0 4px}h1 i{color:var(--acc);font-family:Georgia,ser
 .card h3{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:13px}
 a.chip{display:inline-block;padding:6px 12px;border-radius:8px;background:var(--chip);color:inherit;text-decoration:none;margin-right:6px}a.chip.on{background:var(--acc);color:var(--on);font-weight:700}
 .pos{color:var(--acc);font-weight:700}.neg{color:#c8c8c8;font-weight:700}
-button,select,input{background:var(--chip);color:#eee;border:1px solid #444;border-radius:10px;padding:10px 12px;font-size:15px;font-family:inherit}
+select,input,textarea{max-width:100%;box-sizing:border-box}button,select,input{background:var(--chip);color:#eee;border:1px solid #444;border-radius:10px;padding:10px 12px;font-size:15px;font-family:inherit}
 button.go{background:var(--acc);color:var(--on);border:0;font-weight:700;cursor:pointer}
 label.f{display:block;color:var(--mut);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:12px 0 6px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
@@ -680,7 +680,9 @@ render(groups);m.textContent='Read '+f.files.length+(f.files.length==1?' picture
 class App:
     def __init__(self, db_path, refresh_fn=None, on_quit=None, today_fn=None, show_quit=True, fetch_fn=None):
         self.db_path = db_path
-        self.refresh_fn = refresh_fn or (lambda c, scope="all": refresh(c, sources=load_sources(c, enabled_only=True), scope=scope))
+        self._own_refresh = lambda c, scope="all": refresh(c, sources=load_sources(c, enabled_only=True), scope=scope)
+        self.refresh_fn = refresh_fn or self._own_refresh
+        self._mood_lock = threading.Lock()
         self.fetch_fn = fetch_fn
         self.claude_post = None   # tests replace this; None means the real Claude API
         self.gemini_post = None   # same for Gemini
@@ -988,10 +990,29 @@ class App:
             self._compute()
         else:
             self._compute(force=True)
+        if scope not in ("basketball", "scores"):
+            threading.Thread(target=self._mood_job, daemon=True).start()
         try:
             self.handle_autotest()                         # due once a week; never delays the refresh itself
         except Exception:
             pass
+
+    def _mood_job(self):
+        """Reads the slow news-mood feed after a refresh. One at a time; never shows an error on a page, only on its own source line."""
+        if self.fetch_fn is None and self.refresh_fn is not self._own_refresh:
+            return                                         # a test's stand-in refresh: stay off the network
+        if not self._mood_lock.acquire(blocking=False):
+            return
+        try:
+            c = self.conn()
+            try:
+                run_mood(c, self.fetch_fn)
+            finally:
+                c.close()
+        except Exception:
+            pass
+        finally:
+            self._mood_lock.release()
 
     def _take_messages(self):
         with self._lock:
@@ -1566,7 +1587,7 @@ class App:
                       + btn("/sources/test", s["id"], "Test") + btn("/sources/toggle", s["id"], "Turn off" if on else "Turn on")
                       + ("" if s["builtin"] else btn("/sources/delete", s["id"], "Delete")) + "</div></div>"
                       f"<div class='mut' style='word-break:break-all;font-family:ui-monospace,Menlo,monospace;margin:6px 0'>{escape(s['url'])}</div>"
-                      f"<div class='mut'>Last refresh: {escape(s['last_run'] or 'never')} · {escape(s['last_status'] or 'nothing downloaded yet')}</div></div>")
+                      f"<div class='mut'>{'Last test' if (s['last_status'] or '').startswith('Test: ') else 'Last refresh'}: {escape(s['last_run'] or 'never')} · {escape((s['last_status'] or 'nothing downloaded yet').removeprefix('Test: '))}</div></div>")
         key = get_setting(c, "oddsapi_key")
         used = get_setting(c, f"oa_calls_{day[:7]}", "0")
         keycard = ("<div class='card'><h3>The Odds API key</h3><p class='mut'>Free key from the-odds-api.com (no card needed). "
@@ -1603,13 +1624,13 @@ class App:
                       + "<form method='post' action='/setting' class='row'><input name='gemini_key' placeholder='paste key here' style='width:320px'>"
                       "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         def newskey(name, title, blurb, field):
-            k = get_setting(c, field)
+            k = apifootball.clean_key(get_setting(c, field))
             return (f"<div class='card'><h3>{title}</h3><p class='mut'>{blurb}</p>"
-                    + (f"<p>Key saved (ends …{escape(k[-4:])}).</p>" if k else "<p class='mut'>No key saved yet.</p>")
-                    + f"<form method='post' action='/setting' class='row'><input name='{field}' placeholder='paste key here' style='width:320px'>"
+                    + (f"<p>Key saved: {len(k)} characters, ends …{escape(k[-4:])}." + (f" <b>{escape(apifootball.shape(k))}.</b>" if apifootball.shape(k) else "") + "</p>" if k else "<p class='mut'>No key saved yet.</p>")
+                    + f"<form method='post' action='/setting' class='row'><input name='{field}' placeholder='paste key here' autocapitalize='off' autocorrect='off' autocomplete='off' spellcheck='false' style='width:320px'>"
                     "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         afcard = newskey("apifootball", "API-Football key (free: injuries and starting lineups, saved every day)",
-                         "Free, no card: 100 requests a day. Sign up at dashboard.api-football.com and copy the API key here. Each Refresh saves the injury lists and the starting elevens "
+                         "Free, no card: 100 requests a day. " + apifootball.WHERE + " Each Refresh saves the injury lists and the starting elevens "
                          "as history. The history is used to find which missing players are regular starters (team news) and is graded in the calibration test before it changes any chance.", "apifootball_key")
         claudecard = ("<div class='card'><h3>Claude key (reads slip screenshots)</h3><p class='mut'>Optional. With your own key from console.anthropic.com the app can read a "
                       "screenshot of a slip into picks, which you check before they are saved. It costs a little per picture and needs internet. The picture is sent only when you press the button.</p>"
@@ -1700,10 +1721,7 @@ class App:
                     key = apifootball.clean_key(one("apifootball_key"))
                     set_setting(c, "apifootball_key", key)
                     if key:              # try it now: a wrong key used to fail quietly on every refresh
-                        try:
-                            said = apifootball.probe(c, self.fetch_fn or _http_get, key, date.today().isoformat())
-                        except Exception as e:
-                            said = "failed: " + str(e).replace(key, "***")[:160]
+                        said = apifootball.probe(c, self.fetch_fn or _http_get, key, date.today().isoformat())
                         if said.startswith("OK"):
                             self._set_message(f"API-Football key works ({said[4:].split('. ')[0]}). Press Refresh data to save the injury lists and lineups.")
                         else:

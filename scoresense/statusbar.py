@@ -6,7 +6,7 @@ from html import escape
 from scoresense.sources import get_setting
 
 SHORT = {"results_csv": "Results", "fixtures_csv": "Fixtures", "openfootball": "openfootball", "oddsapi": "Odds API", "propline": "PropLine", "vitibet": "ViTiBet",
-         "cups": "Cup results", "espnleagues": "ESPN", "sofascore": "Sofascore", "apifootball": "API-Football", "fpl": "FPL news", "basketball": "Basketball"}
+         "cups": "Cup results", "espnleagues": "ESPN", "sofascore": "Sofascore", "apifootball": "API-Football", "fpl": "FPL news", "basketball": "Basketball", "gdelt": "News mood"}
 STALE_HOURS = 48
 BAD_WORDS = ("failed", "refused", "403", "timed out", "blocked", "unknown source")
 

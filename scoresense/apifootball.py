@@ -26,8 +26,9 @@ LAST = 6
 OUT = "Missing Fixture"
 NOT_STARTED = ("NS", "TBD")
 GONE = ("PST", "CANC", "ABD", "AWD", "WO", "SUSP")
-REFUSED = ("API-Football refused this key. Open dashboard.api-football.com, go to Account, then My Access, and copy the API key there again. "
-           "A key from RapidAPI does not work here.")
+RAPID = "https://api-football-v1.p.rapidapi.com/v3"      # the same data for people who signed up through RapidAPI: another address and other headers
+WHERE = ("Sign in at dashboard.api-football.com, open Account, then My Access. The key is the blurred text at the top right: it shows when a mouse is over it, "
+         "so on a phone use the browser's 'Desktop site' and tap it, or copy it on a computer. The confirmation email must be opened first.")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS af_fixtures (
@@ -62,7 +63,21 @@ def ensure(conn):
 
 def clean_key(text):
     """A pasted key without the spaces, quotes, line breaks or 'x-apisports-key:' label that came along with it."""
-    return re.sub(r"[^0-9A-Za-z]", "", re.sub(r"(?i)x-apisports-key", "", text or ""))
+    k = re.sub(r"[^0-9A-Za-z]", "", re.sub(r"(?i)x-(apisports|rapidapi)-key", "", text or ""))
+    return k.lower() if re.fullmatch(r"[0-9A-Fa-f]{32}", k) else k          # typed by hand, a phone keyboard makes the first letter a capital
+
+
+def from_rapid(key):
+    return bool(re.search(r"msh.+jsn", key or ""))
+
+
+def shape(key):
+    """What is odd about this key, in plain words, without showing it; '' when it looks like a normal one."""
+    if from_rapid(key) or re.fullmatch(r"[0-9a-f]{32}", key or ""):
+        return ""
+    n = len(key or "")
+    return (f"What was saved has {n} characters; an API-Football key normally has 32, only 0-9 and a-f" if n != 32
+            else "What was saved has 32 characters but holds letters after f, which an API-Football key normally does not")
 
 
 def key_from(conn):
@@ -72,13 +87,30 @@ def key_from(conn):
 
 def _head(key):
     """Only the header the provider documents: its guide warns against sending any other."""
-    return {"x-apisports-key": key}
+    return {"x-rapidapi-key": key, "x-rapidapi-host": "api-football-v1.p.rapidapi.com"} if from_rapid(key) else {"x-apisports-key": key}
 
 
-def _words(errs):
+def _base(key):
+    return RAPID if from_rapid(key) else BASE
+
+
+def refused(key):
+    odd = shape(key)
+    return "API-Football does not know this key. " + (odd + ", so something else was copied. " if odd else "It has the right look, so it is mistyped, replaced by a newer one, or not active yet. ") + WHERE
+
+
+def _words(errs, key=""):
     """The provider's error in plain words."""
     text = "; ".join(f"{k}: {v}" for k, v in errs.items()) if isinstance(errs, dict) else "; ".join(str(x) for x in errs)
-    return REFUSED if "application key" in text.lower() else text
+    return refused(key) if "application key" in text.lower() else text
+
+
+def _net_words(err, key):
+    """A failed connection in plain words, never showing the key."""
+    text = str(err).replace(key, "***") if key else str(err)
+    if from_rapid(key) and ("403" in text or "401" in text):
+        return "This is a RapidAPI key, and RapidAPI says it has no API-Football plan. Subscribe to API-Football's free plan there, or use a key from dashboard.api-football.com."
+    return text
 
 
 def used_today(conn, today):
@@ -90,14 +122,14 @@ def _get(conn, fetch, key, today, path, **params):
     """One request, counted. Returns the 'response' list. Raises QuotaUsed, NoAccess or ValueError with the provider's own words."""
     if used_today(conn, today) >= BUDGET:
         raise QuotaUsed("the app's daily budget for API-Football is used")
-    url = f"{BASE}/{path}" + ("?" + urlencode(params) if params else "")
+    url = f"{_base(key)}/{path}" + ("?" + urlencode(params) if params else "")
     body = fetch(url, headers=_head(key))
     conn.execute("INSERT OR IGNORE INTO af_calls VALUES (?,0)", (today,))
     conn.execute("UPDATE af_calls SET n=n+1 WHERE day=?", (today,))
     d = json.loads(body)
     errs = d.get("errors")
     if errs:
-        text = _words(errs)
+        text = _words(errs, key)
         low = text.lower()
         if "do not have access" in low or "not have access" in low:
             raise NoAccess(text)
@@ -346,7 +378,7 @@ def run(conn, fetch, today, key, now=None):
     except QuotaUsed as e:
         notes.append(f"stopped: {str(e)[:110]}")
     except Exception as e:
-        errs.append(str(e)[:260])
+        errs.append(_net_words(e, key)[:480])
     logged = 0
     try:
         logged = log_signals(conn, now)
@@ -365,10 +397,16 @@ def probe(conn, fetch, key, today):
     """Test button: the account's plan and today's usage (the /status call is not counted against the daily allowance by the provider)."""
     if not key:
         return "needs a free API-Football key (Settings)"
-    d = json.loads(fetch(f"{BASE}/status", headers=_head(key)))
+    try:
+        if from_rapid(key):         # RapidAPI has no account page: ask for something small instead
+            d = json.loads(fetch(f"{RAPID}/timezone", headers=_head(key)))
+            return "failed: " + _words(d["errors"], key) if d.get("errors") else "OK: RapidAPI key accepted. Injuries and lineups are saved when you press Refresh"
+        d = json.loads(fetch(f"{BASE}/status", headers=_head(key)))
+    except Exception as e:
+        return "failed: " + _net_words(e, key)[:300]
     errs = d.get("errors")
     if errs:
-        return "failed: " + _words(errs)[:260]
+        return "failed: " + _words(errs, key)
     r = d.get("response") or {}
     if isinstance(r, list):
         r = r[0] if r else {}
