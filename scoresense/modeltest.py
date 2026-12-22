@@ -15,6 +15,7 @@ SIZES = (("500", 500), ("2000", 2000), ("all", 10 ** 9))
 FOOTBALL = (
     ("market", "Market price"),
     ("app", "App model"),
+    ("plain", "App model before training"),
     ("learned", "Learned blend"),
     ("viti", "ViTiBet"),
 )
@@ -85,9 +86,10 @@ def verdict(res):
 
 # ---------------------------------------------------------------- football
 def football(conn, n, keys, progress=None):
-    from scoresense import divisions, stack, feedback
+    from scoresense import divisions, stack, feedback, trained
     from scoresense.backtest import shin
     from scoresense.fixtures import ridge_for
+    from scoresense.form import Form
     from scoresense.model import DixonColes, markets
 
     df = pd.read_sql_query("SELECT * FROM matches WHERE hg IS NOT NULL", conn, parse_dates=["date"])
@@ -117,7 +119,7 @@ def football(conn, n, keys, progress=None):
         t += pd.Timedelta(days=STEP_DAYS)
     rows = {k: [] for k in keys}
     skipped = 0
-    lg_rows = {}
+    lg_rows, forms = {}, {}
     for wi, (t0, t1) in enumerate(windows):
         if progress:
             progress(wi, len(windows))
@@ -141,7 +143,10 @@ def football(conn, n, keys, progress=None):
                 app = None
                 if model is not None:
                     try:
-                        mk = markets(model.score_grid(r.home, r.away))
+                        if lg not in forms:
+                            forms[lg] = Form(df[df["league"] == lg])
+                        kh, ka = trained.scales(forms[lg], r.date, r.home, r.away, *model.means(r.home, r.away))
+                        mk, old = markets(model.score_grid(r.home, r.away, scale_h=kh, scale_a=ka)), markets(model.score_grid(r.home, r.away))
                         app = (mk["h"], mk["d"], mk["a"])
                     except Exception:
                         app = None
@@ -150,6 +155,8 @@ def football(conn, n, keys, progress=None):
                 else:
                     if "app" in rows:
                         rows["app"].append((app, y, m))
+                    if "plain" in rows:
+                        rows["plain"].append(((old["h"], old["d"], old["a"]), y, m))
                     lg_rows.setdefault(lg, []).append((app, m, y))
                     wm_g = 1.0 - stack.app_weight_for(lg, {k: v for k, v in proven.items() if v}, gw)
                     mixed = [(1 - wm_g) * a + wm_g * b for a, b in zip(app, m)]
@@ -187,7 +194,7 @@ def football(conn, n, keys, progress=None):
     n_proven = sum(1 for v in proven.values() if v)
     notes = [f"Learned blend gives the app model a share only in leagues where it had already beaten the market on EARLIER games of this test ({n_proven} league(s) by the end); everywhere else it uses {wm * 100:.0f}% market. "
              "At 0% own share it is the market row by construction, so a tie with the market is expected, not a finding. Live, it uses prices from before the close, which score about 0.0025 worse than closing prices.",
-             "The App model row here is the plain fitted model. The live App model also uses the small form signals (thin leagues) and.",
+             "The App model learned its weights from games up to June 2025, so games after that are the clean test of it.",
              "Models are refitted every 14 days while replaying, per league."]
     if skipped:
         notes.append(f"{skipped} games could not be scored by the app model (the fit failed): they are left out of the app-model rows. Games with a team the model had not seen yet are scored with a rough starting estimate for that team.")

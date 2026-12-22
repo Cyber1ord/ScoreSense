@@ -16,33 +16,8 @@ def games():
     return pd.DataFrame(rows)
 
 
-def test_signals_use_only_games_before_the_date():
-    df = games()
-    logs = S.Logs(df)
-    base = S.league_base(df)
-    early = pd.Timestamp("2026-01-20")
-    assert len(logs.before("A", early)) == 3
-    f = S.team_signals(logs, "A", "B", early, base)
-    f_late = S.team_signals(logs, "A", "B", pd.Timestamp("2026-04-01"), base)
-    assert f["form_att"] > 0 and f_late["form_att"] > f["form_att"] * 0.5          # a scoring team looks above the league average
-    assert S.team_signals(logs, "A", "B", pd.Timestamp("2025-12-01"), base)["form_att"] == 0.0   # no games yet: no opinion
-
-
-def test_a_team_with_few_games_is_pulled_towards_the_league_average():
-    df = games()
-    logs = S.Logs(df)
-    base = S.league_base(df)
-    one = S.team_signals(logs, "A", "B", pd.Timestamp("2026-01-09"), base)["form_att"]      # one game so far
-    five = S.team_signals(logs, "A", "B", pd.Timestamp("2026-02-20"), base)["form_att"]
-    assert 0 < one < five
-
-
-def test_goal_scales_follow_form_and_stay_small():
-    df = games()
-    logs = S.Logs(df)
-    kh, ka, _, _ = S.goal_scales(logs, "A", "D", pd.Timestamp("2026-04-01"), S.league_base(df))
-    assert kh > 1 > ka * 0.9999 or kh > ka
-    assert 0.8 < kh < 1.25 and 0.8 < ka < 1.25
+def test_a_lookup_returns_only_games_before_the_date():
+    assert len(S.Logs(games()).before("A", pd.Timestamp("2026-01-20"))) == 3
 
 
 def test_missing_numbers_are_none_not_nan_and_cards_need_enough_games():

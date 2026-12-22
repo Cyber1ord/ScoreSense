@@ -5,12 +5,13 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import divisions, housekeeping, kickoff, switches, apifootball, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
+from scoresense import divisions, housekeeping, kickoff, switches, apifootball, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, trained, vitibet
+from scoresense.form import Form
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share
 
 LOOKAHEAD_DAYS = 31        # games further off have no price and squads will change: working them out only made every rebuild slow (2,042 games -> about 800)
-MODEL_VERSION = "dc-v2"   # v2: tuned fade speed, shots-on-target signal, exact-gradient fit
+MODEL_VERSION = "dc-v3"   # v3: Dixon-Coles corrected by the trained goal model (trained.py)
 
 
 def _history(conn, league: str, today: str) -> pd.DataFrame:
@@ -45,10 +46,10 @@ def fixture_rows(conn, today: str) -> list:
         h = h[h["date"] >= cut]
         recent[league] = pd.concat([h["home"], h["away"]]).value_counts().to_dict()
     tables = {lg: {t["team"]: t["pos"] for t in league_table(conn, lg, today)} for lg in models}
-    sig = {}     # per league: every game's facts for the team signals (built once)
+    sig = {}     # per league: every game's facts for cards and corners, and the form the trained goal model reads (built once)
     for league in models:
         full = pd.read_sql_query("SELECT * FROM matches WHERE league = ? AND date < ?", conn, params=(league, today), parse_dates=["date"])
-        sig[league] = (signals.Logs(full), signals.league_base(full), len(full)) if len(full) else None
+        sig[league] = (signals.Logs(full), Form(full)) if len(full) else None
     rows = []
     extlines.ensure(conn)
     ext_w = extlines.scoreboard(conn)     # outside sources only count once their own record has earned it
@@ -82,11 +83,10 @@ def fixture_rows(conn, today: str) -> list:
         row["cards_mean"] = None
         cards = cards_team = corners_team = None
         if model and sig.get(f["league"]):
-            logs, sbase, n_hist = sig[f["league"]]
+            logs, form = sig[f["league"]]
             when = pd.Timestamp(f["date"])
-            if n_hist < signals.THIN_LEAGUE and f["home"] in model.index and f["away"] in model.index:
-                kh, ka, sh_, sa_ = signals.goal_scales(logs, f["home"], f["away"], when, sbase)
-                row["signals"] = {"scale_h": kh, "scale_a": ka, "form_h": sh_["form_att"], "form_a": sa_["form_att"]}
+            kh, ka = trained.scales(form, when, f["home"], f["away"], *model.means(f["home"], f["away"]))
+            row["signals"] = {"scale_h": kh, "scale_a": ka}
             cards = signals.cards_mean(logs, f["home"], f["away"], when)
             cards_team = signals.cards_team_means(logs, f["home"], f["away"], when)
             corners_team = signals.corners_team_means(logs, f["home"], f["away"], when)
@@ -112,10 +112,7 @@ def fixture_rows(conn, today: str) -> list:
             if eh in rat and ea in rat:
                 ph, pdr, pa = elomod.outcome_probs(rat[eh], rat[ea])
                 row["elo"] = {"h": ph, "d": pdr, "a": pa}
-        row["explain"] = explain(model, f["home"], f["away"]) if model else None
-        if row["explain"]:
-            row["explain"]["xg_h"] *= kh
-            row["explain"]["xg_a"] *= ka
+        row["explain"] = explain(model, f["home"], f["away"], kh, ka) if model else None
         row["recent_h"], row["recent_a"] = (recent.get(f["league"], {}).get(t, 0) for t in (f["home"], f["away"]))   # games in the last year
         row["rest_h"], row["rest_a"] = rest_days(conn, f["home"], f["date"]), rest_days(conn, f["away"], f["date"])
         row["pos_h"], row["pos_a"] = tables[f["league"]].get(f["home"]), tables[f["league"]].get(f["away"])
@@ -170,7 +167,7 @@ def fixture_rows(conn, today: str) -> list:
         ou_in = row["over25_mkt"] if (w_row > 0 and sw_anchor) else None      # "own" mode: the app does not borrow the bookmaker's goals line either
         row["mine"] = mymodel.options(grid, share, base_mkt if has_mkt else None, ou_in, w_row)   # his kinds of pick, with chances
         row["blend"], row["blend_w"] = mymodel.blend_hda(grid, base_mkt if has_mkt else None, w_row)   # the chances My model really uses
-        row["breakdown"] = mymodel.breakdown(grid, share, base_mkt if has_mkt else None, ou_in, cards, w_row, cards_team, corners_team)   # the expanded My model view
+        row["breakdown"] = mymodel.breakdown(grid, share, base_mkt if has_mkt else None, ou_in, cards, w_row, cards_team, corners_team, trained=not row["xdiv"])   # the expanded My model view
         _rating_only_breakdown(row, share)
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None
@@ -228,9 +225,9 @@ def _save_prediction_once(conn, row: dict, again=False) -> None:
     """Keep a record made BEFORE kickoff, so the track record can be honest later. again=True: the bookmaker price has just appeared for a game that
     was recorded without one, so both lines are recorded together, as they stand at the same moment."""
     if again:
-        conn.execute("DELETE FROM predictions WHERE fixture_date=? AND home=? AND away=? AND model_version=?", (row["date"], row["home"], row["away"], MODEL_VERSION))
-    seen = conn.execute("SELECT 1 FROM predictions WHERE fixture_date=? AND home=? AND away=? AND model_version=?",
-                        (row["date"], row["home"], row["away"], MODEL_VERSION)).fetchone()
+        conn.execute("DELETE FROM predictions WHERE fixture_date=? AND home=? AND away=?", (row["date"], row["home"], row["away"]))
+    seen = conn.execute("SELECT 1 FROM predictions WHERE fixture_date=? AND home=? AND away=?",
+                        (row["date"], row["home"], row["away"])).fetchone()       # any version: a game is graded once, on the first forecast it was given
     if not seen:
         conn.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)",
                      (datetime.now().isoformat(timespec="seconds"), row["date"], row["league"], row["home"],
@@ -263,20 +260,22 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
             model = None
     if lg and seen[home] and seen[away] and not model:
         notes.append("The model has not seen one of these teams in that league yet, so there is no app estimate.")
-    grid = model.score_grid(home, away) if model else None
+    full = pd.read_sql_query("SELECT * FROM matches WHERE league = ? AND date < ?", conn, params=(lg, day), parse_dates=["date"]) if model else None
+    grid = None
+    if model:
+        kh, ka = trained.scales(Form(full), pd.Timestamp(day), home, away, *model.means(home, away))
+        grid = model.score_grid(home, away, scale_h=kh, scale_a=ka)
     mk = markets(grid) if model else None
     if mk:
         row["p_h"], row["p_d"], row["p_a"] = mk["h"], mk["d"], mk["a"]
     if odds and all(o and o > 1 for o in odds):
         row["m_h"], row["m_d"], row["m_a"] = shin(*odds)
     cards = cards_team = corners_team = None
-    if lg and seen[home] and seen[away]:
-        full = pd.read_sql_query("SELECT * FROM matches WHERE league = ? AND date < ?", conn, params=(lg, day), parse_dates=["date"])
-        if len(full):
-            logs, when = signals.Logs(full), pd.Timestamp(day)
-            cards, cards_team = signals.cards_mean(logs, home, away, when), signals.cards_team_means(logs, home, away, when)
-            corners_team = signals.corners_team_means(logs, home, away, when)
-            row["cards_mean"] = cards
+    if model:
+        logs, when = signals.Logs(full), pd.Timestamp(day)
+        cards, cards_team = signals.cards_mean(logs, home, away, when), signals.cards_team_means(logs, home, away, when)
+        corners_team = signals.corners_team_means(logs, home, away, when)
+        row["cards_mean"] = cards
     base_mkt = (row["m_h"], row["m_d"], row["m_a"]) if row["m_h"] is not None else None
     ou = mymodel.over_chance(*over_under) if over_under and all(over_under) else None
     if grid is None and base_mkt is None:
@@ -286,5 +285,5 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
     w = MODE_W[mode] if MODE_W[mode] is not None else (1.0 if not switches.on(conn, "appweight") else 1.0 - stack.app_weight_for(row.get("league"), stack.league_weights(conn), stack.model_weight(conn)[0]))
     w = w if grid is not None else 1.0
     row["mode"] = "mine" if (grid is not None and base_mkt is not None) else "market" if base_mkt is not None else "app"
-    row["breakdown"] = mymodel.breakdown(grid, half_share(conn), base_mkt, ou if (w > 0 and switches.on(conn, "goalanchor")) else None, cards, w, cards_team, corners_team)
+    row["breakdown"] = mymodel.breakdown(grid, half_share(conn), base_mkt, ou if (w > 0 and switches.on(conn, "goalanchor")) else None, cards, w, cards_team, corners_team, trained=True)
     return row

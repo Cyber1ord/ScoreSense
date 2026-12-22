@@ -1285,7 +1285,7 @@ class App:
         return ("<div class='card'><div class='k'>Data behind the APP line</div>"
                 f"<p>Only <b>games already played before {escape(r['date'])}</b>: {n} results in this league ({escape(first or '-')} to {escape(last or '-')}). "
                 "Nothing from this game or later is ever used.</p>"
-                "<p><b>Used:</b> goals scored and conceded, shots on target, who was at home, and how long ago each game was (a game counts half as much after about 8 months).<br>"
+                "<p><b>Used:</b> goals scored and conceded, shots on target, corners, points, rating, rest days, who was at home, and how long ago each game was (a game counts half as much after about 8 months).<br>"
                 "<b>Not used:</b> bookmaker odds (they only make the MARKET line), injuries, line-ups, news, weather.</p>"
                 f"<p><b>Latest games of {escape(r['home'])}</b></p>{games(r['home'])}<p><b>Latest games of {escape(r['away'])}</b></p>{games(r['away'])}</div>")
 
@@ -1313,7 +1313,7 @@ class App:
             "Most likely scores: " + ", ".join(f"{s} ({p * 100:.0f}%)" for s, p in ex["scores"]) + ".",
             f"Data: {h} has {r.get('recent_h', 0)} league games in the last year ({conf(r.get('recent_h', 0))}); "
             f"{a} has {r.get('recent_a', 0)} ({conf(r.get('recent_a', 0))}).",
-            "Recent games count more, and shots on target are used as well as goals. Injuries and line-ups are not known to the model.",
+            "The expected goals also take in each team's last 8 games (goals, shots on target, corners, points), its rating and its rest. Injuries and line-ups are not known to the model.",
         ]
         return "<div class='card'><div class='k'>Why the APP says this</div><ul>" + "".join(f"<li>{x}</li>" for x in lines) + "</ul></div>"
 
@@ -1562,7 +1562,7 @@ class App:
             tabs.append(("My model", res, ""))
         out += "".join(line(t, v, n) for t, v, n in tabs)
         if r["m_h"] is None:
-            out += ("<div class='msg'>No odds, so this is the app model alone. In our tests the app model alone is about 0.02 worse than the bookmaker's line "
+            out += ("<div class='msg'>No odds, so this is the app model alone. In our tests the app model alone is about 0.015 worse than the bookmaker's line "
                     "(log-loss), so treat it as weaker than a game with a price. Type the odds above to bring the market in.</div>")
         own, (inbasket, _) = {}, self._basket_state(c)
         fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
@@ -1613,7 +1613,7 @@ class App:
         mode = get_setting(c, "my_mode", "learned")
         mode = mode if mode in ("learned", "market") else "learned"
         modecard = ("<div class='card'><h3>How My model makes its prediction</h3><p class='mut'>Learned blend: the market's price, plus the app's own model in any league where it has beaten the market on earlier games. "
-                    "In tests the market's price alone scored about 0.02 better on win/draw/win than the app's own model, so for now this is the market's price. Market-led: always the bookmaker's chances.</p>"
+                    "In tests the market's price alone scored about 0.015 better on win/draw/win than the app's own model, so for now this is the market's price. Market-led: always the bookmaker's chances.</p>"
                     "<form method='post' action='/setting' class='row'><select name='my_mode'>"
                     + "".join(f"<option value='{v}'{' selected' if v == mode else ''}>{t}</option>" for v, t in (("learned", "Learned blend (recommended): weights set by the results"), ("market", "Market-led: the bookmaker's chances")))
                     + "</select><button class='go'>Save</button></form></div><div style='height:14px'></div>")
@@ -2452,8 +2452,8 @@ class App:
         sg = r.get("signals")
         nudge = ""
         if sg and (abs(sg["scale_h"] - 1) >= 0.01 or abs(sg["scale_a"] - 1) >= 0.01):
-            nudge = (f"<div>Form moved the goal chances: {escape(r['home'])} {(sg['scale_h'] - 1) * 100:+.0f}%, "
-                     f"{escape(r['away'])} {(sg['scale_a'] - 1) * 100:+.0f}% (past games say form helps a little)</div>")
+            nudge = (f"<div>Recent games, ratings and rest moved the expected goals: {escape(r['home'])} {(sg['scale_h'] - 1) * 100:+.0f}%, "
+                     f"{escape(r['away'])} {(sg['scale_a'] - 1) * 100:+.0f}%</div>")
         cm = f"<div>Expected yellow cards: {r['cards_mean']:.1f}</div>" if r.get("cards_mean") else ""
         return (f"<div class='mut' style='font-size:12px;margin-top:10px;border-top:1px solid var(--line);padding-top:8px'>"
                 f"<div>Form (latest first): {escape(r['home'])} {fm(r['home'])} &nbsp; {escape(r['away'])} {fm(r['away'])}</div>"
@@ -2799,7 +2799,8 @@ class App:
     def _phow(self, c, rows, day, q):
         return ("<h1>How it <i>works</i></h1>"
                 "<div class='card'><h3>Two opinions on every game</h3><p><b>MARKET</b> is what the bookmakers think, with their profit margin taken out. "
-                "<b>APP</b> is our own model: it learns each team's attack and defence from past results and from shots on target, with recent games counting more.</p></div>"
+                "<b>APP</b> is our own model: it learns each team's attack and defence from past results and from shots on target, then corrects that with recent form, corners, ratings and rest. "
+                "How much each of those counts was learned from 69,308 finished games.</p></div>"
                 "<div class='card'><h3>What testing showed</h3><p>We replayed 5,532 real games from 7 leagues (2024-25 and 2025-26), predicting each week using only earlier games. "
                 "The model is clearly better than guessing, and it keeps improving, but <b>the bookmakers' final odds were still the more accurate probability</b>. "
                 "Adding our numbers to the odds did not help. So where odds exist, MARKET is the safer line. APP matters most where there are no odds.</p></div>"

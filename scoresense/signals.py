@@ -1,20 +1,9 @@
-"""Team signals made from past results: recent form, head-to-head, rest, shots, first-half goals and cards.
-Every number is built only from games played BEFORE the game it is for, so it can be tested on history without peeking.
-Each signal is a small, shrunk number (0 = league-average team) so a team with few games never gets an extreme value."""
+"""Cards and corners from past results. Every number is built only from games played BEFORE the game it is for."""
 from bisect import bisect_left
 from collections import defaultdict
 
 import numpy as np
 import pandas as pd
-
-FEATURES = ["form_att", "opp_def", "h2h", "rest", "sot_att", "sot_def", "conv"]
-SHRINK = 3.0          # a team's own average counts as much as this many league-average games
-
-
-def _rel(vals, base, k=SHRINK):
-    """(sum of vals + k league-average games) / (n + k) / base - 1: the shrunk size of a team's average against the league's."""
-    n = len(vals)
-    return (sum(vals) + k * base) / (n + k) / base - 1 if base > 0 else 0.0
 
 
 class Logs:
@@ -59,57 +48,7 @@ class Logs:
         return g[-n:] if n else g
 
 
-def _clean(vals):
-    return [v for v in vals if v is not None and not (isinstance(v, float) and np.isnan(v))]
-
-
-def league_base(df: pd.DataFrame) -> dict:
-    """League averages used as the 'normal' each team is compared with."""
-    g = (df["hg"].sum() + df["ag"].sum()) / max(2 * len(df), 1)
-    ok = df.dropna(subset=["sot_h", "sot_a"]) if "sot_h" in df else df.iloc[0:0]
-    sot = (ok["sot_h"].sum() + ok["sot_a"].sum()) / max(2 * len(ok), 1) if len(ok) else 0.0
-    conv = (ok["hg"].sum() + ok["ag"].sum()) / max(ok["sot_h"].sum() + ok["sot_a"].sum(), 1) if len(ok) else 0.0
-    h = df.dropna(subset=["hthg", "htag"]) if "hthg" in df else df.iloc[0:0]
-    share = (h["hthg"].sum() + h["htag"].sum()) / max(h["hg"].sum() + h["ag"].sum(), 1) if len(h) else 0.44
-    return {"g": max(g, 0.2), "sot": sot, "conv": conv, "h1share": share if 0.3 < share < 0.6 else 0.44}
-
-
-def team_signals(logs: Logs, team: str, opp: str, date, base: dict, rest_opp=None) -> dict:
-    """What recent games, past meetings, rest and shots say about `team` scoring against `opp` (0 = no information either way)."""
-    mine, theirs = logs.before(team, date), logs.before(opp, date)
-    f = {k: 0.0 for k in FEATURES}
-    f["form_att"] = _rel([g["gf"] for g in mine[-5:]], base["g"])
-    f["opp_def"] = _rel([g["ga"] for g in theirs[-5:]], base["g"])
-    meet = [g for g in mine if g["opp"] == opp][-4:]
-    f["h2h"] = _rel([g["gf"] for g in meet], base["g"], k=4.0)
-    rest = (pd.Timestamp(date) - pd.Timestamp(mine[-1]["date"])).days if mine else None
-    rest_o = (pd.Timestamp(date) - pd.Timestamp(theirs[-1]["date"])).days if theirs else None
-    f["rest"] = float(np.clip(((rest or 7) - (rest_o or 7)) / 5.0, -1, 1)) if rest is not None and rest_o is not None else 0.0
-    sot_f, sot_a = _clean([g["sotf"] for g in mine[-8:]]), _clean([g["sota"] for g in theirs[-8:]])
-    f["sot_att"] = _rel(sot_f, base["sot"]) if base["sot"] and sot_f else 0.0
-    f["sot_def"] = _rel(sot_a, base["sot"]) if base["sot"] and sot_a else 0.0
-    long_f = [g for g in mine[-15:] if g["sotf"] is not None]
-    if base["conv"] and long_f:
-        goals, shots = sum(g["gf"] for g in long_f), sum(g["sotf"] for g in long_f)
-        f["conv"] = (goals + 6 * base["conv"]) / (shots + 6) / base["conv"] - 1      # goals per shot on target, shrunk to the league rate
-    return f
-
-
-# ---- What the past-game tests kept (walk-forward on ~3,400 games from 34 ESPN leagues; see tests/test_signals.py) -----------------
-# Recent form and the opponent's recent defence improved the result and team-to-score log loss in most folds (small: about 0.1%).
-# Head-to-head, rest days, shots on target and conversion did NOT beat the plain model, and a team's own first-half share was no
-# better than the league's, so those are shown as facts but never change a chance.
-FORM_B, OPP_B = 0.10, 0.056      # fitted: log(expected goals) moves by FORM_B * form + OPP_B * opponent's leakiness
-THIN_LEAGUE = 1000               # the test sample was leagues with fewer games than this; long-history leagues are left to the base model
 CARD_A, CARD_B, CARD_DISP = 1.19, 0.608, 1.25   # yellow cards in a game = A + B * (home rate + away rate); a little more spread than Poisson
-
-
-def goal_scales(logs: Logs, home: str, away: str, date, base: dict):
-    """(scale for home goals, scale for away goals, home signals, away signals)."""
-    fh, fa = team_signals(logs, home, away, date, base), team_signals(logs, away, home, date, base)
-    kh = float(np.exp(FORM_B * fh["form_att"] + OPP_B * fh["opp_def"]))
-    ka = float(np.exp(FORM_B * fa["form_att"] + OPP_B * fa["opp_def"]))
-    return kh, ka, fh, fa
 
 
 TEAM_STAT_K = 45.0      # a team's own average counts as much as this many league-average games: cards and corners are mostly league-wide (walk-forward test, Dec 2026)

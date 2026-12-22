@@ -166,7 +166,7 @@ def _groups_from_line_only(market, over25):
                       _row("Over 2.5 goals", poisson_over(tot, 3), "Market"), _row("Over 3.5 goals", poisson_over(tot, 4), src)]}]
 
 
-def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, cards_team=None, corners_team=None):
+def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, cards_team=None, corners_team=None, trained=False):
     """The expanded view of a match: every option grouped, each with a chance. Result chances are the market's when there
     is one. Goal chances come from the score grid, scaled to the bookmaker's over/under 2.5 line when there is one.
     1UP, win-either-half and the half chances are estimates the model has not been backtested on."""
@@ -226,7 +226,7 @@ def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, 
     up = (side_rows("{} leads by 1 at any time", lambda a, b: ever_leads_by(a, b, 1), est) + side_rows("{} leads by 2 at any time", lambda a, b: ever_leads_by(a, b, 2), est))
     groups.append({"title": "1UP and 2UP", "note": "Pays as soon as the team goes 1 or 2 goals up", "rows": up,
                    "pairs": [pr("Leads by 1 (1UP)", "Home leads by 1 at any time", "Away leads by 1 at any time"), pr("Leads by 2 (2UP)", "Home leads by 2 at any time", "Away leads by 2 at any time")]})
-    anchored = over25 is not None
+    anchored = over25 is not None or trained      # half the correction: a bookmaker line or the trained model has already taken out part of the over-spread
     for g in groups[1:]:      # goal markets: pull the over-confident chances back (fitted on 3,055 finished games)
         if g["title"] != "Cards":
             for r in g["rows"]:

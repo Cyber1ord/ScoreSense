@@ -56,6 +56,7 @@ python -m pytest
 
 - `scoresense/loader.py` downloads and reads football-data.co.uk files
 - `scoresense/model.py` the Dixon-Coles model and the markets
+- `scoresense/trained.py` corrects its expected goals with recent form, ratings and rest (weights: `goalweights.py`, made by `tools/train_goals.py`)
 - `scoresense/backtest.py` the week-by-week test
 - `scoresense/fixtures.py` upcoming fixtures with model vs market
 - `app.py` the screen

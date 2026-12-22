@@ -9,7 +9,7 @@ from scoresense import bball, kickoff
 NEEDED = 150            # finished games before a winner is named
 CLEAR = 0.003           # log-loss gap that counts as a real difference
 TEAM_MIN = 8            # games before a team is listed as a pattern
-BACKTEST = (("Market", 10822, 0.9897), ("My model", 10822, 0.9898), ("App model", 10822, 1.0094))   # football 1X2 backtest, Sep 2022 to May 2026
+BACKTEST = (("Market", 10556, 0.9973), ("App model", 10556, 1.0118), ("App model before training", 10556, 1.0187))   # football 1X2, 20 leagues, games the App model was not trained on
 NAMES = {"market": "Market", "my_model": "My model", "app": "App model", "app_base": "App model (before news)", "vitibet": "ViTiBet"}
 
 
@@ -200,7 +200,7 @@ def render(conn, today, days=30):
     best = min((r for r in rows if r["loss"] is not None), key=lambda r: r["loss"])["source"] if rows and n >= NEEDED else None
     out += "<div class='card'><b>Football 1X2: live games</b>" + (_table(rows, best) if rows else "<p class='mut'>No finished football games with a saved forecast yet.</p>")
     out += f"<p class='mut'>{escape(verdict(rows, n))}</p>"
-    out += ("<p><b>Backtest (Sep 2022 to May 2026)</b></p><table class='pt'><tr><th></th><th>Games</th><th>Log loss</th></tr>"
+    out += ("<p><b>Backtest (July 2025 to Dec 2026)</b></p><table class='pt'><tr><th></th><th>Games</th><th>Log loss</th></tr>"
             + "".join(f"<tr><td>{n_}</td><td>{g:,}</td><td>{ll:.4f}</td></tr>" for n_, g, ll in BACKTEST) + "</table></div>")
     kinds = by_kind(fb, bb)
     if kinds:

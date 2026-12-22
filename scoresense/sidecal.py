@@ -3,7 +3,8 @@ when each game was played), with a walk-forward check: the newest 35% of games w
 were overconfident (the model's chances spread wider than reality: slope about 0.7 to 0.8); the fitted correction lowered the error
 on unseen games in 10 of 11 and left the other flat, though by a small amount (average log-loss 0.002 to 0.005). It is applied as a logistic
 correction: p -> sigmoid(a + b * logit(p)). Where the goal chances were already tied to the bookmaker's over/under line, only half the
-correction is used, because that line already removes part of the over-spread."""
+correction is used, because that line already removes part of the over-spread. The same half is used on the trained goal model's chances
+(17,375 unseen games plus 6,523 from the app's own small leagues: half was the best overall against all of it or none)."""
 import math
 
 PARAMS = {   # label of the "yes / over" row -> (a, b)

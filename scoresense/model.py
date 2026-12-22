@@ -100,12 +100,16 @@ class DixonColes:
             return self.att[i], self.dfn[i]
         return UNSEEN_ATTACK, UNSEEN_DEFENCE
 
-    def score_grid(self, home: str, away: str, max_goals: int = 8, scale_h: float = 1.0, scale_a: float = 1.0) -> np.ndarray:
-        """Chance of every final score. Row = home goals, column = away goals. scale_h / scale_a nudge each side's expected goals (team signals)."""
+    def means(self, home: str, away: str) -> tuple:
+        """(home goals, away goals) the model expects."""
         att_h, dfn_h = self._strength(home)
         att_a, dfn_a = self._strength(away)
-        lam = math.exp(self.base + self.home_adv + att_h + dfn_a) * scale_h
-        mu = math.exp(self.base + att_a + dfn_h) * scale_a
+        return math.exp(self.base + self.home_adv + att_h + dfn_a), math.exp(self.base + att_a + dfn_h)
+
+    def score_grid(self, home: str, away: str, max_goals: int = 8, scale_h: float = 1.0, scale_a: float = 1.0) -> np.ndarray:
+        """Chance of every final score. Row = home goals, column = away goals. scale_h / scale_a correct each side's expected goals (trained.py)."""
+        lam, mu = self.means(home, away)
+        lam, mu = lam * scale_h, mu * scale_a
         goals = np.arange(max_goals + 1)
         grid = np.outer(poisson.pmf(goals, lam), poisson.pmf(goals, mu))
         for i, j in [(0, 0), (0, 1), (1, 0), (1, 1)]:
@@ -113,13 +117,13 @@ class DixonColes:
         return grid / grid.sum()  # scores above max_goals are ignored, so renormalise
 
 
-def explain(model: "DixonColes", home: str, away: str) -> dict:
+def explain(model: "DixonColes", home: str, away: str, scale_h: float = 1.0, scale_a: float = 1.0) -> dict:
     """The numbers behind one prediction, in plain terms (multipliers are against the league average team)."""
     att_h, dfn_h = model._strength(home)
     att_a, dfn_a = model._strength(away)
-    xg_h = math.exp(model.base + model.home_adv + att_h + dfn_a)
-    xg_a = math.exp(model.base + att_a + dfn_h)
-    grid = model.score_grid(home, away)
+    xg_h, xg_a = model.means(home, away)
+    xg_h, xg_a = xg_h * scale_h, xg_a * scale_a
+    grid = model.score_grid(home, away, scale_h=scale_h, scale_a=scale_a)
     flat = sorted(((grid[i, j], i, j) for i in range(grid.shape[0]) for j in range(grid.shape[1])), reverse=True)[:3]
     return {"xg_h": xg_h, "xg_a": xg_a, "home_boost": math.exp(model.home_adv) - 1,
             "att_h": math.exp(att_h), "dfn_h": math.exp(dfn_h), "att_a": math.exp(att_a), "dfn_a": math.exp(dfn_a),
