@@ -5,10 +5,11 @@ import pandas as pd
 
 from scoresense.backtest import shin
 from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import divisions, kickoff, switches, apifootball, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
+from scoresense import divisions, housekeeping, kickoff, switches, apifootball, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, vitibet
 from scoresense.model import DixonColes, explain, markets
 from scoresense.outlook import half_share
 
+LOOKAHEAD_DAYS = 31        # games further off have no price and squads will change: working them out only made every rebuild slow (2,042 games -> about 800)
 MODEL_VERSION = "dc-v2"   # v2: tuned fade speed, shots-on-target signal, exact-gradient fit
 
 
@@ -26,7 +27,8 @@ def ridge_for(n_matches):
 
 def fixture_rows(conn, today: str) -> list:
     """Upcoming fixtures (today or later), soonest first. Also saves each prediction once."""
-    fixtures = conn.execute("SELECT * FROM fixtures WHERE date >= ? ORDER BY date, time, league", (today,)).fetchall()
+    last = (pd.Timestamp(today) + pd.Timedelta(days=LOOKAHEAD_DAYS)).date().isoformat()
+    fixtures = conn.execute("SELECT * FROM fixtures WHERE date BETWEEN ? AND ? ORDER BY date, time, league", (today, last)).fetchall()
     models = {}
     hl = feedback.half_life(conn)
     histories = {}
@@ -123,7 +125,8 @@ def fixture_rows(conn, today: str) -> list:
         row["p_h"], row["p_d"], row["p_a"] = (mk["h"], mk["d"], mk["a"]) if mk else (None, None, None)
         row["odds"] = ({"h": f["odds_h"], "d": f["odds_d"], "a": f["odds_a"]}
                        if all(f[k] is not None for k in ("odds_h", "odds_d", "odds_a")) else None)
-        fb = conn.execute("SELECT * FROM fixture_best WHERE date=? AND home=? AND away=?", (f["date"], f["home"], f["away"])).fetchone()
+        fb = conn.execute("SELECT b.* FROM fixture_best b LEFT JOIN fixture_best_seen s ON s.date=b.date AND s.home=b.home AND s.away=b.away WHERE b.date=? AND b.home=? AND b.away=? "
+                          "AND s.seen >= ?", (f["date"], f["home"], f["away"], (pd.Timestamp(today) - pd.Timedelta(days=1)).date().isoformat())).fetchone()      # an old best price is not an offer
         bk = (fb["best_bk"] or "").split("|") if fb else []
         row["best"] = {k: (fb[f"best_{k}"], bk[i] if i < len(bk) else "") for i, k in enumerate("hda") if fb[f"best_{k}"]} if fb else {}
         row["market_src"] = "Bookmaker"
@@ -131,7 +134,7 @@ def fixture_rows(conn, today: str) -> list:
         if row["odds"]:
             row["m_h"], row["m_d"], row["m_a"] = shin(f["odds_h"], f["odds_d"], f["odds_a"])   # Shin: fairer to long shots than even scaling
             row["m_pure"] = (row["m_h"], row["m_d"], row["m_a"])        # the plain bookmaker line: this is what the saved Market benchmark records
-            pin = extlines.latest(conn, "pinnacle", f["date"], f["home"], f["away"]) if sw_out else None         # Pinnacle is the sharpest price: it leads when we have it
+            pin = extlines.sharp(conn, f["date"], f["home"], f["away"], row["m_pure"], today) if sw_out else None         # Pinnacle is the sharpest price: it leads when we have it
             if pin:
                 row["m_h"], row["m_d"], row["m_a"] = pin
                 row["market_src"] = "Pinnacle"
@@ -186,8 +189,8 @@ def fixture_rows(conn, today: str) -> list:
         began = kickoff.started(conn, f["date"], f["home"], f["away"], clock)
         if mk and not row["unseen"] and began:     # kicked off: show what was kept before, save nothing new
             lock.apply(conn, row, frozen=True)
-        elif mk and not row["unseen"]:             # no unknown teams, and nothing is saved after kick-off
-            _save_prediction_once(conn, row)
+        elif mk and not row["unseen"] and housekeeping.recordable(f["date"], today):   # no unknown teams, near enough to grade, and nothing is saved after kick-off
+            _save_prediction_once(conn, row, again=feedback.first_price(conn, row))
             feedback.save_market(conn, row)
             feedback.save_goals(conn, row, grid)
             lock.apply(conn, row)       # keep the first prediction, add a revision only when something real changed
@@ -221,8 +224,11 @@ def _rating_only_breakdown(row, share):
     row["breakdown"] = groups
 
 
-def _save_prediction_once(conn, row: dict) -> None:
-    """Keep a record made BEFORE kickoff, so the track record can be honest later."""
+def _save_prediction_once(conn, row: dict, again=False) -> None:
+    """Keep a record made BEFORE kickoff, so the track record can be honest later. again=True: the bookmaker price has just appeared for a game that
+    was recorded without one, so both lines are recorded together, as they stand at the same moment."""
+    if again:
+        conn.execute("DELETE FROM predictions WHERE fixture_date=? AND home=? AND away=? AND model_version=?", (row["date"], row["home"], row["away"], MODEL_VERSION))
     seen = conn.execute("SELECT 1 FROM predictions WHERE fixture_date=? AND home=? AND away=? AND model_version=?",
                         (row["date"], row["home"], row["away"], MODEL_VERSION)).fetchone()
     if not seen:

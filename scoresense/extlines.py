@@ -189,7 +189,7 @@ def scoreboard(conn):
     """Per source: finished games that have both its line and the main bookmaker line, each one's log-loss, and the weight that earns."""
     ensure(conn)
     out = {}
-    rows = conn.execute("SELECT e.source, e.p_h, e.p_d, e.p_a, x.hg, x.ag, x.odds_h, x.odds_d, x.odds_a FROM ext_lines e "
+    rows = conn.execute("SELECT e.source, e.p_h, e.p_d, e.p_a, x.hg, x.ag, x.odds_h, x.odds_d, x.odds_a, x.odds_src FROM ext_lines e "
                         "JOIN matches x ON x.home=e.home AND x.away=e.away AND x.date BETWEEN date(e.date,'-1 day') AND date(e.date,'+1 day') "
                         "WHERE x.hg IS NOT NULL").fetchall()
     acc = {}
@@ -198,7 +198,7 @@ def scoreboard(conn):
         a = acc.setdefault(r["source"], {"n": 0, "src": 0.0, "main": 0.0, "nm": 0})
         a["n"] += 1
         a["src"] += _ll((r["p_h"], r["p_d"], r["p_a"]), res)
-        if r["odds_h"] and r["odds_d"] and r["odds_a"]:
+        if r["odds_h"] and r["odds_d"] and r["odds_a"] and r["odds_src"] != "saved:" + r["source"]:       # a source is never judged against its own price
             a["nm"] += 1
             a["main"] += _ll(shin(r["odds_h"], r["odds_d"], r["odds_a"]), res)
     for src, a in acc.items():
@@ -394,6 +394,23 @@ def closing_price(conn, r):
     return None
 
 
+def fill_closing(conn, since):
+    """Finished games of the ESPN leagues come with a score but no price, so no test could ever judge the app there. The last win/draw/win odds the app itself
+    saw before kick-off are written onto the result (odds_src 'saved:<source>'). A price seen after kick-off is never used. Returns how many games were filled."""
+    ensure(conn)
+    n = 0
+    for m in conn.execute("SELECT date, home, away FROM matches WHERE league LIKE 'EX:%' AND hg IS NOT NULL AND odds_h IS NULL AND date>=?", (since,)).fetchall():
+        for s in PREFER:
+            lad = ladder(conn, m["date"], m["home"], m["away"], s, now=datetime.max)
+            odds = lad["rows"][-1]["odds"] if lad and lad["closed"] else None
+            if odds and all(odds):
+                conn.execute("UPDATE matches SET odds_h=?, odds_d=?, odds_a=?, odds_src=? WHERE date=? AND home=? AND away=?", (*odds, "saved:" + s, m["date"], m["home"], m["away"]))
+                n += 1
+                break
+    conn.commit()
+    return n
+
+
 def clv(conn):
     """Closing line value of My model: on each finished game the outcome where My model differed most from the market at prediction time; did the
     market then move toward it by the close? Score = (close - market then) in chance points, signed so that moving toward My model is positive.
@@ -422,6 +439,18 @@ def clv(conn):
     m = sum(d) / n
     sd = math.sqrt(sum((x - m) ** 2 for x in d) / (n - 1)) if n > 1 else 0.0
     return {"n": n, "mean": m, "ci": 1.96 * sd / math.sqrt(n), "hit": sum(1 for x in d if x > 0) / n}
+
+
+SHARP_GAP = 0.06         # Pinnacle and the average of the other bookmakers are normally within 2 points: further apart means one of them was misread or is old
+
+
+def sharp(conn, day, home, away, main, today):
+    """Pinnacle's chances for a game, to lead the market line, or None. It must have been seen today or yesterday and sit within SHARP_GAP of the main line."""
+    ensure(conn)
+    r = conn.execute("SELECT p_h, p_d, p_a, fetched FROM ext_lines WHERE source='pinnacle' AND date=? AND home=? AND away=?", (day, home, away)).fetchone()
+    if not r or not r[3] or str(r[3])[:10] < (date.fromisoformat(str(today)) - timedelta(days=1)).isoformat():
+        return None
+    return (r[0], r[1], r[2]) if max(abs(a - b) for a, b in zip(r, main)) <= SHARP_GAP else None
 
 
 def latest(conn, source, day, home, away):

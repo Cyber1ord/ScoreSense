@@ -4,7 +4,7 @@ the same game, market, selection and source, so the ledger shows how a forecast 
 import json
 from datetime import datetime
 
-from scoresense import kickoff, version
+from scoresense import housekeeping, kickoff, version
 
 CHANGE = 0.005          # half a percentage point
 CALIB_VERSION = "sidecal-1"      # bump when sidecal.py or the learned adjustments change how chances are made
@@ -40,7 +40,10 @@ def record_football(conn, rows, now=None):
     now = now or datetime.now().isoformat(timespec="seconds")
     n = 0
     clock = kickoff.clock(datetime.now().date().isoformat())      # the real time (the `now` argument is only a label for the saved rows)
+    day0 = datetime.now().date().isoformat()
     for r in rows:
+        if not housekeeping.recordable(r["date"], day0):
+            continue                      # weeks away: not on the record yet
         if kickoff.started(conn, r["date"], r["home"], r["away"], clock):
             continue                      # a forecast made after kick-off is not a forecast
         ai = r.get("ai") or {}

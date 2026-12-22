@@ -4,6 +4,8 @@ error on finished games, starting from the weight the earlier offline test found
 The first offline test (2,858 games) favoured about 15% own model; the larger one (10,822 games, 2022-26, walk-forward) put the best own-model weight at 0%: a 15% mix scored
 0.9894 against 0.9887 for the market alone (gap +0.0007, error bar 0.0002). So the starting weight is 0 and the app's own record has to earn any share."""
 import math
+from statistics import NormalDist
+
 from scoresense.feedback import _ll
 
 from scoresense import feedback
@@ -68,9 +70,15 @@ def app_weight_for(league, lw, default):
     return float(e["w"]) if e and e.get("w") is not None else default
 
 
-def prove_league(rows, min_games=None):
+def _bar(tests):
+    """How many standard errors a league must win by. One league tried alone: 1.96 (95%). With many leagues tried at once some would pass by luck
+    (20 leagues at 95% = about one false find every other run), so the 5% is shared out between them."""
+    return NormalDist().inv_cdf(1 - 0.025 / max(1, tests))
+
+
+def prove_league(rows, min_games=None, tests=1):
     """rows: [(app chances, market chances, outcome index)] for one league, oldest first. Chooses the own-model share on the first 60% of games,
-    then requires it to beat the market on the newest 40% (95% bar, own-model share must be above 0). Returns (weight, n, gain, ci), weight 0.0 if not proven."""
+    then requires it to beat the market on the newest 40% (95% bar shared between `tests` leagues, own-model share must be above 0). Returns (weight, n, gain, ci), weight 0.0 if not proven."""
     n = len(rows)
     if n < (LEAGUE_MIN_GAMES if min_games is None else min_games):
         return 0.0, n, None, None
@@ -89,5 +97,5 @@ def prove_league(rows, min_games=None):
     g = gaps(best_w, rows[cut:])
     mean = sum(g) / len(g)
     sd = math.sqrt(sum((x - mean) ** 2 for x in g) / (len(g) - 1))
-    ci = 1.96 * sd / math.sqrt(len(g))
+    ci = _bar(tests) * sd / math.sqrt(len(g))
     return (best_w if mean + ci < 0 else 0.0), n, mean, ci

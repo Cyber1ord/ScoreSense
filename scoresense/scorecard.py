@@ -4,7 +4,7 @@ import math
 from datetime import date as _date, timedelta
 from html import escape
 
-from scoresense import kickoff
+from scoresense import bball, kickoff
 
 NEEDED = 150            # finished games before a winner is named
 CLEAR = 0.003           # log-loss gap that counts as a real difference
@@ -25,7 +25,7 @@ def _result_football(conn, day, home, away):
 def _result_basket(conn, day, home, away):
     m = conn.execute("SELECT final_h, final_a FROM viti_bb WHERE date=? AND home=? AND away=? AND final_h IS NOT NULL", (day, home, away)).fetchone()
     if not m:
-        m = conn.execute("SELECT hp, ap FROM bb_games WHERE date=? AND home=? AND away=? AND hp IS NOT NULL", (day, home, away)).fetchone()
+        m = bball.final_score(conn, day, home, away)
     if not m or m[0] == m[1]:
         return None
     return "h" if m[0] > m[1] else "a"

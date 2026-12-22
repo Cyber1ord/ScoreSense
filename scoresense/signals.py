@@ -153,11 +153,20 @@ def corners_team_means(logs: Logs, home: str, away: str, date):
 CORNER_DISP = 1.8       # corners vary more than cards or Poisson
 
 
+def _over(mean, line, disp):
+    """P(count > line) for a negative binomial with this mean and variance = disp x mean. The sum is written out: scipy's version took a fifth of every rebuild."""
+    r, p = mean / (disp - 1), 1 / disp
+    term = p ** r
+    total = term
+    for k in range(1, int(line) + 1):
+        term *= (r + k - 1) / k * (1 - p)
+        total += term
+    return float(max(0.0, 1.0 - total))
+
+
 def corners_over(mean: float, line: float) -> float:
-    from scipy.stats import nbinom
-    return float(nbinom.sf(int(line), mean / (CORNER_DISP - 1), 1 / CORNER_DISP))
+    return _over(mean, line, CORNER_DISP)
 
 
 def cards_over(mean: float, line: float) -> float:
-    from scipy.stats import nbinom
-    return float(nbinom.sf(int(line), mean / (CARD_DISP - 1), 1 / CARD_DISP))
+    return _over(mean, line, CARD_DISP)

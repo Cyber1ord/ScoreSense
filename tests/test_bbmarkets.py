@@ -15,12 +15,12 @@ def test_options_without_a_bookmaker_show_the_model_only_with_fair_odds():
     assert abs(over["fair"] - 1 / over["p"]) < 1e-9
 
 
-def test_edge_is_the_app_chance_pulled_toward_the_market_minus_the_market():
+def test_with_a_price_the_chance_is_the_markets_and_the_gap_is_half_the_apps_distance():
     odds = {"odds_h": 2.0, "odds_a": 2.0}
     lines = {"total": (210.5, 1.90, 1.90), "spread": (-2.5, 1.90, 1.90)}
     rows = {r["label"]: r for r in bbmarkets.options(M, odds, lines)}
     home = rows["Home win"]
-    assert home["p_market"] == 0.5 and abs(home["p"] - (0.5 * 0.62 + 0.5 * 0.5)) < 1e-9 and abs(home["edge"] - 0.06) < 1e-9
+    assert home["p_market"] == 0.5 and home["p"] == 0.5 and home["p_model"] == 0.62 and abs(home["edge"] - 0.06) < 1e-9
     assert rows["Over 210.5"]["odds"] == 1.90 and rows["Over 210.5"]["edge"] > 0 > rows["Under 210.5"]["edge"]
     assert rows["Home -2.5"]["p_model"] > 0.5 > rows["Away +2.5"]["p_model"]
 

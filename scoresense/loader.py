@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import requests
 
@@ -394,6 +394,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                                                         odds_h=r["odds"][0], odds_d=r["odds"][1], odds_a=r["odds"][2])])
                         same = {"date": r["date"]}
                     matched += 1
+                    propline.save_best(conn, same["date"], r["home"], r["away"], r.get("best"))
                     if r["all"]:
                         extlines.record_probs(conn, "propline", same["date"], r["home"], r["away"], *r["all"])
                     if r["pin"]:
@@ -432,6 +433,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                         conn.execute("DELETE FROM fixture_best WHERE date=? AND home=? AND away=?", (day_, r["home"], r["away"]))
                         conn.execute("INSERT INTO fixture_best VALUES (?,?,?,?,?,?,?)",
                                      (day_, r["home"], r["away"], best["best_h"], best["best_d"], best["best_a"], best["best_bk"]))
+                        conn.execute("INSERT OR REPLACE INTO fixture_best_seen VALUES (?,?,?,?)", (day_, r["home"], r["away"], today.isoformat()))
                 fixtures += rows
             elif src["kind"] == "basketball":
                 from scoresense import bloader
@@ -466,6 +468,13 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                          (report.status[src["name"]], datetime.now().strftime("%Y-%m-%d %H:%M"), src["id"]))
         conn.commit()
     conn.commit()
+    if football:
+        try:
+            from scoresense import extlines, names as _tidy
+            _tidy.tidy_fixtures(conn, today.isoformat())
+            extlines.fill_closing(conn, (today - timedelta(days=21)).isoformat())      # lower-league results get the last price seen before kick-off
+        except Exception as err:
+            report.errors.append(f"tidying the game list: {err}")
     try:
         from scoresense import oddshist
         oddshist.record_all(conn, football, basketball)      # keep every price seen, as it was

@@ -4,7 +4,7 @@ slow: a handful of results must not rewrite a model."""
 import re
 import unicodedata
 
-MIN_PICKS = 20        # graded legs of one kind before anything moves
+MIN_PICKS = 100       # graded legs of one kind before anything moves (at 20 legs the hit rate is only known to about 10 points: that is noise)
 MAX_SHIFT = 0.05      # never move a chance by more than 5 points
 
 KINDS = ("Result", "1UP", "Team to score", "Match goals", "Halves")
@@ -149,7 +149,8 @@ def report(conn, odds_fallback=False):
     for k in KINDS:
         n, wins, s, fo = acc[k]
         rate, mean = (wins / n, s / n) if n else (None, None)
-        shift = max(-MAX_SHIFT, min(MAX_SHIFT, rate - mean)) if n >= MIN_PICKS else 0
+        sure = n >= MIN_PICKS and abs(rate - mean) > 2 * (max(mean * (1 - mean), 1e-6) / n) ** 0.5      # further off than luck explains
+        shift = max(-MAX_SHIFT, min(MAX_SHIFT, rate - mean)) if sure else 0
         out.append({"kind": k, "n": n, "rate": rate, "model": mean, "shift": shift, "from_odds": 0})
     return out
 
@@ -176,7 +177,7 @@ from scipy.optimize import minimize
 from scoresense.sources import get_setting, set_setting
 
 RETRAIN_KEY = "retrain"
-RETRAIN_MIN = 60          # graded legs before it even tries
+RETRAIN_MIN = 300         # graded legs before it even tries
 MIN_GAIN = 0.005          # it must lower the average error (log loss) by this much on legs it never saw, and win in at least 2 of 3 tests
 MAX_MOVE = 0.08           # never move a chance by more than 8 points
 FULL_WEIGHT_AT = 150      # legs at which it gets its full say; below that it is blended in

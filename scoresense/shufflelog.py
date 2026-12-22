@@ -5,7 +5,7 @@ and reports how many times you shuffled each day and whether the sets actually w
 import json
 from html import escape
 
-from scoresense import gradelog
+from scoresense import bball, gradelog
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shuffle_log (
@@ -44,14 +44,11 @@ def _won(conn, p):
     """True / False / None (not finished) for one pick of a set."""
     label = p.get("label")
     if p.get("sport") == "basketball":
-        try:
-            r = conn.execute("SELECT hp, ap FROM bb_games WHERE date=? AND home=? AND away=? AND hp IS NOT NULL", (p["d"], p["h"], p["a"])).fetchone()
-        except Exception:
-            return None
+        r = bball.final_score(conn, p["d"], p["h"], p["a"])
         if not r:
             return None
         return {"Home win": r[0] > r[1], "Away win": r[1] > r[0]}.get(label)
-    r = conn.execute("SELECT hg, ag FROM matches WHERE date=? AND home=? AND away=? AND hg IS NOT NULL", (p["d"], p["h"], p["a"])).fetchone()
+    r = conn.execute("SELECT hg, ag FROM matches WHERE home=? AND away=? AND hg IS NOT NULL AND date BETWEEN date(?,'-1 day') AND date(?,'+1 day')", (p["h"], p["a"], p["d"], p["d"])).fetchone()
     return gradelog.leg_won(label, r[0], r[1]) if r else None
 
 

@@ -3,7 +3,6 @@ Fitted by weighted ridge regression on both teams' points (recent games count mo
 and the chance of a home win. Tested on past games with a walk-forward backtest, like the football model."""
 import re
 import unicodedata
-from datetime import date as _date, timedelta
 from math import erf, sqrt
 
 import numpy as np
@@ -191,6 +190,43 @@ def predict_upcoming(conn, today):
             out[(d, h, a)] = p
             break
     conn.commit()
+    return out
+
+
+def _played(conn, day, home, away):
+    """The stored game behind a listing. The odds and Vitibet date a game by local time and spell teams their own way; the score feed uses the US date
+    and its own names, so a late game sits one day earlier there. (On his data the exact match found 56 of 218 finished games.) None unless exactly one fits."""
+    names = [(home, away)]
+    try:
+        r = conn.execute("SELECT canon_h, canon_a FROM bb_pred WHERE date=? AND home=? AND away=?", (day, home, away)).fetchone()
+        if r and (r[0], r[1]) not in names:
+            names.append((r[0], r[1]))
+        for h, a in names:
+            got = conn.execute("SELECT date, home, away, hp, ap FROM bb_games WHERE home=? AND away=? AND hp IS NOT NULL AND date BETWEEN date(?,'-1 day') AND ?",
+                               (h, a, day, day)).fetchall()
+            if len(got) == 1:
+                return got[0]
+    except Exception:
+        pass
+    return None
+
+
+def final_score(conn, day, home, away):
+    """(home points, away points) of a finished game, or None."""
+    g = _played(conn, day, home, away)
+    return (g[3], g[4]) if g else None
+
+
+def priced_games(conn):
+    """{(date, home, away) as the score feed has them: (home odds, away odds)} for every finished game with a saved bookmaker price."""
+    out = {}
+    try:
+        for d, h, a, oh, oa in conn.execute("SELECT date, home, away, odds_h, odds_a FROM bb_odds WHERE odds_h IS NOT NULL AND odds_a IS NOT NULL").fetchall():
+            g = _played(conn, d, h, a)
+            if g:
+                out[(g[0], g[1], g[2])] = (oh, oa)
+    except Exception:
+        pass
     return out
 
 

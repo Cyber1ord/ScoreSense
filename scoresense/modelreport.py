@@ -160,7 +160,7 @@ WEAK_OFFLINE = [("Paraguay Primera", 89, -0.0146, 0.0506), ("Ecuador Serie A", 1
 AI_MIN = 100      # flagged games needed before the card gives a verdict
 
 
-SIGNAL_NAMES = {"rest": "Rest days", "fpl_diff": "Premier League absentees", "ai_diff": "AI news check", "af_out_diff": "Players out (API-Football)",
+SIGNAL_NAMES = {"rest": "Rest days", "fpl_diff": "Premier League absentees", "ai_diff": "Players out (injury list)", "af_out_diff": "Players out (API-Football)",
                 "af_rot_diff": "Lineup changes (API-Football)", "move_diff": "Price movement since the first price"}
 
 
@@ -217,7 +217,7 @@ def _edge_cards(conn, v, league_name):
                 f"and the closing price are both saved ({cv['n'] if cv else 0} so far). It fills in as games finish.</p></div>")
     from scoresense import stack
     wm, wn, how = stack.model_weight(conn)
-    out += (f"<div class='card'><h3>How My model weighs its sources (learned blend)</h3><p class='mut'>Market price <b>{(1 - wm) * 100:.0f}%</b> · own model with AI news and your slips <b>{wm * 100:.0f}%</b>. "
+    out += (f"<div class='card'><h3>How My model weighs its sources (learned blend)</h3><p class='mut'>Market price <b>{(1 - wm) * 100:.0f}%</b> · own model <b>{wm * 100:.0f}%</b>. "
             f"Source of the weights: {how}. They move toward whichever did better on finished games; Settings has fixed modes if you prefer one.</p></div>")
     ev, _, _ = residual.state(conn)
     try:
@@ -227,12 +227,12 @@ def _edge_cards(conn, v, league_name):
         ai_n = ai_all = 0
     status = "ON: it beat the market in the walk-forward test" if ev["live"] else "OFF: it has not yet beaten the market, so it does not touch the percentages"
     out += ("<div class='card'><h3>Extra signals on top of the market</h3>"
-            f"<p class='mut'>Rest days, absentees, lineup changes, price movement and the AI news check, each tested as a correction to the market line (My model only; the market line itself never changes). Status: <b>{status}</b>.</p>"
+            f"<p class='mut'>Rest days, absentees, lineup changes, price movement and injury lists, each tested as a correction to the market line (My model only; the market line itself never changes). Status: <b>{status}</b>.</p>"
             + (f"<p class='mut'>Walk-forward test on {ev['n']} games: {ev['gain']:+.4f} ±{ev['ci']:.4f} log-loss against the market "
                f"(needs {residual.MIN_TEST} games and the low end above zero).</p>" if ev["n"] else
                f"<p class='mut'>Needs about 400 finished games with bookmaker prices before the test can run ({ev.get('games', 0)} so far).</p>")
             + _signals_table(ev)
-            + f"<p class='mut'>AI news check: {ai_all} games read, {ai_n} finished and graded (it joins the test after {residual.MIN_FEAT} graded games). "
+            + f"<p class='mut'>Injury lists: {ai_all} games read, {ai_n} finished and graded (it joins the test after {residual.MIN_FEAT} graded games). "
             "Meanwhile it shows on the game card and feeds the risk rating.</p></div>")
     out += _rev_card(conn)
     out += shufflelog.card(conn) + pricelog.card(conn) + buzz.card(conn) + gradelog.card(conn) + "<div style='height:14px'></div>"

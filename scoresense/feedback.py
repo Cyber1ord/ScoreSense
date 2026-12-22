@@ -1,12 +1,10 @@
 """Feedback loop: grade every saved prediction against the real result, keep a history of how the model is doing,
 and (rarely, and only on clear evidence) retune how fast old games fade."""
 import math
-from datetime import date, timedelta
+from datetime import date
 
 import numpy as np
-import pandas as pd
 
-from scoresense.model import DixonColes, markets
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS pred_market (
@@ -35,6 +33,15 @@ def half_life(conn):
         return float(r[0]) if r else DEFAULT_HALF_LIFE
     except ValueError:
         return DEFAULT_HALF_LIFE
+
+
+def first_price(conn, row):
+    """True when this game was recorded before any bookmaker price existed and there is one now. The priceless record is dropped so the market line and
+    the app's own are saved together: without this the game would be graded with no market to compare against, for good."""
+    pure = row.get("m_pure") or (None,)
+    if pure[0] is None:
+        return False
+    return conn.execute("DELETE FROM pred_market WHERE date=? AND home=? AND away=? AND m_h IS NULL", (row["date"], row["home"], row["away"])).rowcount > 0
 
 
 def save_market(conn, row):

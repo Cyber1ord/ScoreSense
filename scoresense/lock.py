@@ -1,6 +1,6 @@
 """Locked predictions. The first prediction for a game is kept and shown until something real changes it; a small wobble after Refresh data does not.
 A new revision is added (the old ones are kept) when My model's favourite changes or any result chance moves REVISE_POINTS or more,
-with a short reason: AI news, bookmaker prices, injury news, or a model update."""
+with a short reason: the injury list, bookmaker prices, injury news, or a model update."""
 import json
 import math
 from datetime import datetime
@@ -46,7 +46,7 @@ def reason(old_ctx, row, old_res, new_res):
     if ai and (not oai or [ai["home_n"], ai["away_n"]] != oai):
         side = ([f"{row['home']} {ai['home_n']}"] if ai["home_n"] else []) + ([f"{row['away']} {ai['away_n']}"] if ai["away_n"] else [])
         if side:
-            why.append("AI news: key players out (" + ", ".join(side) + ")")
+            why.append("injury list: key players out (" + ", ".join(side) + ")")
     om = old_ctx.get("m")
     if row.get("m_h") is not None and om and max(abs(a - b) for a, b in zip((row["m_h"], row["m_d"], row["m_a"]), om)) >= 0.03:
         why.append("bookmaker prices moved")
@@ -73,6 +73,7 @@ def apply(conn, row, now=None, frozen=False):
     def save(n, why):
         conn.execute("INSERT OR IGNORE INTO pred_rev VALUES (?,?,?,?,?,?,?,?,?)",
                      (*k, n, now, json.dumps(res), json.dumps(row["breakdown"], default=float), json.dumps(_ctx(row)), why))
+        conn.execute("UPDATE pred_rev SET snap=NULL WHERE date=? AND home=? AND away=? AND rev<? AND snap IS NOT NULL", (*k, n))      # only the newest full card is ever shown
 
     if frozen:
         if not revs:

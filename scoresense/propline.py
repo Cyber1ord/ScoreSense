@@ -8,6 +8,7 @@ from scoresense.backtest import shin
 from scoresense.sources import get_setting, set_setting
 
 BASE = "https://api.prop-line.com/v1"
+REPAIRED = "pl_american_v1"
 DAY_CAP = 900          # stay under the free 1,000 a day
 MAX_COMPETITIONS = 45  # per refresh (one request each)
 FALLBACK = ("soccer_epl", "soccer_la_liga", "soccer_serie_a", "soccer_bundesliga", "soccer_ligue_1", "soccer_eredivisie",
@@ -46,6 +47,44 @@ def league_for(sport):
     return "OA:" + (name.replace("_", " ").title() or "Football")
 
 
+def decimal_prices(raw):
+    """One market's prices as decimal odds. PropLine answers in American odds (+275, -150), where every number is 100 or more either side of zero; read as
+    decimal, +275 / +210 / +100 made favourites look 4 to 7 points likelier than they were and dropped every game with a favourite under 2.00 (a minus price).
+    A list that has any smaller number is decimal already (a 101.0 outsider beside a 1.04 favourite)."""
+    vals = [float(x) for x in raw]
+    if vals and all(abs(v) >= 100 for v in vals):
+        return [1 + v / 100 if v > 0 else 1 + 100 / -v for v in vals]
+    return vals
+
+
+def repair(conn):
+    """Once: clears what the misread American prices left behind. The wrong lines cannot be turned back exactly (they were averaged), so they go; the next Refresh
+    reads the games again. Games PropLine added get their price converted. Returns True when it ran."""
+    if get_setting(conn, REPAIRED):
+        return False
+    for t in ("ext_lines", "line_hist", "price_log"):
+        try:
+            if t == "price_log":           # chances logged for a leg or a flag while the wrong line was leading
+                conn.execute("DELETE FROM price_log WHERE EXISTS (SELECT 1 FROM ext_lines e WHERE e.source='pinnacle' AND e.date=price_log.date AND e.home=price_log.home AND e.away=price_log.away)")
+        except Exception:
+            pass                           # the table is made on first use
+    for t in ("ext_lines", "line_hist"):
+        try:
+            conn.execute(f"DELETE FROM {t} WHERE source IN ('propline', 'pinnacle')")
+        except Exception:
+            pass
+    for f in conn.execute("SELECT rowid, odds_h, odds_d, odds_a FROM fixtures WHERE odds_h>=100 AND odds_d>=100 AND odds_a>=100").fetchall():
+        conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE rowid=?", (*[round(x, 3) for x in decimal_prices(f[1:4])], f[0]))
+    for f in conn.execute("SELECT rowid, over_odds, under_odds FROM fixture_ou WHERE over_odds>=100 OR under_odds>=100").fetchall():
+        conn.execute("DELETE FROM fixture_ou WHERE rowid=?", (f[0],))
+    try:
+        conn.execute("DELETE FROM odds_snapshots WHERE sport='football' AND odds>=100")
+    except Exception:
+        pass
+    set_setting(conn, REPAIRED, "1")
+    return True
+
+
 def parse_events(text, sport=None):
     """Games that have not started: average no-margin 1X2 chances over every bookmaker, Pinnacle's own line, the 2.5 goals prices, which markets and books appeared."""
     data = json.loads(text)
@@ -59,38 +98,61 @@ def parse_events(text, sport=None):
         if when <= now:
             continue
         home, away = e["home_team"], e["away_team"]
-        lines, pin, over, under, books, markets, prices = [], None, [], [], [], set(), []
+        lines, pin, over, under, books, markets, prices, best = [], None, [], [], [], set(), [], {}
         for b in e.get("bookmakers", []):
             books.append(b.get("title") or b.get("key") or "")
             for m in b.get("markets", []):
                 markets.add(m.get("key"))
                 if m.get("key") == "h2h":
                     px = {}
-                    for o in m.get("outcomes", []):
+                    outs = [o for o in m.get("outcomes", []) if o.get("price") is not None]
+                    for o, price in zip(outs, decimal_prices(o["price"] for o in outs)):
                         k = "h" if o["name"] == home else "a" if o["name"] == away else "d" if o["name"] == "Draw" else None
-                        if k and float(o["price"]) > 1:
-                            px[k] = float(o["price"])
+                        if k and price > 1:
+                            px[k] = price
                     if len(px) == 3:
                         ch = shin(px["h"], px["d"], px["a"])
                         lines.append(ch)
                         prices.append((px["h"], px["d"], px["a"]))
+                        for k, v in px.items():
+                            if v > best.get(k, (0, ""))[0]:
+                                best[k] = (v, b.get("title") or b.get("key") or "")
                         if (b.get("key") or "").lower() == "pinnacle":
                             pin = ch
                 elif m.get("key") == "totals":
                     o_, u_ = None, None
-                    for o in m.get("outcomes", []):
-                        if o.get("point") is not None and abs(float(o["point"]) - 2.5) < 1e-9 and float(o["price"]) > 1:
+                    outs = [o for o in m.get("outcomes", []) if o.get("price") is not None]
+                    for o, price in zip(outs, decimal_prices(o["price"] for o in outs)):
+                        if o.get("point") is not None and abs(float(o["point"]) - 2.5) < 1e-9 and price > 1:
                             if o["name"] == "Over":
-                                o_ = float(o["price"])
+                                o_ = price
                             elif o["name"] == "Under":
-                                u_ = float(o["price"])
+                                u_ = price
                     if o_ and u_:
                         over.append(o_); under.append(u_)
         avg = tuple(sum(l[k] for l in lines) / len(lines) for k in range(3)) if lines else None
         odds = tuple(round(sum(p[k] for p in prices) / len(prices), 3) for k in range(3)) if prices else None
-        out.append(dict(date=when.date().isoformat(), time=when.strftime("%H:%M"), home=home, away=away, all=avg, pin=pin, odds=odds, sport=sport, books=sorted(set(books)),
+        out.append(dict(date=when.date().isoformat(), time=when.strftime("%H:%M"), home=home, away=away, all=avg, pin=pin, odds=odds, best=best if len(prices) >= 3 else None, sport=sport, books=sorted(set(books)),
                         ou=(round(sum(over) / len(over), 3), round(sum(under) / len(under), 3)) if over and under else None, markets=sorted(m for m in markets if m)))
     return out
+
+
+def save_best(conn, day, home, away, best):
+    """The highest price on each side across PropLine's bookmakers, for the Value page. The Odds API's own best price stays when it is higher."""
+    if not best:
+        return
+    fresh = conn.execute("SELECT 1 FROM fixture_best_seen WHERE date=? AND home=? AND away=? AND seen=?", (day, home, away, datetime.now().date().isoformat())).fetchone()
+    old = fresh and conn.execute("SELECT best_h, best_d, best_a, best_bk FROM fixture_best WHERE date=? AND home=? AND away=?", (day, home, away)).fetchone()
+    names = (old[3] or "").split("|") if old else []
+    out, bks = [], []
+    for i, k in enumerate("hda"):
+        p, bk = best.get(k) or (None, "")
+        if old and old[i] and old[i] >= (p or 0):
+            p, bk = old[i], names[i] if i < len(names) else ""
+        out.append(p)
+        bks.append((bk or "").replace("|", "/"))
+    conn.execute("INSERT OR REPLACE INTO fixture_best VALUES (?,?,?,?,?,?,?)", (day, home, away, *out, "|".join(bks)))
+    conn.execute("INSERT OR REPLACE INTO fixture_best_seen VALUES (?,?,?,?)", (day, home, away, datetime.now().date().isoformat()))
 
 
 def soccer_keys(text):

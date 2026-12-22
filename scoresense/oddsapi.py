@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS fixture_best (
     date TEXT, home TEXT, away TEXT, best_h REAL, best_d REAL, best_a REAL, best_bk TEXT,
     UNIQUE(date, home, away)
 );
+CREATE TABLE IF NOT EXISTS fixture_best_seen (date TEXT, home TEXT, away TEXT, seen TEXT, UNIQUE(date, home, away));
 """
 BB_SPORTS = {"basketball_nba": "NBA", "basketball_euroleague": "EuroLeague", "basketball_ncaab": "NCAA", "basketball_wnba": "WNBA"}
 BB_SCHEMA = """

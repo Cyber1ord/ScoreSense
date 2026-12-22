@@ -54,9 +54,11 @@ def test_the_clock_is_the_start_of_the_day_when_working_as_of_another_day():
 def test_the_ledger_ignores_games_that_have_kicked_off():
     c = _conn()
     _game(c, day="2020-01-01", time="15:00")        # long gone
-    _game(c, day="2999-01-01", time="15:00", home="C", away="D")
+    soon = (dt.date.today() + dt.timedelta(days=2)).isoformat()
+    _game(c, day=soon, time="15:00", home="C", away="D")
     rows = [{"date": "2020-01-01", "home": "A", "away": "B", "m_h": .5, "m_d": .3, "m_a": .2},
-            {"date": "2999-01-01", "home": "C", "away": "D", "m_h": .5, "m_d": .3, "m_a": .2}]
+            {"date": "2999-01-01", "home": "E", "away": "F", "m_h": .5, "m_d": .3, "m_a": .2},      # too far off to go on the record yet
+            {"date": soon, "home": "C", "away": "D", "m_h": .5, "m_d": .3, "m_a": .2}]
     assert ledger.record_football(c, rows) == 3
     assert {r[0] for r in c.execute("SELECT DISTINCT home FROM prediction_ledger")} == {"C"}
 

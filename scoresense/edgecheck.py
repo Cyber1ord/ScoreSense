@@ -3,7 +3,6 @@
 2. slip overlap: legs that are not independent (same game) and result legs that all lose on a draw.
 3. model auditor: is each model still earning its place against the market on recent games?"""
 import math
-from datetime import date as _date
 
 DRAW_LEGS = ("Win/Draw/Win", "Win with 1UP", "Win with 2UP")
 AUDIT_MIN = 100            # recent graded games needed before a model is judged

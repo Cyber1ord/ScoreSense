@@ -4,8 +4,8 @@ low means something is missing, stale, split or thinly tested. Every deduction i
 
 from scoresense import dataquality
 
-# Most points each part can take off. They add to 100 so the score cannot go below 0.
-MAX_PENALTY = {"data": 30, "freshness": 10, "agreement": 20, "history": 15, "market": 10, "news": 10, "uncertainty": 5}
+# Most points each part can take off.
+MAX_PENALTY = {"data": 30, "freshness": 10, "agreement": 20, "market": 10, "news": 10, "uncertainty": 5}
 MIN_LEAGUE_GAMES = 30      # graded games a league needs before its track record counts as known
 
 
@@ -40,12 +40,8 @@ def score(r, league_n=None, ctx=None):
         lose("freshness", 10, f"odds last refreshed {age:.0f} hours ago")
     elif age is not None and age > 12:
         lose("freshness", 4, f"odds last refreshed {age:.0f} hours ago")
-    # agreement between the sources
-    gap = r.get("gap_top")
-    if gap is not None and abs(gap) >= 10:
-        lose("agreement", 12, f"App and Market are {abs(gap):.0f} points apart")
-    elif gap is not None and abs(gap) >= 5:
-        lose("agreement", 6, f"App and Market are {abs(gap):.0f} points apart")
+    # agreement between the outside sources. The app model's own distance from the market is not counted: the market is the better line (56,000 + 20,000 games),
+    # so a gap says something about the app model, not about the game.
     if r.get("split"):
         lose("agreement", 8, "the outside sources split on the favourite")
     elif r.get("viti") and r.get("markets") and max("hda", key=r["viti"].get) != max("hda", key=lambda k: r["markets"][k]):

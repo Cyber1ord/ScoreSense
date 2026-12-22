@@ -123,7 +123,7 @@ def football(conn, n, keys, progress=None):
             progress(wi, len(windows))
         part = test[(test["date"] >= t0) & (test["date"] < t1)]
         for lg, g in part.groupby("league"):
-            w_lg = stack.prove_league(lg_rows[lg])[0] if lg in lg_rows else 0.0
+            w_lg = stack.prove_league(lg_rows[lg], tests=len(lg_rows))[0] if lg in lg_rows else 0.0
             proven[lg] = {"w": w_lg} if w_lg > 0 else None       # shares come only from games before this window
             hist = df[(df["league"] == lg) & (df["date"] < t0)]
             model = None
@@ -167,7 +167,7 @@ def football(conn, n, keys, progress=None):
         res.append(s)
     league_table, adopted = [], {}
     for lg, lr in lg_rows.items():
-        w_, n_, gain, ci = stack.prove_league(lr)
+        w_, n_, gain, ci = stack.prove_league(lr, tests=len(lg_rows))
         gap_all = [(-math.log(max(_norm(a)[y], 1e-9)) + math.log(max(_norm(m)[y], 1e-9))) for a, m, y in lr]
         mean_all = float(np.mean(gap_all))
         ci_all = float(1.96 * np.std(gap_all, ddof=1) / math.sqrt(len(gap_all))) if len(gap_all) > 1 else 0.0
@@ -201,12 +201,7 @@ def basketball(conn, n, keys, progress=None):
     g = pd.read_sql_query("SELECT date, league, home, away, hp, ap FROM bb_games", conn, parse_dates=["date"])
     if g.empty:
         return {"error": "No finished basketball games are stored yet. Press Refresh data in Basketball first."}
-    odds = {}
-    try:
-        for r in conn.execute("SELECT date, home, away, odds_h, odds_a FROM bb_odds WHERE odds_h IS NOT NULL AND odds_a IS NOT NULL"):
-            odds[(r[0], r[1], r[2])] = (r[3], r[4])
-    except Exception:
-        pass
+    odds = bball.priced_games(conn)
     g = bball.add_rest(g)
     g = g.sort_values("date").reset_index(drop=True)
     test = g.tail(n)
@@ -251,8 +246,9 @@ def basketball(conn, n, keys, progress=None):
         s = score(rows[k], "basketball")
         s.update({"key": k, "label": label[k]})
         res.append(s)
-    note = ["Basketball chances are home win / away win. The market row only covers games that have saved bookmaker odds, so it may have fewer games.",
-            "Basketball has too few priced games to compare with the market yet."]
+    note = ["Basketball chances are home win / away win. The market row only covers games that have saved bookmaker odds, so it may have fewer games."]
+    if len(odds) < 1000:
+        note.append(f"Only {len(odds)} finished games have a saved price so far: too few to call the app model better or worse than the market.")
     return {"sport": "basketball", "games": len(test), "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "rows": res, "notes": note}
 
 

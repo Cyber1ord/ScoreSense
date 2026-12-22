@@ -1,11 +1,8 @@
 """Our own club Elo rating, for games the main model has no history for (European cup nights).
 Built from every stored league result plus the cup results, so clubs from different leagues are linked through the cup games."""
-import math
 import re
 import unicodedata
-from datetime import date
 
-import numpy as np
 
 from scoresense.oddsapi import ALIASES
 

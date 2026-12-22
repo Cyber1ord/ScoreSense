@@ -52,7 +52,7 @@ def test_risk_counts_ai_news_and_split_sources():
     base = {"markets": {"h": 0.5, "d": 0.25, "a": 0.25}, "m_h": 0.5, "m_d": 0.25, "m_a": 0.25, "odds": {"h": 2.0}, "recent_h": 40, "recent_a": 40}
     quiet = risk.assess(base)["score"]
     hot = risk.assess(dict(base, ai={"home_n": 3, "away_n": 1, "home_out": [], "away_out": [], "note": ""}, split=True))
-    assert hot["score"] >= quiet + 3 and any("AI news check" in r for r in hot["reasons"]) and any("split" in r for r in hot["reasons"])
+    assert hot["score"] >= quiet + 3 and any("injury list" in r for r in hot["reasons"]) and any("split" in r for r in hot["reasons"])
 
 
 def test_learned_weight_starts_at_the_offline_prior_and_follows_the_record(tmp_path):

@@ -14,7 +14,7 @@ from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
 from scoresense.loader import LEAGUE_NAMES, refresh
-from scoresense import ticketbook, statusbar, switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
+from scoresense import housekeeping, ticketbook, statusbar, switches, slip as slip_mod, ledger, oddshist, snapshot, bbmarkets, extlines, lock, names as teamnames, version, agree, style, bball, feedback, fpl, learn, modelreport, mymodel, mypicks, slipocr, slipread, track, vitibet
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 import os
 
@@ -842,6 +842,7 @@ class App:
             c = self.conn()
             try:
                 feedback.self_check(c, day)
+                housekeeping.run(c, day)
             finally:
                 c.close()
         except Exception:
@@ -2200,7 +2201,7 @@ class App:
                 nw = m.get("news")
                 if nw:
                     outs = "; ".join(x for x in (("Home out: " + ", ".join(nw["home_out"][:3])) if nw["home_out"] else "", ("Away out: " + ", ".join(nw["away_out"][:3])) if nw["away_out"] else "") if x)
-                    extra += (f"<div class='mut'>AI news (unverified): {escape(outs or nw.get('note') or 'key players reported out')}. "
+                    extra += (f"<div class='mut'>Team news (unverified): {escape(outs or nw.get('note') or 'key players reported out')}. "
                               f"Points moved {nw['shift_h']:+.1f} home, {nw['shift_a']:+.1f} away; without it APP gave home {pct(m['p_home_base'])}.</div>")
             nothing += not (m or mk_row or not g.get("odds_only"))
             vp = None if g.get("odds_only") or g.get("p1") is None or g.get("p2") is None or not (g["p1"] + g["p2"]) else g["p1"] / (g["p1"] + g["p2"])
@@ -2476,9 +2477,9 @@ class App:
         if ai:
             outs = ", ".join(escape(x) for x in ai["home_out"][:4]) or "none found"
             outa = ", ".join(escape(x) for x in ai["away_out"][:4]) or "none found"
-            extra += (f"<div class='srcbox'><b>AI news check</b> (an AI model searching the web, not verified): "
+            extra += (f"<div class='srcbox'><b>Injury list</b> (API-Football, saved before kick-off): "
                       f"{escape(r['home'])} out: {outs} · {escape(r['away'])} out: {outa}"
-                      f"{' · ' + escape(ai['note']) if ai['note'] else ''}<br>Counted in the risk rating and, as a small starting-guess nudge, in the app model's expected goals. The Model report grades whether it helps.</div>")
+                      f"{' · ' + escape(ai['note']) if ai['note'] else ''}<br>Counted in the risk rating only. It never moves a chance; the Model report grades whether it would help.</div>")
         extra += rev_box(r)
         cmpbar += extra
         panes = {}

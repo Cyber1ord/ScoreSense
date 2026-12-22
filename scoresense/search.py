@@ -18,7 +18,6 @@ SETTINGS = [
     ("Data sources", "sources refresh status test football-data espn vitibet sofascore", "/settings"),
     ("Refresh data", "update reload load games", "/settings"),
     ("Team name aliases", "alias names spelling same team", "/settings"),
-    ("AI news test", "news backtest test ai news reader", "/modelreport"),
     ("Model report", "accuracy calibration clv closing line odds tracker brier", "/modelreport"),
     ("Odds tracker", "line movement odds history closing price clv", "/modelreport"),
 ]

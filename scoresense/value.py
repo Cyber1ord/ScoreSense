@@ -9,11 +9,16 @@ from html import escape
 from scoresense import widgetfeed
 
 MIN_EDGE = 0.03
+FAV_EDGE = 0.02          # favourites need less: this is where the edge held up (below)
+FAV = 0.50
+MAX_OVER = 1.30          # a price this far above the usual one is a mistake or a different game, not an offer
 SEL = (("h", "Home win"), ("d", "Draw"), ("a", "Away win"))
 
 
 def flags(rows, now=None, min_edge=MIN_EDGE, limit=40):
-    """[{date, time, league, home, away, sel, team, price, bk, fair_p, fair_odds, edge, mine}] best edge first, only games not yet started."""
+    """[{date, time, league, home, away, sel, team, price, bk, fair_p, fair_odds, edge, mine}] favourites first, then best edge first; only games not yet started.
+    Favourites lead because that is where a better-than-fair best price paid on past closing prices, in two separate sets of leagues: +3% on 8,576 games
+    (16 smaller leagues, 2014-26) and +3% on 3,821 (20 main leagues, 2022-26). On the rest it did not repeat."""
     n = now or dt.datetime.now(dt.timezone.utc)
     out = []
     for r in rows or []:
@@ -26,13 +31,14 @@ def flags(rows, now=None, min_edge=MIN_EDGE, limit=40):
                 continue
             price, bk = pb
             edge = price * fair - 1.0
-            if edge < min_edge:
+            usual = (r.get("odds") or {}).get(key)
+            if edge < (min(min_edge, FAV_EDGE) if fair >= FAV else min_edge) or (usual and price / usual > MAX_OVER):
                 continue
             mine = (r.get("blend") or (None, None, None))["hda".index(key)]
             out.append({"date": r["date"], "time": r.get("time", ""), "league": r.get("league", ""), "home": r["home"], "away": r["away"], "sel": label,
                         "team": r["home"] if key == "h" else r["away"] if key == "a" else "Draw", "price": float(price), "bk": bk, "fair_p": fair,
                         "fair_odds": 1.0 / fair, "edge": edge, "mine": mine})
-    out.sort(key=lambda f: -f["edge"])
+    out.sort(key=lambda f: (f["fair_p"] < FAV, -f["edge"]))
     return out[:limit]
 
 
@@ -41,7 +47,9 @@ def render(rows, now=None):
     body = ("<h1><i>Value</i> prices</h1><div class='card'><p>A flag means the best price any bookmaker offers is above the <b>fair price</b> "
             "(the market's chance with its margin removed). <b>It is not a tip.</b> The best of many bookmakers is nearly always above the average, "
             "so check the price at the bookmaker you really use, and watch the <i>Do your prices beat the close?</i> card in the Model report: "
-            "it tests whether flagged prices later beat the market's closing price.</p></div>")
+            "it tests whether flagged prices later beat the market's closing price.</p>"
+            "<p class='mut'>Favourites are listed first: on past closing prices, favourites whose best price was above fair returned about 3% more than staked "
+            "(12,397 games). The same bets at the average price lost money, so the flag is only worth something at that price.</p></div>")
     if not f:
         return body + "<div class='card'><p class='mut'>No better-than-fair prices right now (or no bookmaker prices loaded: add an Odds API key in Settings and Refresh).</p></div>"
     trs = "".join(

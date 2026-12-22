@@ -4,7 +4,7 @@ from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, team_form
 from tests.sim import simulate
 
-TODAY = "2025-05-15"  # the simulated league ends around 30 April 2025
+TODAY = "2025-05-28"  # the simulated league ends around 30 April 2025; the fixtures below are inside the 7 days in which forecasts go on record
 
 
 @pytest.fixture
@@ -205,7 +205,7 @@ def test_revision_reason_names_the_ai_news_and_injury_news():
     from scoresense import lock
     row = {"home": "Strong", "away": "Weak", "ai": {"home_n": 3, "away_n": 0}, "m_h": 0.5, "m_d": 0.3, "m_a": 0.2, "news_n": 2}
     why = lock.reason({"m": [0.5, 0.3, 0.2], "ai": None, "news": 0}, row, (0.5, 0.3, 0.2), (0.4, 0.3, 0.3))
-    assert why.startswith("AI news: key players out (Strong 3)") and "injury news" in why
+    assert why.startswith("injury list: key players out (Strong 3)") and "injury news" in why
     assert lock.reason({"m": [0.5, 0.3, 0.2], "ai": [3, 0], "news": 2}, row, (0.5, 0.3, 0.2), (0.4, 0.3, 0.3)) == "model update after new results"
 
 

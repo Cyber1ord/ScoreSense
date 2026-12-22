@@ -1,7 +1,7 @@
 """Data-quality check: a free, rule-based inspector (no AI, no network) that looks at every game's data before the app trusts it.
 Each game gets a list of findings, each either "block" (do not rely on this game) or "warn" (use with care). A summary
 card on the Model report shows the same checks for the whole feed."""
-from datetime import datetime, timedelta
+from datetime import datetime
 
 STALE_HOURS = 36           # an odds feed that has not run for this long is called stale
 SUM_TOLERANCE = 0.02       # chances of home, draw and away must add to 1 within this

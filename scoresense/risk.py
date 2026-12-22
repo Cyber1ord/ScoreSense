@@ -36,7 +36,7 @@ def assess(row, news_n=0):
     ai = row.get("ai")
     if ai and ai["home_n"] + ai["away_n"] >= 2:
         out = [f"{n} key players out for {side}" for n, side in ((ai["home_n"], "the home side"), (ai["away_n"], "the away side")) if n]
-        add(2 if ai["home_n"] + ai["away_n"] >= 4 else 1, "AI news check: " + " and ".join(out))
+        add(2 if ai["home_n"] + ai["away_n"] >= 4 else 1, "injury list: " + " and ".join(out))
     if row.get("split"):
         add(1, "the sources split on this game (their chances for the favourite are 8+ points apart)")
     level = "Low" if pts <= 1 else "Medium" if pts <= 3 else "High"

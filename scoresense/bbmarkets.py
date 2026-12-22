@@ -2,7 +2,8 @@
 Winner, total points and handicap use the model's expected score and margin with their usual spread; team totals have no bookmaker price, so they show the model only."""
 from math import erf, sqrt
 
-SHRINK = 0.5          # with a bookmaker price, trust the app and the market half each: the market has tied or beaten the app on its own
+SHRINK = 0.5          # the gap shown is half of the app's distance from the market. The chance itself is the market's wherever a price exists:
+                      # on 218 priced games every share given to the app made it worse (0.515 market, 0.521 half and half, 0.539 app)
 MISS_MIN_ODDS, MISS_MIN_EDGE, MISS_MIN_P = 2.5, 0.04, 0.25
 TEAM_SD = 0.62        # a team's points spread, as a share of the spread of the two teams' total
 
@@ -17,9 +18,9 @@ def _no_vig(a, b):
 
 
 def _row(group, label, p_model, odds=None, p_market=None):
-    p = p_model if p_market is None else SHRINK * p_model + (1 - SHRINK) * p_market
+    p = p_model if p_market is None else p_market
     return dict(group=group, label=label, p=p, p_model=p_model, p_market=p_market, odds=odds,
-                edge=None if p_market is None else p - p_market, fair=1 / p if p > 0 else None)
+                edge=None if p_market is None else SHRINK * (p_model - p_market), fair=1 / p if p > 0 else None)
 
 
 def options(m, odds=None, lines=None):

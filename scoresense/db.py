@@ -123,3 +123,6 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(OH_SCHEMA)
     from scoresense.ledger import SCHEMA as LG_SCHEMA
     conn.executescript(LG_SCHEMA)
+    from scoresense.propline import repair
+    repair(conn)
+    conn.commit()

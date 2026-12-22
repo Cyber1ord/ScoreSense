@@ -532,6 +532,7 @@ def test_detail_shows_best_price(served):
     from scoresense.db import connect
     c = connect(app.db_path)
     c.execute("INSERT INTO fixture_best VALUES ('2025-06-01','Strong','Weak',1.70,4.5,7.5,'Alpha|Beta|Gamma')")
+    c.execute("INSERT INTO fixture_best_seen VALUES ('2025-06-01','Strong','Weak',?)", (TODAY,))
     c.commit(); c.close()
     app._rows = None; app._forget_saved()
     app.start_compute(); wait_ready(app)
@@ -567,12 +568,12 @@ def test_day_tabs_go_beyond_ten_days(served):
     from scoresense.db import connect
     c = connect(app.db_path)
     for i in range(1, 16):
-        c.execute("INSERT INTO fixtures(date,time,league,home,away) VALUES (?,?,?,?,?)", (f"2025-06-{i + 1:02d}", "15:00", "E0", f"Aaa{i}", f"Bbb{i}"))
+        c.execute("INSERT INTO fixtures(date,time,league,home,away) VALUES (?,?,?,?,?)", ((date.fromisoformat(TODAY) + timedelta(days=i)).isoformat(), "15:00", "E0", f"Aaa{i}", f"Bbb{i}"))
     c.commit(); c.close()
     app._rows = None; app._forget_saved()
     app.start_compute(); wait_ready(app)
-    body = get(port, "/fixtures?d=2025-06-01")[1]
-    assert "d=2025-06-16" in body            # the 16th day tab exists (was cut at 10)
+    body = get(port, f"/fixtures?d={TODAY}")[1]
+    assert f"d={(date.fromisoformat(TODAY) + timedelta(days=15)).isoformat()}" in body            # the 16th day tab exists (was cut at 10)
 
 
 def post_form(port, path, data):
@@ -670,12 +671,12 @@ def test_learning_table_shows_percentages_once_legs_are_graded(served):
     app, port, _ = served
     c = app.conn()
     c.execute("DELETE FROM my_picks")          # the seeded slips now train it too (from their odds); this test is about the saved-chance path
-    for i in range(30):
+    for i in range(120):
         c.execute("INSERT INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES ('L','d','d',?,?,'Over 1.5','Over 1.5',1.2,'',?,0,0.80)",
-                  (f"H{i}", "A", "Won" if i < 27 else "Lost"))
+                  (f"H{i}", "A", "Won" if i < 108 else "Lost"))
     c.commit(); c.close()
     body = get(port, "/mypicks")[1]
-    assert "<td>Match goals</td><td>30</td><td>80%</td><td>90%</td><td>moved +5 points</td>" in body
+    assert "<td>Match goals</td><td>120</td><td>80%</td><td>90%</td><td>moved +5 points</td>" in body
 
 
 def test_ocr_text_from_the_phone_is_turned_into_lines(served):
@@ -840,13 +841,13 @@ def test_dashboard_shows_every_upcoming_game_with_a_counter_and_collapsible_coun
     path = str(tmp_path / "t.db")
     seed(path)
     d = lambda n: (date.fromisoformat(TODAY) + timedelta(days=n)).isoformat()
-    _games_on(path, [(d(1), "EX:aus.1", "Sydney", "Perth"), (d(40), "EX:aus.1", "Far Away FC", "Later Town"),
+    _games_on(path, [(d(1), "EX:aus.1", "Sydney", "Perth"), (d(29), "EX:aus.1", "Far Away FC", "Later Town"), (d(60), "EX:aus.1", "Months Off FC", "Later Town"),
                      (d(2), "EX:den.1", "Midtjylland", "Odense"), (d(3), "EX:den.2", "Kolding", "Vejle")])
     app, server, port = start(path, refresh_fn=lambda conn: RefreshReport(), on_quit=lambda: None)
     app.start_compute(); wait_ready(app)
     try:
         home = get(port, f"/?from={TODAY}&to={d(60)}")[1]
-        assert "Far Away FC" in home                                  # a long range cuts nothing off
+        assert "Far Away FC" in home and "Months Off FC" not in home   # a month ahead is worked out; months ahead has no price and is not
         assert "games predicted" in home
         assert home.count("<details class='cg'") >= 2
         assert "Australia" in home and "Denmark" in home
@@ -896,7 +897,7 @@ def test_my_model_says_what_it_has_learned_from_the_slips(tmp_path):
     seed(path)
     c = connect(path)
     c.execute("DELETE FROM my_picks")
-    for i in range(25):
+    for i in range(110):
         c.execute("INSERT INTO my_picks (ticket,placed,kick,home,away,market,pick,odds,score,result,partial,model_p) VALUES (?,?,?,?,?,?,?,?,?,?,0,0.77)",
                   ("t", "d", "d", f"A{i}", "B", "Over 1.5", "Over 1.5", 1.25, "", "Won"))
     c.commit(); c.close()

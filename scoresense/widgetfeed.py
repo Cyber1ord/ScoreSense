@@ -38,6 +38,14 @@ def _football(rows, now):
     return out
 
 
+def _fair(oh, oa):
+    """The bookmaker's home-win chance with the margin taken out. The basketball model has not beaten this line (218 games: 0.539 against 0.515, lower is better),
+    and where it claimed 3 to 30% more than the price its picks won 47%, not the 66% it said. Ranking by its own claim picked exactly those games."""
+    if not oh or not oa or oh <= 1 or oa <= 1:
+        return None
+    return (1 / oh) / (1 / oh + 1 / oa)
+
+
 def _basketball(bb, conn, today, now):
     days = {str(today), str((dt.date.fromisoformat(str(today)) + dt.timedelta(days=1)))}
     out = []
@@ -49,7 +57,10 @@ def _basketball(bb, conn, today, now):
         p = (bb or {}).get((d, h, a))
         if d not in days or not p:
             continue
-        for team, price, chance in ((h, oh, p.get("p_home")), (a, oa, p.get("p_away"))):
+        fair = _fair(oh, oa)
+        if fair is None:
+            continue
+        for team, price, chance in ((h, oh, fair), (a, oa, 1 - fair)):
             if price and price >= MIN_ODDS and chance is not None:
                 out.append((chance, team, round(float(price), 2)))
     return out
@@ -99,10 +110,11 @@ def _pool(rows, bb, conn, today, now):
         prices = []
     for d, h, a, oh, oa, lg in prices:
         pr = (bb or {}).get((d, h, a))
-        if not pr or pr.get("p_home") is None:
+        fair = _fair(oh, oa)
+        if not pr or fair is None:
             continue
-        home = pr["p_home"] >= pr["p_away"]
-        p, price = (pr["p_home"], oh) if home else (pr["p_away"], oa)
+        home = fair >= 0.5
+        p, price = (fair, oh) if home else (1 - fair, oa)
         k = _bb_kick(conn, d, h, a, today)
         if not price or p < MIN_CHANCE or p * float(price) > MAX_PAYOUT or k is None or k <= now:
             continue

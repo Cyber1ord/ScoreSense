@@ -1,5 +1,6 @@
 """Odds history, prediction ledger, data-quality check, Match Intelligence score, and the blended My model chances."""
 import sqlite3
+from datetime import date
 
 from scoresense import dataquality, ledger, matchintel, mymodel, oddshist
 from scoresense.db import init_schema
@@ -43,10 +44,10 @@ def test_odds_history_adds_only_changes():
 
 def test_ledger_keeps_history_and_skips_tiny_moves():
     c = _conn()
-    r = _row()
+    r = _row(date=date.today().isoformat())
     assert ledger.record_football(c, [r], now="t1") == 9                       # market, app and my model x 3 outcomes (no Elo in this row)
     assert ledger.record_football(c, [r], now="t2") == 0
-    r2 = _row(m_h=.55, m_d=.22, m_a=.23)
+    r2 = _row(date=r["date"], m_h=.55, m_d=.22, m_a=.23)
     assert ledger.record_football(c, [r2], now="t3") == 3
     n = c.execute("SELECT COUNT(*) FROM prediction_ledger WHERE source='market' AND selection='home'").fetchone()[0]
     assert n == 2
@@ -66,9 +67,10 @@ def test_match_intel_penalties_and_label():
     clean = matchintel.score(_row(dq=[]), {"E0": 100}, {"feed_age_h": 1})
     assert clean["score"] == 100 and clean["label"] == "Clear" and clean["parts"] == []
     messy = matchintel.score(_row(dq=[("block", "x")], gap_top=12, split=True, move={"from": .4, "to": .5}), {"E0": 3}, {"feed_age_h": 50})
-    assert messy["score"] < 40 and messy["label"] == "Careful"
+    assert messy["score"] < 60 and messy["label"] == "Careful"
     assert all(p > 0 and w for _, p, w in messy["parts"])
     assert 0 <= messy["score"] <= 100
+    assert matchintel.score(_row(dq=[], gap_top=15), {"E0": 100}, {"feed_age_h": 1})["score"] == 100      # the app model disagreeing with the market is not a mark against the game
 
 
 def test_basketball_ledger_keeps_both_lines():

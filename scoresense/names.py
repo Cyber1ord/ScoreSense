@@ -102,6 +102,39 @@ def _review(conn, day):
     return {"auto": auto, "guesses": guesses, "nohistory": nohist, "hidden": hidden}
 
 
+# Long club names the score feeds use, whatever an older saved name fix says: these were once settled to spellings no result has
+# ("Atletico Madrid", "FC Cologne"), so the clubs' games had no past results behind them and the model skipped them.
+FIXED = {"Club Atlético de Madrid": "Ath Madrid", "Atletico Madrid": "Ath Madrid", "Athletic Club": "Ath Bilbao", "FC Bayern München": "Bayern Munich", "Bayern München": "Bayern Munich",
+         "1. FC Cologne": "FC Koln", "FC Cologne": "FC Koln", "1. FC Köln": "FC Koln"}
+ONCE_A_SEASON = ("E0", "SP1", "D1", "I1")      # leagues whose games come from the season-long list: each pair meets once at each ground
+
+
+def tidy_fixtures(conn, today):
+    """Gives every coming league game its club's usual name, and drops the leftovers: the same game under a second spelling, and the old date of a game that
+    has been moved (it is priced on its new date, or already played). Returns (renamed, dropped)."""
+    for alias, name in FIXED.items():
+        conn.execute("INSERT OR REPLACE INTO aliases (alias, canonical) VALUES (?,?)", (alias, name))
+    renamed = dropped = 0
+    q = ",".join("?" * len(ONCE_A_SEASON))
+    for f in conn.execute(f"SELECT rowid AS id, date, league, home, away, odds_h FROM fixtures WHERE date>=? AND league IN ({q})", (today, *ONCE_A_SEASON)).fetchall():
+        h, a = FIXED.get(f["home"], f["home"]), FIXED.get(f["away"], f["away"])
+        if (h, a) == (f["home"], f["away"]):
+            continue
+        if conn.execute("UPDATE OR IGNORE fixtures SET home=?, away=? WHERE rowid=?", (h, a, f["id"])).rowcount:
+            renamed += 1
+        else:                                       # the right spelling is already listed for that day
+            conn.execute("DELETE FROM fixtures WHERE rowid=?", (f["id"],))
+            dropped += 1
+    season = f"{int(today[:4]) - (today[5:7] < '07')}-07-01"
+    dropped += conn.execute(
+        f"DELETE FROM fixtures WHERE date>=? AND odds_h IS NULL AND league IN ({q}) AND ("
+        "EXISTS (SELECT 1 FROM matches m WHERE m.league=fixtures.league AND m.home=fixtures.home AND m.away=fixtures.away AND m.hg IS NOT NULL AND m.date>=?) OR "
+        "EXISTS (SELECT 1 FROM fixtures o WHERE o.league=fixtures.league AND o.home=fixtures.home AND o.away=fixtures.away AND o.date<>fixtures.date AND o.date>=? AND o.odds_h IS NOT NULL))",
+        (today, *ONCE_A_SEASON, season, today)).rowcount
+    conn.commit()
+    return renamed, dropped
+
+
 def same_game(h1, a1, h2, a2):
     """Are these two listings the same game under different spellings? Both sides must match: the same name once FC / City / United are dropped,
     or one name's words all inside the other's (Brighton / Brighton Hove Albion)."""

@@ -82,16 +82,19 @@ def test_nothing_changes_until_there_are_20_graded_picks_of_a_kind():
     assert rep["Match goals"]["n"] == 19 and rep["Match goals"]["shift"] == 0
 
 
-def test_with_20_picks_the_shift_is_hit_rate_minus_model_chance_capped_at_5_points():
+def test_the_shift_needs_100_legs_and_a_miss_that_luck_does_not_explain():
     c = db()
-    put(c, 20, 0.80, 18)          # won 90% where the model said 80%: +10 points, capped at +5
+    put(c, 100, 0.80, 90)         # won 90% where the model said 80%: +10 points, capped at +5
     assert learn.adjustments(c) == {"Match goals": pytest.approx(0.05)}
+    few = db()
+    put(few, 40, 0.80, 36)        # the same 90%, but 40 legs prove nothing
+    assert learn.adjustments(few) == {}
     d = db()
-    put(d, 40, 0.80, 30, market="Both halves under 1.5")   # 75% vs 80%: -5 points
-    assert learn.adjustments(d)["Halves"] == pytest.approx(-0.05)
+    put(d, 400, 0.80, 302, market="Both halves under 1.5")   # 75.5% vs 80% over 400 legs: more than two standard errors
+    assert learn.adjustments(d)["Halves"] == pytest.approx(-0.045)
     e = db()
-    put(e, 40, 0.80, 33)          # 82.5% vs 80%: +2.5 points, under the cap
-    assert learn.adjustments(e)["Match goals"] == pytest.approx(0.025)
+    put(e, 120, 0.80, 99)         # 82.5% vs 80%: well inside luck
+    assert learn.adjustments(e) == {}
 
 
 def test_void_and_pending_and_unmatched_legs_are_not_counted():

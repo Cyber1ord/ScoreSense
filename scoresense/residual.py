@@ -1,5 +1,5 @@
-"""A small correction ON TOP of the market line: does anything besides the price (rest days, absentees from the Premier League feed, the AI news
-check) help predict the result? Fitted as a softmax with the market's log-chances as a fixed offset, so with all weights at zero it IS the market.
+"""A small correction ON TOP of the market line: does anything besides the price (rest days, absentees from the Premier League feed, the injury
+lists) help predict the result? Fitted as a softmax with the market's log-chances as a fixed offset, so with all weights at zero it IS the market.
 It is switched on only when walk-forward testing (each block of games scored with a fit that never saw it) shows a real gain over the market:
 at least MIN_TEST scored games and the lower end of the 95% interval above zero. Until then it is computed, shown in the Model report, and unused."""
 import math

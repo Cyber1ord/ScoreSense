@@ -32,7 +32,7 @@ def log(conn, day, home, away, label, sport, chance, letter, score):
 def _graded(conn):
     ensure(conn)
     out = []
-    for r in conn.execute("SELECT g.label, g.chance, g.letter, m.hg, m.ag FROM grade_log g JOIN matches m ON m.date=g.date AND m.home=g.home AND m.away=g.away "
+    for r in conn.execute("SELECT g.label, g.chance, g.letter, m.hg, m.ag FROM grade_log g JOIN matches m ON m.home=g.home AND m.away=g.away AND m.date BETWEEN date(g.date,'-1 day') AND date(g.date,'+1 day') "
                           "WHERE g.sport='football' AND m.hg IS NOT NULL"):
         w = leg_won(r[0], r[3], r[4])
         if w is not None:
