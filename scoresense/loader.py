@@ -133,8 +133,10 @@ def parse_fixtures_csv(text: str) -> list:
             if o and u:
                 ou_over, ou_under = o, u
                 break
+        top = [_number(row.get(c)) for c in ("MaxH", "MaxD", "MaxA")]      # the market's highest price (no bookmaker named): the only one that covers the lower divisions
         out.append(dict(date=day, time=row.get("Time") or "", league=row.get("Div") or "",
-                        home=home, away=away, odds_h=odds_h, odds_d=odds_d, odds_a=odds_a, ou_over=ou_over, ou_under=ou_under))
+                        home=home, away=away, odds_h=odds_h, odds_d=odds_d, odds_a=odds_a, ou_over=ou_over, ou_under=ou_under,
+                        best={k: (p, "") for k, p in zip("hda", top)} if all(top) else None))
     return out
 
 
@@ -315,11 +317,15 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                         errs.append(f"{url}: {e}")
                 status = f"{parsed} played matches read"
             elif src["kind"] == "fixtures_csv":
-                from scoresense import extlines
+                from scoresense import extlines, oddsapi, propline
                 rows = parse_fixtures_csv(fetch(src["url"]))
                 ours = [f for f in rows if f["league"] in leagues]
-                ou = [(f.pop("ou_over", None), f.pop("ou_under", None)) for f in ours]   # kept in their own table
+                ou = [(f.pop("ou_over", None), f.pop("ou_under", None)) for f in ours]   # kept in their own tables
+                tops = [f.pop("best", None) for f in ours]
                 save("fixtures", ours)
+                conn.executescript(oddsapi.BEST_SCHEMA)
+                for f, top in zip(ours, tops):
+                    propline.save_best(conn, f["date"], f["home"], f["away"], top)
                 for f, (o, u) in zip(ours, ou):
                     if o and u:
                         conn.execute("INSERT OR REPLACE INTO fixture_ou VALUES (?,?,?,?,?)", (f["date"], f["home"], f["away"], o, u))

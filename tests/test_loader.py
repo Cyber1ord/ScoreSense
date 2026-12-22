@@ -241,3 +241,14 @@ def test_no_write_lock_is_held_while_a_download_runs():
     refresh(conn, leagues=("E0",), seasons=("2526",), fetch=fetch)
     refresh(conn, leagues=("E0",), seasons=("2526",), fetch=fetch)
     assert held and not any(held)
+
+
+def test_the_highest_listed_price_is_kept_for_every_division():
+    """football-data's fixture list carries the market's highest price (MaxH/D/A): the single pick and the Value page need it for the lower divisions, which no odds key covers."""
+    text = ("Div,Date,Time,HomeTeam,AwayTeam,MaxH,MaxD,MaxA,AvgH,AvgD,AvgA\n"
+            "E2,10/01/2099,15:00,Lincoln,Bolton,2.2,3.5,3.9,2.1,3.3,3.6\nE3,10/01/2099,15:00,Barrow,Crewe,,,,2.1,3.3,3.6\n")
+    assert parse_fixtures_csv(text)[0]["best"] == {"h": (2.2, ""), "d": (3.5, ""), "a": (3.9, "")}
+    assert parse_fixtures_csv(text)[1]["best"] is None
+    c = fresh_conn()
+    refresh(c, leagues=("E2", "E3"), seasons=("2627",), fetch=lambda url: text if url.endswith("fixtures.csv") else RESULTS)
+    assert [tuple(r) for r in c.execute("SELECT home, best_h, best_a, best_bk FROM fixture_best")] == [("Lincoln", 2.2, 3.9, "||")]

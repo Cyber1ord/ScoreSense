@@ -18,7 +18,7 @@ from scoresense import housekeeping, ticketbook, statusbar, switches, slip as sl
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 import os
 
-from scoresense import apifootball, bbinjuries, dataquality, pricecheck, confidence, gradelog, widgetfeed, pricelog, shufflelog, value as valuepage
+from scoresense import apifootball, bbinjuries, dataquality, pricecheck, confidence, gradelog, onepick, widgetfeed, pricelog, shufflelog, value as valuepage
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -213,9 +213,9 @@ def tpos(pos, n):
 
 NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None),
        ("/basketball", "Basketball", "Basketball"),
-       ("/slip", "Slip builder", "My slips"), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/value", "Value", None), ("/modeltest", "Model test", None),
+       ("/single", "Single pick", "My slips"), ("/slip", "Slip builder", None), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/value", "Value", None), ("/modeltest", "Model test", None),
        ("/modelreport", "Model report", "App"), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/tickets", "Ticket totals", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
-ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/slip": "🧾", "/results": "✅", "/scorecard": "📋", "/value": "💲", "/modeltest": "⚖",
+ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/single": "⭐", "/slip": "🧾", "/results": "✅", "/scorecard": "📋", "/value": "💲", "/modeltest": "⚖",
          "/modelreport": "🧪", "/browser": "🌐", "/mypicks": "📌", "/tickets": "💰", "/how": "❓", "/settings": "⚙"}
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -567,7 +567,7 @@ def refresh_scope(here):
         return "football", "Refresh My model ⟳"
     if path.startswith("/basketball"):
         return "basketball", "Refresh basketball ⟳"
-    if path in ("/fixtures", "/tables", "/team", "/ask", "/slip"):
+    if path in ("/fixtures", "/tables", "/team", "/ask", "/slip", "/single"):
         return "football", "Refresh football ⟳"
     return "all", "Refresh data ⟳"
 
@@ -822,6 +822,8 @@ class App:
         try:         # the Value page's flags and the phone's shuffles are saved here too, so the closing-line check has them when the games finish
             c = self.conn()
             try:
+                if self._rows_day == self.today_fn():                      # never from yesterday's list: an app left open past midnight would pick a game already played
+                    onepick.choose(c, self._rows or [], self._rows_day)    # locked as soon as the day's prices are in, whether or not its page is opened
                 pricelog.log_value(c, valuepage.flags(self._rows or []))
                 self._sync_shuffles(c)
             finally:
@@ -1023,12 +1025,12 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
-                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/tickets": "Ticket totals", "/scorecard": "Scorecard", "/modeltest": "Model test", "/value": "Value"}
+                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/tickets": "Ticket totals", "/scorecard": "Scorecard", "/modeltest": "Model test", "/value": "Value", "/single": "Single pick"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
         rows, day = self.state()
-        needs_rows = path in ("/", "/fixtures", "/slip", "/mymodel", "/value")
+        needs_rows = path in ("/", "/fixtures", "/slip", "/mymodel", "/value", "/single")
         if rows is None and needs_rows:
             self.start_compute()
             body = ("<h1>Getting <i>ready</i></h1><div class='msg'>Calculating predictions… this page opens by itself when they are ready. "
@@ -1783,6 +1785,10 @@ class App:
 
     def _pvalue(self, c, rows, day, q):
         return valuepage.render(rows)
+
+    def _psingle(self, c, rows, day, q):
+        today = self.today_fn()
+        return onepick.render(c, rows if day == today else None, today, league_name=league_name)
 
     def _pscorecard(self, c, rows, day, q):
         from scoresense import scorecard

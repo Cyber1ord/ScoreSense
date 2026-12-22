@@ -22,6 +22,7 @@ PAGES = [("My model", "home dashboard picks chances", "/"), ("Matches", "footbal
          ("Tables", "league table standings", "/tables"),
          ("Team profile", "team form record rest", "/team"), ("Ask the model", "two teams any match predict", "/ask"),
          ("Basketball", "nba euroleague acb points", "/basketball"), ("Slip builder", "accumulator ticket build my slip", "/slip"),
+         ("Single pick", "one game a day best rated 2 odds record won lost", "/single"),
          ("Results", "graded finished scores", "/results"),
          ("Model report", "accuracy tests backtest", "/modelreport"), ("Browser", "web sites browse", "/browser"),
          ("My picks", "slips tickets won lost read screenshot", "/mypicks"), ("How it works", "help explain", "/how"), ("Settings", "keys options", "/settings")]

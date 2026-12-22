@@ -27,7 +27,7 @@ def assess(row, news_n=0):
     if rests and min(rests) <= 2:
         add(1, "a team played within the last 2 days")
     odds, best = row.get("odds") or {}, row.get("best") or {}
-    if any(odds.get(k) and v[0] / odds[k] > 1.08 for k, v in best.items()):
+    if any(odds.get(k) and v[1] and v[0] / odds[k] > 1.08 for k, v in best.items()):      # named bookmakers only: football-data's nameless highest price would flag 3 games in 10
         add(1, "bookmakers disagree on the price")
     if not row.get("odds"):
         add(1, "no bookmaker odds to cross-check")
