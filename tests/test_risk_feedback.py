@@ -92,8 +92,7 @@ def test_draws_report_groups_by_draw_chance_and_checks_draw_watch(tmp_path):
     assert "Draw watch games only: 2 games, 1 drew (50%)" in modelreport._draws_card(c)
 
 
-def test_only_a_named_bookmakers_price_counts_as_bookmakers_disagreeing():
-    """football-data's highest price has no bookmaker name and covers every division: it is there to compare prices with, not to raise a game's risk."""
-    base = {"odds": {"h": 2.0, "d": 3.4, "a": 3.8}, "rest_h": 6, "rest_a": 6, "recent_h": 30, "recent_a": 30, "unseen": [], "markets": None, "m_h": 0.48, "m_d": 0.28, "m_a": 0.24}
-    said = lambda bk: any("disagree" in w for w in risk.assess(dict(base, best={"h": (2.3, bk)}), 0)["reasons"])
-    assert said("Bet365") and not said("")
+def test_a_best_price_far_above_the_usual_one_is_not_a_warning_sign():
+    """Replayed on 32,754 past games: favourites in games like that won as often as their price said, at every strength (said 59.7%, won 60.9%). It is a better price, not a riskier game."""
+    plain, far = risk.assess(row()), risk.assess(row(best={"h": (1.7, "Bet365"), "d": (4.6, "Betfair"), "a": (8.5, "1xBet")}))
+    assert far == plain
