@@ -15,14 +15,8 @@ HOURS = 24
 
 
 def _kick(row):
-    """Kick-off as an aware UTC time from the row's UK-local date and time; None when the time is not known."""
-    t = (row.get("time") or "").strip()
-    try:
-        d = dt.date.fromisoformat(str(row["date"]))
-        hh, mm = (int(x) for x in t.split(":")[:2])
-    except Exception:
-        return None
-    return dt.datetime(d.year, d.month, d.day, hh, mm, tzinfo=dt.timezone.utc) - dt.timedelta(hours=kickoff.uk_offset_hours(d))
+    """Kick-off as an aware UTC time from the row's date and time (the phone's clock); None when the time is not known."""
+    return kickoff.utc(row["date"], row.get("time"))
 
 
 def _football(rows, now):
@@ -75,7 +69,7 @@ def _ms(t):
 
 
 def _bb_kick(conn, d, h, a, today):
-    """When a basketball game starts: Vitibet's listed time (UK clock, like the football list). A game with no listed time counts as unstarted only from the next day on."""
+    """When a basketball game starts: Vitibet's listed time. A game with no listed time counts as unstarted only from the next day on."""
     try:
         r = conn.execute("SELECT time FROM viti_bb WHERE date=? AND home=? AND away=?", (d, h, a)).fetchone()
     except Exception:
@@ -84,8 +78,7 @@ def _bb_kick(conn, d, h, a, today):
     if k is not None:
         return k
     if str(d) > str(today):
-        day = dt.date.fromisoformat(str(d))
-        return dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc) - dt.timedelta(hours=kickoff.uk_offset_hours(day))
+        return kickoff.utc(d, "00:00")
     return None
 
 

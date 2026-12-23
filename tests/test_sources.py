@@ -1,5 +1,6 @@
 import json
 
+from scoresense import sources
 from scoresense.db import connect, init_schema
 from scoresense.loader import RESULTS_URL, FIXTURES_URL, refresh
 from scoresense.sources import add_source, load_sources, probe, delete_source, set_enabled, add_alias
@@ -20,8 +21,8 @@ def test_builtin_sources_are_seeded_once():
     c = conn()
     init_schema(c)
     names = [s["name"] for s in load_sources(c)]
-    assert len(names) == 13 and all(s["builtin"] for s in load_sources(c))
-    assert {s["kind"] for s in load_sources(c)} == {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "vitibet", "basketball", "cups", "fpl", "espnleagues", "sofascore", "propline", "apifootball", "gdelt"}
+    assert len(names) == len(sources.BUILTIN) and all(s["builtin"] for s in load_sources(c))
+    assert {s["kind"] for s in load_sources(c)} == {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "vitibet", "basketball", "cups", "fpl", "espnleagues", "small_csv", "sofascore", "propline", "apifootball", "gdelt"}
 
 
 def test_add_toggle_delete_custom_source_but_never_delete_builtin():
@@ -33,7 +34,7 @@ def test_add_toggle_delete_custom_source_but_never_delete_builtin():
     delete_source(c, sid)
     builtin = load_sources(c)[0]["id"]
     delete_source(c, builtin)
-    assert len(load_sources(c)) == 13
+    assert len(load_sources(c)) == len(sources.BUILTIN)
 
 
 def test_add_source_rejects_bad_kind_and_url():

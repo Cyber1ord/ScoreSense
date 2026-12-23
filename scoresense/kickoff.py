@@ -1,6 +1,7 @@
 """Has a game kicked off yet? Anything learned after kick-off (news, line-ups, a new forecast) must never count as a pre-match fact, so the collectors
-and the forecast saver ask here first. Fixture times come from the football-data feed, which uses UK local time; a game without a time is treated as
-starting at 12:00 UK time (the middle of the day), so same-day reads for such games stop around midday."""
+and the forecast saver ask here first. Every stored fixture time is on the phone's own clock, the one the person (and SportyBet) uses. The sources differ: ESPN and the
+odds feeds give a full time that is turned into it, football-data writes UK time and Vitibet Central European time, so those go through to_phone() when they are read.
+A game without a time is treated as starting at 12:00 (the middle of the day), so same-day reads for such games stop around midday."""
 import datetime as dt
 
 UNKNOWN_TIME = "12:00"
@@ -18,23 +19,45 @@ def uk_offset_hours(day):
     return 1 if _last_sunday(day.year, 3) <= day < _last_sunday(day.year, 10) else 0
 
 
+AHEAD = {"uk": 0, "cet": 1}      # hours ahead of UTC in winter; both clocks change on the same nights
+
+
+def _parts(text):
+    try:
+        hh, mm = (int(x) for x in (text or "").strip().split(":")[:2])
+        return (hh, mm) if 0 <= hh < 24 and 0 <= mm < 60 else None
+    except ValueError:
+        return None
+
+
+def utc(day, hhmm):
+    """A stored date and time (the phone's clock) as an aware UTC time, or None when there is no time."""
+    t = _parts(hhmm)
+    try:
+        d = dt.date.fromisoformat(str(day))
+    except ValueError:
+        return None
+    return dt.datetime(d.year, d.month, d.day, *t).astimezone(dt.timezone.utc) if t else None
+
+
+def to_phone(day, hhmm, zone):
+    """"15:00" on the UK's or Central Europe's clock as the phone's time. The game keeps the date its source gives it, so one that starts past midnight on the phone
+    is stored as 23:59. "" when the source gave no time."""
+    t = _parts(hhmm)
+    if not t:
+        return ""
+    d = dt.date.fromisoformat(day)
+    when = (dt.datetime(d.year, d.month, d.day, *t, tzinfo=dt.timezone.utc) - dt.timedelta(hours=AHEAD[zone] + uk_offset_hours(d))).astimezone()
+    return "23:59" if when.date() > d else "00:00" if when.date() < d else when.strftime("%H:%M")
+
+
 def kickoff_utc(conn, day, home, away):
     """The kick-off as an aware UTC time, from the fixture list; None when the game is not listed."""
     try:
         r = conn.execute("SELECT time FROM fixtures WHERE date=? AND home=? AND away=?", (day, home, away)).fetchone()
     except Exception:
         return None
-    if r is None:
-        return None
-    t = (r[0] or "").strip()
-    if len(t) < 4 or ":" not in t:
-        t = UNKNOWN_TIME
-    try:
-        d = dt.date.fromisoformat(day)
-        hh, mm = (int(x) for x in t.split(":")[:2])
-        return dt.datetime(d.year, d.month, d.day, hh, mm, tzinfo=dt.timezone.utc) - dt.timedelta(hours=uk_offset_hours(d))
-    except ValueError:
-        return None
+    return None if r is None else utc(day, r[0]) or utc(day, UNKNOWN_TIME)
 
 
 def aware(value):

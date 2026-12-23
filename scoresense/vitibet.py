@@ -4,6 +4,8 @@ which the site's robots.txt allows. Fetched only when you press Refresh."""
 import re
 from datetime import date as _date, timedelta
 
+from scoresense import kickoff
+
 URL = "https://www.vitibet.com/index.php?clanek=quicktips&sekce=fotbal&lang=en"
 
 SCHEMA = """
@@ -38,7 +40,7 @@ def parse_tips(html):
         fid = re.search(r"data-fid='(\d+)'", b)
         if len(names) != 2 or not when or len(pct) != 3:
             continue
-        out.append({"date": when.group(1), "time": when.group(2), "league": league, "home": _text(names[0]), "away": _text(names[1]),
+        out.append({"date": when.group(1), "time": kickoff.to_phone(when.group(1), when.group(2), "cet"), "league": league, "home": _text(names[0]), "away": _text(names[1]),
                     "fid": fid.group(1) if fid else "", "idx": float(idx.group(1)) if idx else None,
                     "p1": int(pct[0]) / 100, "px": int(pct[1]) / 100, "p2": int(pct[2]) / 100,
                     "tip": circle.group(1).strip() if circle else None, "tip_score": score.group(1) if score else None})
@@ -59,6 +61,8 @@ def add_missing_fixtures(conn, rows):
         lo, hi = (d - timedelta(days=1)).isoformat(), (d + timedelta(days=1)).isoformat()
         known = conn.execute("SELECT home, away FROM fixtures WHERE date BETWEEN ? AND ?", (lo, hi)).fetchall()
         if any(_same_team(r["home"], k[0]) and _same_team(r["away"], k[1]) for k in known):
+            if r["time"]:
+                conn.execute("UPDATE fixtures SET time=? WHERE date=? AND home=? AND away=? AND league LIKE 'VB:%'", (r["time"], r["date"], r["home"], r["away"]))
             continue
         n += conn.execute("INSERT OR IGNORE INTO fixtures (date, time, league, home, away, odds_h, odds_d, odds_a) VALUES (?,?,?,?,?,NULL,NULL,NULL)",
                           (r["date"], r["time"], "VB:" + (r["league"] or "Other"), r["home"], r["away"])).rowcount
@@ -200,7 +204,7 @@ def parse_basket(html):
         fid = re.search(r"data-fid='(\d+)'", b)
         if len(names) != 2 or not when or len(pct) != 3:
             continue
-        out.append({"date": when.group(1), "time": when.group(2), "league": league, "home": _text(names[0]), "away": _text(names[1]),
+        out.append({"date": when.group(1), "time": kickoff.to_phone(when.group(1), when.group(2), "cet"), "league": league, "home": _text(names[0]), "away": _text(names[1]),
                     "fid": fid.group(1) if fid else "", "idx": float(idx.group(1)) if idx else None,
                     "p1": int(pct[0]) / 100, "px": int(pct[1]) / 100, "p2": int(pct[2]) / 100,
                     "tip": circle.group(1).strip() if circle else None,

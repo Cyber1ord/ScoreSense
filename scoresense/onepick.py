@@ -114,7 +114,7 @@ def _pick_card(p, league_name):
     line = lambda a, b: f"<div style='display:flex;justify-content:space-between;gap:12px;margin-top:8px'><span class='mut'>{a}</span><span>{b}</span></div>"
     return ("<div class='card'><div style='display:flex;justify-content:space-between;align-items:baseline;gap:12px'>"
             f"<b style='font-size:18px'>{escape(_team(p))} to win</b><b class='pos' style='font-size:22px'>{p['price']:.2f}</b></div>"
-            f"<div class='mut'>{escape(p['home'])} v {escape(p['away'])}<br>{escape(league_name(p['league']))} · {escape(p['time'])} UK time</div>"
+            f"<div class='mut'>{escape(p['home'])} v {escape(p['away'])}<br>{escape(league_name(p['league']))} · {escape(p['time'])}</div>"
             "<div style='display:flex;height:30px;border-radius:8px;overflow:hidden;margin:14px 0 4px;font-size:13px;font-weight:700;text-align:center;line-height:30px'>"
             f"<div style='width:{w}%;background:var(--okbg);color:var(--ok)'>Wins {w}%</div><div style='flex:1;background:var(--nobg);color:var(--no)'>Loses {100 - w}%</div></div>"
             + line("Best price seen", f"{p['price']:.2f}" + (f" at {escape(p['bk'])}" if p["bk"] else "")) + line("Usual price", f"{p['usual']:.2f}")

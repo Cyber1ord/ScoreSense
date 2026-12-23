@@ -14,7 +14,7 @@ def test_parse_reads_picks_and_skips_games_without_a_tip():
     assert ("MC Alger", "ES Setif") not in names          # no tip published
     assert ("Antofagasta", "San Luis") not in names       # already live: a tip now would not be a pre-match tip
     a = next(r for r in rows if r["home"] == "Anderlecht")
-    assert (a["date"], a["time"]) == ("2026-12-10", "18:45")
+    assert (a["date"], a["time"]) == ("2026-12-10", "17:45")      # 18:45 on their Central European clock
     assert a["league"] == "World: UEFA Europa League"
     assert (a["p1"], a["px"], a["p2"]) == (0.41, 0.29, 0.30)
     assert a["idx"] == 0.51 and a["tip_score"] == "1-1" and a["tip"] == "1X"
@@ -75,7 +75,7 @@ def test_basket_parse_reads_tips_points_and_final_scores():
     assert len(todo) == 2 and len(done) == 1                      # the live game is skipped
     f = todo[0]
     assert (f["home"], f["away"], f["league"]) == ("Fenerbahce", "Anadolu Efes", "EUROLEAGUE: Euroleague")
-    assert (f["date"], f["time"]) == ("2026-12-10", "18:45")
+    assert (f["date"], f["time"]) == ("2026-12-10", "17:45")      # 18:45 on their Central European clock
     assert (f["p1"], f["px"], f["p2"]) == (0.82, 0.03, 0.15) and f["tip"] == "1" and f["pts"] == (94, 80)
     assert done[0]["final"] == (94, 49)
 

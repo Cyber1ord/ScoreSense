@@ -1,6 +1,7 @@
 """Where the app gets its data: a list of sources the user can see, switch off, and add to."""
 from datetime import date
 
+from scoresense import smallleagues
 from scoresense.loader import FIXTURES_URL, OPENFOOTBALL_URL, RESULTS_URL, _http_get, long_season, OPENFOOTBALL_CODE, \
     parse_fixtures_csv, parse_openfootball, parse_results_csv
 
@@ -8,6 +9,7 @@ KINDS = {"oddsapi": "Games and bookmaker odds (The Odds API, needs a free key)",
          "openfootball": "Upcoming games (openfootball JSON)", "vitibet": "Vitibet quick tips (its own chances and picks)",
          "basketball": "Past basketball scores (ESPN, EuroLeague)", "cups": "European cup results for the Elo line (ESPN)",
          "fpl": "Premier League team news (Fantasy Premier League)", "espnleagues": "More leagues, games, results and odds (ESPN)",
+         "small_csv": "Prices for 15 smaller leagues (football-data country files)",
          "sofascore": "Sofascore odds as another market line (unofficial feed, weighed by its own record)",
          "propline": "A second set of bookmaker odds (PropLine, needs a free key)",
          "apifootball": "Injuries and starting lineups saved every day (API-Football, needs a free key)",
@@ -20,6 +22,7 @@ BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("Vitibet tips (third opinion)", "vitibet", "https://www.vitibet.com/index.php?clanek=quicktips&sekce=fotbal&lang=en"),
            ("European cup results (Elo line)", "cups", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("More leagues worldwide (ESPN)", "espnleagues", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
+           ("football-data.co.uk smaller leagues (prices)", "small_csv", smallleagues.URL),
            ("Sofascore odds (outside market line)", "sofascore", "https://api.sofascore.com/api/v1"),
            ("API-Football injuries + lineups (free key, saved as history)", "apifootball", "https://v3.football.api-sports.io"),
            ("News mood (GDELT, free)", "gdelt", "https://api.gdeltproject.org/api/v2/doc/doc"),
@@ -122,6 +125,8 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
             from scoresense import espnleagues as el
             ev = json.loads(fetch(f"{el.ESPN}/aus.1/scoreboard?dates={today.year}{today.month:02d}", headers=el.UA)).get("events", [])
             return f"OK: ESPN answers ({len(ev)} A-League games this month). {len(el.LEAGUES)} leagues are downloaded when you press Refresh"
+        if src["kind"] == "small_csv":
+            return smallleagues.probe(fetch)
         if src["kind"] == "sofascore":
             from scoresense import extlines
             ev = extlines.parse_sofa_events(fetch(f"{extlines.SOFA}/sport/football/scheduled-events/{today.isoformat()}", headers=extlines.UA))

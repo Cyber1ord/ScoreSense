@@ -8,6 +8,8 @@ from datetime import datetime
 
 from scipy.optimize import brentq
 
+from scoresense.smallleagues import WHOLE
+
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ProofPick/1.0"}
 LEAGUES = {   # ESPN slug -> name. Leagues football-data.co.uk already covers (England 1-5, Spain/Germany/Italy/France top two, Scotland top two...) are not repeated.
@@ -24,7 +26,7 @@ LEAGUES = {   # ESPN slug -> name. Leagues football-data.co.uk already covers (E
     "rus.1": "Russia · Premier League", "slv.1": "El Salvador · Primera", "sco.3": "Scotland · League One", "sco.4": "Scotland · League Two",
     "tur.2": "Turkey · 1. Lig", "ita.3": "Italy · Serie C", "rou.1": "Romania · Liga 1", "cze.1": "Czechia · First League",
     "isr.1": "Israel · Premier League", "cyp.1": "Cyprus · First Division", "irl.1": "Ireland · Premier Division",
-    "wal.1": "Wales · Premier League", "nir.1": "Northern Ireland · Premiership",
+    "pol.1": "Poland · Ekstraklasa", "wal.1": "Wales · Premier League", "nir.1": "Northern Ireland · Premiership",
     "crc.1": "Costa Rica · Primera", "gua.1": "Guatemala · Liga Nacional", "hon.1": "Honduras · Liga Nacional", "ksa.1": "Saudi Arabia · Pro League",
     "usa.usl.l1": "USA · USL League One",
     # cups and continental competitions (no football-data feed for these)
@@ -205,7 +207,7 @@ def _months(today, back, forward=1):
 
 def run_espn_leagues(conn, fetch, today, months_back=9, leagues=None):
     """Download each league month by month (several at a time) and save. Returns (results added, fixtures added, status line, errors)."""
-    leagues = leagues or LEAGUES
+    leagues = leagues or [k for k in LEAGUES if k not in WHOLE]      # ESPN has no games for those five: they come from football-data's files
     jobs = [(slug, ym) for slug in leagues for ym in _months(today, months_back)]
     errs, got = [], {}
 

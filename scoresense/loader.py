@@ -13,6 +13,8 @@ from datetime import date, datetime, timedelta
 
 import requests
 
+from scoresense import kickoff
+
 LEAGUE_NAMES = {
     "E0": "England · Premier League", "E1": "England · Championship", "E2": "England · League One",
     "E3": "England · League Two", "EC": "England · National League", "SC0": "Scotland · Premiership",
@@ -134,7 +136,7 @@ def parse_fixtures_csv(text: str) -> list:
                 ou_over, ou_under = o, u
                 break
         top = [_number(row.get(c)) for c in ("MaxH", "MaxD", "MaxA")]      # the market's highest price (no bookmaker named): the only one that covers the lower divisions
-        out.append(dict(date=day, time=row.get("Time") or "", league=row.get("Div") or "",
+        out.append(dict(date=day, time=kickoff.to_phone(day, row.get("Time"), "uk"), league=row.get("Div") or "",
                         home=home, away=away, odds_h=odds_h, odds_d=odds_d, odds_a=odds_a, ou_over=ou_over, ou_under=ou_under,
                         best={k: (p, "") for k, p in zip("hda", top)} if all(top) else None))
     return out
@@ -162,7 +164,7 @@ OPENFOOTBALL_URL = "https://raw.githubusercontent.com/openfootball/football.json
 OPENFOOTBALL_CODE = {"E0": "en.1", "SP1": "es.1", "D1": "de.1", "I1": "it.1"}
 LEGACY_SOURCES = [{"name": "football-data results", "kind": "results_csv", "url": RESULTS_URL},
                   {"name": "football-data fixtures", "kind": "fixtures_csv", "url": FIXTURES_URL}]
-KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "propline": 3, "vitibet": 4, "basketball": 5, "cups": 6, "espnleagues": 7, "fpl": 8, "sofascore": 9, "apifootball": 10}   # results first: they teach us the team names
+KIND_ORDER = {"results_csv": 0, "fixtures_csv": 1, "openfootball": 2, "oddsapi": 3, "propline": 3, "vitibet": 4, "basketball": 5, "cups": 6, "espnleagues": 7, "small_csv": 7.5, "fpl": 8, "sofascore": 9, "apifootball": 10}   # results first: they teach us the team names
 
 
 def long_season(today: date) -> str:
@@ -189,7 +191,7 @@ def parse_openfootball(text: str, league: str) -> list:
         played = bool(score.get("ft")) if isinstance(score, dict) else bool(score)   # some games hold the score as a plain list
         if played or not (m.get("date") and m.get("team1") and m.get("team2")):
             continue
-        out.append(dict(date=m["date"], time=m.get("time") or "", league=league, home=m["team1"].strip(),
+        out.append(dict(date=m["date"], time=kickoff.to_phone(m["date"], m.get("time"), "uk" if league == "E0" else "cet"), league=league, home=m["team1"].strip(),
                         away=m["team2"].strip(), odds_h=None, odds_d=None, odds_a=None))
     return out
 
@@ -198,7 +200,7 @@ def _span(dates: list) -> str:
     return f"{min(dates)} to {max(dates)}" if dates else "no dates"
 
 
-FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "propline", "vitibet", "cups", "espnleagues", "fpl", "sofascore", "apifootball"}
+FOOTBALL_KINDS = {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "propline", "vitibet", "cups", "espnleagues", "small_csv", "fpl", "sofascore", "apifootball"}
 BASKETBALL_KINDS = {"basketball", "oddsapi", "vitibet"}
 SCORE_KINDS = {"results_csv", "openfootball", "espnleagues", "basketball", "vitibet"}
 
@@ -330,8 +332,8 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                     if o and u:
                         conn.execute("INSERT OR REPLACE INTO fixture_ou VALUES (?,?,?,?,?)", (f["date"], f["home"], f["away"], o, u))
                 for f in ours:  # odds move between refreshes: keep the newest
-                    conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=?",
-                                 (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], f["home"], f["away"]))
+                    conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=?, time=COALESCE(NULLIF(?, ''), time) WHERE date=? AND home=? AND away=?",
+                                 (f["odds_h"], f["odds_d"], f["odds_a"], f["time"], f["date"], f["home"], f["away"]))
                     if f["odds_h"]:
                         conn.execute("INSERT OR REPLACE INTO fixture_odds_src VALUES (?,?,?,?)", (f["date"], f["home"], f["away"], "football-data"))
                         from scoresense import extlines
@@ -351,6 +353,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                     except Exception as err:
                         errs.append(f"{url}: {err}")
                 save("fixtures", allf)
+                conn.executemany("UPDATE fixtures SET time=? WHERE date=? AND home=? AND away=?", [(f["time"], f["date"], f["home"], f["away"]) for f in allf if f["time"]])
                 fixtures += allf
                 up = [f for f in allf if f["date"] >= today.isoformat()]
                 status = f"{len(allf)} games without a score, {len(up)} upcoming ({_span([f['date'] for f in allf])})"
@@ -374,6 +377,10 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 if not errs:
                     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('espn_facts_v1', '1')")
                 report.rows_added += n_res
+            elif src["kind"] == "small_csv":
+                from scoresense import smallleagues
+                n, status, errs = smallleagues.run(conn, fetch, today.isoformat())      # after ESPN: these files put the prices on ESPN's games
+                report.rows_added += n
             elif src["kind"] == "apifootball":
                 from scoresense import apifootball
                 n, status, errs = apifootball.run(conn, fetch, today.isoformat(), apifootball.key_from(conn))
