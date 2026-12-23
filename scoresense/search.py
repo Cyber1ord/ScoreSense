@@ -14,6 +14,7 @@ SETTINGS = [
     ("Slip reader", "read my slip screenshot reader phone gemini claude auto", "/settings"),
     ("My model mode", "learned own balanced market mode", "/settings"),
     ("Data sources", "sources refresh status test football-data espn vitibet sofascore", "/settings"),
+    ("Backup", "back up save restore load export download all data new phone lost", "/settings?open=backup"),
     ("Refresh data", "update reload load games", "/settings"),
     ("Team name aliases", "alias names spelling same team", "/settings"),
     ("Model report", "accuracy calibration clv closing line odds tracker brier", "/modelreport"),
@@ -73,7 +74,7 @@ def search(conn, rows, q, league_names, today=""):
     add("Leagues", leagues)
 
     pages = [{"t": n, "m": "Page" if u != "/settings" else "Settings", "u": u} for n, kw, u in PAGES if _hit(words, n, kw)]
-    pages += [{"t": n, "m": "Settings" if u == "/settings" else "Page", "u": u} for n, kw, u in SETTINGS if _hit(words, n, kw)]
+    pages += [{"t": n, "m": "Settings" if u.startswith("/settings") else "Page", "u": u} for n, kw, u in SETTINGS if _hit(words, n, kw)]
     seen, uniq = set(), []
     for it in pages:
         if (it["t"], it["u"]) not in seen:

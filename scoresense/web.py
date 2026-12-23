@@ -18,7 +18,7 @@ from scoresense import housekeeping, ticketbook, statusbar, switches, slip as sl
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 import os
 
-from scoresense import apifootball, bbinjuries, dataquality, pricecheck, confidence, gradelog, onepick, smallleagues, sporty, widgetfeed, pricelog, shufflelog
+from scoresense import apifootball, backup, bbinjuries, dataquality, pricecheck, confidence, gradelog, onepick, smallleagues, sporty, widgetfeed, pricelog, shufflelog
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -698,6 +698,8 @@ class App:
         self._page_cache = {}
         self._mt = {"running": False, "progress": None, "error": None, "sport": "football", "size": "2000", "keys": None}
         self._sp = {"running": False, "progress": None}
+        self._bk, self._bk_zip, self._bk_lock = None, None, threading.Lock()                       # a backup file waiting for "Load it"; the one last made
+        self._bk_in, self._bk_side = (os.path.join(os.path.dirname(db_path), "backup-in" + x) for x in (".zip", ".db"))
         self._bb_key, self._bb_mine = None, {}
         self.conn().close()   # create the tables now, before any request or Refresh can hold the database
 
@@ -857,38 +859,80 @@ class App:
         except Exception:
             pass
 
-    def export_zip(self):
-        """Every table the app has saved, one CSV each, in one zip, to share for analysis. Settings keep only the harmless ones: any key, token, PIN, secret or password is left out, and source web addresses lose their query part."""
-        import csv, io, re, zipfile
-        secret = re.compile(r"key|token|pin|secret|passw|salt|hash|auth|cookie", re.I)
+    # ---------- backup
+    def backup_zip(self):
+        """The backup file. Kept for a few seconds, because a phone asks for it twice: once to learn that it is a file, once to save it."""
+        with self._bk_lock:
+            if self._bk_zip is None or time.time() - self._bk_zip[0] > 10:
+                import io
+                buf, c = io.BytesIO(), self.conn()
+                try:
+                    backup.save(c, buf)
+                finally:
+                    c.close()
+                self._bk_zip = (time.time(), buf.getvalue())
+            return self._bk_zip[1]
+
+    def backup_saved(self):
+        """The page says the file is stored: only now does it count as the last backup."""
         c = self.conn()
-        buf = io.BytesIO()
         try:
-            names = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
-            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-                notes = ["ProofPick data export", "One CSV per table. Settings: secrets (keys, tokens, PIN) are left out. Sources: web address query parts removed.", ""]
-                for name in names:
-                    cur = c.execute(f'SELECT * FROM "{name}"')
-                    cols = [d[0] for d in cur.description]
-                    out = io.StringIO()
-                    w = csv.writer(out)
-                    w.writerow(cols)
-                    n = 0
-                    for row in cur:
-                        row = list(row)
-                        if name == "settings" and secret.search(str(row[0])):
-                            continue
-                        if name == "sources" and "url" in cols:
-                            i = cols.index("url")
-                            row[i] = str(row[i] or "").split("?")[0]
-                        w.writerow(row)
-                        n += 1
-                    z.writestr(name + ".csv", out.getvalue())
-                    notes.append(f"{name}: {n} rows")
-                z.writestr("README.txt", "\n".join(notes) + "\n")
+            set_setting(c, backup.LAST, f"{self.today_fn()} {datetime.now():%H:%M}")
+            c.commit()
         finally:
             c.close()
-        return buf.getvalue()
+
+    def _bk_forget(self):
+        self._bk = None
+        backup.forget(self._bk_side)
+        if os.path.exists(self._bk_in):
+            os.remove(self._bk_in)
+
+    def backup_check(self, name):
+        """Reads the file that was just sent and works out what it would add. Nothing in the app changes."""
+        try:
+            info = backup.read(self._bk_in, self._bk_side, self.today_fn())
+            c = self.conn()
+            try:
+                rows = backup.compare(c, info)
+            finally:
+                c.close()
+        except backup.NotABackup as e:
+            self._bk_forget()
+            return {"error": str(e)}
+        except Exception as e:
+            self._bk_forget()
+            return {"error": f"That file could not be read: {e}"}
+        self._bk = {"name": name, "info": info, "rows": rows}
+        return {"ok": True}
+
+    def handle_backup(self, path):
+        """Load it / Cancel. Returns where to go next."""
+        done = "/settings?open=backup"
+        with self._bk_lock:
+            if path == "/backup/cancel" or self._bk is None:
+                self._bk_forget()
+                return done
+            with self._lock:
+                if self._busy:
+                    self._message = [("The app is still working on a refresh. Press Load it again in a minute.", True)]
+                    return "/backup"
+                self._busy = True          # no refresh or rebuild may start while the rows go in
+            try:
+                c = self.conn()
+                try:
+                    added, filled = backup.load(c, self._bk["info"])
+                finally:
+                    c.close()
+            except Exception as e:
+                self._set_message(f"The backup could not be loaded: {e}. Nothing was changed.", True)
+                return "/backup"
+            finally:
+                self._busy = False
+            self._bk_forget()
+        self._set_message("Backup loaded. " + backup.said(added, filled))
+        self.recompute_now()
+        return done + "&loaded=1"
 
     def report_csv(self):
         import csv, io
@@ -1049,7 +1093,7 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
-                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/tickets": "Ticket totals", "/scorecard": "Scorecard", "/modeltest": "Model test", "/sporty": "SportyBet prices", "/single": "Single pick"}
+                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/tickets": "Ticket totals", "/scorecard": "Scorecard", "/modeltest": "Model test", "/backup": "Backup", "/sporty": "SportyBet prices", "/single": "Single pick"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -1066,9 +1110,10 @@ class App:
         try:
             cacheable = path in ("/", "/mymodel", "/basketball") and not self._message
             key = None
+            remind = backup.reminder(c, self.today_fn()) if path in ("/", "/mymodel") else ""
             if cacheable:   # a few quick taps on the menu must not each rebuild a big page: serve the same page for 15 seconds
                 nb = c.execute("SELECT COUNT(*) FROM my_basket").fetchone()[0]
-                key = (path, repr(sorted(query.items())), id(rows), day, get_setting(c, "theme", "yellow"), nb)
+                key = (path, repr(sorted(query.items())), id(rows), day, get_setting(c, "theme", "yellow"), nb, remind)
                 hit = self._page_cache.get(key)
                 if hit and time.time() - hit[0] < 15:
                     return hit[1]
@@ -1080,7 +1125,7 @@ class App:
             c.close()
         if path == "/fixtures":
             body = (body.replace("</h1>", "</h1>" + FILTER_BAR, 1) if "</h1>" in body else FILTER_BAR + body) + FILTER_JS
-        html = shell(known[path], path, msgs + body, self.show_quit, day or self.today_fn(), theme, here, strip)
+        html = shell(known[path], path, msgs + remind + body, self.show_quit, day or self.today_fn(), theme, here, strip)
         if key is not None and not msgs:
             if len(self._page_cache) > 12:
                 self._page_cache.clear()
@@ -1701,19 +1746,22 @@ class App:
                  "Use this now and then: it downloads every old season again (slow).</p>"
                  "<form method='post' action='/refresh' class='row'><input type='hidden' name='scope' value='full'><input type='hidden' name='next' value='/settings'>"
                  "<button>Re-download all seasons</button></form></div>")
-        every += ("<div class='card' style='margin:10px 0'><h3>Export all data</h3><p class='mut'>One zip file with every table the app has saved (games, odds, predictions, tickets, logs), "
-                  "to share for analysis. Your API keys and PIN are not included.</p><a class='go' href='/export.zip'>Download all data</a></div>")
         def group(title, note, inner, open_=False):
             return f"<details class='cg'{' open' if open_ else ''}><summary><b>{title}</b> <span class='mut'>· {note}</span></summary>{inner}</details>"
         return ("<h1><i>Settings</i></h1><p class='sub'>Tap a group to open it. Nothing is downloaded until you press Refresh data.</p>"
                 f"<p class='mut' id='ver'>{escape(version.label())}</p>"
+                + (backup.TYPE_AGAIN if q.get("loaded") and not any(get_setting(c, k) for k in ("oddsapi_key", "propline_key", sporty.KEY)) else "")
                 + group("App lock", "PIN and fingerprint", applock.card())
+                + group("Backup", "save your record, load it back", backup.card(c, self.today_fn()), q.get("open") == ["backup"])
                 + group("Menu and refresh", "other pages, refresh buttons", f"{every}", True)
                 + group("Calculation switches", "turn each correction step on or off", switches.card(c))
                 + group("My model prediction mode", "learned blend or market-led", modecard)
                 + group("Slip readers and data keys", "phone, Gemini, API-Football, Claude", f"{readercard}{geminicard}{afcard}{claudecard}")
                 + group("Data sources", "odds key, sources, add a source", f"{spcard}{keycard}{plcard}{cards}{add}")
                 + group("Team name fixes", "when two sources spell a team differently", fix))
+
+    def _pbackup(self, c, rows, day, q):
+        return backup.page(self._bk)
 
     def handle_post(self, path, form):
         """Settings actions. Returns where to go next. Problems are shown as a message, never raised."""
@@ -2998,9 +3046,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, "text/plain", "yes" if self.app.state()[0] is not None else "no")
         if u.path == "/value":           # the page this one replaced: old links still work
             return self._send(303, "text/plain", "", {"Location": "/sporty"})
-        if u.path == "/export.zip":
-            return self._send(200, "application/zip", self.app.export_zip(),
-                              {"Content-Disposition": "attachment; filename=proofpick-data.zip"})
+        if u.path == "/backup.zip":
+            return self._send(200, "application/zip", self.app.backup_zip(),
+                              {"Content-Disposition": f"attachment; filename=proofpick-backup-{date.today().isoformat()}.zip"})
         if u.path == "/report.csv":
             return self._send(200, "text/csv", self.app.report_csv(),
                               {"Content-Disposition": "attachment; filename=scoresense-graded-games.csv"})
@@ -3013,12 +3061,34 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, "text/html", html)
         self._send(404, "text/plain", "not found")
 
+    def _backup_file(self, n):
+        """A backup file sent from Settings goes straight to the app's folder, piece by piece."""
+        if not 0 < n <= backup.MAX_FILE:
+            return {"error": "That file is empty." if n <= 0 else "That file is too big to be a ProofPick backup."}
+        with self.app._bk_lock:
+            self.app._bk_forget()
+            with open(self.app._bk_in, "wb") as f:
+                while n > 0:
+                    part = self.rfile.read(min(n, 1 << 20))
+                    if not part:
+                        break
+                    f.write(part)
+                    n -= len(part)
+            return self.app.backup_check((parse_qs(urlparse(self.path).query).get("name") or ["the file"])[0][:120])
+
     def do_POST(self):
         if not self._ok_host() or not self._authed() or not self._same_origin():
             return
         n = int(self.headers.get("Content-Length") or 0)
-        self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
         path = urlparse(self.path).path
+        if path == "/backup/check":
+            return self._send(200, "application/json", json.dumps(self._backup_file(n)))
+        self._body = self.rfile.read(n).decode("utf-8", "replace") if n else ""
+        if path == "/backup/saved":
+            self.app.backup_saved()
+            return self._send(200, "text/plain", "ok")
+        if path in ("/backup/load", "/backup/cancel"):
+            return self._send(303, "text/plain", "", {"Location": self.app.handle_backup(path)})
         if path == "/mypicks/parse":
             status, payload = self.app.handle_parse(parse_qs(self._body))
             return self._send(status, "application/json", json.dumps(payload))

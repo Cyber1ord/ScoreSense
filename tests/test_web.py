@@ -1744,7 +1744,7 @@ def test_table_position_shows_beside_each_team_on_both_game_lists(served):
         assert st == 200 and "<span class='tpos" in body, path
 
 
-def test_export_zip_has_every_table_and_no_secrets(served):
+def test_the_backup_file_has_every_table_and_no_secrets(served):
     import io, zipfile
     app, port, _ = served
     c = app.conn()
@@ -1753,12 +1753,12 @@ def test_export_zip_has_every_table_and_no_secrets(served):
     c.commit()
     c.close()
     st, body, hd = get(port, "/settings")
-    assert st == 200 and "/export.zip" in body
+    assert st == 200 and "/backup.zip" in body
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
-    conn.request("GET", "/export.zip")
+    conn.request("GET", "/backup.zip")
     r = conn.getresponse()
     data = r.read()
-    assert r.status == 200 and "proofpick-data.zip" in r.getheader("Content-Disposition")
+    assert r.status == 200 and "proofpick-backup-" in r.getheader("Content-Disposition")
     z = zipfile.ZipFile(io.BytesIO(data))
     names = z.namelist()
     assert "matches.csv" in names and "settings.csv" in names and "README.txt" in names

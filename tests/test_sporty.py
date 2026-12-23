@@ -529,14 +529,14 @@ def test_the_test_button_and_the_status_pill_know_it(c):
     assert pill["note"] == "no key"
 
 
-def test_the_key_stays_out_of_the_export(app_):
+def test_the_key_stays_out_of_the_backup(app_):
     import io
     import zipfile
     app, port, _ = app_
     c = app.conn()
     set_setting(c, "sporty_key", "SECRETKEY9")
     c.close()
-    z = zipfile.ZipFile(io.BytesIO(app.export_zip()))
+    z = zipfile.ZipFile(io.BytesIO(app.backup_zip()))
     assert "SECRETKEY9" not in b"".join(z.read(n) for n in z.namelist()).decode()
 
 

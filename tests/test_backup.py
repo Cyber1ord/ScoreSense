@@ -309,6 +309,186 @@ def test_the_reminder_waits_until_there_is_something_to_lose(tmp_path):
     assert backup.reminder(c, TODAY) == ""                                    # a new app
     c.execute("INSERT INTO prediction_ledger (created_at) VALUES ('2026-12-18T10:00:00')"); c.commit()
     assert backup.reminder(c, TODAY) == ""                                    # five days old
-    assert "no backup yet" in backup.reminder(c, "2026-12-26") and "/backup.zip" in backup.reminder(c, "2026-12-26")
+    assert "no backup yet" in backup.reminder(c, "2026-12-26") and "backupSave()" in backup.reminder(c, "2026-12-26")
     set_setting(c, backup.LAST, "2026-12-23 13:40")
     assert backup.reminder(c, "2026-12-30") == "" and "8 days ago" in backup.reminder(c, "2026-12-31")
+
+
+# ---- the screens
+@pytest.fixture
+def served(tmp_path):
+    import threading
+    from scoresense.loader import RefreshReport
+    from scoresense.web import App, make_server
+    from tests.test_web import seed
+    path = str(tmp_path / "app.db")
+    seed(path)
+    app = App(path, today_fn=lambda: TODAY, refresh_fn=lambda c: RefreshReport())
+    server = make_server(app)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield app, server.server_address[1]
+    server.shutdown()
+
+
+def web(port, path):
+    from tests.test_web import get
+    return get(port, path)
+
+
+def send(port, path, data=b"", headers=None):
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+    c.request("POST", path, body=data, headers=headers or {})
+    r = c.getresponse()
+    return r.status, r.read().decode(), dict(r.getheaders())
+
+
+def a_backup(tmp_path):
+    a = app_db(tmp_path / "a.db"); record(a)
+    return Path(saved(a, tmp_path / "x.zip")).read_bytes()
+
+
+def left_behind(tmp_path):
+    return sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("backup-in"))
+
+
+def test_settings_has_one_backup_card_in_place_of_the_old_export(served):
+    _, port = served
+    body = web(port, "/settings")[1]
+    assert "Save backup" in body and "Load backup" in body and "Last saved" in body and ">never<" in body
+    assert "Download all data" not in body and web(port, "/export.zip")[0] == 404
+
+
+def test_saving_gives_a_dated_file_that_counts_once_it_is_stored(served):
+    import http.client
+    app, port = served
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    c.request("GET", "/backup.zip")
+    r = c.getresponse(); data = r.read()
+    assert r.status == 200 and re.fullmatch(r"attachment; filename=proofpick-backup-\d{4}-\d\d-\d\d\.zip", r.getheader("Content-Disposition"))
+    assert "matches.csv" in zipfile.ZipFile(io.BytesIO(data)).namelist()
+    assert ">never<" in web(port, "/settings")[1]                              # sent is not stored: the phone may be full
+    assert send(port, "/backup/saved")[0] == 200
+    body = web(port, "/settings")[1]
+    assert ">never<" not in body and "23 Dec 2026, today" in body
+    assert send(port, "/backup/saved", b"", {"Origin": "http://evil.example"})[0] == 403
+
+
+def test_the_page_reports_a_stored_file_by_itself_only_outside_the_phone_app(served):
+    body = web(served[1], "/settings")[1]
+    assert "function backupSaved()" in body and "if(!window.AndroidLock)setTimeout(backupSaved" in body and body.count("function backupSaved()") == 1
+
+
+def test_load_shows_what_it_will_add_and_then_adds_it(served, tmp_path):
+    app, port = served
+    st, text, _ = send(port, "/backup/check?name=proofpick-backup-2026-12-23.zip", a_backup(tmp_path))
+    assert (st, text) == (200, '{"ok": true}')
+    body = web(port, "/backup")[1]
+    assert "proofpick-backup-2026-12-23.zip" in body and "23 Dec 2026, 13:40" in body and "It only adds what is missing" in body
+    assert re.search(r"Saved predictions</td>.*?>3</td>.*?>0</td>.*?\+3<", body, re.S) and "Load it" in body and "Cancel" in body
+    c = app.conn(); assert c.execute("SELECT COUNT(*) FROM ticket_stakes").fetchone()[0] == 0        # nothing yet
+    st, _, hd = send(port, "/backup/load")
+    assert st == 303 and hd["Location"].startswith("/settings")
+    body = web(port, hd["Location"])[1]
+    assert "Backup loaded. Added 1 slip pick, 1 stake, 3 saved predictions, 1 shuffle set, 2 past results" in body
+    assert "Two things to type again" in body and "Data sources" in body
+    assert c.execute("SELECT stake FROM ticket_stakes").fetchone()[0] == 1500 and left_behind(tmp_path) == []
+    assert "Load it" not in web(port, "/backup")[1]
+
+
+def test_a_file_with_nothing_new_says_so(served, tmp_path):
+    app, port = served
+    data = a_backup(tmp_path)
+    send(port, "/backup/check?name=x.zip", data); send(port, "/backup/load")
+    send(port, "/backup/check?name=x.zip", data)
+    body = web(port, "/backup")[1]
+    assert "already has everything in this file" in body and "Load it" not in body
+
+
+def test_a_phone_that_has_its_keys_is_not_asked_to_type_them_again(served, tmp_path):
+    app, port = served
+    c = app.conn(); set_setting(c, "oddsapi_key", "k123"); c.commit()
+    send(port, "/backup/check?name=x.zip", a_backup(tmp_path))
+    _, _, hd = send(port, "/backup/load")
+    assert "Two things to type again" not in web(port, hd["Location"])[1]
+
+
+def test_a_wrong_file_is_refused_in_plain_words(served, tmp_path):
+    app, port = served
+    st, text, _ = send(port, "/backup/check?name=photo.jpg", b"not a zip")
+    assert st == 200 and "not a ProofPick backup" in text and "ok" not in text and left_behind(tmp_path) == []
+    assert "Load it" not in web(port, "/backup")[1]
+
+
+def test_cancel_forgets_the_file(served, tmp_path):
+    app, port = served
+    send(port, "/backup/check?name=x.zip", a_backup(tmp_path))
+    st, _, hd = send(port, "/backup/cancel")
+    assert st == 303 and hd["Location"].startswith("/settings") and left_behind(tmp_path) == [] and "Load it" not in web(port, "/backup")[1]
+    assert app.conn().execute("SELECT COUNT(*) FROM ticket_stakes").fetchone()[0] == 0
+
+
+def test_loading_waits_for_a_running_refresh(served, tmp_path):
+    app, port = served
+    send(port, "/backup/check?name=x.zip", a_backup(tmp_path))
+    app._busy = True
+    st, _, hd = send(port, "/backup/load")
+    assert (st, hd["Location"]) == (303, "/backup")
+    body = web(port, "/backup")[1]
+    assert "still working" in body and "Load it" in body and app.conn().execute("SELECT COUNT(*) FROM ticket_stakes").fetchone()[0] == 0
+    app._busy = False
+    send(port, "/backup/load")
+    assert app.conn().execute("SELECT COUNT(*) FROM ticket_stakes").fetchone()[0] == 1
+
+
+def test_a_failed_load_says_nothing_was_changed(served, tmp_path, monkeypatch):
+    app, port = served
+    send(port, "/backup/check?name=x.zip", a_backup(tmp_path))
+
+    def stop(*_):
+        raise OSError("no space left")
+    monkeypatch.setattr(backup, "_put_in_order", stop)
+    st, _, hd = send(port, "/backup/load")
+    body = web(port, hd["Location"])[1]
+    assert "Nothing was changed" in body and "no space left" in body and not app._busy
+    assert app.conn().execute("SELECT COUNT(*) FROM ticket_stakes").fetchone()[0] == 0
+
+
+def test_another_site_cannot_send_a_file_and_a_huge_one_is_not_read(served, tmp_path, monkeypatch):
+    _, port = served
+    data = a_backup(tmp_path)
+    assert send(port, "/backup/check?name=x.zip", data, {"Origin": "http://evil.example"})[0] == 403
+    assert send(port, "/backup/load", b"", {"Sec-Fetch-Site": "cross-site"})[0] == 403 and left_behind(tmp_path) == []
+    monkeypatch.setattr(backup, "MAX_FILE", 100)
+    st, text, _ = send(port, "/backup/check?name=x.zip", data[:101])
+    assert "too big" in text and left_behind(tmp_path) == []
+
+
+def test_the_file_name_is_shown_as_text(served, tmp_path):
+    _, port = served
+    from urllib.parse import quote
+    send(port, "/backup/check?name=" + quote("<img src=x onerror=alert(1)>.zip"), a_backup(tmp_path))
+    body = web(port, "/backup")[1]
+    assert "<img src=x" not in body and "&lt;img src=x" in body
+
+
+def test_my_model_reminds_until_a_backup_is_saved(served):
+    from tests.test_web import wait_ready
+    app, port = served
+    c = app.conn(); c.execute("INSERT INTO prediction_ledger (created_at) VALUES ('2026-12-01T10:00:00')"); c.commit()
+    app.start_compute(); wait_ready(app)
+    for _ in range(2):                                                         # the second answer comes from the 15-second copy of the page
+        body = web(port, "/")[1]
+        assert "no backup yet" in body and "function backupSaved()" in body and "id='bkr'" in body
+    assert "no backup yet" not in web(port, "/fixtures")[1]
+    send(port, "/backup/saved")
+    assert "no backup yet" not in web(port, "/")[1] and "Last backup" not in web(port, "/")[1]
+
+
+def test_search_finds_it_by_other_words(served):
+    import json
+    _, port = served
+    for q in ("backup", "restore", "export", "new phone"):
+        found = {g["g"]: [(i["t"], i["u"]) for i in g["items"]] for g in json.loads(web(port, "/search?q=" + q.replace(" ", "%20"))[1])["groups"]}
+        assert ("Backup", "/settings?open=backup") in found.get("Pages and settings", []), q
+    assert "<details class='cg' open><summary><b>Backup</b>" in web(port, "/settings?open=backup")[1]

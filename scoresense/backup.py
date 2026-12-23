@@ -10,6 +10,7 @@ import re
 import zipfile
 import zlib
 from datetime import date, datetime
+from html import escape
 
 from scoresense import housekeeping, version
 from scoresense.db import connect, init_schema
@@ -27,6 +28,7 @@ ONE_PER_GAME = {"predictions": ["fixture_date", "home", "away"]}      # tables w
 IN_ORDER = {"prediction_ledger": "created_at", "odds_snapshots": "observed_at", "line_hist": "COALESCE(ts, fetched)"}      # read back in the order they were saved
 WHAT = (("Slip picks", ("my_picks",)), ("Stakes", ("ticket_stakes",)), ("Saved predictions", ("prediction_ledger",)), ("Shuffle sets", ("shuffle_log",)),
         ("Single picks", ("single_pick",)), ("SportyBet picks", ("sporty_picks",)), ("Past results", ("matches", "bb_games", "cup_games")), ("Name fixes", ("aliases",)))
+ONE = {"Name fixes": "name fix"}           # the others only lose their s
 REST = "Prices, logs, settings"
 
 
@@ -240,6 +242,65 @@ def load(conn, info):
     return {what: sum(v) for what, v in _group(added)}, filled
 
 
+# ------------------------------------------------------------------ the screens
+def said(added, filled):
+    """What a load did, in one sentence."""
+    parts = [f"{n:,} {(ONE.get(what) or what[:-1]).lower() if n == 1 else what.lower()}" for what, n in added.items() if n and what != REST]
+    if added.get(REST):
+        parts.append(f"{added[REST]:,} saved prices, log lines and settings")
+    if not parts:
+        return "This phone already had everything in that file."
+    text = "Added " + (", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]) + "."
+    return text + (f" {filled:,} finished game{'s' if filled != 1 else ''} got a price {'they' if filled != 1 else 'it'} did not have." if filled else "")
+
+
+WIDE = "style='width:100%;padding:13px 8px;font-weight:700'"
+TYPE_AGAIN = ("<div class='card' style='margin:10px 0'><h3>Two things to type again</h3><p style='margin:6px 0 0'>1. Your keys, and any source you added yourself, under <b>Data sources</b> and "
+              "<b>Slip readers and data keys</b>.</p><p style='margin:6px 0 0'>2. Your PIN, under <b>App lock</b>.</p></div>")
+# On the phone the app itself calls backupSaved(), once the file is really in Downloads; a browser on a computer does its own saving
+SAVE_JS = """<script>function backupSave(){location.href='/backup.zip';if(!window.AndroidLock)setTimeout(backupSaved,1500);}
+function backupSaved(){fetch('/backup/saved',{method:'POST'}).then(function(){var r=document.getElementById('bkr'),t=document.getElementById('bkt');
+if(r)r.remove();if(t){t.textContent='today';t.style.color='';}});}</script>"""
+PICK_JS = """<script>(function(){var f=document.getElementById('bkf'),b=document.getElementById('bkl'),m=document.getElementById('bkm');
+b.onclick=function(){f.value='';f.click();};
+f.onchange=function(){var x=f.files[0];if(!x)return;b.disabled=true;m.textContent='Reading '+x.name+'...';
+function no(t){b.disabled=false;m.textContent=t;}
+fetch('/backup/check?name='+encodeURIComponent(x.name),{method:'POST',body:x}).then(function(r){return r.json();})
+.then(function(j){if(j.ok)location.href='/backup';else no(j.error);}).catch(function(){no('That file could not be read. Try again.');});};})();</script>"""
+
+
+def card(conn, today):
+    """The Backup group in Settings."""
+    days, last = age(conn, today), get_setting(conn, LAST, "") or ""
+    when = "never" if days is None else datetime.strptime(last[:10], "%Y-%m-%d").strftime("%d %b %Y").lstrip("0") + {0: ", today", 1: ", yesterday"}.get(days, f", {days} days ago")
+    late = " style='color:#e0a030'" if days is None or days > REMIND_DAYS else ""
+    return (f"<div class='card' style='margin:10px 0'><h3>Backup</h3><p class='mut' style='margin:2px 0 8px'>Last saved: <b id='bkt'{late}>{when}</b></p>"
+            "<p style='margin:0 0 4px'>One small file with everything you would lose with this phone: slips, stakes, saved picks, past results, name fixes and settings.</p>"
+            f"<div style='display:grid;gap:8px;margin-top:12px'><button type='button' class='go' {WIDE} onclick='backupSave()'>Save backup</button>"
+            f"<button type='button' id='bkl' {WIDE}>Load backup</button></div><input type='file' id='bkf' accept='.zip,application/zip' style='display:none'>"
+            "<p id='bkm' role='status' style='margin:10px 0 0;font-weight:700'></p>"
+            "<p class='mut' style='margin:2px 0 0'>After saving, your phone asks where to send the file. Send it to yourself: a file that stays on this phone is lost with the phone.</p>"
+            "<p class='mut' style='margin:8px 0 0'>Your keys and PIN are never in the file. The same file is the one to share for analysis.</p></div>" + SAVE_JS + PICK_JS)
+
+
+def page(waiting):
+    """What the chosen file would add. waiting = {"name", "info", "rows"} or None."""
+    if waiting is None:
+        return ("<h1><i>Backup</i></h1><div class='msg'>No file is waiting. Choose one with <b>Load backup</b> in <a href='/settings?open=backup'>Settings</a>.</div>")
+    at, new = datetime.strptime(waiting["info"]["saved"], "%Y-%m-%d %H:%M"), any(r[3] for r in waiting["rows"])
+    td = "style='padding:9px 4px;border-top:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums'"
+    th = "class='mut' style='padding:6px 4px;text-align:right;font-weight:400'"
+    trs = "".join(f"<tr><td style='padding:9px 4px 9px 0;border-top:1px solid var(--line)'>{what}</td><td {td}>{total:,}</td><td {td}>{here:,}</td>"
+                  f"<td {td}>{f'<b style=color:var(--acc)>+{add:,}</b>' if add else '0'}</td></tr>" for what, total, here, add in waiting["rows"])
+    button = lambda path, label, cls="": f"<form method='post' action='{path}' onsubmit=\"this.querySelector('button').disabled=true\"><button class='{cls}' {WIDE}>{label}</button></form>"
+    return (f"<h1>Load this <i>backup?</i></h1><p class='sub'>{escape(waiting['name'])}<br>Saved {at:%d %b %Y, %H:%M}</p>"
+            f"<div class='card' style='margin:10px 0'><table style='width:100%;border-collapse:collapse;font-size:14px'><tr><th></th><th {th}>In the file</th><th {th}>Already here</th>"
+            f"<th {th}>Will add</th></tr>{trs}</table></div>"
+            + ("<div class='msg'>It only adds what is missing. Nothing on this phone is deleted or changed. Something you deleted after this backup comes back.</div>"
+               if new else "<div class='msg'>This phone already has everything in this file.</div>")
+            + "<div style='display:grid;gap:8px;margin-top:12px'>" + (button("/backup/load", "Load it", "go") + button("/backup/cancel", "Cancel") if new else button("/backup/cancel", "Back to Settings")) + "</div>")
+
+
 # ------------------------------------------------------------------ the reminder
 def age(conn, today):
     """Days since the last backup, or None when there was none."""
@@ -259,6 +320,5 @@ def reminder(conn, today):
         text = f"Last backup: <b>{days} days ago</b>"
     else:
         return ""
-    return (f"<div class='msg' style='display:flex;align-items:center;gap:10px;justify-content:space-between'><span>{text}</span>"
-            "<button type='button' class='go' style='padding:8px 14px;font-weight:700;white-space:nowrap' onclick=\"var m=this.parentNode;location.href='/backup.zip';"
-            "setTimeout(function(){m.remove();},1500)\">Save now</button></div>")
+    return (f"<div class='msg' id='bkr' style='display:flex;align-items:center;gap:10px;justify-content:space-between'><span>{text}</span>"
+            "<button type='button' class='go' style='padding:8px 14px;font-weight:700;white-space:nowrap' onclick='backupSave()'>Save now</button></div>" + SAVE_JS)
