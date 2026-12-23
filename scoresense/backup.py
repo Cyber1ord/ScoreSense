@@ -1,0 +1,264 @@
+"""One small file with everything a lost phone would take with it, and the way back.
+
+Save: one CSV per table in a zip, without keys, tokens, the PIN and the app's own temporary copies. The same file is the one to share for analysis.
+Load: the file goes into a side database first, where the app's own start-up fixes bring it up to date. Then the rows this phone is missing are added, in one
+step that either finishes or changes nothing. Names of tables and columns always come from the app, never from the file."""
+import csv
+import io
+import os
+import re
+import zipfile
+import zlib
+from datetime import date, datetime
+
+from scoresense import housekeeping, version
+from scoresense.db import connect, init_schema
+from scoresense.sources import get_setting
+
+LAST = "backup_last"                       # when the last backup was saved
+REMIND_DAYS = 7
+MAX_FILE, MAX_OPEN = 200_000_000, 600_000_000     # bytes: the zip, and what is inside it once opened
+SECRET = re.compile(r"key|token|pin|secret|passw|salt|hash|auth|cookie", re.I)
+EMPTY = "\\e"                              # an empty text; an empty cell means "no value"
+CACHE = {"snapshots"}                      # finished pages kept as pickles: rebuilt in seconds, and a pickle from outside must never be opened
+NOT_COPIED = {("pred_rev", "snap")}        # a copy of a whole game card: the same
+NOT_LOADED = CACHE | {"sources", "fpl_news"}      # in the file for analysis only: built into the app, and replaced at every Refresh
+ONE_PER_GAME = {"predictions": ["fixture_date", "home", "away"]}      # tables without a rule of their own for what makes two rows the same
+IN_ORDER = {"prediction_ledger": "created_at", "odds_snapshots": "observed_at", "line_hist": "COALESCE(ts, fetched)"}      # read back in the order they were saved
+WHAT = (("Slip picks", ("my_picks",)), ("Stakes", ("ticket_stakes",)), ("Saved predictions", ("prediction_ledger",)), ("Shuffle sets", ("shuffle_log",)),
+        ("Single picks", ("single_pick",)), ("SportyBet picks", ("sporty_picks",)), ("Past results", ("matches", "bb_games", "cup_games")), ("Name fixes", ("aliases",)))
+REST = "Prices, logs, settings"
+
+
+class NotABackup(ValueError):
+    """The file cannot be used; the text says why, in words for the screen."""
+
+
+def make_tables(conn):
+    """Most tables are made the first time a feature is used, so a new phone does not have them yet. A backup needs them all."""
+    from scoresense import apifootball, bbinjuries, buzz, extlines, gradelog, onepick, pricelog, residual, shufflelog, smallleagues, sporty
+    init_schema(conn)
+    for part in (apifootball, bbinjuries, buzz, extlines, gradelog, onepick, pricelog, residual, shufflelog, sporty):
+        part.ensure(conn)
+    conn.executescript(smallleagues.SCHEMA)
+    conn.commit()
+
+
+def ready(conn, today):
+    """The app's own tables and clean-up, done before its rows meet those of a file. A fix that is still due must run on this phone's own rows only."""
+    make_tables(conn)
+    housekeeping.run(conn, today)
+
+
+def _tables(conn):
+    """{table: (its columns, the columns that tell two rows apart)}: the table's own key when it has one, else the whole row."""
+    out = {}
+    for (t,) in conn.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
+        info = conn.execute(f'PRAGMA main.table_info("{t}")').fetchall()
+        key = [r[1] for r in info if r[5]]
+        if not key:
+            only = [i[1] for i in conn.execute(f'PRAGMA main.index_list("{t}")') if i[2]]
+            key = [r[2] for r in conn.execute(f'PRAGMA main.index_info("{only[0]}")')] if only else ONE_PER_GAME.get(t)
+        out[t] = ([r[1] for r in info], key or [r[1] for r in info])
+    return out
+
+
+# ------------------------------------------------------------------ save
+def save(conn, out, now=None):
+    """Writes the backup to `out`, a path or an open file."""
+    now = now or datetime.now()
+    notes = ["ProofPick backup", f"Saved {now:%Y-%m-%d %H:%M}", version.label(), "",
+             "One CSV per table. An empty cell means no value; \\e means an empty text. Keys, tokens and the PIN are left out, and so is the part of a source's web address after the question mark.", ""]
+    conn.execute("BEGIN")                  # one moment in time for the whole file, even while a Refresh is saving
+    try:
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            for t, (cols, _) in _tables(conn).items():
+                if t in CACHE:
+                    continue
+                cols = [c for c in cols if (t, c) not in NOT_COPIED]
+                n, url = 0, cols.index("url") if t == "sources" else None
+                with z.open(t + ".csv", "w") as raw, io.TextIOWrapper(raw, "utf-8", newline="") as text:
+                    w = csv.writer(text)
+                    w.writerow(cols)
+                    for row in conn.execute("SELECT {} FROM \"{}\" ORDER BY rowid".format(", ".join(f'"{c}"' for c in cols), t)):
+                        row = [EMPTY if v == "" else v for v in row]
+                        if t == "settings" and SECRET.search(str(row[0])):
+                            continue
+                        if url is not None:
+                            row[url] = str(row[url] or "").split("?")[0]
+                        w.writerow(row)
+                        n += 1
+                notes.append(f"{t}: {n} rows")
+            z.writestr("README.txt", "\n".join(notes) + "\n")
+    finally:
+        conn.rollback()
+
+
+# ------------------------------------------------------------------ load
+def forget(side):
+    """Removes the side database."""
+    for x in ("", "-wal", "-shm", "-journal"):
+        if os.path.exists(side + x):
+            os.remove(side + x)
+
+
+def _start(z):
+    """The first lines of README.txt, or NotABackup."""
+    try:
+        head = z.open("README.txt").read(2000).decode("utf-8", "replace")
+    except KeyError:
+        head = ""
+    if not head.startswith("ProofPick"):
+        raise NotABackup("That file is not a ProofPick backup.")
+    at = re.search(r"^Saved (\d{4}-\d\d-\d\d \d\d:\d\d)$", head, re.M)
+    return at[1] if at else "{:04}-{:02}-{:02} {:02}:{:02}".format(*z.getinfo("README.txt").date_time[:5])      # an older export does not say
+
+
+def read(src, side, today):
+    """Puts the file into the side database and brings it up to date there; the app itself is not touched. Returns {"side", "saved", "today"}. Raises NotABackup."""
+    forget(side)
+    try:
+        with zipfile.ZipFile(src) as z:
+            saved, conn = _start(z), connect(side)
+            try:
+                make_tables(conn)
+                _fill(conn, z)
+                ready(conn, today)         # the fixes an older file still needs
+            finally:
+                conn.close()
+    except NotABackup:
+        forget(side)
+        raise
+    except (zipfile.BadZipFile, zlib.error, csv.Error, UnicodeError, EOFError, NotImplementedError, RuntimeError) as e:
+        forget(side)
+        known = isinstance(e, zipfile.BadZipFile) and "not a zip" in str(e).lower()
+        raise NotABackup("That file is not a ProofPick backup." if known else "That file is damaged. Save a new backup, or pick another file.") from e
+    return {"side": side, "saved": saved, "today": today}
+
+
+def _fill(conn, z):
+    there = {i.filename: i for i in z.infolist()}
+    take = {t: v for t, v in _tables(conn).items() if t + ".csv" in there and t not in NOT_LOADED}
+    if sum(there[t + ".csv"].file_size for t in take) > MAX_OPEN:
+        raise NotABackup("That file is too big to be a ProofPick backup.")
+    for t in _tables(conn):
+        conn.execute(f'DELETE FROM "{t}"')               # what every new app starts with is not part of the file
+    limit = csv.field_size_limit(50_000_000)
+    try:
+        for t, (cols, key) in take.items():
+            with io.TextIOWrapper(z.open(t + ".csv"), "utf-8", newline="") as text:
+                rows = csv.reader(text)
+                head = next(rows, [])
+                use = [(head.index(c), c) for c in cols if c in head and (t, c) not in NOT_COPIED]
+                if not use or (key != cols and not set(key) <= {c for _, c in use}):
+                    continue
+                conn.executemany('INSERT OR IGNORE INTO "{}" ({}) VALUES ({})'.format(t, ", ".join(f'"{c}"' for _, c in use), ", ".join("?" * len(use))),
+                                 ([None if r[i] == "" else "" if r[i] == EMPTY else r[i] for i, _ in use] for r in rows if len(r) == len(head)))
+    finally:
+        csv.field_size_limit(limit)
+    for (k,) in conn.execute("SELECT key FROM settings").fetchall():
+        if SECRET.search(str(k)):
+            conn.execute("DELETE FROM settings WHERE key=?", (k,))
+    conn.commit()
+
+
+def _shared(conn):
+    """{table: (columns to add, the columns that tell two rows apart, every column here)} for what this phone and the file both have: a phone that has had
+    many updates still holds tables and columns of features that are gone."""
+    out = {}
+    for t, (cols, key) in _tables(conn).items():
+        there = {r[1] for r in conn.execute(f'PRAGMA side.table_info("{t}")')}
+        use = [c for c in cols if c in there]
+        if use and t not in NOT_LOADED:
+            out[t] = (use, use if key == cols else key, cols)
+    return out
+
+
+def _same(key, a, b):
+    return " AND ".join(f'{a}."{k}" IS {b}."{k}"' for k in key)
+
+
+def _missing(t, key):
+    return f'FROM side."{t}" s WHERE NOT EXISTS (SELECT 1 FROM main."{t}" m WHERE {_same(key, "m", "s")})'
+
+
+def _group(counts):
+    """{table: something} -> [(what it is called on screen, sum)], in a fixed order."""
+    named = [(what, [counts[t] for t in ts if t in counts]) for what, ts in WHAT]
+    return named + [(REST, [v for t, v in counts.items() if not any(t in ts for _, ts in WHAT)])]
+
+
+class _Side:
+    """The side database, attached to the app's own for as long as the block runs."""
+    def __init__(self, conn, side):
+        self.conn, self.side = conn, side
+
+    def __enter__(self):
+        self.conn.commit()
+        self.conn.execute("ATTACH DATABASE ? AS side", (self.side,))
+
+    def __exit__(self, *_):
+        self.conn.rollback()
+        self.conn.execute("DETACH DATABASE side")
+
+
+def compare(conn, info):
+    """[(what, rows in the file, of those already here, rows it would add)] for what the file has any of. Adds nothing."""
+    ready(conn, info["today"])
+    with _Side(conn, info["side"]):
+        n = {t: (conn.execute(f'SELECT COUNT(*) FROM side."{t}"').fetchone()[0], conn.execute(f"SELECT COUNT(*) {_missing(t, key)}").fetchone()[0])
+             for t, (_, key, _) in _shared(conn).items()}
+    out = [(what, sum(a for a, _ in v), sum(b for _, b in v)) for what, v in _group(n)]
+    return [(what, total, total - new, new) for what, total, new in out if total]
+
+
+def _put_in_order(conn, t, cols, by):
+    c = ", ".join(f'"{x}"' for x in cols)
+    conn.execute(f'CREATE TEMP TABLE in_order AS SELECT {c} FROM main."{t}" ORDER BY {by}, rowid')
+    conn.execute(f'DELETE FROM main."{t}"')
+    conn.execute(f'INSERT INTO main."{t}" ({c}) SELECT {c} FROM temp.in_order ORDER BY rowid')
+    conn.execute("DROP TABLE temp.in_order")
+
+
+def load(conn, info):
+    """Adds what this phone is missing, all or nothing. Returns ({what: rows added}, finished games that got a price they did not have)."""
+    ready(conn, info["today"])
+    with _Side(conn, info["side"]):
+        conn.execute("BEGIN IMMEDIATE")
+        added = {}
+        for t, (cols, key, all_cols) in _shared(conn).items():
+            mine, theirs = ", ".join(f'"{c}"' for c in cols), ", ".join(f's."{c}"' for c in cols)
+            added[t] = conn.execute(f'INSERT OR IGNORE INTO main."{t}" ({mine}) SELECT {theirs} {_missing(t, key)} ORDER BY s.rowid').rowcount
+            if added[t] and t in IN_ORDER:
+                _put_in_order(conn, t, all_cols, IN_ORDER[t])
+            elif added[t] and t == "my_picks":           # no time of their own: the file's slips are older than those only this phone has
+                _put_in_order(conn, t, all_cols, f'NOT EXISTS (SELECT 1 FROM side."{t}" s WHERE {_same(key, "s", t)})')
+        filled = conn.execute("UPDATE main.matches AS m SET odds_h=s.odds_h, odds_d=s.odds_d, odds_a=s.odds_a, odds_src=s.odds_src FROM side.matches s "
+                              "WHERE m.date=s.date AND m.home=s.home AND m.away=s.away AND m.odds_h IS NULL AND s.odds_h IS NOT NULL").rowcount
+        conn.execute("INSERT OR IGNORE INTO main.settings (key, value) VALUES (?, ?)", (LAST, info["saved"]))
+        conn.commit()
+    return {what: sum(v) for what, v in _group(added)}, filled
+
+
+# ------------------------------------------------------------------ the reminder
+def age(conn, today):
+    """Days since the last backup, or None when there was none."""
+    last = get_setting(conn, LAST, "") or ""
+    return (date.fromisoformat(today) - date.fromisoformat(last[:10])).days if last else None
+
+
+def reminder(conn, today):
+    """The line on My model once the last backup is more than a week old, or there is none and the record is."""
+    days = age(conn, today)
+    if days is None:
+        first = conn.execute("SELECT created_at FROM prediction_ledger ORDER BY rowid LIMIT 1").fetchone()
+        if not first or (date.fromisoformat(today) - date.fromisoformat(str(first[0])[:10])).days <= REMIND_DAYS:
+            return ""
+        text = "You have <b>no backup yet</b>"
+    elif days > REMIND_DAYS:
+        text = f"Last backup: <b>{days} days ago</b>"
+    else:
+        return ""
+    return (f"<div class='msg' style='display:flex;align-items:center;gap:10px;justify-content:space-between'><span>{text}</span>"
+            "<button type='button' class='go' style='padding:8px 14px;font-weight:700;white-space:nowrap' onclick=\"var m=this.parentNode;location.href='/backup.zip';"
+            "setTimeout(function(){m.remove();},1500)\">Save now</button></div>")
