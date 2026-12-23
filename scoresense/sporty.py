@@ -11,7 +11,6 @@ dino.markets (free key, 2,500 checks a month, one check per game returned) gives
   - An app game without any price gets the sharp one, and it is kept as a price source of its own, so the app model can read it later as a past price."""
 import json
 import math
-import re
 import time
 from datetime import datetime, timedelta, timezone
 from html import escape
@@ -252,16 +251,16 @@ def _app_games(conn, day):
     return [(kickoff.utc(f["date"], f["time"]), f) for f in rows]
 
 
-def _not_first_team(league, home, away):
-    """A women's, youth or reserve side shares its club's name, so it must never be taken for the club's first team."""
-    return any(w in str(league or "").lower() for w in OTHER_TEAMS) or any(re.search(r"\b(w|women|ladies|u-?\d\d|ii|iii|b|res|reserves?|youth)\)?$", t.strip(), re.I) for t in (home, away))
+def _other_teams(league):
+    """Is this a women's, youth or reserve league? Its teams can carry their club's plain name, so its games are never looked up among the app's."""
+    return any(w in str(league or "").lower() for w in OTHER_TEAMS)
 
 
 def _same_game(event, ours):
     """The app's own listing of this game, or None. The names must fit, and so must the kick-off."""
-    start, home, away = _time(event["start_time"]), _name(event.get("home")), _name(event.get("away"))
-    if _not_first_team(event.get("league"), home, away):
+    if _other_teams(event.get("league")):
         return None
+    start, home, away = _time(event["start_time"]), _name(event.get("home")), _name(event.get("away"))
     return next((f for k, f in ours if (k is None or abs(k - start) <= timedelta(hours=2)) and names.same_game(home, away, f["home"], f["away"])), None)
 
 
@@ -384,7 +383,7 @@ def probe(conn, fetch, now=None):
         if not book:
             return "failed: the key works, but the feed has no SportyBet Nigeria prices at the moment"
         big = lambda lg, name: next((i for i, w in enumerate(BIG) if w in f"{lg} {name}".lower().replace("_", " ")), len(BIG))
-        for lg in [lg for lg, name in sorted(_soccer(fetch, key), key=lambda x: big(*x)) if not any(w in lg.lower() for w in OTHER_TEAMS)][:12]:
+        for lg in [lg for lg, name in sorted(_soccer(fetch, key), key=lambda x: big(*x)) if not _other_teams(lg)][:12]:
             try:
                 ev = _odds(conn, fetch, key, now, [book, *sharps], league=lg, limit=5)
             except ValueError:
@@ -430,7 +429,7 @@ def settle(conn, fetch, now=None):
             pass
     from scoresense.divisions import is_cup
     for p in conn.execute("SELECT * FROM sporty_picks WHERE void=0 AND (hg IS NULL OR final_p IS NULL) AND start<=? AND start>=?", (_stamp(now - GRADE_AFTER), _stamp(now - GIVE_UP))).fetchall():
-        if _not_first_team(p["league"], p["home"], p["away"]):
+        if _other_teams(p["league"]):
             continue
         day = datetime.fromisoformat(p["day"]).date()
         m = next((m for m in conn.execute("SELECT * FROM matches WHERE hg IS NOT NULL AND date BETWEEN ? AND ?", (str(day - timedelta(days=1)), str(day + timedelta(days=1))))

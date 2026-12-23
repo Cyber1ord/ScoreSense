@@ -319,6 +319,19 @@ def test_a_womens_game_is_never_graded_with_the_mens_score(c):
     c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES ('2026-12-26','E0','2627','Arsenal','Fulham',0,3)")
     sporty.settle(c, Feed([]), NOW + dt.timedelta(days=1))
     assert picks(c)[0]["hg"] is None
+    c.execute("UPDATE sporty_picks SET home='Arsenal', away='Fulham', league='England WSL'")
+    sporty.settle(c, Feed([]), NOW + dt.timedelta(days=1))
+    assert picks(c)[0]["hg"] is None      # only the league's name says it
+
+
+@pytest.mark.parametrize("home, away", [("Willem II", "Heracles"), ("Celta B", "Sociedad B")])
+def test_a_club_named_ii_or_a_second_team_in_its_own_league_is_priced_and_graded(c, home, away):
+    c.execute("INSERT INTO fixtures (date, time, league, home, away) VALUES ('2026-12-26','15:00','SP2',?,?)", (home, away))
+    sporty.check(c, Feed([game("g1", league="segunda", home=home, away=away)]), NOW)
+    assert c.execute("SELECT odds_h FROM fixtures").fetchone()[0] == 1.50
+    c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES ('2026-12-26','SP2','2627',?,?,2,0)", (home, away))
+    sporty.settle(c, Feed([]), NOW + dt.timedelta(days=1))
+    assert (picks(c)[0]["hg"], picks(c)[0]["ag"]) == (2, 0)
 
 
 def test_the_record_adds_up(c):
