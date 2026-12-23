@@ -55,7 +55,7 @@ class MainActivity : FragmentActivity() {
     private val startedAt = System.currentTimeMillis()
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val picker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        fileCallback?.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())   // pictures chosen in a page's file box (slip screenshots)
+        fileCallback?.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())   // what was chosen in a page's file box (slip screenshots, a backup)
         fileCallback = null
     }
 
@@ -308,23 +308,42 @@ class MainActivity : FragmentActivity() {
                 c.setRequestProperty("Cookie", android.webkit.CookieManager.getInstance().getCookie(url) ?: "")
                 val bytes = c.inputStream.use { it.readBytes() }
                 val where: String
+                var stored: Uri? = null
                 if (android.os.Build.VERSION.SDK_INT >= 29) {
                     val v = android.content.ContentValues()
                     v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
                     v.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime ?: "text/csv")
                     val target = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw java.io.IOException("could not create the file")
-                    contentResolver.openOutputStream(target)?.use { it.write(bytes) }
+                    (contentResolver.openOutputStream(target) ?: throw java.io.IOException("could not write the file")).use { it.write(bytes) }
+                    stored = target
                     where = "Downloads"
                 } else {
                     val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: filesDir
                     java.io.File(dir, name).writeBytes(bytes)
                     where = dir.absolutePath
                 }
-                runOnUiThread { android.widget.Toast.makeText(this, "Saved $name to $where", android.widget.Toast.LENGTH_LONG).show() }
+                val file = stored
+                runOnUiThread {
+                    android.widget.Toast.makeText(this, "Saved $name to $where", android.widget.Toast.LENGTH_LONG).show()
+                    if (name.startsWith("proofpick-backup")) {
+                        web.evaluateJavascript("window.backupSaved&&window.backupSaved()", null)   // the file is stored: only now does it count as the last backup
+                        if (file != null) sendOn(file)
+                    }
+                }
             } catch (e: Exception) {
                 runOnUiThread { android.widget.Toast.makeText(this, "Download failed: ${e.message}", android.widget.Toast.LENGTH_LONG).show() }
             }
         }.start()
+    }
+
+    /** The phone's own list of places to send a backup to: a file that stays on this phone is lost with the phone. */
+    private fun sendOn(file: Uri) {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip")
+            .putExtra(android.content.Intent.EXTRA_STREAM, file).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(android.content.Intent.createChooser(send, "Send your backup to a safe place"))
+        } catch (e: Exception) {   // no app can take it: the file is in Downloads all the same
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -362,7 +381,8 @@ class MainActivity : FragmentActivity() {
             override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
-                picker.launch("image/*")
+                val zip = params?.acceptTypes?.any { it.contains("zip") } == true      // a backup: phones disagree on what kind of file a .zip is, so every file is offered
+                picker.launch(if (zip) "*/*" else "image/*")
                 return true
             }
         }

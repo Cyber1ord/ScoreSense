@@ -24,12 +24,16 @@ EMPTY = "\\e"                              # an empty text; an empty cell means 
 CACHE = {"snapshots"}                      # finished pages kept as pickles: rebuilt in seconds, and a pickle from outside must never be opened
 NOT_COPIED = {("pred_rev", "snap")}        # a copy of a whole game card: the same
 NOT_LOADED = CACHE | {"sources", "fpl_news"}      # in the file for analysis only: built into the app, and replaced at every Refresh
-ONE_PER_GAME = {"predictions": ["fixture_date", "home", "away"]}      # tables without a rule of their own for what makes two rows the same
+# When two rows are the same thing, where the table's own key does not say it: one forecast a game; a game's history comes from one phone, whole; a price line that was only seen again
+SAME = {"predictions": ["fixture_date", "home", "away"], "pred_rev": ["date", "home", "away"], "line_hist": ["source", "date", "home", "away", "p_h", "p_d", "p_a", "fetched", "ts"]}
 IN_ORDER = {"prediction_ledger": "created_at", "odds_snapshots": "observed_at", "line_hist": "COALESCE(ts, fetched)"}      # read back in the order they were saved
 WHAT = (("Slip picks", ("my_picks",)), ("Stakes", ("ticket_stakes",)), ("Saved predictions", ("prediction_ledger",)), ("Shuffle sets", ("shuffle_log",)),
         ("Single picks", ("single_pick",)), ("SportyBet picks", ("sporty_picks",)), ("Past results", ("matches", "bb_games", "cup_games")), ("Name fixes", ("aliases",)))
 ONE = {"Name fixes": "name fix"}           # the others only lose their s
 REST = "Prices, logs, settings"
+
+
+DAMAGED = "That file is damaged. Save a new backup, or pick another file."
 
 
 class NotABackup(ValueError):
@@ -57,10 +61,10 @@ def _tables(conn):
     out = {}
     for (t,) in conn.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
         info = conn.execute(f'PRAGMA main.table_info("{t}")').fetchall()
-        key = [r[1] for r in info if r[5]]
+        key = SAME.get(t) or [r[1] for r in info if r[5]]
         if not key:
             only = [i[1] for i in conn.execute(f'PRAGMA main.index_list("{t}")') if i[2]]
-            key = [r[2] for r in conn.execute(f'PRAGMA main.index_info("{only[0]}")')] if only else ONE_PER_GAME.get(t)
+            key = [r[2] for r in conn.execute(f'PRAGMA main.index_info("{only[0]}")')] if only else []
         out[t] = ([r[1] for r in info], key or [r[1] for r in info])
     return out
 
@@ -112,8 +116,11 @@ def _start(z):
         head = ""
     if not head.startswith("ProofPick"):
         raise NotABackup("That file is not a ProofPick backup.")
-    at = re.search(r"^Saved (\d{4}-\d\d-\d\d \d\d:\d\d)$", head, re.M)
-    return at[1] if at else "{:04}-{:02}-{:02} {:02}:{:02}".format(*z.getinfo("README.txt").date_time[:5])      # an older export does not say
+    at = re.search(r"^Saved (\S+ \S+)$", head, re.M)
+    try:
+        return f"{datetime.strptime(at[1], '%Y-%m-%d %H:%M') if at else datetime(*z.getinfo('README.txt').date_time[:5]):%Y-%m-%d %H:%M}"      # an older export does not say
+    except ValueError:
+        raise NotABackup(DAMAGED) from None
 
 
 def read(src, side, today):
@@ -134,7 +141,7 @@ def read(src, side, today):
     except (zipfile.BadZipFile, zlib.error, csv.Error, UnicodeError, EOFError, NotImplementedError, RuntimeError) as e:
         forget(side)
         known = isinstance(e, zipfile.BadZipFile) and "not a zip" in str(e).lower()
-        raise NotABackup("That file is not a ProofPick backup." if known else "That file is damaged. Save a new backup, or pick another file.") from e
+        raise NotABackup("That file is not a ProofPick backup." if known else DAMAGED) from e
     return {"side": side, "saved": saved, "today": today}
 
 
@@ -243,9 +250,15 @@ def load(conn, info):
 
 
 # ------------------------------------------------------------------ the screens
+def _count(n, what):
+    """1 slip pick; 2 SportyBet picks."""
+    what = ONE.get(what, what[:-1]) if n == 1 else what
+    return f"{n:,} {what if what.startswith('SportyBet') else what[0].lower() + what[1:]}"
+
+
 def said(added, filled):
     """What a load did, in one sentence."""
-    parts = [f"{n:,} {(ONE.get(what) or what[:-1]).lower() if n == 1 else what.lower()}" for what, n in added.items() if n and what != REST]
+    parts = [_count(n, what) for what, n in added.items() if n and what != REST]
     if added.get(REST):
         parts.append(f"{added[REST]:,} saved prices, log lines and settings")
     if not parts:
@@ -280,7 +293,7 @@ def card(conn, today):
             f"<button type='button' id='bkl' {WIDE}>Load backup</button></div><input type='file' id='bkf' accept='.zip,application/zip' style='display:none'>"
             "<p id='bkm' role='status' style='margin:10px 0 0;font-weight:700'></p>"
             "<p class='mut' style='margin:2px 0 0'>After saving, your phone asks where to send the file. Send it to yourself: a file that stays on this phone is lost with the phone.</p>"
-            "<p class='mut' style='margin:8px 0 0'>Your keys and PIN are never in the file. The same file is the one to share for analysis.</p></div>" + SAVE_JS + PICK_JS)
+            "<p class='mut' style='margin:8px 0 0'>Your keys and PIN are never in the file, but anyone who has it can read your slips and stakes. It is also the file to share for analysis.</p></div>" + SAVE_JS + PICK_JS)
 
 
 def page(waiting):
@@ -302,10 +315,17 @@ def page(waiting):
 
 
 # ------------------------------------------------------------------ the reminder
+def _days(since, today):
+    """Whole days from a saved date to today, or None when it is no date. A clock that was ahead counts as today."""
+    try:
+        return max(0, (date.fromisoformat(today) - date.fromisoformat(str(since)[:10])).days)
+    except ValueError:
+        return None
+
+
 def age(conn, today):
     """Days since the last backup, or None when there was none."""
-    last = get_setting(conn, LAST, "") or ""
-    return (date.fromisoformat(today) - date.fromisoformat(last[:10])).days if last else None
+    return _days(get_setting(conn, LAST, ""), today)
 
 
 def reminder(conn, today):
@@ -313,7 +333,7 @@ def reminder(conn, today):
     days = age(conn, today)
     if days is None:
         first = conn.execute("SELECT created_at FROM prediction_ledger ORDER BY rowid LIMIT 1").fetchone()
-        if not first or (date.fromisoformat(today) - date.fromisoformat(str(first[0])[:10])).days <= REMIND_DAYS:
+        if not first or (_days(first[0], today) or 0) <= REMIND_DAYS:
             return ""
         text = "You have <b>no backup yet</b>"
     elif days > REMIND_DAYS:

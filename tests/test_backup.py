@@ -179,6 +179,25 @@ def test_loaded_rows_go_back_in_the_order_they_were_made(tmp_path):
     assert [r[0] for r in b.execute("SELECT ticket FROM my_picks ORDER BY rowid DESC LIMIT 2")] == ["NEW", "T9"]
 
 
+def test_a_games_prediction_history_is_never_mixed_from_two_phones(tmp_path):
+    a = app_db(tmp_path / "a.db"); record(a)
+    for rev, home in ((2, "A"), (3, "A"), (1, "C"), (2, "C")):
+        a.execute("INSERT INTO pred_rev VALUES ('2026-12-24',?,'B',?,'2026-12-20T10:00','[0.5,0.3,0.2]',NULL,'{}','old phone')", (home, rev))
+    a.commit()
+    b = app_db(tmp_path / "b.db")
+    b.execute("INSERT INTO pred_rev VALUES ('2026-12-24','A','B',1,'2026-12-23T12:00','[0.6,0.2,0.2]',NULL,'{}','this phone')"); b.commit()
+    loaded(b, saved(a, tmp_path / "x.zip"), tmp_path)
+    assert [tuple(r) for r in b.execute("SELECT home, rev, reason FROM pred_rev ORDER BY home, rev")] == [("A", 1, "this phone"), ("C", 1, "old phone"), ("C", 2, "old phone")]
+
+
+def test_a_price_line_that_was_only_seen_again_later_is_not_added_twice(tmp_path):
+    a = app_db(tmp_path / "a.db"); record(a)
+    f = saved(a, tmp_path / "x.zip")
+    a.execute("UPDATE line_hist SET seen='2026-12-22T08:00' WHERE ts='2026-12-20T18:00'"); a.commit()
+    added, _ = loaded(a, f, tmp_path)
+    assert not any(added.values()) and a.execute("SELECT COUNT(*) FROM line_hist").fetchone()[0] == 3
+
+
 def test_a_game_without_a_price_gets_the_saved_one_and_a_price_stays(tmp_path):
     a = app_db(tmp_path / "a.db"); record(a)
     a.execute("INSERT INTO matches (date, league, home, away, hg, ag, odds_h, odds_d, odds_a, odds_src) VALUES ('2026-12-21','E0','C','D',0,0,2.0,3.0,4.0,'AvgC')"); a.commit()
@@ -206,6 +225,13 @@ def test_another_apps_zip_is_refused(tmp_path):
     for f in ("x.zip", "y.zip"):
         with pytest.raises(backup.NotABackup, match="not a ProofPick backup"):
             backup.read(str(tmp_path / f), str(tmp_path / "side.db"), TODAY)
+
+
+def test_a_file_with_an_impossible_date_is_refused(tmp_path):
+    a = app_db(tmp_path / "a.db"); record(a)
+    f = rezip(saved(a, tmp_path / "x.zip"), tmp_path / "y.zip", {"README.txt": "ProofPick backup\nSaved 2026-99-41 77:00\n"})      # My model would stumble over it at every start
+    with pytest.raises(backup.NotABackup, match="damaged"):
+        backup.read(f, str(tmp_path / "side.db"), TODAY)
 
 
 def test_a_damaged_or_far_too_big_file_is_refused(tmp_path, monkeypatch):
@@ -304,6 +330,22 @@ def test_every_table_the_app_makes_is_known_here(tmp_path):
 
 
 # ---- the reminder
+def test_dates_that_make_no_sense_never_stop_a_page(tmp_path):
+    c = app_db(tmp_path / "a.db")
+    c.execute("INSERT INTO prediction_ledger (created_at) VALUES (NULL)"); c.commit()
+    assert backup.reminder(c, TODAY) == ""
+    set_setting(c, backup.LAST, "2026-12-25 10:00")                           # the phone's clock was ahead that day
+    assert backup.age(c, TODAY) == 0 and backup.reminder(c, TODAY) == "" and "25 Dec 2026, today" in backup.card(c, TODAY)
+    set_setting(c, backup.LAST, "rubbish")
+    assert backup.age(c, TODAY) is None and ">never<" in backup.card(c, TODAY)
+
+
+def test_what_was_added_is_said_in_plain_words():
+    assert backup.said({"Slip picks": 1, "SportyBet picks": 2, "Name fixes": 1, "Stakes": 0}, 0) == "Added 1 slip pick, 2 SportyBet picks and 1 name fix."
+    assert backup.said({"Past results": 1200, backup.REST: 3}, 1) == "Added 1,200 past results and 3 saved prices, log lines and settings. 1 finished game got a price it did not have."
+    assert backup.said({"Slip picks": 0}, 0) == "This phone already had everything in that file."
+
+
 def test_the_reminder_waits_until_there_is_something_to_lose(tmp_path):
     c = app_db(tmp_path / "a.db")
     assert backup.reminder(c, TODAY) == ""                                    # a new app
@@ -356,7 +398,7 @@ def test_settings_has_one_backup_card_in_place_of_the_old_export(served):
     _, port = served
     body = web(port, "/settings")[1]
     assert "Save backup" in body and "Load backup" in body and "Last saved" in body and ">never<" in body
-    assert "Download all data" not in body and web(port, "/export.zip")[0] == 404
+    assert "Download all data" not in body and web(port, "/export.zip")[0] == 404 and "anyone who has it can read your slips" in body
 
 
 def test_saving_gives_a_dated_file_that_counts_once_it_is_stored(served):
@@ -492,3 +534,15 @@ def test_search_finds_it_by_other_words(served):
         found = {g["g"]: [(i["t"], i["u"]) for i in g["items"]] for g in json.loads(web(port, "/search?q=" + q.replace(" ", "%20"))[1])["groups"]}
         assert ("Backup", "/settings?open=backup") in found.get("Pages and settings", []), q
     assert "<details class='cg' open><summary><b>Backup</b>" in web(port, "/settings?open=backup")[1]
+
+
+# ---- the phone's own part
+def test_the_phone_offers_every_file_for_a_backup_and_reports_it_only_when_stored():
+    kt = (ROOT / "android/app/src/main/java/com/scoresense/app/MainActivity.kt").read_text()
+    chooser = kt[kt.index("override fun onShowFileChooser"):][:900]
+    assert "acceptTypes" in chooser and '"*/*"' in chooser and '"image/*"' in chooser       # slip pictures still open the pictures
+    save = kt[kt.index("private fun saveDownload"):]
+    save = save[:save.index("override fun onCreate")]
+    assert 'startsWith("proofpick-backup")' in save and save.index("openOutputStream") < save.index("window.backupSaved") < save.index("Download failed")
+    assert "ACTION_SEND" in save and "FLAG_GRANT_READ_URI_PERMISSION" in save and "function backupSaved()" in backup.SAVE_JS
+    assert "accept='.zip,application/zip'" in (ROOT / "scoresense/backup.py").read_text()      # what the phone looks for to open the files instead of the pictures
