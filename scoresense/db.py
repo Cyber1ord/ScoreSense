@@ -86,6 +86,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(VITI_SCHEMA)
     from scoresense.bloader import SCHEMA as BB_SCHEMA
     conn.executescript(BB_SCHEMA)
+    from scoresense.bbline import SCHEMA as BBC_SCHEMA
+    conn.executescript(BBC_SCHEMA)
     from scoresense.bball import SCHEMA as BBP_SCHEMA
     conn.executescript(BBP_SCHEMA)
     from scoresense.feedback import SCHEMA as FB_SCHEMA
@@ -126,3 +128,5 @@ def init_schema(conn: sqlite3.Connection) -> None:
     from scoresense.propline import repair
     repair(conn)
     conn.commit()
+    from scoresense import bbline
+    bbline.load_shipped(conn)

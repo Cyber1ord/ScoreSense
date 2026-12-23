@@ -59,14 +59,13 @@ python -m pytest
 - `scoresense/trained.py` corrects its expected goals with past closing prices (`pastprice.py`), recent form, ratings and rest (`form.py`); weights: `goalweights.py`, made by `tools/train_goals.py`
 - `scoresense/backup.py` one small file with the whole record (no keys, no PIN), and loading it back: only what is missing is added
 - `scoresense/smallleagues.py` closing prices for 15 smaller leagues from football-data's free country files, joined to ESPN's games
+- `scoresense/bbline.py` college and NBA basketball: team strength read from the closing lines of earlier games; `scoresense/bball.py` the scores-only model for the other competitions
+- `scoresense/shipped.py` history that travels inside the app (`bbseed.json.gz`), made by `tools/ship_history.py CACHE_FOLDER` before a release
 - `scoresense/sporty.py` the SportyBet prices page: prices above the sharp bookmakers' fair price (dino.markets, free key), saved and graded
 - `scoresense/kickoff.py` every kick-off on the phone's own clock, and whether a game has started
 - `scoresense/backtest.py` the week-by-week test
 - `scoresense/fixtures.py` upcoming fixtures with model vs market
 - `app.py` the screen
-
-Not built yet (later stages): basketball, live mode, Sources setup page, team profiles,
-confidence tiers, track-record page.
 
 ## Install the apps
 

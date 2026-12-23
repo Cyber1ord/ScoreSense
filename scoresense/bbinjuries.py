@@ -3,8 +3,9 @@ Shown on the game card only. They change no chance: the market price the app use
 import json
 from datetime import date, datetime, timedelta
 
-from scoresense.bloader import ESPN, ESPN_LEAGUES, UA
+from scoresense.bloader import ESPN, UA
 
+LEAGUES = {"NBA": "nba", "WNBA": "wnba"}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bb_injuries (
     snap TEXT, league TEXT, team TEXT, player TEXT, status TEXT, detail TEXT, back TEXT, fetched TEXT,
@@ -38,7 +39,7 @@ def run(conn, fetch, today):
     ensure(conn)
     n, errs = 0, []
     now = datetime.now().isoformat(timespec="minutes")
-    for lg, sport in ESPN_LEAGUES.items():
+    for lg, sport in LEAGUES.items():
         try:
             rows = parse(fetch(f"{ESPN}/{sport}/injuries", headers=UA))
         except Exception as err:

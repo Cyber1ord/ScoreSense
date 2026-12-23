@@ -12,7 +12,7 @@ import zlib
 from datetime import date, datetime
 from html import escape
 
-from scoresense import housekeeping, version
+from scoresense import housekeeping, shipped, version
 from scoresense.db import connect, init_schema
 from scoresense.sources import get_setting
 
@@ -168,6 +168,7 @@ def _fill(conn, z):
     for (k,) in conn.execute("SELECT key FROM settings").fetchall():
         if SECRET.search(str(k)):
             conn.execute("DELETE FROM settings WHERE key=?", (k,))
+    shipped.had(conn)                  # the history inside the app is not part of the file either
     conn.commit()
 
 

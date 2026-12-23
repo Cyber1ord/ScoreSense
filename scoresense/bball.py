@@ -1,6 +1,7 @@
 """Basketball model: every team gets an attack and a defence rating in points, there is a home edge and a back-to-back penalty.
 Fitted by weighted ridge regression on both teams' points (recent games count more). Gives the predicted score, margin, total
-and the chance of a home win. Tested on past games with a walk-forward backtest, like the football model."""
+and the chance of a home win. Tested on past games with a walk-forward backtest, like the football model.
+Used where no past prices are free (EuroLeague, EuroCup, WNBA); college and the NBA learn from closing lines instead, see bbline.py."""
 import re
 import unicodedata
 from math import erf, sqrt
@@ -77,13 +78,14 @@ class BasketModel:
         i = self.index.get(team)
         return (self.off[i], self.dfn[i]) if i is not None else (0.0, 0.0)
 
-    def predict(self, home, away, rest_h=None, rest_a=None):
+    def predict(self, home, away, rest_h=None, rest_a=None, neutral=False):
         oh, dh = self._rating(home)
         oa, da = self._rating(away)
         th = 1.0 if rest_h is not None and rest_h <= TIRED_DAYS else 0.0
         ta = 1.0 if rest_a is not None and rest_a <= TIRED_DAYS else 0.0
-        pts_h = self.mu + self.home_edge / 2 + oh - da + self.rest_pen * th
-        pts_a = self.mu - self.home_edge / 2 + oa - dh + self.rest_pen * ta
+        edge = 0.0 if neutral else self.home_edge
+        pts_h = self.mu + edge / 2 + oh - da + self.rest_pen * th
+        pts_a = self.mu - edge / 2 + oa - dh + self.rest_pen * ta
         margin = pts_h - pts_a
         p = _phi(self.p_scale * margin / self.sd_margin)
         return {"p_scale": self.p_scale, "pts_h": pts_h, "pts_a": pts_a, "margin": margin, "total": pts_h + pts_a, "p_home": p, "p_away": 1 - p,
@@ -156,7 +158,9 @@ def find_team(name, teams):
 
 
 def predict_upcoming(conn, today):
-    """The model's line for every game Vitibet lists that is still to be played. The first line made for a game is kept for grading."""
+    """The model's line for every listed game that is still to be played: from past closing lines in college and the NBA (bbline), from past scores elsewhere.
+    The first line made for a game is kept for grading."""
+    from scoresense import bbline
     games = pd.read_sql_query("SELECT date, league, home, away, hp, ap FROM bb_games", conn, parse_dates=["date"])
     up = [tuple(r) for r in conn.execute("SELECT date, home, away FROM viti_bb WHERE final_h IS NULL AND date >= ?", (today,)).fetchall()]
     try:      # games that only the bookmaker odds list (Vitibet may be down) get a line too
@@ -168,7 +172,10 @@ def predict_upcoming(conn, today):
     fams = {}
     for fam, params in FAMILY_PARAMS.items():
         g = games[games["league"] == fam]
-        if len(g) >= 60:
+        m = bbline.build(conn, fam, today)
+        if m:
+            fams[fam] = (m, set(m.teams), g)
+        elif len(g) >= 60:
             m = BasketModel(*params, p_scale=FAMILY_SCALE.get(fam, 1.0)).fit(g, as_of=pd.Timestamp(today))
             fams[fam] = (m, set(g["home"]) | set(g["away"]), g)
     out = {}
@@ -182,7 +189,7 @@ def predict_upcoming(conn, today):
             for t in (ch, ca):
                 prev = g[((g["home"] == t) | (g["away"] == t)) & (g["date"] < day)]["date"]
                 rest.append(None if prev.empty else (day - prev.max()).days)
-            p = m.predict(ch, ca, rest[0], rest[1])
+            p = m.predict(ch, ca, rest[0], rest[1], bbline.neutral(conn, d, ch, ca))
             p.update(family=fam, canon_h=ch, canon_a=ca, rest_h=rest[0], rest_a=rest[1], p_home_base=p["p_home"], news=None)
             if not conn.execute("SELECT 1 FROM bb_pred WHERE date=? AND home=? AND away=?", (d, h, a)).fetchone():
                 conn.execute("INSERT INTO bb_pred VALUES (?,?,?,?,?,?,?,?,?,?)",     # the pure model line is what is kept for grading

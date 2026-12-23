@@ -1598,7 +1598,7 @@ def test_model_test_verdict_ignores_rows_scored_on_far_fewer_games():
     res = [{"key": "market", "label": "Market price", "n": 54, "ll": 0.5475, "gap": None},
            {"key": "bball", "label": "Basketball model", "n": 12585, "ll": 0.6439, "gap": 0.036, "ci": 0.07}]
     text = " ".join(modeltest.verdict(res))
-    assert "Lowest log-loss: Basketball model" in text and "only 54 games" in text
+    assert "Lowest log-loss" not in text and "only 54 games" in text                      # a "lowest" of one row says nothing
 
 
 def test_model_test_learned_blend_never_uses_shares_saved_by_an_earlier_run(tmp_path):

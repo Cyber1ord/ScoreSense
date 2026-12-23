@@ -2283,7 +2283,7 @@ class App:
         return (f"<div class='ochips' style='display:{'none' if only_miss else 'flex'};gap:6px;flex-wrap:wrap;margin-top:8px'>{chips}</div>" + body + note), nmiss
 
     def _pbasketball(self, c, rows, day, q):
-        """Basketball: the app's own points model (where it has past scores for both teams) beside Vitibet's tips, and how each has done."""
+        """Basketball: the app's own points model (where it knows both teams) beside Vitibet's tips, and how each has done."""
         every = vitibet.graded_basket(c)
         sel = q.get("bd", [""])[0]
         try:
@@ -2434,7 +2434,7 @@ class App:
                f"<label class='mut'><input type='checkbox' name='model' value='1' onchange='this.form.submit()'{' checked' if only else ''}> only games with an APP line</label></form>")
         nb = c.execute("SELECT COUNT(*) FROM my_basket").fetchone()[0]
         return (self.BASKET_JS.replace("__DISPLAY__", "block" if nb else "none").replace("__N__", str(nb)) + self.BB_OPT_JS + daybar
-                + "<h1><i>Basketball</i></h1><p class='sub'>APP = our points model, built from past scores (NBA, WNBA, NCAA, EuroLeague, EuroCup). VITIBET = vitibet.com's tips. "
+                + "<h1><i>Basketball</i></h1><p class='sub'>APP = our points model: US college (NCAA) and NBA from the bookmakers' closing lines of each team's earlier games, WNBA, EuroLeague and EuroCup from past scores. VITIBET = vitibet.com's tips. "
                 "MARKET = bookmaker odds with the margin removed (needs the Odds API key; costs 12 credits a Refresh: winner, total points and handicap for four leagues). Other leagues show Vitibet only.</p>" + flt + rec + cards
                 + "<p class='mut'>A tip counts in the record only if it was saved before the game. Estimates, not guarantees.</p>")
 
@@ -2902,6 +2902,10 @@ class App:
                 "Error, lower is better: blind guessing 1.099, our model 1.003, the bookmakers' prices 0.997. So the model is close, but <b>the bookmakers' odds were still the more accurate probability</b>. "
                 "Adding our numbers to the odds did not help. So where odds exist, MARKET is the safer line. APP matters most where there are no odds. "
                 "In the smaller leagues it is further behind: 1.016 against 1.005 on 6,739 games, and further still in leagues with no past prices.</p></div>"
+                "<div class='card'><h3>Basketball</h3><p>In US college games and the NBA, APP reads how strong a team is mostly from the bookmakers' <b>closing lines of its earlier games</b>: one closing line says more than one final score. "
+                "It never sees the line of the game it predicts. We replayed 1,865 college games from 10 November to 23 December 2026 that it had not learned from: winner right 74.8% of the time and margin off by 9.5 points; "
+                "the closing line itself 74.3% and 9.4; our older model, from scores only, 72.6% and 10.2. In 350 NBA games it was off by 10.6 points, the closing line by 10.5, the older model by 11.0. "
+                "So it is close to the bookmakers, <b>not ahead of them</b>. The WNBA, EuroLeague and EuroCup have no free past lines, so APP uses past scores there and is further behind.</p></div>"
                 "<div class='card'><h3>League table of predictors</h3><p>Same 3,504 games from 5 leagues (Aug 2024 onwards), each predicted before it was played. "
                 "Average penalty for the chance given to what happened (lower is better): bookmakers' closing odds 0.969, opening odds 0.971, "
                 "<b>APP 0.988</b>, our Elo rating 1.013, base rates only 1.076. APP picked the right result 52.3% of the time; the bookmakers 54.1%. "

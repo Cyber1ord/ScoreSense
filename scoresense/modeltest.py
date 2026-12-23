@@ -11,6 +11,7 @@ from scoresense.sources import get_setting, set_setting
 
 LAST_KEY = "modeltest_last"
 STEP_DAYS = 14                      # how often the models are refitted while replaying (kept coarse so a phone can finish)
+LINE_DAYS = 3                       # the same for college and the NBA, whose lines move every day
 SIZES = (("500", 500), ("2000", 2000), ("all", 10 ** 9))
 FOOTBALL = (
     ("market", "Market price"),
@@ -63,12 +64,12 @@ def verdict(res):
     mk = by.get("market")
     notes = []
     top_n = max((r["n"] for r in by.values()), default=0)
-    comparable = [r for r in by.values() if r["n"] >= 0.8 * top_n]       # a row scored on far fewer games is not comparable with the rest
-    best = min(comparable, key=lambda r: r["ll"]) if comparable else None
+    comparable = [r for r in by.values() if r["n"] >= 0.95 * top_n]      # a row scored on fewer games is not comparable with the rest
+    best = min(comparable, key=lambda r: r["ll"]) if len(comparable) > 1 else None
     if best:
         notes.append(f"Lowest log-loss: {best['label']} ({best['ll']:.4f}).")
     for r in by.values():
-        if r["n"] < 0.8 * top_n:
+        if r["n"] < 0.95 * top_n:
             notes.append(f"{r['label']} was scored on only {r['n']:,} games against {top_n:,}, so its log-loss ({r['ll']:.4f}) cannot be compared with the others.")
     for r in res:
         if r["key"] == "market" or not r.get("n") or r.get("gap") is None:
@@ -202,60 +203,69 @@ def football(conn, n, keys, progress=None):
 
 # -------------------------------------------------------------- basketball
 def basketball(conn, n, keys, progress=None):
-    from scoresense.backtest import shin
-    from scoresense import bball
+    from scoresense import bball, bbline
     g = pd.read_sql_query("SELECT date, league, home, away, hp, ap FROM bb_games", conn, parse_dates=["date"])
     if g.empty:
         return {"error": "No finished basketball games are stored yet. Press Refresh data in Basketball first."}
-    odds = bball.priced_games(conn)
-    g = bball.add_rest(g)
-    g = g.sort_values("date").reset_index(drop=True)
+    odds, closing = bball.priced_games(conn), bbline.market(conn)
+    g = bball.add_rest(g).sort_values("date").reset_index(drop=True)
     test = g.tail(n)
-    start, end = test["date"].min(), test["date"].max()
+    parts = []
+    for fam, gg in test.groupby("league"):
+        t, step = gg["date"].min(), pd.Timedelta(days=LINE_DAYS if fam in bbline.FAMILIES else STEP_DAYS)
+        while t <= gg["date"].max():
+            parts.append((fam, t, gg[(gg["date"] >= t) & (gg["date"] < t + step)]))
+            t += step
     rows = {k: [] for k in keys}
-    t = start
-    wins = []
-    while t <= end:
-        wins.append(t)
-        t += pd.Timedelta(days=STEP_DAYS)
-    for wi, t0 in enumerate(wins):
+    lines, starts, priced = {}, {}, 0
+    for i, (fam, t0, part) in enumerate(parts):
         if progress:
-            progress(wi, len(wins))
-        part = test[(test["date"] >= t0) & (test["date"] < t0 + pd.Timedelta(days=STEP_DAYS))]
-        for fam, gg in part.groupby("league"):
-            hist = g[(g["league"] == fam) & (g["date"] < t0)]
-            if len(hist) < 60:
+            progress(i, len(parts))
+        if part.empty:
+            continue
+        model, neutral = None, {}
+        if fam in bbline.FAMILIES:                              # as in the app: from the lines of earlier games where they are stored, from scores alone where they are not
+            if fam not in lines:
+                lines[fam], starts[fam] = bbline.table(conn, fam), {}
+            model = bbline.at(lines[fam], fam, t0, starts[fam])
+            near = lines[fam][lines[fam]["date"].between(t0, part["date"].max()) & (lines[fam]["neutral"] == 1)]
+            neutral = set(zip(near["date"], near["home"], near["away"]))
+        if model is None:
+            past = g[g["league"] == fam]
+            if (past["date"] < t0).sum() < 60:
                 continue
-            hl, rd = bball.FAMILY_PARAMS.get(fam, (150.0, 8.0))
-            model = bball.BasketModel(hl, rd, p_scale=bball.FAMILY_SCALE.get(fam, 1.0)).fit(g[g["league"] == fam], as_of=t0)
-            for r in gg.itertuples():
-                if r.hp == r.ap:
-                    continue
-                y = 0 if r.hp > r.ap else 1                     # 0 = home win, 1 = away win
-                o = odds.get((r.date.strftime("%Y-%m-%d"), r.home, r.away))
-                m = None
-                if o:
-                    qh, qa = 1 / o[0], 1 / o[1]
-                    m = (qh / (qh + qa), qa / (qh + qa))
-                try:
-                    p = model.predict(r.home, r.away, None if pd.isna(r.rest_h) else r.rest_h, None if pd.isna(r.rest_a) else r.rest_a)["p_home"]
-                except Exception:
-                    continue
-                p = min(max(p, 1e-6), 1 - 1e-6)
-                if "bball" in rows:
-                    rows["bball"].append(((p, 1 - p), y, m))
-                if "market" in rows and m:
-                    rows["market"].append((m, y, None))
+            model = bball.BasketModel(*bball.FAMILY_PARAMS.get(fam, (150.0, 8.0)), p_scale=bball.FAMILY_SCALE.get(fam, 1.0)).fit(past, as_of=t0)
+        for r in part.itertuples():
+            if r.hp == r.ap:
+                continue
+            y = 0 if r.hp > r.ap else 1                         # 0 = home win, 1 = away win
+            key = (r.date.strftime("%Y-%m-%d"), r.home, r.away)
+            m = closing.get(key)
+            if m is None and key in odds:
+                qh, qa = 1 / odds[key][0], 1 / odds[key][1]
+                m = qh / (qh + qa)
+            m = None if m is None else (m, 1 - m)
+            try:
+                p = model.predict(r.home, r.away, None if pd.isna(r.rest_h) else r.rest_h, None if pd.isna(r.rest_a) else r.rest_a, (r.date, r.home, r.away) in neutral)["p_home"]
+            except Exception:
+                continue
+            p = min(max(p, 1e-6), 1 - 1e-6)
+            priced += m is not None
+            if "bball" in rows:
+                rows["bball"].append(((p, 1 - p), y, m))
+            if "market" in rows and m:
+                rows["market"].append((m, y, None))
     label = dict(BASKET)
     res = []
     for k in keys:
         s = score(rows[k], "basketball")
         s.update({"key": k, "label": label[k]})
         res.append(s)
-    note = ["Basketball chances are home win / away win. The market row only covers games that have saved bookmaker odds, so it may have fewer games."]
-    if len(odds) < 1000:
-        note.append(f"Only {len(odds)} finished games have a saved price so far: too few to call the app model better or worse than the market.")
-    return {"sport": "basketball", "games": len(test), "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "rows": res, "notes": note}
+    note = ["Basketball chances are home win / away win. The market row only covers games with a stored bookmaker price, so it may have fewer games.",
+            "College and NBA games are predicted from the closing lines of earlier games wherever those are stored (this season), other games from past scores."]
+    if priced < 1000:
+        note.append(f"Only {priced} of these games have a stored price: too few to call the app model better or worse than the market.")
+    return {"sport": "basketball", "games": len(test), "from": test["date"].min().strftime("%Y-%m-%d"), "to": test["date"].max().strftime("%Y-%m-%d"), "rows": res, "notes": note}
 
 
 def run(conn, sport, size, keys, progress=None):
