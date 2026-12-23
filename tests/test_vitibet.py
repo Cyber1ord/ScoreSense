@@ -113,6 +113,7 @@ def test_lookup_matches_other_spellings_of_both_teams(tmp_path):
     assert vitibet.lookup(c, "2026-12-10", "RSC Anderlecht", "Hoffenheim")["p1"] == 0.41
     assert vitibet.lookup(c, "2026-12-10", "Hoffenheim", "Anderlecht") is None          # home and away must agree
     assert vitibet.lookup(c, "2026-12-10", "Man United", "Hoffenheim") is None          # one side alone is not enough
+    assert vitibet.lookup(c, "2026-12-10", "Anderlecht II", "Hoffenheim II") is None    # nor is the clubs' second teams' game
 
 
 def test_games_only_vitibet_lists_become_fixtures_without_odds(tmp_path):

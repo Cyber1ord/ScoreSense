@@ -7,7 +7,7 @@ from scoresense.loader import _clean
 FILLER = {"city", "united", "town", "club", "the", "afc", "fc", "sc", "cf", "athletic", "athletico", "sporting", "real", "de", "la", "le", "rovers", "wanderers"}
 PLACEHOLDER = re.compile(r"\b(tbd|tbc|to be (decided|confirmed)|winner|loser|runner[- ]?up|group [a-z0-9]+)\b|\bu[- ]?(1[5-9]|2[0-3])\b|\b(ii|iii|reserves?|youth|women|ladies)$", re.I)
 GUESS_AT = 0.72      # similarity needed before a best guess is offered
-NOT_FIRST = re.compile(r"\b(?:(?P<women>women|ladies|femen\w*|femin\w*|frauen|w$)|(?P<second>ii|reserves?|b$)|(?P<third>iii)|u ?(?P<under>\d\d))\b")
+NOT_FIRST = re.compile(r"\b(?:(?P<women>women|ladies|femen\w*|femin\w*|frauen|w$)|(?P<second>ii|reserves?|b$|jong|amateure)|(?P<third>iii)|u ?(?P<under>\d\d))\b")
 
 
 def is_placeholder(name):
@@ -18,7 +18,7 @@ def _core(name):
     return " ".join(t for t in _clean(name).split() if t not in FILLER)
 
 
-def _team(name):
+def which_team(name):
     """Which of a club's teams a name means: "" for the first, else women, second, third or an age. "II" counts for Willem II too, which is fine: only a difference matters."""
     m = NOT_FIRST.search(_clean(name))
     return (m.group("under") or m.lastgroup) if m else ""
@@ -36,7 +36,7 @@ class Index:
         self.by_core = {}
         for k in known:
             self.by_core.setdefault(_core(k), []).append(k)
-        self.team = {kc: _team(kc) for kc in self.by_core}
+        self.team = {kc: which_team(kc) for kc in self.by_core}
         self.tok = {}
         for kc in self.by_core:
             for t in set(kc.split()):
@@ -53,7 +53,7 @@ def _match(name, idx):
     near = set()
     for t in toks:
         near |= idx.tok.get(t, set()) | idx.tok.get("~" + t[:4], set())
-    mine = _team(name)
+    mine = which_team(name)
     near = {kc for kc in near if idx.team[kc] == mine}      # Espanyol W is not Espanyol
     if not near:
         return None, 0.0, False
@@ -150,5 +150,5 @@ def same_game(h1, a1, h2, a2):
     or one name's words all inside the other's (Brighton / Brighton Hove Albion). A club's women, youth or second team is never its first team."""
     def side(x, y):
         tx, ty = set(_core(x).split()), set(_core(y).split())
-        return bool(tx and ty) and (tx <= ty or ty <= tx) and _team(x) == _team(y)
+        return bool(tx and ty) and (tx <= ty or ty <= tx) and which_team(x) == which_team(y)
     return side(h1, h2) and side(a1, a2)

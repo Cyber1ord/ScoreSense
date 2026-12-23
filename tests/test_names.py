@@ -57,7 +57,8 @@ def test_a_long_list_of_unknown_names_is_checked_quickly_so_the_settings_page_ne
     ("Arsenal W", "Arsenal", False), ("Arsenal (W)", "Arsenal", False), ("Manchester City Women", "Manchester City", False), ("Barcelona Femeni", "Barcelona", False),
     ("Arsenal U21", "Arsenal", False), ("Arsenal U-21", "Arsenal", False), ("Celta B", "Celta Vigo", False), ("Bayern Munich II", "Bayern Munich", False),
     ("Celta B", "Celta Vigo B", True), ("Sociedad B", "Real Sociedad B", True), ("Willem II", "Willem II Tilburg", True), ("Juan Pablo II", "ADC Juan Pablo II College", True),
-    ("Brighton", "Brighton & Hove Albion", True), ("Arsenal W", "Arsenal W FC", True), ("B. Dortmund", "Dortmund", True), ("Preston U20", "Preston U21", False)])
+    ("Brighton", "Brighton & Hove Albion", True), ("Arsenal W", "Arsenal W FC", True), ("B. Dortmund", "Dortmund", True), ("Preston U20", "Preston U21", False),
+    ("Jong Ajax", "Ajax", False), ("Jong AZ", "Jong AZ Alkmaar", True), ("Wolfsberger AC Amateure", "Wolfsberger AC", False)])
 def test_a_womens_youth_or_second_side_is_never_taken_for_the_first_team(one, other, same):
     assert names.same_game(one, "Lyon", other, "Lyon") is same and names.same_game("Lyon", other, "Lyon", one) is same
 

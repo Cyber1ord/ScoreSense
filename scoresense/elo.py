@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 
+from scoresense.names import which_team
 from scoresense.oddsapi import ALIASES
 
 START, K, HOME_ADV, NU = 1500.0, 20.0, 65.0, 0.5   # tuned on 801 cup games played after 1 Aug 2025 (log-loss 0.966 v 1.028 for base rates)
@@ -28,35 +29,31 @@ def _tokens(name):
 
 
 class Names:
-    """Maps a club as any feed spells it to one name."""
+    """Maps a club as any feed spells it to one name. Its women, its youth and its second team are other teams (names.which_team): they keep their own."""
     def __init__(self, known):
         self.known = set(known)
         self.by_tok = {}
-        for k in self.known:
+        for k in sorted(self.known):
             self.by_tok.setdefault(tuple(_tokens(k)), k)
         self.cache = {}
 
     def canon(self, name):
-        if name in self.cache:
-            return self.cache[name]
-        out = name
+        if name not in self.cache:
+            self.cache[name] = self._find(name)
+        return self.cache[name]
+
+    def _find(self, name):
         if name in self.known:
-            out = name
-        else:
-            al = CUP_ALIASES.get(name) or ALIASES.get(name)
-            if al in self.known:
-                out = al
-            else:
-                tk = tuple(_tokens(name))
-                if tk in self.by_tok:
-                    out = self.by_tok[tk]
-                else:
-                    hits = [v for k, v in self.by_tok.items() if k and (set(k) <= set(tk) or set(tk) <= set(k)) and min(len(k), len(tk)) >= 1
-                            and (len(k) > 1 or len(tk) > 1 or k == tk)]
-                    if len(hits) == 1:
-                        out = hits[0]
-        self.cache[name] = out
-        return out
+            return name
+        al = CUP_ALIASES.get(name) or ALIASES.get(name)
+        if al in self.known:
+            return al
+        tk, which = set(_tokens(name)), which_team(name)
+        same = self.by_tok.get(tuple(_tokens(name)))
+        if same and which_team(same) == which:
+            return same
+        hits = [v for k, v in self.by_tok.items() if k and tk and (set(k) <= tk or tk <= set(k)) and (len(k) > 1 or len(tk) > 1) and which_team(v) == which]
+        return hits[0] if len(hits) == 1 else name
 
 
 def outcome_probs(r_h, r_a, home_adv=HOME_ADV, nu=NU, neutral=False):

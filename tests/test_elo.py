@@ -24,6 +24,18 @@ def test_name_matching_links_cup_spellings_to_league_names():
     assert n.canon("Benfica") == "Benfica"           # not a league club: keeps its own name
 
 
+def test_a_second_team_is_never_read_as_the_clubs_first_team():
+    n = elo.Names({"Arsenal", "Celta Vigo", "Willem II", "Ajax", "Bayern Munich", "Bayern Munich II", "Stuttgart", "Leeds"})
+    for name in ("Arsenal U21", "Celtic B", "VfB Stuttgart II", "Leeds United U21", "Jong Ajax", "Celta Vigo B", "Arsenal Women"):
+        assert n.canon(name) == name                 # its results said something false about the first team, and the other way round
+    assert n.canon("FC Bayern Munich II") == "Bayern Munich II" and n.canon("Willem II Tilburg") == "Willem II" and n.canon("Leeds United") == "Leeds"
+
+
+def test_a_name_with_two_known_spellings_gives_the_same_answer_every_time():
+    known = {"Alaves", "Alavés", "Malaga", "Málaga", "Cadiz", "Cádiz"}
+    assert [elo.Names(known).canon(x) for x in ("Alaves CF", "Malaga CF", "Cadiz CF")] == ["Alaves", "Malaga", "Cadiz"]
+
+
 def test_cups_load_and_make_a_line_for_a_cup_game(tmp_path):
     c = connect(str(tmp_path / "e.db")); init_schema(c)
     for i in range(30):

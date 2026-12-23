@@ -128,14 +128,16 @@ def summary(items):
 
 
 def _same_team(a, b):
-    """Two spellings of one club: equal, one inside the other, or sharing a distinctive word (5+ letters)."""
+    """Two spellings of one club: equal, one inside the other, or sharing a distinctive word (5+ letters). A second team is never the first."""
     import unicodedata
+
+    from scoresense.names import which_team
 
     def toks(x):
         t = unicodedata.normalize("NFKD", x).encode("ascii", "ignore").decode().lower()
         return {w for w in re.split(r"[^a-z0-9]+", t) if w}
     ta, tb = toks(a), toks(b)
-    if not ta or not tb:
+    if not ta or not tb or which_team(a) != which_team(b):
         return False
     return ta == tb or ta <= tb or tb <= ta or any(len(w) >= 5 for w in ta & tb)
 

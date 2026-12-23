@@ -29,10 +29,11 @@ def _tokens(name):
     return [t for t in _clean(name or "").split() if t]
 
 
-def _rivals(ta, tb):
-    """Both names carry a club word and they differ: Man City / Man United, Real Madrid / Atletico Madrid."""
-    ka, kb = {_KIND[t] for t in ta if t in _KIND}, {_KIND[t] for t in tb if t in _KIND}
-    return bool(ka and kb and ka != kb)
+def _rivals(a, b):
+    """Never the same side: both names carry a club word and they differ (Man City / Man United, Real Madrid / Atletico Madrid), or one is the women, the youth or the second team."""
+    from scoresense.names import which_team
+    ka, kb = ({_KIND[t] for t in _tokens(x) if t in _KIND} for x in (a, b))
+    return bool(ka and kb and ka != kb) or which_team(a or "") != which_team(b or "")
 
 
 def same_team(a, b):
@@ -44,7 +45,7 @@ def same_team(a, b):
         return False
     if ta == tb:
         return True
-    if _rivals(ta, tb):
+    if _rivals(a, b):
         return False
     ca, cb = [t for t in ta if t not in FILLER] or ta, [t for t in tb if t not in FILLER] or tb
     short, long_ = (ca, cb) if len(ca) <= len(cb) else (cb, ca)
@@ -55,7 +56,7 @@ def same_team(a, b):
 def _nearly(a, b):
     """The two spellings share a telling word (not City, Real, United...) or differ by a letter or two, as a misread screenshot does."""
     from scoresense.names import FILLER
-    if _rivals(_tokens(a), _tokens(b)):
+    if _rivals(a, b):
         return False
     ca, cb = ([t for t in _tokens(x) if t not in FILLER and t not in _KIND] for x in (a, b))
     if any(len(t) >= 4 and t in cb for t in ca):

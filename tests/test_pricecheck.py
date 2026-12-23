@@ -29,10 +29,16 @@ def test_slip_spellings_find_the_apps_game_and_two_possible_games_find_none(conn
     assert at("Real Madrid", "Barcelona") is None and at("Coventry City", "Man City") is None and at("Portsmouth", "Middlesbrough") is None
     twice = [row("Inter", "Milan"), row("Inter Miami", "Milan Futuro")]
     assert pc.find_game(None, twice, "Inter FC", "Milan FC")["home"] == "Inter"
-    assert pc.find_game(None, [row("Union A", "X"), row("Union B", "X")], "Union", "X") is None
+    assert pc.find_game(None, [row("Union North", "X"), row("Union South", "X")], "Union", "X") is None
 
 
 # ---- 1UP and 2UP
+def test_a_slip_leg_on_a_womens_or_youth_side_is_not_priced_as_the_first_team():
+    rows = [dict(row(), home="Arsenal", away="Chelsea")]
+    assert pc.find_game(None, rows, "Arsenal FC", "Chelsea FC") is rows[0]
+    assert pc.find_game(None, rows, "Arsenal U21", "Chelsea U21") is None and pc.find_game(None, rows, "Arsenal W", "Chelsea W") is None
+
+
 def test_early_payout_chances_match_a_simulation_of_the_goals():
     rnd, mk = random.Random(3), (.55, .25, .20)
     lh, la = pc.goal_means(mk, .55)
