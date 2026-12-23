@@ -306,3 +306,22 @@ def test_the_five_new_leagues_have_names_and_espn_is_not_asked_for_them():
 def test_every_file_belongs_to_a_league_the_app_can_name(code):
     from scoresense.espnleagues import LEAGUES
     assert sl.FILES[code] in LEAGUES
+
+
+def test_the_tables_page_offers_these_leagues_with_the_current_season_only(tmp_path):
+    from tests.test_web import get, seed, start
+    path = str(tmp_path / "t.db")
+    seed(path)
+    c = connect(path)
+    past = [("2025-05-04", "", "", "Luzern", "Thun", (0, 3)), ("2025-05-01", "", "", "Sion", "Thun", (0, 5))]
+    sl.run(c, Site({"SWZ": theirs(past[::-1], season="2024/2025", country="Switzerland") + "\n" + theirs([("2025-05-10", "", "", "Luzern", "Sion", (2, 0))], season="2025/2026", country="Switzerland")}), "2025-05-15")
+    c.execute("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES ('2025-05-11','EX:col.1','','Bogota','Cali',1,0)")
+    c.commit()
+    c.close()
+    app, server, port = start(path)
+    try:
+        page = get(port, "/tables?league=EX:sui.1")[1]
+        assert "Switzerland · Super League" in page and "Luzern" in page and "Sion" in page and "Thun" not in page
+        assert "Colombia" not in page                       # no season labels there: its table would mix two seasons
+    finally:
+        server.shutdown()

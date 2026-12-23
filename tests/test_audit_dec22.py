@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from scoresense import bball, extlines, housekeeping, modeltest, names, propline, scorecard, shufflelog, stack, value, widgetfeed
+from scoresense import bball, extlines, housekeeping, modeltest, names, propline, scorecard, shufflelog, stack, widgetfeed
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows
 from tests.sim import simulate
@@ -140,7 +140,7 @@ def _event(prices):
         {"title": t, "markets": [{"key": "h2h", "outcomes": [{"name": "A", "price": h}, {"name": "Draw", "price": d}, {"name": "B", "price": a}]}]} for t, h, d, a in prices]}])
 
 
-def test_propline_best_price_feeds_the_value_page_and_a_higher_one_already_there_stays(conn):
+def test_propline_best_price_feeds_the_single_pick_and_a_higher_one_already_there_stays(conn):
     r = propline.parse_events(_event([("X", 1.60, 4.0, 5.5), ("Y", 1.70, 3.9, 5.0), ("Z", 1.55, 4.2, 5.2)]))[0]
     assert r["best"] == {"h": (1.70, "Y"), "d": (4.2, "Z"), "a": (5.5, "X")}
     assert propline.parse_events(_event([("X", 1.60, 4.0, 5.5)]))[0]["best"] is None                      # one bookmaker has no "best"
@@ -148,13 +148,6 @@ def test_propline_best_price_feeds_the_value_page_and_a_higher_one_already_there
     conn.execute("INSERT INTO fixture_best_seen VALUES ('2026-12-23','A','B',?)", (dt.date.today().isoformat(),))
     propline.save_best(conn, "2026-12-23", "A", "B", r["best"])
     assert tuple(conn.execute("SELECT best_h, best_d, best_a, best_bk FROM fixture_best").fetchone()) == (1.75, 4.2, 5.5, "P|Z|X")
-
-
-def test_value_lists_favourites_first_and_drops_impossible_prices():
-    now = dt.datetime(2026, 12, 22, 10, tzinfo=dt.timezone.utc)
-    row = {"date": "2026-12-22", "time": "15:00", "league": "E0", "home": "A", "away": "B", "m_h": .60, "m_d": .25, "m_a": .15,
-           "odds": {"h": 1.60, "d": 3.8, "a": 6.0}, "best": {"h": (1.71, "X"), "d": (4.4, "Y"), "a": (12.0, "Z")}, "blend": (.6, .25, .15)}
-    assert [f["sel"] for f in value.flags([row], now)] == ["Home win", "Draw"]
 
 
 # ---- PropLine speaks American odds

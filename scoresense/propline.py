@@ -138,7 +138,7 @@ def parse_events(text, sport=None):
 
 
 def save_best(conn, day, home, away, best):
-    """The highest price on each side across PropLine's bookmakers, for the Value page. The Odds API's own best price stays when it is higher."""
+    """The highest price on each side across PropLine's bookmakers, for the single pick. The Odds API's own best price stays when it is higher."""
     if not best:
         return
     fresh = conn.execute("SELECT 1 FROM fixture_best_seen WHERE date=? AND home=? AND away=? AND seen=?", (day, home, away, datetime.now().date().isoformat())).fetchone()

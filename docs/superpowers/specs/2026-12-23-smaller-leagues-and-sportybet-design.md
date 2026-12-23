@@ -6,7 +6,7 @@ Approved in chat on 23 Dec 2026 ("Build both"), after a mockup of the page.
 64% of the games finished in the app since August had no bookmaker price, so the app model ran without its best input there. On 6,739 unseen games in
 16 smaller leagues, past prices closed 47% of its gap to the closing price and helped in all 16. The page is for the other half of the problem: the
 model does not beat the market, but one bookmaker's single prices are sometimes too high, and that has paid in past tests (106 back per 100 at 1% or
-more over Pinnacle's fair price, 2,535 picks at four bookmakers; falling: 114, 101, 100 by season).
+more over Pinnacle's fair price, 6,285 picks at four bookmakers; falling: 112, 106, 102 by season).
 
 ## Part 1: free price files (football-data.co.uk/new/XXX.csv, new_league_fixtures.csv)
 - Ten leagues the app already lists through ESPN get closing prices on their finished games: Argentina, Austria, Brazil, China, Denmark, Japan, Mexico, Norway, Sweden, USA.
@@ -18,8 +18,9 @@ more over Pinnacle's fair price, 2,535 picks at four bookmakers; falling: 114, 1
 - No existing price, score or name is replaced by a guess. The market line of games that have one stays as it is.
 
 ## Part 2: kick-off times
-The app reads every kick-off as UK time. ESPN, The Odds API and PropLine were stored on the phone's clock (an hour ahead of the UK in winter, in Lagos)
-and Vitibet's list runs on Central European time (always an hour ahead). So the app thought those games started an hour late. All four are now stored as UK time.
+The app read every kick-off as UK time, but ESPN, The Odds API and PropLine were stored on the phone's clock (an hour ahead of the UK in winter, in Lagos)
+and Vitibet's list runs on Central European time (always an hour ahead). So the app thought those games started an hour late. Every time is now stored on the
+phone's own clock, which is also the one SportyBet shows; football-data's UK times and Vitibet's are converted when they are read.
 
 ## Part 3: SportyBet prices (dino.markets, free key, 2,500 game checks a month)
 - One question per league and day: today's games that have not started, with SportyBet Nigeria, Pinnacle and Betfair Exchange prices together (one check per game).

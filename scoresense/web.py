@@ -18,7 +18,7 @@ from scoresense import housekeeping, ticketbook, statusbar, switches, slip as sl
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 import os
 
-from scoresense import apifootball, bbinjuries, dataquality, pricecheck, confidence, gradelog, onepick, widgetfeed, pricelog, shufflelog, value as valuepage
+from scoresense import apifootball, bbinjuries, dataquality, pricecheck, confidence, gradelog, onepick, smallleagues, sporty, widgetfeed, pricelog, shufflelog
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -213,9 +213,9 @@ def tpos(pos, n):
 
 NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None),
        ("/basketball", "Basketball", "Basketball"),
-       ("/single", "Single pick", "My slips"), ("/slip", "Slip builder", None), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/value", "Value", None), ("/modeltest", "Model test", None),
+       ("/single", "Single pick", "My slips"), ("/slip", "Slip builder", None), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/sporty", "SportyBet prices", None), ("/modeltest", "Model test", None),
        ("/modelreport", "Model report", "App"), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/tickets", "Ticket totals", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
-ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/single": "⭐", "/slip": "🧾", "/results": "✅", "/scorecard": "📋", "/value": "💲", "/modeltest": "⚖",
+ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/single": "⭐", "/slip": "🧾", "/results": "✅", "/scorecard": "📋", "/sporty": "💲", "/modeltest": "⚖",
          "/modelreport": "🧪", "/browser": "🌐", "/mypicks": "📌", "/tickets": "💰", "/how": "❓", "/settings": "⚙"}
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -567,7 +567,7 @@ def refresh_scope(here):
         return "football", "Refresh My model ⟳"
     if path.startswith("/basketball"):
         return "basketball", "Refresh basketball ⟳"
-    if path in ("/fixtures", "/tables", "/team", "/ask", "/slip", "/single"):
+    if path in ("/fixtures", "/tables", "/team", "/ask", "/slip", "/single", "/sporty"):
         return "football", "Refresh football ⟳"
     return "all", "Refresh data ⟳"
 
@@ -697,6 +697,7 @@ class App:
         self._ready = False
         self._page_cache = {}
         self._mt = {"running": False, "progress": None, "error": None, "sport": "football", "size": "2000", "keys": None}
+        self._sp = {"running": False, "progress": None}
         self._bb_key, self._bb_mine = None, {}
         self.conn().close()   # create the tables now, before any request or Refresh can hold the database
 
@@ -819,12 +820,11 @@ class App:
             widgetfeed.save(os.path.join(os.path.dirname(self.db_path), "widget.json"), feed)
         except Exception:
             pass
-        try:         # the Value page's flags and the phone's shuffles are saved here too, so the closing-line check has them when the games finish
+        try:         # the day's single pick and the phone's shuffles are saved here too
             c = self.conn()
             try:
                 if self._rows_day == self.today_fn():                      # never from yesterday's list: an app left open past midnight would pick a game already played
                     onepick.choose(c, self._rows or [], self._rows_day)    # locked as soon as the day's prices are in, whether or not its page is opened
-                pricelog.log_value(c, valuepage.flags(self._rows or []))
                 self._sync_shuffles(c)
             finally:
                 c.close()
@@ -994,6 +994,7 @@ class App:
             self._compute(force=True)
         if scope not in ("basketball", "scores"):
             threading.Thread(target=self._mood_job, daemon=True).start()
+            self.handle_sporty(auto=True)
         try:
             self.handle_autotest()                         # due once a week; never delays the refresh itself
         except Exception:
@@ -1016,6 +1017,29 @@ class App:
         finally:
             self._mood_lock.release()
 
+    def handle_sporty(self, auto=False):
+        """Checks SportyBet's prices in the background, one check at a time. auto: after a refresh, where only the first of the day asks for prices."""
+        if self.fetch_fn is None and self.refresh_fn is not self._own_refresh:
+            return False                                   # a test's stand-in refresh: stay off the network
+        with self._lock:
+            if self._sp["running"]:
+                return False
+            self._sp.update(running=True, progress=None if auto else (0, 0))
+        threading.Thread(target=self._sporty_job, args=(auto,), daemon=True).start()
+        return True
+
+    def _sporty_job(self, auto=False):
+        try:
+            c = self.conn()
+            try:
+                sporty.run(c, self.fetch_fn or _http_get, auto=auto, progress=lambda done, total: self._sp.update(progress=(done, total)))
+            finally:
+                c.close()
+        except Exception:
+            pass
+        finally:
+            self._sp["running"] = False
+
     def _take_messages(self):
         with self._lock:
             m, self._message = self._message or [], None
@@ -1025,12 +1049,12 @@ class App:
     def page(self, path, query):
         """Returns html for a known path, or None."""
         known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
-                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/tickets": "Ticket totals", "/scorecard": "Scorecard", "/modeltest": "Model test", "/value": "Value", "/single": "Single pick"}
+                 "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/tickets": "Ticket totals", "/scorecard": "Scorecard", "/modeltest": "Model test", "/sporty": "SportyBet prices", "/single": "Single pick"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
         rows, day = self.state()
-        needs_rows = path in ("/", "/fixtures", "/slip", "/mymodel", "/value", "/single")
+        needs_rows = path in ("/", "/fixtures", "/slip", "/mymodel", "/single")
         if rows is None and needs_rows:
             self.start_compute()
             body = ("<h1>Getting <i>ready</i></h1><div class='msg'>Calculating predictions… this page opens by itself when they are ready. "
@@ -1608,6 +1632,12 @@ class App:
                   + (f"<p>Key saved (ends …{escape(pk[-4:])}). Requests used today: {escape(plused)} of 1,000.</p>" if pk else "<p class='mut'>No key saved yet.</p>")
                   + "<form method='post' action='/setting' class='row'><input name='propline_key' placeholder='paste key here' style='width:320px'>"
                   "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
+        sk, now = get_setting(c, sporty.KEY), datetime.now().astimezone()
+        spcard = (f"<div class='card'><h3>SportyBet price key</h3><p class='mut'>Free key from <a href='{sporty.SITE}'>dino.markets</a> (no card needed): {sporty.MONTHLY:,} game checks a month. "
+                  "It gives SportyBet Nigeria's prices beside Pinnacle's, for the <a href='/sporty'>SportyBet prices</a> page. The key stays on this phone and is tried as soon as you save it.</p>"
+                  + (f"<p>Key saved (ends …{escape(sk[-4:])}). Checks used this month: {sporty.used(c, now):,} of {sporty.MONTHLY:,}.</p>" if sk else "<p class='mut'>No key saved yet.</p>")
+                  + "<form method='post' action='/setting' class='row'><input name='sporty_key' placeholder='paste key here' autocapitalize='off' autocorrect='off' autocomplete='off' spellcheck='false' style='width:320px'>"
+                  "<button class='go'>Save key</button></form></div><div style='height:14px'></div>")
         ck = get_setting(c, "claude_key")
         rd = get_setting(c, "slip_reader", "auto")
         ropts = "".join(f"<option value='{v}'{' selected' if v == rd else ''}>{t}</option>" for v, t in (("auto", "Automatic (phone reader first; if it finds nothing, a key reader below)"), ("phone", "Phone reader only (free, offline)"), ("gemini", "Gemini only (free key, needs internet)"), ("claude", "Claude only (paid key, needs internet)")))
@@ -1617,7 +1647,7 @@ class App:
         mode = get_setting(c, "my_mode", "learned")
         mode = mode if mode in ("learned", "market") else "learned"
         modecard = ("<div class='card'><h3>How My model makes its prediction</h3><p class='mut'>Learned blend: the market's price, plus the app's own model in any league where it has beaten the market on earlier games. "
-                    "In tests the market's price alone scored better on win/draw/win than the app's own model (by about 0.005 in the main leagues and 0.02 in small ones), so for now this is the market's price. "
+                    "In tests the market's price alone scored better on win/draw/win than the app's own model (by about 0.005 in the main leagues, 0.01 in the smaller ones with past prices and 0.02 in the rest), so for now this is the market's price. "
                     "Market-led: always the bookmaker's chances.</p>"
                     "<form method='post' action='/setting' class='row'><select name='my_mode'>"
                     + "".join(f"<option value='{v}'{' selected' if v == mode else ''}>{t}</option>" for v, t in (("learned", "Learned blend (recommended): weights set by the results"), ("market", "Market-led: the bookmaker's chances")))
@@ -1682,7 +1712,7 @@ class App:
                 + group("Calculation switches", "turn each correction step on or off", switches.card(c))
                 + group("My model prediction mode", "learned blend or market-led", modecard)
                 + group("Slip readers and data keys", "phone, Gemini, API-Football, Claude", f"{readercard}{geminicard}{afcard}{claudecard}")
-                + group("Data sources", "odds key, sources, add a source", f"{keycard}{plcard}{cards}{add}")
+                + group("Data sources", "odds key, sources, add a source", f"{spcard}{keycard}{plcard}{cards}{add}")
                 + group("Team name fixes", "when two sources spell a team differently", fix))
 
     def handle_post(self, path, form):
@@ -1717,6 +1747,15 @@ class App:
                 if "propline_key" in form:
                     set_setting(c, "propline_key", one("propline_key").strip())
                     self._set_message("PropLine key saved. Press Test on the PropLine source to see what it returns, then Refresh data.")
+                if "sporty_key" in form:
+                    key = "".join(one("sporty_key").split())
+                    set_setting(c, sporty.KEY, key)
+                    if key:              # try it now, so a wrong key is known at once
+                        said = sporty.probe(c, self.fetch_fn or _http_get)
+                        fine = said.startswith("OK")
+                        self._set_message("SportyBet price key saved. " + (said[4:5].upper() + said[5:] + ". Open SportyBet prices and press Check now." if fine else "The test did not pass: " + said.replace("failed: ", "") + "."), not fine)
+                    else:
+                        self._set_message("SportyBet price key removed.")
                 if one("slip_reader") in ("auto", "phone", "gemini", "claude"):
                     set_setting(c, "slip_reader", one("slip_reader"))
                 if "gemini_key" in form:
@@ -1786,8 +1825,8 @@ class App:
             return nxt   # back to the page the person was on
         return "/slip" if path.startswith("/slip") else "/tickets" if path.startswith("/mypicks/stake") else "/mypicks" if path.startswith("/mypicks") else "/settings"
 
-    def _pvalue(self, c, rows, day, q):
-        return valuepage.render(rows)
+    def _psporty(self, c, rows, day, q):
+        return sporty.render(c, running=self._sp["progress"] if self._sp["running"] else None)
 
     def _psingle(self, c, rows, day, q):
         today = self.today_fn()
@@ -2784,7 +2823,8 @@ class App:
         return out + FILTER_JS + "<p class='mut'>Chances are estimates, never guarantees. 1UP, win-either-half and both-halves chances are new estimates not yet backtested. A ticket with several picks wins only when every pick wins: see My picks for the real chance.</p>"
 
     def _ptables(self, c, rows, day, q):
-        have = [l for l, in c.execute("SELECT DISTINCT league FROM matches ORDER BY league") if l in LEAGUES]
+        small = {"EX:" + slug for slug in smallleagues.FILES.values()}      # these files say which season a game belongs to; ESPN's other leagues do not
+        have = [l for l, in c.execute("SELECT DISTINCT league FROM matches ORDER BY league LIKE 'EX:%', league") if l in LEAGUES or l in small]
         lg = q.get("league", [have[0] if have else ""])[0]
         lg = lg if lg in have else (have[0] if have else "")
         opts = "".join(f"<option value=\"{escape(k)}\"{' selected' if k == lg else ''}>{escape(league_name(k))}</option>" for k in have)
@@ -2808,11 +2848,12 @@ class App:
     def _phow(self, c, rows, day, q):
         return ("<h1>How it <i>works</i></h1>"
                 "<div class='card'><h3>Two opinions on every game</h3><p><b>MARKET</b> is what the bookmakers think, with their profit margin taken out. "
-                "<b>APP</b> is our own model: it learns each team's attack and defence from past results and from shots on target, then corrects that with what bookmakers priced both teams at in their past games (main leagues), "
+                "<b>APP</b> is our own model: it learns each team's attack and defence from past results and from shots on target, then corrects that with what bookmakers priced both teams at in their past games (the main leagues and 15 smaller ones), "
                 "recent form, corners, ratings and rest. It never sees this game's own price. How much each of those counts was learned from 69,669 finished games.</p></div>"
                 "<div class='card'><h3>What testing showed</h3><p>We replayed 10,557 real games from 20 leagues (July 2025 to December 2026) that the model had not learned from, using only what was known before each one. "
                 "Error, lower is better: blind guessing 1.099, our model 1.003, the bookmakers' prices 0.997. So the model is close, but <b>the bookmakers' odds were still the more accurate probability</b>. "
-                "Adding our numbers to the odds did not help. So where odds exist, MARKET is the safer line. APP matters most where there are no odds.</p></div>"
+                "Adding our numbers to the odds did not help. So where odds exist, MARKET is the safer line. APP matters most where there are no odds. "
+                "In the smaller leagues it is further behind: 1.016 against 1.005 on 6,739 games, and further still in leagues with no past prices.</p></div>"
                 "<div class='card'><h3>League table of predictors</h3><p>Same 3,504 games from 5 leagues (Aug 2024 onwards), each predicted before it was played. "
                 "Average penalty for the chance given to what happened (lower is better): bookmakers' closing odds 0.969, opening odds 0.971, "
                 "<b>APP 0.988</b>, our Elo rating 1.013, base rates only 1.076. APP picked the right result 52.3% of the time; the bookmakers 54.1%. "
@@ -2955,6 +2996,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(303, "text/plain", "", {"Location": "/slip"})
         if u.path == "/ready":   # the loading page asks this instead of reloading itself blindly
             return self._send(200, "text/plain", "yes" if self.app.state()[0] is not None else "no")
+        if u.path == "/value":           # the page this one replaced: old links still work
+            return self._send(303, "text/plain", "", {"Location": "/sporty"})
         if u.path == "/export.zip":
             return self._send(200, "application/zip", self.app.export_zip(),
                               {"Content-Disposition": "attachment; filename=proofpick-data.zip"})
@@ -3006,6 +3049,9 @@ class Handler(BaseHTTPRequestHandler):
             self.app.handle_refresh((form.get("scope") or ["all"])[0])
             back = (form.get("next") or ["/"])[0]
             return self._send(303, "text/plain", "", {"Location": back if back.startswith("/") and not back.startswith("//") else "/"})
+        if path == "/sporty/check":
+            self.app.handle_sporty()
+            return self._send(303, "text/plain", "", {"Location": "/sporty"})
         if path == "/recheck":
             self._send(200, "text/plain", "started" if self.app.handle_recheck() else "skipped")
             return

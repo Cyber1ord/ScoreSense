@@ -11,7 +11,7 @@ import datetime as dt
 import math
 from html import escape
 
-from scoresense import gradelog, kickoff, value, widgetfeed
+from scoresense import gradelog, kickoff, widgetfeed
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS single_pick (
@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS single_pick (
 );
 """
 MIN_PRICE, MIN_CHANCE = 2.00, 0.40
+MAX_OVER = 1.30        # a price this far above the usual one is a mistake or a different game, not an offer
 TRUST = 300            # the past test counts as this many picks beside the app's own record: picks that win 17 points less often than said move the chances 1.5 points after 30 picks, 4 after 100
 NO_RESULT_DAYS = 7     # still no score a week later (some leagues' scores take days to arrive): postponed or called off, so not counted
 PAST = {"won": 48, "best": 104, "usual": 97, "worst": 10}
@@ -45,7 +46,7 @@ def _qualifying(rows, day, now, shift):
             continue
         for key, sel in (("h", "Home win"), ("a", "Away win")):
             p, (price, bk), usual = r.get("m_" + key), (r.get("best") or {}).get(key) or (None, ""), (r.get("odds") or {}).get(key)
-            if not p or not price or not usual or price / usual > value.MAX_OVER:
+            if not p or not price or not usual or price / usual > MAX_OVER:
                 continue
             said = p + shift
             if said >= MIN_CHANCE and price >= max(MIN_PRICE, fair(said)):

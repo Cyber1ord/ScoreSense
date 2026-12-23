@@ -12,8 +12,8 @@ from scoresense.backtest import shin_many
 MEMORY, WINDOW = 30.0, 400          # days. 30 was the best of 15 to 240 on the 2024/25 season
 PULL = 0.1                          # holds a team with few priced games near the league average
 NEW_CLUB = (-0.09, 0.05)            # attack, defence of a club before its first priced game in a league, against an average team (125 such games before July 2025; the 121 since: -0.10, 0.06)
-# A league needs MIN_GAMES priced games, MIN_EACH a club on average, and prices for MIN_SHARE of what counts (newer games count more). The small leagues have results but the app
-# only began saving their prices in December 2026: replayed that way on 16 of them, past prices helped from a share of 0.8 up (about 10 weeks of saved prices) and not before.
+# A league needs MIN_GAMES priced games, MIN_EACH a club on average, and prices for MIN_SHARE of what counts (newer games count more). Leagues that football-data
+# has no file for have results but only the prices the app has saved itself since December 2026: replayed that way on 16 of them, past prices helped from a share of 0.8 up (about 10 weeks of saved prices) and not before.
 MIN_GAMES, MIN_EACH, MIN_SHARE = 30, 4, 0.8
 _K = np.arange(12)
 _LOGFACT = np.array([math.lgamma(k + 1) for k in _K])

@@ -6,6 +6,7 @@ SETTINGS = [
     ("Theme (yellow or green)", "colour color dark look", "/settings"),
     ("Odds API key", "oddsapi the odds api bookmaker prices key", "/settings"),
     ("PropLine key", "propline pinnacle odds key", "/settings"),
+    ("SportyBet price key", "sportybet dino markets prices key", "/settings"),
     ("Gemini key", "google gemini slip reader key", "/settings"),
     ("Claude key", "anthropic claude slip reader key", "/settings"),
     ("API-Football key", "api football api-sports injuries lineups starting eleven saved history key", "/settings"),
@@ -23,6 +24,7 @@ PAGES = [("My model", "home dashboard picks chances", "/"), ("Matches", "footbal
          ("Team profile", "team form record rest", "/team"), ("Ask the model", "two teams any match predict", "/ask"),
          ("Basketball", "nba euroleague acb points", "/basketball"), ("Slip builder", "accumulator ticket build my slip", "/slip"),
          ("Single pick", "one game a day best rated 2 odds record won lost", "/single"),
+         ("SportyBet prices", "sportybet value edge too high fair price good price", "/sporty"),
          ("Results", "graded finished scores", "/results"),
          ("Model report", "accuracy tests backtest", "/modelreport"), ("Browser", "web sites browse", "/browser"),
          ("My picks", "slips tickets won lost read screenshot", "/mypicks"), ("How it works", "help explain", "/how"), ("Settings", "keys options", "/settings")]

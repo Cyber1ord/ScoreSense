@@ -214,7 +214,7 @@ def scoreboard(conn):
     return out
 
 
-NOT_POOLED = ("vitibet", "football-data")      # Vitibet's tips are not prices, and football-data is the main line again: neither may pull the market line
+NOT_POOLED = ("vitibet", "football-data", "sharp price")      # Vitibet's tips are not prices, football-data is the main line again, and the SportyBet page's sharp price is kept for the app model: none may pull the market line
 
 
 def pooled(conn, day, home, away, main, weights):
@@ -307,7 +307,7 @@ def open_vs_close(conn):
 
 
 # ---- Odds tracker: opening, now, closing, movement, consensus, CLV ----
-PREFER = ("pinnacle", "propline", "football-data", "oddsapi", "espn", "sofascore", "vitibet")      # the sharpest, then the broadest, shown first
+PREFER = ("pinnacle", "sharp price", "propline", "football-data", "oddsapi", "espn", "sofascore", "vitibet")      # the sharpest, then the broadest, shown first
 CHECKPOINTS = ((24, "24 hours before"), (12, "12 hours before"), (1, "1 hour before"))
 
 

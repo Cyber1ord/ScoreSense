@@ -116,7 +116,7 @@ def _drop_doubles(conn, code):
         keep, drop, other = (a, b, rb) if ra["yc_h"] is not None or rb["yc_h"] is None else (b, a, ra)      # ESPN's row carries the cards and shots
         conn.execute("DELETE FROM matches WHERE rowid=?", (drop,))
         conn.execute("UPDATE matches SET odds_h=COALESCE(odds_h, ?), odds_d=COALESCE(odds_d, ?), odds_a=COALESCE(odds_a, ?), odds_src=COALESCE(odds_src, ?), "
-                     "season=CASE WHEN season='' THEN ? ELSE season END WHERE rowid=?", (*tuple(other)[1:], keep))
+                     "season=CASE WHEN COALESCE(season, '')='' THEN ? ELSE season END WHERE rowid=?", (*tuple(other)[1:], keep))
 
 
 def join(conn, slug, rows, today):
@@ -186,7 +186,7 @@ def join(conn, slug, rows, today):
             conn.execute("UPDATE matches SET odds_h=?, odds_d=?, odds_a=?, odds_src=?, season=? WHERE date=? AND home=? AND away=? AND league=?",
                          (*o, r["src"], r["season"], r["date"], h, a, code))
     if rows:                                # results newer than the file belong to the season it ends in
-        conn.execute("UPDATE matches SET season=? WHERE league=? AND season='' AND date>=?", (rows[-1]["season"], code, _near(rows[-1]["date"])[1]))
+        conn.execute("UPDATE matches SET season=? WHERE league=? AND COALESCE(season, '')='' AND date>=?", (rows[-1]["season"], code, _near(rows[-1]["date"])[1]))
     _drop_doubles(conn, code)
     return priced, added, left
 

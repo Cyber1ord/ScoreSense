@@ -22,7 +22,7 @@ def test_builtin_sources_are_seeded_once():
     init_schema(c)
     names = [s["name"] for s in load_sources(c)]
     assert len(names) == len(sources.BUILTIN) and all(s["builtin"] for s in load_sources(c))
-    assert {s["kind"] for s in load_sources(c)} == {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "vitibet", "basketball", "cups", "fpl", "espnleagues", "small_csv", "sofascore", "propline", "apifootball", "gdelt"}
+    assert {s["kind"] for s in load_sources(c)} == {"results_csv", "fixtures_csv", "openfootball", "oddsapi", "vitibet", "basketball", "cups", "fpl", "espnleagues", "small_csv", "sporty", "sofascore", "propline", "apifootball", "gdelt"}
 
 
 def test_add_toggle_delete_custom_source_but_never_delete_builtin():

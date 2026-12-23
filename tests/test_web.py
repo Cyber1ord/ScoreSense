@@ -1733,16 +1733,6 @@ def test_adding_a_leg_logs_its_price_and_model_report_shows_shuffles_and_closing
         server.shutdown()
 
 
-def test_the_value_page_opens_and_is_in_the_menu(tmp_path):
-    app, server, port, d1 = _basket_app(tmp_path)
-    try:
-        s, page, _ = get(port, "/value")
-        assert s == 200 and "Value" in page and "not a tip" in page
-        assert "/value" in get(port, "/")[1]
-    finally:
-        server.shutdown()
-
-
 def test_table_position_shows_beside_each_team_on_both_game_lists(served):
     from scoresense.web import tpos
     assert "#1" in tpos(1, 20) and "tpos top" in tpos(1, 20)

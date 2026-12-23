@@ -34,14 +34,6 @@ def test_labels_the_closing_line_cannot_judge_are_not_logged(conn):
     assert conn.execute("SELECT COUNT(*) FROM price_log").fetchone()[0] == 0
 
 
-def test_value_flags_are_logged_once_with_the_bookmaker(conn):
-    flag = {"date": "2026-12-19", "home": "A", "away": "B", "sel": "Home win", "price": 2.3, "fair_p": 0.5, "bk": "Bet365"}
-    pricelog.log_value(conn, [flag])
-    pricelog.log_value(conn, [dict(flag, price=2.4)])
-    r = conn.execute("SELECT price, bk FROM price_log WHERE kind='value'").fetchall()
-    assert [tuple(x) for x in r] == [(2.3, "Bet365")]
-
-
 def test_evaluate_measures_the_move_to_the_close_and_the_edge_against_it(conn):
     pricelog.log_leg(conn, row("A", "B", mh=0.50), "Home win")                         # taken at 2.00, fair chance 50%
     finished(conn, "A", "B", (1.60, 4.0, 5.0))                                          # the close shortened the price: the chance rose

@@ -240,7 +240,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     sources = [s for s in sources if (football and s["kind"] in FOOTBALL_KINDS) or (basketball and s["kind"] in BASKETBALL_KINDS) or s["kind"] not in FOOTBALL_KINDS | BASKETBALL_KINDS]
     if scope == "scores":      # light re-check: only the sources that carry finished scores
         sources = [s for s in sources if s["kind"] in SCORE_KINDS]
-    sources = [s for s in sources if s["kind"] != "gdelt"]      # one request every 5 seconds: read after the refresh, by run_mood, so nobody waits for it
+    sources = [s for s in sources if s["kind"] not in ("gdelt", "sporty")]      # both ask slowly, one question at a time: read after the refresh, so nobody waits for them
     report = RefreshReport()
     known, alias_clean = {}, {}
 

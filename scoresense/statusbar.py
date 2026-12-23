@@ -6,7 +6,7 @@ from html import escape
 from scoresense.sources import get_setting
 
 SHORT = {"results_csv": "Results", "fixtures_csv": "Fixtures", "openfootball": "openfootball", "oddsapi": "Odds API", "propline": "PropLine", "vitibet": "ViTiBet",
-         "cups": "Cup results", "espnleagues": "ESPN", "sofascore": "Sofascore", "apifootball": "API-Football", "fpl": "FPL news", "basketball": "Basketball", "gdelt": "News mood"}
+         "cups": "Cup results", "espnleagues": "ESPN", "sofascore": "Sofascore", "apifootball": "API-Football", "fpl": "FPL news", "basketball": "Basketball", "gdelt": "News mood", "small_csv": "Small leagues", "sporty": "SportyBet"}
 STALE_HOURS = 48
 BAD_WORDS = ("failed", "refused", "403", "timed out", "blocked", "unknown source")
 
@@ -38,6 +38,8 @@ def _has_key(conn, kind):
         return bool(g("propline_key"))
     if kind == "apifootball":
         return bool(g("apifootball_key"))
+    if kind == "sporty":
+        return bool(g("sporty_key"))
     return True
 
 

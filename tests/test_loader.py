@@ -244,7 +244,7 @@ def test_no_write_lock_is_held_while_a_download_runs():
 
 
 def test_the_highest_listed_price_is_kept_for_every_division():
-    """football-data's fixture list carries the market's highest price (MaxH/D/A): the single pick and the Value page need it for the lower divisions, which no odds key covers."""
+    """football-data's fixture list carries the market's highest price (MaxH/D/A): the single pick needs it for the lower divisions, which no odds key covers."""
     text = ("Div,Date,Time,HomeTeam,AwayTeam,MaxH,MaxD,MaxA,AvgH,AvgD,AvgA\n"
             "E2,10/01/2099,15:00,Lincoln,Bolton,2.2,3.5,3.9,2.1,3.3,3.6\nE3,10/01/2099,15:00,Barrow,Crewe,,,,2.1,3.3,3.6\n")
     assert parse_fixtures_csv(text)[0]["best"] == {"h": (2.2, ""), "d": (3.5, ""), "a": (3.9, "")}

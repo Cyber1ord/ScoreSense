@@ -12,6 +12,7 @@ KINDS = {"oddsapi": "Games and bookmaker odds (The Odds API, needs a free key)",
          "small_csv": "Prices for 15 smaller leagues (football-data country files)",
          "sofascore": "Sofascore odds as another market line (unofficial feed, weighed by its own record)",
          "propline": "A second set of bookmaker odds (PropLine, needs a free key)",
+         "sporty": "SportyBet's prices beside the sharp ones, for the SportyBet prices page (dino.markets, needs a free key)",
          "apifootball": "Injuries and starting lineups saved every day (API-Football, needs a free key)",
          "gdelt": "News mood saved before each game, graded later (GDELT, free, no key; changes no chance)"}
 BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
@@ -23,6 +24,7 @@ BUILTIN = [("football-data.co.uk results", "results_csv", RESULTS_URL),
            ("European cup results (Elo line)", "cups", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("More leagues worldwide (ESPN)", "espnleagues", "https://site.api.espn.com/apis/site/v2/sports/soccer"),
            ("football-data.co.uk smaller leagues (prices)", "small_csv", smallleagues.URL),
+           ("SportyBet prices (free key)", "sporty", "https://api.dino.markets/v2"),
            ("Sofascore odds (outside market line)", "sofascore", "https://api.sofascore.com/api/v1"),
            ("API-Football injuries + lineups (free key, saved as history)", "apifootball", "https://v3.football.api-sports.io"),
            ("News mood (GDELT, free)", "gdelt", "https://api.gdeltproject.org/api/v2/doc/doc"),
@@ -127,6 +129,9 @@ def probe(src, leagues=("E0",), fetch=None, fetch_conn=None):
             return f"OK: ESPN answers ({len(ev)} A-League games this month). {len(el.LEAGUES)} leagues are downloaded when you press Refresh"
         if src["kind"] == "small_csv":
             return smallleagues.probe(fetch)
+        if src["kind"] == "sporty":
+            from scoresense import sporty
+            return sporty.probe(fetch_conn, fetch) if fetch_conn is not None else "failed: no key saved yet"
         if src["kind"] == "sofascore":
             from scoresense import extlines
             ev = extlines.parse_sofa_events(fetch(f"{extlines.SOFA}/sport/football/scheduled-events/{today.isoformat()}", headers=extlines.UA))
