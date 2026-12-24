@@ -21,8 +21,8 @@ real human bodies moved by recordings of real people.
 - No 3D on the phone, or an error in it: the same match is told in words, with its table.
 
 ## How the other numbers are made (measured on 26,186 stored games, learned before August 2025, checked on the 27,540 team games after)
-- A count is the league's average, moved by the expected goals and by the club's own last 30 games. Typical miss a team: shots on target 2.27 (league average alone 2.42), shots 4.73 (5.20),
-  fouls 3.65 (3.85). Expected goals alone, or past games alone, were worse each time.
+- A count is the league's average, moved by how far the side should be ahead (beyond the usual home edge, which the average already holds) and by the club's own last 30 games. Typical miss a team:
+  shots on target 2.25 (league average alone 2.42), shots 4.70 (5.20), fouls 3.65 (3.85). Expected goals alone, or past games alone, were worse each time.
 - Real counts swing more than plain chance. One hidden "pressure" for each side (spread 0.30, the two sides pulling against each other at -0.5) gives the measured swing of saves, shots off target and
   corners at once, and their link with each other.
 

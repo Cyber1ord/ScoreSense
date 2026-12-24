@@ -341,9 +341,38 @@ def test_a_row_keeps_the_expected_goals_corners_and_cards_its_numbers_are_made_o
     rows = {(r["home"], r["away"]): r for r in fixture_rows(conn, TODAY)}
     m = rows["Strong", "Weak"]["means"]
     assert m["goals"][0] > m["goals"][1] and mymodel.poisson_over(sum(m["goals"]), 3) == pytest.approx(rows["Strong", "Weak"]["over25_mkt"], abs=1e-3)
-    assert m["corners"] == pytest.approx((6, 4), abs=0.5) and m["cards"] == pytest.approx((2, 3), abs=0.5)
+    assert m["corners"] == pytest.approx((6.8, 3.4), abs=0.3) and m["cards"] == pytest.approx((2, 3), abs=0.5)            # 6 and 4 in every game, but Strong is a big favourite
     none = rows["Madrid", "Sevilla"]["means"]                                                 # a price, but no past games and no over/under line
     assert none == {"goals": None, "corners": None, "cards": None}
     ask = ask_row(conn, "Strong", "Weak", "2025-06-01", odds=(1.5, 4.2, 7.0), over_under=(1.7, 2.2))["means"]
     assert ask["goals"] == pytest.approx(m["goals"], abs=1e-3) and ask["corners"] == pytest.approx(m["corners"], abs=1e-3)      # the list weighs the past from today, a typed pair from its own day
     assert ask_row(conn, "Nobody", "No one", "2025-06-01")["means"] == {"goals": None, "corners": None, "cards": None}
+
+
+def test_expected_corners_follow_who_is_expected_to_win(conn):
+    from scoresense.fixtures import ask_row
+    conn.execute("UPDATE matches SET c_h=6, c_a=4"); conn.commit()
+    even, fav, dog = (ask_row(conn, "Mid1", "Mid2", "2025-06-01", odds=o)["means"]["corners"] for o in ((2.3, 3.4, 3.1), (1.2, 7.0, 15.0), (9.0, 5.5, 1.33)))
+    assert fav[0] > even[0] + 0.5 > dog[0] + 1 and fav[1] < even[1] < dog[1]
+    assert sum(even) == pytest.approx(10, abs=0.6)
+    listed = {(r["home"], r["away"]): r["means"]["corners"] for r in fixture_rows(conn, TODAY)}
+    assert listed["Strong", "Weak"][0] > 6 > 4 > listed["Strong", "Weak"][1]
+
+
+def test_a_card_kept_with_the_old_corner_chances_takes_the_new_ones_and_nothing_else():
+    """Cards are kept for the day. On the day of the update the Corners tab must not go on showing the old way of counting."""
+    import json
+    from scoresense import lock
+    c = connect(":memory:"); init_schema(c)
+    card = lambda home, corner, src: [{"title": "Result", "note": "", "rows": [{"label": "Home win", "p": home, "src": "Market"}, {"label": "Away win", "p": 0.2, "src": "Market"}]},
+                                      {"title": "Corners", "note": "", "rows": [{"label": "Over 8.5 corners", "p": corner, "src": src}]}]
+    row = lambda *a: {"date": "2026-12-26", "home": "A", "away": "B", "breakdown": card(*a), "m_h": 0.5, "m_d": 0.3, "m_a": 0.2, "news_n": 0, "ai": None}
+    p = lambda r: [x["p"] for g in r["breakdown"] for x in g["rows"]]
+    lock.apply(c, row(0.50, 0.57, "Corner rates (rough)"), now="2026-12-24T08:00")
+    r = row(0.51, 0.64, "Corner rates"); lock.apply(c, r, now="2026-12-24T18:00")
+    assert p(r) == [0.50, 0.2, 0.64]                                                       # the result as it was said this morning, the corners as they are counted now
+    r = row(0.51, 0.64, "Corner rates"); lock.apply(c, r, now="2026-12-26T16:00", frozen=True)
+    assert p(r) == [0.50, 0.2, 0.57]                                                       # a game that has begun keeps what was said before it
+    lock.apply(c, row(0.51, 0.64, "Corner rates"), now="2026-12-25T08:00")
+    r = row(0.52, 0.66, "Corner rates"); lock.apply(c, r, now="2026-12-25T18:00")
+    assert p(r) == [0.51, 0.2, 0.64]                                                       # from the next day on corners are kept like everything else

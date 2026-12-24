@@ -223,6 +223,12 @@ def test_two_up_is_rarer_than_one_up_and_corners_come_as_team_and_match_lines():
     assert "Corners" in gs and "Team corners" in gs and "Team cards" in gs
 
 
+def test_a_teams_corners_swing_more_than_the_games():
+    from scoresense.signals import corners_over
+    rows = {r["label"]: r["p"] for g in mymodel.breakdown(grid(1.8, 0.9), 0.45, corners_team=(5.6, 4.4)) for r in g["rows"]}
+    assert rows["Over 9.5 corners"] == corners_over(10.0, 9.5) and rows["Home team over 4.5 corners"] == corners_over(5.6, 4.5, team=True) != corners_over(5.6, 4.5)
+
+
 def test_without_corner_data_there_is_no_corners_group_and_two_up_matches_a_direct_walk():
     gs = groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45, cards=4.0))
     assert "Corners" not in gs and "Team corners" not in gs

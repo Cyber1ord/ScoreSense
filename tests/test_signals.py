@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from scoresense import signals as S
 from scoresense.espnleagues import match_facts
@@ -75,3 +76,51 @@ def test_corners_and_cards_are_the_league_average_plus_a_hard_shrunk_team_differ
     assert S.corners_team_means(S.Logs(games().iloc[:4]), "A", "D", day) is None   # too few games
     assert abs(sum(S.cards_team_means(logs, "A", "D", day)) - S.cards_mean(logs, "A", "D", day)) < 1e-9
     assert S.corners_over(5.0, 4.5) < S.corners_over(5.0, 3.5) and S.corners_over(6.0, 4.5) > S.corners_over(5.0, 4.5)
+
+
+def league_db(rows):
+    """rows: (league, days ago, home corners, away corners), each once a day."""
+    from scoresense.db import connect, init_schema
+    c = connect(":memory:")
+    init_schema(c)
+    c.executemany("INSERT INTO matches (date, league, season, home, away, hg, ag, c_h, c_a) VALUES (date('2026-12-01', ?), ?, '2627', ?, 'X', 1, 1, ?, ?)", [(f"-{d} days", lg, f"T{i}", h, a) for i, (lg, d, h, a) in enumerate(rows)])
+    c.commit()
+    return c
+
+
+def test_the_corner_level_is_the_leagues_own_and_follows_what_all_leagues_do_lately():
+    steady = [(lg, d, h, a) for d in range(1, 700) for lg, h, a in (("HI", 7, 5), ("LO", 5, 3), ("MID", 6, 4), ("MID2", 6, 4))]
+    lv = S.corner_levels(league_db(steady), "2026-12-01")
+    assert lv["MID"] == pytest.approx((6, 4), abs=0.05) and 6.7 < lv["HI"][0] < 7 and 5 < lv["LO"][0] < 5.3             # a league with many games keeps its own numbers, nearly
+    more = [(lg, d, h + (2 if d <= 120 else 0), a) for lg, d, h, a in steady]                                             # new rules four months ago: two more for the home side, everywhere
+    lv = S.corner_levels(league_db(more), "2026-12-01")
+    assert lv["MID"][0] == pytest.approx(7.7, abs=0.35) and lv["MID"][1] == pytest.approx(4, abs=0.05)                    # the average of all days would still say 6.3
+    lv = S.corner_levels(league_db(steady + [("NEW", d, 12, 9) for d in (1, 2, 3)]), "2026-12-01")
+    assert 6 < lv["NEW"][0] < 6.6                                                                                          # three wild games do not make a wild league
+    assert S.corner_levels(league_db(steady), "2026-01-01")["MID"] == pytest.approx((6, 4), abs=0.05) and S.corner_levels(league_db([]), "2026-12-01") == {}
+    assert S.corner_levels(league_db(steady + [("MID", 1, 0, 0)] * 1), "2026-12-01")["MID"][0] == pytest.approx(6, abs=0.05)      # 0-0 is a source without the number
+
+
+def test_a_side_expected_to_be_ahead_wins_more_corners_but_home_advantage_counts_once():
+    logs, day = S.Logs(games()), pd.Timestamp("2026-06-01")
+    plain = S.corners_team_means(logs, "A", "D", day)
+    edge, usual = logs.edge, logs.total
+    same = S.corners_team_means(logs, "A", "D", day, goals=((usual + edge) / 2, (usual - edge) / 2))
+    assert same == pytest.approx(plain, abs=1e-9)                                                                          # an ordinary home side in an ordinary game: nothing to add
+    fav = S.corners_team_means(logs, "A", "D", day, goals=((usual + edge) / 2 + 0.5, (usual - edge) / 2 - 0.5))
+    assert fav[0] == pytest.approx(plain[0] + 0.18 * logs.avg["c_h"], abs=1e-9) and fav[1] == pytest.approx(plain[1] - 0.18 * logs.avg["c_a"], abs=1e-9)      # one goal more in it
+    open_ = S.corners_team_means(logs, "A", "D", day, goals=((usual + edge) / 2 + 0.5, (usual - edge) / 2 + 0.5))
+    assert open_[0] > plain[0] and open_[1] > plain[1] and sum(open_) - sum(plain) == pytest.approx(0.06 * (logs.avg["c_h"] + logs.avg["c_a"]), abs=1e-9)
+    crazy = S.corners_team_means(logs, "A", "D", day, goals=(9.0, 0.0))
+    assert 0.3 <= crazy[1] < crazy[0] < 2 * logs.avg["c_h"]
+    level = S.corners_team_means(logs, "A", "D", day, level=(8.0, 6.0))
+    assert level[0] > plain[0] and level[1] > plain[1]
+    assert S.corners_team_means(S.Logs(games().iloc[:4]), "A", "D", day, level=(8.0, 6.0), goals=(1.5, 1.2)) is None          # a level alone says nothing about the clubs
+
+
+def test_corner_chances_have_the_spread_of_real_games():
+    """13,958 games since August 2025: the corners of a game swing 1.2 times as much as plain chance, one team's 1.45 times. The app had 1.8 for both."""
+    from scipy.stats import nbinom
+    for mean, line, team, d in ((9.9, 8.5, False, 1.2), (9.9, 10.5, False, 1.2), (5.4, 4.5, True, 1.45), (4.4, 5.5, True, 1.45)):
+        assert S.corners_over(mean, line, team=team) == pytest.approx(1 - nbinom.cdf(int(line), mean / (d - 1), 1 / d), abs=1e-9)
+    assert S.corners_over(9.9, 8.5) == pytest.approx(0.639, abs=0.005) and S.corners_over(9.9, 4.5) > 0.95

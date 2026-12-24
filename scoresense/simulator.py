@@ -6,7 +6,7 @@ import zlib
 
 import numpy as np
 
-from scoresense import lock, mymodel, shipped
+from scoresense import lock, mymodel, shipped, signals
 from scoresense.context import spellings
 from scoresense.fixtures import _team_league
 
@@ -34,11 +34,12 @@ def score_table(goals, result, said=None):
     return t / t.sum()
 
 
-# A count is the usual one for that side of the pitch in the clubs' leagues, moved by the expected goals, by the club's own last 30 games and by what its opponent lets others do.
+# A count is the usual one for that side of the pitch in the clubs' leagues, moved by how far the side should be ahead beyond the usual home edge, by the club's own last 30 games and by what its opponent
+# lets others do.
 # name: (column, goals when the clubs have no past figures, goals beside their past figures, own figures, the opponent's, the usual home and away number).
 # Learned on games before August 2025; on the 27,540 team games after it every one of these beat the league average, the goals alone and the past figures alone.
-WEIGHT = {"shots": ("shots", 0.189, 0.097, 0.92, 0.95, 14.1, 11.5), "on": ("sot", 0.221, 0.126, 0.89, 0.67, 4.8, 3.9), "corners": ("c", 0.194, 0.131, 0.61, 0.65, 5.4, 4.4),
-          "yellow": ("yc", -0.070, -0.040, 0.74, 0.74, 2.0, 2.25), "fouls": ("f", -0.024, -0.010, 1.24, 1.15, 12.0, 12.3)}
+WEIGHT = {"shots": ("shots", 0.222, 0.136, 0.71, 0.76, 14.1, 11.5), "on": ("sot", 0.261, 0.183, 0.65, 0.43, 4.8, 3.9), "corners": ("c", 0.226, 0.171, 0.46, 0.49, 5.4, 4.4),
+          "yellow": ("yc", -0.085, -0.050, 0.73, 0.73, 2.0, 2.25), "fouls": ("f", -0.028, -0.010, 1.24, 1.15, 12.0, 12.3)}
 LAST, FEW = 30, 5                                                             # games of a club that count, and how few of them are too few
 RED = 0.0462                                                                  # red cards for each card point, where a yellow is one point and a red two
 
@@ -89,7 +90,7 @@ def averages(conn, home, away, day, goals, means=None):
     main, same = [ours.get(t, t) for t in (home, away)], spellings(conn)
     usual = [_usual(conn, _team_league(conn, t), day) for t in main]
     past = [_past(conn, same.get(t, (t,)), day) for t in main]
-    ahead = max(-2.5, min(2.5, goals[0] - goals[1]))
+    ahead = max(-2.5, min(2.5, goals[0] - goals[1])) - signals.HOME_EDGE
     out = {"few": [t for t, p in zip((home, away), past) if p["shots"][0] < FEW]}
     for k, (_, alone, beside, own, other, *_) in WEIGHT.items():
         base = [(usual[0][k][s] + usual[1][k][s]) / 2 for s in (0, 1)]

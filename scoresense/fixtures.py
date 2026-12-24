@@ -61,7 +61,7 @@ def fixture_rows(conn, today: str) -> list:
     rows = []
     extlines.ensure(conn)
     ext_w = extlines.scoreboard(conn)     # outside sources only count once their own record has earned it
-    share = half_share(conn)
+    share, levels = half_share(conn), signals.corner_levels(conn, today)
     elo_state = None   # club Elo ratings, built only if a game has no model (European cup nights)
     mode = _my_mode(conn)
     w_mkt = MODE_W[mode]
@@ -86,7 +86,7 @@ def fixture_rows(conn, today: str) -> list:
         ai_news = apifootball.news_for(conn, f["date"], f["home"], f["away"])      # saved injury lists: shown and used for risk, never moves the chances
         row["signals"] = None
         row["cards_mean"] = None
-        cards = cards_team = corners_team = None
+        cards = cards_team = corners_team = logs = None
         if (model or tie) and sig.get(f["league"]):
             logs, form = sig[f["league"]]
             when = pd.Timestamp(f["date"])
@@ -95,7 +95,6 @@ def fixture_rows(conn, today: str) -> list:
                 row["signals"] = {"scale_h": kh, "scale_a": ka}
             cards = signals.cards_mean(logs, f["home"], f["away"], when)
             cards_team = signals.cards_team_means(logs, f["home"], f["away"], when)
-            corners_team = signals.corners_team_means(logs, f["home"], f["away"], when)
             row["cards_mean"] = cards
         row["xdiv"] = None
         if tie:
@@ -167,8 +166,11 @@ def fixture_rows(conn, today: str) -> list:
         ou_in = row["over25_mkt"] if (w_row > 0 and sw_anchor) else None      # "own" mode: the app does not borrow the bookmaker's goals line either
         row["mine"] = mymodel.options(grid, share, base_mkt if has_mkt else None, ou_in, w_row)   # his kinds of pick, with chances
         row["blend"], row["blend_w"] = mymodel.blend_hda(grid, base_mkt if has_mkt else None, w_row)   # the chances My model really uses
+        goals = mymodel.goal_means(grid, base_mkt if has_mkt else None, ou_in, w_row)
+        if logs:                                                            # who should be ahead, and by how much, says as much about corners as the clubs' own past
+            corners_team = signals.corners_team_means(logs, f["home"], f["away"], when, levels.get(f["league"]), goals)
         row["breakdown"] = mymodel.breakdown(grid, share, base_mkt if has_mkt else None, ou_in, cards, w_row, cards_team, corners_team, trained=True)   # the expanded My model view
-        row["means"] = {"goals": mymodel.goal_means(grid, base_mkt if has_mkt else None, ou_in, w_row), "corners": corners_team, "cards": cards_team}       # what that view is made of: the simulator plays these
+        row["means"] = {"goals": goals, "corners": corners_team, "cards": cards_team}       # what that view is made of: the simulator plays these
         _rating_only_breakdown(row, share)
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None
@@ -283,7 +285,6 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
     if model:
         logs, when = signals.Logs(full), pd.Timestamp(day)
         cards, cards_team = signals.cards_mean(logs, home, away, when), signals.cards_team_means(logs, home, away, when)
-        corners_team = signals.corners_team_means(logs, home, away, when)
         row["cards_mean"] = cards
     base_mkt = (row["m_h"], row["m_d"], row["m_a"]) if row["m_h"] is not None else None
     ou = mymodel.over_chance(*over_under) if over_under and all(over_under) else None
@@ -295,6 +296,9 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
     w = w if grid is not None else 1.0
     row["mode"] = "mine" if (grid is not None and base_mkt is not None) else "market" if base_mkt is not None else "app"
     ou = ou if w > 0 and switches.on(conn, "goalanchor") else None
+    goals = mymodel.goal_means(grid, base_mkt, ou, w)
+    if model:
+        corners_team = signals.corners_team_means(logs, home, away, when, signals.corner_levels(conn, day).get(lg), goals)
     row["breakdown"] = mymodel.breakdown(grid, half_share(conn), base_mkt, ou, cards, w, cards_team, corners_team, trained=True)
-    row["means"] = {"goals": mymodel.goal_means(grid, base_mkt, ou, w), "corners": corners_team, "cards": cards_team}
+    row["means"] = {"goals": goals, "corners": corners_team, "cards": cards_team}
     return row

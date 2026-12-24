@@ -59,6 +59,12 @@ def reason(old_ctx, row, old_res, new_res):
     return "; ".join(why[:2])
 
 
+def _kept(snap, now):
+    """The kept card. Corner chances were counted anew on 24 Dec 2026 (signals.py), so a card that still has them the old way takes today's for those alone."""
+    fresh = {g["title"]: g for g in now or []}
+    return [fresh.get(g["title"], g) if any(x.get("src") == "Corner rates (rough)" for x in g["rows"]) else g for g in json.loads(snap)]
+
+
 def apply(conn, row, now=None, frozen=False):
     """Keep or extend this game's prediction history and make the row show the LATEST KEPT prediction. Sets row['rev'].
     frozen=True (the game has kicked off): nothing new is saved, the kept history is only shown."""
@@ -96,7 +102,7 @@ def apply(conn, row, now=None, frozen=False):
             save(last["rev"] + 1, why)
             revs = list(revs) + [{"rev": last["rev"] + 1, "made_at": now, "res": json.dumps(res), "snap": None, "ctx": "{}", "reason": why}]
         elif last["snap"]:
-            row["breakdown"] = json.loads(last["snap"])         # no real change: keep showing what was said, not today's wobble
+            row["breakdown"] = _kept(last["snap"], row["breakdown"])         # no real change: keep showing what was said, not today's wobble
     first, latest = revs[0], revs[-1]
     row["rev"] = {"n": len(revs), "first": tuple(json.loads(first["res"])), "first_at": first["made_at"], "latest": tuple(json.loads(latest["res"])),
                   "latest_at": latest["made_at"], "reason": latest["reason"],

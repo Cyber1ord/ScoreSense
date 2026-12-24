@@ -284,14 +284,14 @@ def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, 
     if corners_team:
         from scoresense.signals import corners_over
         tot_c = corners_team[0] + corners_team[1]
-        crow = [_row(f"Over {ln} corners", corners_over(tot_c, ln), "Corner rates (rough)") for ln in (8.5, 9.5, 10.5)] + \
-               [_row(f"Under {ln} corners", 1 - corners_over(tot_c, ln), "Corner rates (rough)") for ln in (8.5, 9.5, 10.5)]
+        crow = [_row(f"Over {ln} corners", corners_over(tot_c, ln), "Corner rates") for ln in (8.5, 9.5, 10.5)] + \
+               [_row(f"Under {ln} corners", 1 - corners_over(tot_c, ln), "Corner rates") for ln in (8.5, 9.5, 10.5)]
         groups.append({"title": "Corners", "note": f"Expected corners in the game: {tot_c:.1f} (estimate)", "rows": crow})
         rows, pairs = [], []
         for ln in (3.5, 4.5, 5.5):
-            for kind, fn in (("over", lambda m: corners_over(m, ln)), ("under", lambda m: 1 - corners_over(m, ln))):
+            for kind, fn in (("over", lambda m: corners_over(m, ln, team=True)), ("under", lambda m: 1 - corners_over(m, ln, team=True))):
                 for side, m in zip(("Home", "Away"), corners_team):
-                    rows.append(_row(f"{side} team {kind} {ln} corners", fn(m), "Corner rates (rough)"))
+                    rows.append(_row(f"{side} team {kind} {ln} corners", fn(m), "Corner rates"))
                 pairs.append(pr(f"{kind.capitalize()} {ln}", f"Home team {kind} {ln} corners", f"Away team {kind} {ln} corners"))
         groups.append({"title": "Team corners", "note": f"Expected corners: home {corners_team[0]:.1f}, away {corners_team[1]:.1f} (estimate, not a bookmaker line)", "rows": rows, "pairs": pairs})
     return groups
