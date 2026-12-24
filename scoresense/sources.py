@@ -85,6 +85,8 @@ def add_alias(conn, alias, canonical_name):
     if not alias or not canonical_name:
         raise ValueError("Type both names")
     conn.execute("INSERT OR REPLACE INTO aliases (alias, canonical) VALUES (?,?)", (alias, canonical_name))
+    from scoresense.names import rename_listed
+    rename_listed(conn, alias, canonical_name, date.today().isoformat())
     conn.commit()
 
 

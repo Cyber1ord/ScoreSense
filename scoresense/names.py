@@ -72,6 +72,16 @@ def _match(name, idx):
     return (idx.by_core[best][0], score, False) if best else (None, 0.0, False)
 
 
+def rename_listed(conn, alias, name, day):
+    """A name fix counts for the coming games already listed too. Where the game is there under the right name as well, the second one goes and leaves its price: one real game in the list twice
+    could end up on one slip twice."""
+    for f in conn.execute("SELECT rowid AS id, date, home, away, odds_h, odds_d, odds_a FROM fixtures WHERE (home=? OR away=?) AND date>=?", (alias, alias, day)).fetchall():
+        h, a = (name if t == alias else t for t in (f["home"], f["away"]))
+        if not conn.execute("UPDATE OR IGNORE fixtures SET home=?, away=? WHERE rowid=?", (h, a, f["id"])).rowcount:
+            conn.execute("DELETE FROM fixtures WHERE rowid=?", (f["id"],))
+            conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=? AND odds_h IS NULL", (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], h, a))
+
+
 _CACHE = {}
 
 
@@ -104,6 +114,7 @@ def _review(conn, day):
         best = ours.get(best, best)
         if best and sure:
             conn.execute("INSERT OR IGNORE INTO aliases (alias, canonical) VALUES (?,?)", (n, best))
+            rename_listed(conn, n, best, day)
             auto.append((n, best))
         elif best and score >= GUESS_AT:
             guesses.append((n, best))

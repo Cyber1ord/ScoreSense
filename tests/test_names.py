@@ -84,3 +84,19 @@ def test_a_club_that_the_cups_spell_differently_is_settled_to_its_leagues_name(t
     rv = names.review(c, "2026-12-13")
     assert rv["guesses"] == [("West Bromwich", "West Brom")] and rv["auto"] == [("West Bromwich Albion FC", "West Brom")]
     assert c.execute("SELECT canonical FROM aliases WHERE alias='West Bromwich Albion FC'").fetchone()[0] == "West Brom"
+
+
+def test_a_name_fix_also_counts_for_the_games_already_listed(tmp_path):
+    from datetime import date, timedelta
+    from scoresense.sources import add_alias
+    c = _db(tmp_path, [("West Brom", "Beta")], [])
+    soon, later, past = ((date.today() + timedelta(days=d)).isoformat() for d in (2, 9, -3))
+    c.executemany("INSERT INTO fixtures VALUES (?,?,?,?,?,?,?,?)", [
+        (soon, "15:00", "E1", "Lincoln", "West Bromwich", 3.64, 3.4, 2.0), (soon, "15:00", "E1", "Lincoln", "West Brom", None, None, None),        # one real game, listed twice
+        (later, "15:00", "E1", "West Bromwich", "Stoke", 1.9, 3.5, 4.1), (past, "15:00", "E1", "West Bromwich", "Derby", 1.8, 3.5, 4.4)]); c.commit()
+    add_alias(c, "West Bromwich", "West Brom")
+    assert [tuple(r) for r in c.execute("SELECT date, home, away, odds_h, odds_a FROM fixtures ORDER BY date")] == [
+        (past, "West Bromwich", "Derby", 1.8, 4.4), (soon, "Lincoln", "West Brom", 3.64, 2.0), (later, "West Brom", "Stoke", 1.9, 4.1)]                # once, with its price; a played game stays as it was
+    c.execute("INSERT INTO fixtures VALUES (?,'','E1','West Brom FC','Beta',NULL,NULL,NULL)", (later,)); c.commit(); names._CACHE.clear()
+    assert names.review(c, date.today().isoformat())["auto"] == [("West Brom FC", "West Brom")]                                                       # settled by itself: the same
+    assert c.execute("SELECT COUNT(*) FROM fixtures WHERE home='West Brom' AND away='Beta'").fetchone()[0] == 1
