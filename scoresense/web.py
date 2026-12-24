@@ -2945,7 +2945,7 @@ class App:
                 "Judged on 13,958 games since August 2025 that it had not learned from, lower is better: over 8.5 corners in the game 0.650 (our older way 0.658, always giving the usual rate 0.658), "
                 "over 4.5 for one team 0.651 (0.667 and 0.693). What it called 77% came in 77% of the time. There are no free past corner prices, so whether it beats a bookmaker's corner line is <b>not known</b>.</p></div>"
                 "<div class='card'><h3>Simulator</h3><p>Any two teams play 10,000 matches. Results, goals, corners and cards follow My model's own chances. Shots and fouls come from each club's last 30 games, "
-                "offsides and ball share from ESPN's pages of 6,880 games. The 3D match acts out one of those 10,000. It shows how much luck a single match holds; it adds nothing to a pick.</p></div>"
+                "offsides and ball share from ESPN's pages of 6,880 games. The 3D match plays one of those 10,000: all 22 players decide for themselves, and it still ends with that match's goals and cards. It shows how much luck a single match holds; it adds nothing to a pick.</p></div>"
                 "<div class='card'><h3>Checking the chances are honest</h3><p>The <a href='/modelreport'>Model report</a> grades every saved prediction: "
                 "how big the misses were (Brier and ranked probability score), whether 60% chances happen about 60% of the time, and how the goals markets "
                 "(over 2.5, both teams to score, total goals, exact score) are doing. It only uses predictions saved before kick-off.</p></div>"
