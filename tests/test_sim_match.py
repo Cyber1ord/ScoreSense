@@ -55,7 +55,8 @@ def test_most_of_the_match_is_open_play_with_passes(played):
 
 
 def test_skipping_to_full_time_gives_the_same_score_at_once_and_nothing_goes_on(played):
-    """The page once said FT on the board and Half time below it."""
+    """The page once said FT on the board and Half time below it, and once a man played on with the ball."""
     want = [sum(1 for k, s, _ in REDS if k == "goal" and s == side) for side in (0, 1)]
     for g in played[1]:
+        assert g["late"] == [], g
         assert (g["score"], g["clock"], g["done"], g["half"], g["said"], g["goals"], g["again"], g["open"]) == (want, 90, True, 2, [], sum(want), 0, 0), g

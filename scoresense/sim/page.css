@@ -30,7 +30,7 @@
 .ms-about{margin:14px 0 0;color:var(--mut);font-size:12.5px}.ms-about summary{min-height:44px;display:flex;align-items:center}.ms-about p{margin:0 0 10px}
 body.ms-big{overflow:hidden}body.ms-big .ms-stage{position:fixed;top:0;right:0;bottom:0;left:0;margin:0;border-radius:0;aspect-ratio:auto;height:auto;z-index:99}
 .ms-ctl{position:absolute;right:8px;top:8px;display:none;gap:6px}.ms-ctl svg{width:20px;height:20px;fill:#e8f0ea}.ms-ctl button{display:grid;place-items:center;width:44px;height:40px;padding:0;font-size:14px;font-weight:600;line-height:1;background:rgba(8,14,12,.72);border-color:transparent;color:#e8f0ea}
-body.ms-big .ms-ctl{display:flex}body.ms-big .ms-tag{top:54px}
+.ms-ctl button:disabled{opacity:.35}body.ms-big .ms-ctl{display:flex}body.ms-big .ms-tag{top:54px}
 body.ms-turn .ms-stage{top:0;left:100vw;right:auto;bottom:auto;width:100vh;height:100vw;transform:rotate(90deg);transform-origin:0 0}@supports(width:100dvh){body.ms-turn .ms-stage{left:100dvw;width:100dvh;height:100dvw}}
 body.ms-big .ms-stage .ms-map{width:150px;height:99px}
 /* Chrome cuts the 3D picture short by the part a completely solid bar covers; a rounded corner stops that (tests/test_simpage.py) */

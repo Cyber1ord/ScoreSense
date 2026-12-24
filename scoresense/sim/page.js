@@ -39,7 +39,7 @@ const PARTS = ['three.min.js', 'players.js', 'motion.js', 'stadium.js', 'match.j
 const ROWS = {goals: 'Goals', shots: 'Shots', on: 'On target', corners: 'Corners', yellow: 'Yellow cards', red: 'Red cards', offsides: 'Offsides', fouls: 'Fouls', ball: 'Ball share'};
 const LINE = {goal: 'Goal, ', save: 'Shot saved, ', wide: 'Shot off target, ', corner: 'Corner, ', card: 'Yellow card, ', red: 'Red card, ', offside: 'Offside, '};
 const ICON = Object.fromEntries(Object.entries({pause: 'M7 5h4v14H7zM13 5h4v14h-4z', play: 'M8 5l11 7-11 7z', skip: 'M4 6l7 6-7 6zM11 6l7 6-7 6zM18 6h2v12h-2z', next: 'M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z'}).map(([k, d]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`]));
-let turn = -1, now, all, ev, V, G, speed = 1, pause = false, mode = 'tv', last = 0, slow = 0, frames = 0, capEnd = 0, dead = false;
+let turn = -1, now, all, ev, V, G, speed = 1, pause = false, mode = 'tv', last = 0, slow = 0, frames = 0, capEnd = 0, dead = false, ended = 0;                  // ended = when the final whistle went
 const n = (k, s) => now[D.keys.indexOf(k) * 2 + s];
 function draw() {
   now = D.g[turn = (turn + 1) % D.g.length]; all = [];
@@ -84,7 +84,9 @@ const SND = {on: false, ac: null,
     const mk = (f, q, g) => { const s = a.createBufferSource(), F = a.createBiquadFilter(), g_ = a.createGain(); s.buffer = b; s.loop = true; s.playbackRate.value = rn(.8, 1.2); F.type = 'bandpass'; F.frequency.value = f; F.Q.value = q; g_.gain.value = g; s.connect(F); F.connect(g_); g_.connect(this.out); s.start(0, Math.random() * 2); return {F, g: g_} };
     this.out = a.createGain(); this.out.gain.value = .55; this.out.connect(a.destination); mk(420, .5, .20); mk(900, .8, .07); this.roar = mk(680, .45, 0);
   },
-  set(v) { this.on = v; if (v && !this.ac) this.init(); if (this.ac) v ? this.ac.resume() : this.ac.suspend() },
+  set(v) { this.on = v; if (v && !this.ac) { this.init(); if (ended) this.hush() } if (this.ac) v ? this.ac.resume() : this.ac.suspend() },
+  fade(to, after, by) { if (this.out) { const g = this.out.gain, t = this.ac.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(to, t + after, by) } },
+  hush() { this.fade(0, 4, .8) }, wake() { if (this.on && this.ac) this.ac.resume(); this.fade(.55, 0, .2) },
   play(k) {
     if (!this.on || !this.ac) return;
     const a = this.ac, t = a.currentTime, g = this.roar.g.gain, f = this.roar.F.frequency;
@@ -111,15 +113,20 @@ function note(e) {
 function start() {
   draw(); $('sc').textContent = '0 – 0'; $('feed').textContent = ''; $('stats').textContent = ''; over(false); $('cap').className = 'ms-cap';
   if (!V.men.length) V.teams(D.k);                                       // the same men and shirts play every match of the pair
-  G = GAME.create({events: ev, fouls: [n('fouls', 0), n('fouls', 1)], share: n('ball', 0) / 100, names: [D.h, D.a], on: {note, cap: (t, s) => cap(s >= 0 ? t + ', ' + who(s) : t), sound: k => { SND.play(k); if (k == 'goal') V.crowd.cheer(1) }, end: () => { cap('Full time'); over(true) }, replay: s => V.replay(s)}});
+  G = GAME.create({events: ev, fouls: [n('fouls', 0), n('fouls', 1)], share: n('ball', 0) / 100, names: [D.h, D.a], on: {note, cap: (t, s) => cap(s >= 0 ? t + ', ' + who(s) : t), sound: k => { SND.play(k); if (k == 'goal') V.crowd.cheer(1) }, end: () => over(true), replay: s => V.replay(s)}});
   V.game(G); window.SIM = {G, V, ev, all, now};
 }
 // at the end the skip button of the full screen starts the next match
-function over(v) { if (v) table(); $('skip').disabled = v; $('skip2').innerHTML = v ? ICON.next : ICON.skip; $('skip2').setAttribute('aria-label', v ? 'Next match' : 'Skip to full time') }
+function over(v) {
+  ended = v ? performance.now() : 0; hold(false);
+  if (v) { table(); cap('Full time: ' + D.h + ' ' + G.sc.join(' – ') + ' ' + D.a); capEnd = 0; SND.hush() } else SND.wake();       // the result stays in the picture until the next match
+  $('skip').disabled = $('pau').disabled = $('pau2').disabled = v; $('skip2').innerHTML = v ? ICON.next : ICON.skip; $('skip2').setAttribute('aria-label', v ? 'Next match' : 'Skip to full time');
+}
+function hold(v) { pause = v; $('pau').textContent = v ? 'Play' : 'Pause'; $('pau2').innerHTML = v ? ICON.play : ICON.pause; $('pau2').setAttribute('aria-label', v ? 'Play' : 'Pause') }
 function skip() {
   const sc = G.sc.slice();
   for (const e of G.finish()) { if (e.k == 'goal') sc[e.s]++; $('feed').prepend(line(e, sc)); while ($('feed').children.length > 4) $('feed').lastChild.remove() }
-  $('sc').textContent = G.sc.join(' – '); cap('Full time'); over(true);
+  $('sc').textContent = G.sc.join(' – '); over(true);
 }
 function tick(dt) { const steps = Math.max(1, Math.round(dt * 60)); if (!G.rp) for (let i = 0; i < steps; i++) { G.step(dt / steps); if (!G.done) V.keep(dt / steps); if (G.rp) break } }
 function paint(dt) {
@@ -147,12 +154,13 @@ function care(f) {
 }
 function loop(t) {
   if (dead) return;
-  requestAnimationFrame(loop);
+  const over_ = ended && t - ended > 7000;                                 // seven seconds after the final whistle the match is finished: the picture stands and nothing is worked out any more
+  if (over_) { if (SND.ac && SND.ac.state == 'running') SND.ac.suspend(); setTimeout(() => requestAnimationFrame(loop), 250) } else requestAnimationFrame(loop);
   if (document.hidden) { last = t; return }
   const raw = (t - last) / 1000, dt = Math.min(.05, raw || 0); last = t;
   try {
-    if (pause) { const b = $('stage'); if (b.clientWidth != V.w || b.clientHeight != V.h) paint(0); return }
-    tick(dt * speed); paint(dt * (G.rp ? 1 : speed));
+    if (pause || over_) { const b = $('stage'); if (b.clientWidth != V.w || b.clientHeight != V.h) paint(0); return }
+    const v = G.done ? 1 : speed; tick(dt * v); paint(dt * (G.rp ? 1 : v));
   } catch (e) { console.log(e.stack); return words('The 3D match stopped, so here is the match in words.') }
   if (raw < .5) { slow += raw; if (++frames == 90) { care(slow / 90); slow = frames = 0 } }
 }
@@ -192,12 +200,12 @@ async function open3d() {
   $('cam').onclick = () => { mode = mode == 'tv' ? 'near' : 'tv'; $('cam').textContent = mode == 'tv' ? 'TV view' : 'Close view' };
   $('spd').onclick = () => { speed = speed == 4 ? 1 : speed * 2; $('spd').textContent = 'Speed ' + speed + '×'; $('spd2').textContent = speed + '×' };
   $('snd').onclick = () => { SND.set(!SND.on); $('snd').textContent = 'Sound ' + (SND.on ? 'on' : 'off') };
-  $('pau').onclick = () => { pause = !pause; $('pau').textContent = pause ? 'Play' : 'Pause'; $('pau2').innerHTML = pause ? ICON.play : ICON.pause; $('pau2').setAttribute('aria-label', pause ? 'Play' : 'Pause') };
+  $('pau').onclick = () => hold(!pause);
   for (const k of ['spd', 'pau', 'skip']) $(k + '2').onclick = () => { if (k == 'skip' && G.done) return start(); $(k).click() };
   $('full').onclick = () => full(!document.body.classList.contains('ms-big'));
   document.addEventListener('visibilitychange', () => { if (SND.on && SND.ac) document.hidden ? SND.ac.suspend() : SND.ac.resume() });
   if (TEST) { window.SIM_film = () => { tick(1 / 30); paint(1 / 30) }; window.SIM_go = (s, d) => { for (let t = 0; t < s; t += 1 / 30) { tick(1 / 30); V.pose(1 / 30); V.shoot(1 / 30) } if (d !== 0) paint(1 / 30) }; window.SIM_care = care; return }
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { pause = true; $('pau').textContent = 'Play' }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) hold(true)
   last = performance.now(); requestAnimationFrame(loop);
 }
 $('go').onclick = open3d;

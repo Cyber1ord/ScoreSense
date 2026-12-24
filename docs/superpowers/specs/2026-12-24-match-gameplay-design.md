@@ -12,6 +12,7 @@ Asked for on 24 Dec 2026: "the game play isn't close to the pescmanager. Can the
 - **Real ball**: it rolls out on grass, bounces, bends, comes off bodies, boards and gloves.
 - **The director** keeps the app's numbers. Goals and cards are certain. A shot ends as one of the shots still on the list, so there is never more of anything than the table says. The side whose goal is due gets a little help: looser marking, better passes, fewer lost duels. The longer no shot has come, the more an attack flows. The minute of an event is the minute it happens.
 - **Never overrun**: the clock slows down when goals are behind plan, so a match lasts about 5 to 7 minutes at normal speed.
+- **An end that is an end**: at half time and full time nobody plays on. The ball is left alone, the men slow down and walk, the winners cheer. Seven seconds after the final whistle nothing is worked out any more, and the result stays in the picture until the next match.
 - **Movements** (`motion.js`): a side-foot pass made from the recorded kick (swinging less far from the moment the ball is met), a foot that reaches for the ball at the first touch, the dribble and the tackle, a throw-in from behind the head, the keeper's throw, and a sliding tackle made by hand like the keeper's dive.
 - **Picture** (`view.js`): a high TV camera that shows 28 m of the pitch on an upright phone and 45 m on its side, a closer view as the other choice, a small map, a ring under the man on the ball. Full screen lies on its side when the phone is held upright, with speed, pause and skip in it.
 

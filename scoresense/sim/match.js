@@ -1812,6 +1812,36 @@ var GAME = (function () {
       G.press = G.cover = null;
       G.go = null;
     }
+    // the referee ends the half. Nobody plays on: the ball is left alone and rolls to a stop, and every man slows down and walks a few steps towards the middle
+    function halt() {
+      stop(null);
+      G.flag = null;
+      G.busyShot = false;
+      B.to = B.aim = B.net = null;
+      if (B.p) {
+        B.vx = B.p.M.vx * 0.35;
+        B.vz = B.p.M.vz * 0.35;
+        B.vy = 0;
+        B.st = 'free';
+        B.p = null;
+      }
+      const v = H(B.vx, B.vz);
+      if (v > 2) {
+        B.vx *= 2 / v;
+        B.vz *= 2 / v;
+      }
+      B.ax = B.az = 0;
+      for (const p of G.all) {
+        const M = p.M,
+          d = H(M.x, M.z) || 1,
+          k = Math.min(d, rn(4, 9)) / d;
+        p.run = p.mark = p.C = p.aim = null;
+        p.busy = false;
+        M.arms = 0;
+        M.tch = null;
+        p.job = {x: M.x * (1 - k), z: M.z * (1 - k), v: rn(0.9, 1.35), face: at(-M.x, -M.z)};
+      }
+    }
     function place(p, x, z, yaw) {
       const M = p.M;
       M.act = null;
@@ -2242,7 +2272,7 @@ var GAME = (function () {
           quiet = !G.busyShot && B.st != 'free' && !(B.p && local(B.p.s, B.x, 0)[0] > 72);
         if (G.half == 1 && G.clock >= 45 && !c && quiet) {
           if (on.sound) on.sound('whistle');
-          stop(null);
+          halt();
           G.run = false;
           G.ht = true;
           if (on.cap) on.cap('Half time', -1);
@@ -2257,7 +2287,7 @@ var GAME = (function () {
         }
         if (G.clock >= 90 && !c && quiet && !must()) {
           G.run = false;
-          stop(null);
+          halt();
           if (on.sound) on.sound('end');
           const w = G.sc[0] > G.sc[1] ? 0 : G.sc[1] > G.sc[0] ? 1 : -1;
           if (w >= 0)
@@ -2312,27 +2342,15 @@ var GAME = (function () {
       if (G.done) return [];
       const rest = G.ev.filter(e => !e.done && MUST.includes(e.k)).sort((a, b) => a.m - b.m);
       TK.length = 0;
-      stop(null);
-      G.call = null;
-      G.run = false;
-      G.ht = false;
+      halt();
+      B.vx = B.vy = B.vz = 0;
+      B.y = R;
+      G.run = G.ht = false;
       G.fade = 0;
-      G.cardup = null;
-      G.rp = null;
+      G.cardup = G.rp = G.look = null;
       G.view = 'tv';
-      G.look = null;
       G.snap = true;
       G.half = 2;
-      G.ref.M.arms = 0;
-      G.ref.job = null;
-      for (const p of all()) {
-        p.job = p.C = null;
-        p.M.arms = 0;
-      }
-      if (B.st == 'hand' || B.st == 'glide') {
-        B.st = 'free';
-        B.p = null;
-      }
       for (const e of rest) {
         e.done = true;
         e.m = cl(Math.max(e.m, G.clock), 0.1, 90);
