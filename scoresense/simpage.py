@@ -12,7 +12,7 @@ from scoresense.loader import LEAGUE_NAMES, _clean
 from scoresense.outlook import half_share
 
 KIND = {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "webp": "image/webp", "png": "image/png", "bin": "application/octet-stream"}
-FILES = ("page.js", "page.css", "three.min.js", "players.js", "motion.js", "stadium.js", "match.js", "view.js", "players.bin", "body.webp", "nor.webp", "heads.webp", "part.png")
+FILES = ("page.js", "page.css", "three.min.js", "players.js", "motion.js", "stadium.js", "match.js", "view.js", "players.bin", "body.webp", "nor.webp", "heads.webp", "part.png", "grass.webp", "tuft.png", "crowd.webp")
 STAMP = version.VERSION + "." + version.build_number()
 NAMES = {"goals": "Goals", "shots": "Shots", "on": "On target", "corners": "Corners", "yellow": "Yellow cards", "red": "Red cards", "offsides": "Offsides", "fouls": "Fouls", "ball": "Ball share"}
 

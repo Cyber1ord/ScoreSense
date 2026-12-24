@@ -106,20 +106,21 @@ const SND = {on: false, ac: null,
 function cap(text, cls) { $('cap').textContent = text; $('cap').className = 'ms-cap on k-' + (cls || 'say'); capEnd = performance.now() + (cls == 'goal' || cls == 'red' ? 4200 : 2300) }
 function row(e) { $('feed').prepend(line(e, G.sc)); while ($('feed').children.length > 4) $('feed').lastChild.remove() }
 function note(e) {
-  cap(e.k == 'save' ? 'Great save! ' + who(e.s) + ' denied' : e.k == 'goal' ? 'Goal! ' + who(e.s) : LINE[e.k] + who(e.s), e.k);
-  if (e.k == 'goal') $('sc').textContent = G.sc.join(' – ');
+  const c = D.k[e.s].c, [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); $('cap').style.setProperty('--c', c); $('cap').style.setProperty('--i', r * .3 + g * .59 + b * .11 > 150 ? '#0b1311' : '#ffffff');      // letters that can be read on the club's colour
+  cap(e.k == 'save' ? 'Great save! ' + who(e.s) + ' denied' : e.k == 'goal' ? 'GOAL! ' + who(e.s) + ' ' + G.sc.join('\u00a0–\u2060\u00a0') : LINE[e.k] + who(e.s), e.k);
+  if (e.k == 'goal') { $('sc').textContent = G.sc.join(' – '); V.crowd.cheer(1, e.s) }
   row(e);
 }
 function start() {
   draw(); $('sc').textContent = '0 – 0'; $('feed').textContent = ''; $('stats').textContent = ''; over(false); $('cap').className = 'ms-cap';
-  if (!V.men.length) V.teams(D.k);                                       // the same men and shirts play every match of the pair
-  G = GAME.create({events: ev, fouls: [n('fouls', 0), n('fouls', 1)], share: n('ball', 0) / 100, names: [D.h, D.a], on: {note, cap: (t, s) => cap(s >= 0 ? t + ', ' + who(s) : t), sound: k => { SND.play(k); if (k == 'goal') V.crowd.cheer(1) }, end: () => over(true), replay: s => V.replay(s)}});
+  if (!V.men.length) V.teams(D.k, [[D.h, D.a], D.x]);                                       // the same men and shirts play every match of the pair
+  G = GAME.create({events: ev, fouls: [n('fouls', 0), n('fouls', 1)], share: n('ball', 0) / 100, names: [D.h, D.a], on: {note, cap: (t, s) => cap(s >= 0 ? t + ', ' + who(s) : t), sound: k => { SND.play(k); if (k == 'ooh') V.crowd.cheer(.4) }, end: () => over(true), replay: s => V.replay(s)}});
   V.game(G); window.SIM = {G, V, ev, all, now};
 }
 // at the end the skip button of the full screen starts the next match
 function over(v) {
   ended = v ? performance.now() : 0; hold(false);
-  if (v) { table(); cap('Full time: ' + D.h + ' ' + G.sc.join(' – ') + ' ' + D.a); capEnd = 0; SND.hush() } else SND.wake();       // the result stays in the picture until the next match
+  if (v) { const [a, b] = G.sc; V.crowd.cheer(a == b ? .3 : .85, a == b ? undefined : a > b ? 0 : 1); table(); cap('Full time: ' + D.h + ' ' + G.sc.join(' – ') + ' ' + D.a); capEnd = 0; SND.hush() } else SND.wake();       // the result stays in the picture until the next match
   $('skip').disabled = $('pau').disabled = $('pau2').disabled = v; $('skip2').innerHTML = v ? ICON.next : ICON.skip; $('skip2').setAttribute('aria-label', v ? 'Next match' : 'Skip to full time');
 }
 function hold(v) { pause = v; $('pau').textContent = v ? 'Play' : 'Pause'; $('pau2').innerHTML = v ? ICON.play : ICON.pause; $('pau2').setAttribute('aria-label', v ? 'Play' : 'Pause') }
@@ -130,9 +131,10 @@ function skip() {
 }
 function tick(dt) { const steps = Math.max(1, Math.round(dt * 60)); if (!G.rp) for (let i = 0; i < steps; i++) { G.step(dt / steps); if (!G.done) V.keep(dt / steps); if (G.rp) break } }
 function paint(dt) {
-  const b = $('stage'); V.size(b.clientWidth, b.clientHeight); V.mode = mode; V.pose(dt); V.shoot(dt); V.draw();
+  const b = $('stage'); V.size(b.clientWidth, b.clientHeight); V.mode = mode; V.pose(dt); V.shoot(dt);
+  const c = G.done ? 'FT' : G.ht ? 'HT' : Math.max(1, Math.ceil(G.clock)) + "'"; V.crowd.write($('sc').textContent, c); V.draw();
   map(performance.now()); $('cut').style.opacity = G.fade ? 1 : 0; $('tag').style.visibility = G.rp ? 'visible' : 'hidden';
-  const c = G.done ? 'FT' : G.ht ? 'HT' : Math.max(1, Math.ceil(G.clock)) + "'"; if ($('ck').textContent != c) $('ck').textContent = c;
+  if ($('ck').textContent != c) $('ck').textContent = c;
   if (capEnd && performance.now() > capEnd) { capEnd = 0; $('cap').classList.remove('on') }
 }
 // the small map: where all 22 men and the ball are
@@ -140,16 +142,16 @@ let mapAt = 0;
 function map(t) {
   if (t - mapAt < 80 && t >= mapAt) return; mapAt = t;
   const c = $('map'), x = c.getContext('2d'), W = c.width, H = c.height, k = (W - 16) / 105, px = v => W / 2 + v * k, pz = v => H / 2 + v * k;
-  c.style.opacity = G.rp || G.view == 'party' || G.view == 'near' || G.done ? 0 : 1;
+  c.style.opacity = V.far || G.rp || G.view == 'party' || G.view == 'near' || G.done ? 0 : 1;
   x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(8,20,14,.55)'; x.fillRect(0, 0, W, H); x.strokeStyle = 'rgba(255,255,255,.45)'; x.lineWidth = 1.5;
   x.strokeRect(px(-52.5), pz(-34), 105 * k, 68 * k); x.beginPath(); x.moveTo(px(0), pz(-34)); x.lineTo(px(0), pz(34)); x.moveTo(px(9.15), pz(0)); x.arc(px(0), pz(0), 9.15 * k, 0, 7); x.stroke();
   for (const s of [-1, 1]) x.strokeRect(px(s > 0 ? 36 : -52.5), pz(-20.15), 16.5 * k, 40.3 * k);
   for (const p of G.all) { if (p.off || p.ref) continue; x.fillStyle = D.k[p.s].c; x.strokeStyle = 'rgba(0,0,0,.7)'; x.lineWidth = 1; x.beginPath(); x.arc(px(p.M.x), pz(p.M.z), 5, 0, 7); x.fill(); x.stroke() }
   x.fillStyle = '#ffffff'; x.strokeStyle = '#000000'; x.lineWidth = 1.5; x.beginPath(); x.arc(px(G.B.x), pz(G.B.z), 3.6, 0, 7); x.fill(); x.stroke();
 }
-// a slower phone: first fewer dots, then round shadows in place of real ones, then fewer dots still. Never sharper again once the shadows had to go
+// a slower phone: first no standing blades of grass, then fewer dots, then round shadows in place of real ones, then fewer dots still. Never sharper again once the shadows had to go
 function care(f) {
-  if (f > .030) { if (V.ratio > 1) V.ratio = Math.max(1, V.ratio - .35); else if (!V.flat) V.simple(); else if (V.ratio > .7) V.ratio = .7 }
+  if (f > .030) { if (V.lush) V.lush = false; else if (V.ratio > 1) V.ratio = Math.max(1, V.ratio - .35); else if (!V.flat) V.simple(); else if (V.ratio > .7) V.ratio = .7 }
   else if (f < .0178 && V.ratio < V.max && !V.flat) V.ratio = Math.min(V.max, V.ratio + .2);
 }
 function loop(t) {
@@ -162,7 +164,7 @@ function loop(t) {
     if (pause || over_) { const b = $('stage'); if (b.clientWidth != V.w || b.clientHeight != V.h) paint(0); return }
     const v = G.done ? 1 : speed; tick(dt * v); paint(dt * (G.rp ? 1 : v));
   } catch (e) { console.log(e.stack); return words('The 3D match stopped, so here is the match in words.') }
-  if (raw < .5) { slow += raw; if (++frames == 90) { care(slow / 90); slow = frames = 0 } }
+  if (raw < .5 && !V.far) { slow += raw; if (++frames == 90) { care(slow / 90); slow = frames = 0 } }
 }
 // full screen: the phone's back button leaves it, and not the page. A phone held upright gets the picture turned on its side
 const turn_ = () => document.body.classList.toggle('ms-turn', document.body.classList.contains('ms-big') && window.innerHeight > window.innerWidth);
@@ -192,8 +194,9 @@ async function open3d() {
     for (const f of PARTS) if (!(f == 'three.min.js' && window.THREE)) await new Promise((yes, no) => { const s = document.createElement('script'); s.src = url(f); s.onload = yes; s.onerror = () => no(new Error('missing ' + f)); document.head.append(s) });
     const file = async f => { const r = await fetch(url(f)); if (!r.ok) throw new Error(f + ' ' + r.status); return r.arrayBuffer() };
     MO.init(await PL.load({bin: () => file('players.bin'), body: url('body.webp'), nor: url('nor.webp'), heads: url('heads.webp'), part: url('part.png')}));
+    await ST.load({grass: url('grass.webp'), tuft: url('tuft.png'), crowd: url('crowd.webp')});
     V = VIEW.make($('cv'), {keep: TEST}); V.max = V.ratio = Math.min(2, window.devicePixelRatio || 1);
-    start(); paint(.01);
+    start(); V.warm(); paint(.01);
   } catch (e) { console.log(e.stack); return words('The 3D match could not start on this phone, so here is the match in words.') }
   $('load').remove(); host.querySelectorAll('.ms-row button').forEach(b => { b.disabled = false });
   $('new').onclick = start; $('skip').onclick = () => { if (!G.done) skip() };
@@ -205,7 +208,8 @@ async function open3d() {
   $('full').onclick = () => full(!document.body.classList.contains('ms-big'));
   document.addEventListener('visibilitychange', () => { if (SND.on && SND.ac) document.hidden ? SND.ac.suspend() : SND.ac.resume() });
   if (TEST) { window.SIM_film = () => { tick(1 / 30); paint(1 / 30) }; window.SIM_go = (s, d) => { for (let t = 0; t < s; t += 1 / 30) { tick(1 / 30); V.pose(1 / 30); V.shoot(1 / 30) } if (d !== 0) paint(1 / 30) }; window.SIM_care = care; return }
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) hold(true)
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { hold(true); V.calm = true }
+  else V.far = 1;                                                          // the first match opens with a flight over the ground
   last = performance.now(); requestAnimationFrame(loop);
 }
 $('go').onclick = open3d;

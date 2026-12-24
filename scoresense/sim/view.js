@@ -1,53 +1,359 @@
 // What the viewer sees: the men, the cameras, the replays.
-var VIEW=(function(){
-const T=THREE,cl=(v,a,b)=>v<a?a:v>b?b:v,H=Math.hypot,PI=Math.PI;
-function make(canvas,q){q=q||{};const R=new T.WebGLRenderer({canvas,antialias:q.aa!==false,powerPreference:'high-performance',preserveDrawingBuffer:!!q.keep});R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.12;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
-const S=new T.Scene();S.background=new T.Color('#06090b');S.fog=new T.Fog('#0a1013',85,230);ST.pitch(S);const nets=[ST.goal(S,1),ST.goal(S,-1)],fl=ST.flags(S),ball=ST.ball(S),lit=ST.light(S,q.shadow||2048),C=new T.PerspectiveCamera(16,1.3,1,300);
-const V={R,S,C,men:[],crowd:null,ratio:q.ratio||Math.min(2,window.devicePixelRatio||1),w:0,h:0,zoom:1,mode:'tv'};let G=null,cam={p:[0,18,66],t:[0,1,0],f:16},blob;
-const old=[];V.ring=new T.Mesh(new T.RingGeometry(.40,.50,40).rotateX(-PI/2),new T.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));V.ring.visible=false;S.add(V.ring);
-V.teams=(t,men)=>{V.ink=t.map(x=>x.c);V.ringS=null;for(const o of old.splice(0)){S.remove(o);if(o.geometry&&!o.isSkinnedMesh)o.geometry.dispose()}V.men=[];if(V.crowdG){S.remove(V.crowdG);V.crowd.free();V.crowdG.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}})}for(const x of V.trash||[])x.dispose();V.trash=[];const g=new T.Group();V.crowd=ST.stands(g,t[0].crowd,t[1].crowd);S.add(g);V.crowdG=g;
-const kits=t.map(x=>PL.kit(x.kit)),gk=t.map(x=>PL.kit(x.keeper,512)),rf=PL.kit({shirt:'#17181a',trim:'#d9e021',shorts:'#17181a',socks:'#17181a',ink:'#17181a',boots:'#151515'},512);
-V.trash.push(...kits,...gk,rf);// a mixed squad: faces and skin tones shared out so that neighbours differ
-const heads=[[4,1],[3,1],[7,1],[0,1],[1,1],[2,1],[5,1],[8,1],[7,.66],[3,.82],[6,1],[9,1],[10,1],[11,1],[2,.74],[7,.8],[5,.9],[0,1]];let k=Math.floor(Math.random()*18);const five=[1,5,7,11,13][Math.floor(Math.random()*5)];
-for(const s of[0,1])for(let i=0;i<11;i++){const h=heads[k%18];k+=five;const m=PL.man({kit:i?kits[s]:gk[s],ink:i?t[s].kit.ink:t[s].keeper.ink,n:GAME.NUM[i],head:h[0],tone:h[1]});m.mesh.scale.setScalar(i==0?1.04:i==2||i==3||i==9?1.03:.97+((i*7)%5)*.012);m.mesh.receiveShadow=true;S.add(m.mesh);old.push(m.mesh);V.trash.push(m.mesh.material,m.mesh.skeleton);V.men.push(m)}
-const r=PL.man({kit:rf,ink:'#17181a',n:0,head:10,tone:1});r.u.num.value.set(-1,20,0,0);r.mesh.receiveShadow=true;S.add(r.mesh);old.push(r.mesh);V.trash.push(r.mesh.material,r.mesh.skeleton);V.men.push(r);
-V.card=new T.Mesh(new T.PlaneGeometry(.085,.12),new T.MeshBasicMaterial({color:'#f5d21c',side:T.DoubleSide}));V.card.visible=false;S.add(V.card);old.push(V.card)};
-V.size=(w,h)=>{if(w==V.w&&h==V.h&&V.pr==V.ratio)return;V.w=w;V.h=h;V.pr=V.ratio;R.setPixelRatio(V.ratio);R.setSize(w,h,false);C.aspect=w/h};
-V.game=g=>{G=g;V.rec=[];V.rt=0;V.rp=null;V.netE=[null,null];nets.forEach(n=>n.hit={y:1,z:0,t:9,a:0})};
-// for a slower phone: a soft round patch under each man in place of worked-out shadows
-V.simple=()=>{V.flat=true;lit.L.castShadow=false;const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,2,32,32,31);g.addColorStop(0,'rgba(0,0,0,.62)');g.addColorStop(.55,'rgba(0,0,0,.30)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);
-blob=new T.InstancedMesh(new T.PlaneGeometry(1.25,1.25).rotateX(-PI/2),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false}),24);blob.frustumCulled=false;S.add(blob)};
-// ---- memory of the last seconds, for the replay
-const W=95;V.keep=dt=>{V.rt+=dt;if(V.rt<1/30)return;V.rt-=1/30;const f=new Float32Array(3+23*W);f[0]=G.B.x;f[1]=G.B.y;f[2]=G.B.z;G.all.forEach((p,i)=>{const o=3+i*W,M=p.M;f[o]=M.x;f[o+1]=M.z;f[o+2]=M.yaw;f[o+3]=M.h[0];f[o+4]=M.h[1];f[o+5]=M.h[2];f.set(M.q,o+6)});f.time=G.time;V.rec.push(f);if(V.rec.length>330)V.rec.shift()};
-V.replay=shot=>{const r=V.rec,i0=r.findIndex(f=>f.time>=shot.t-1.9),i1=r.findIndex(f=>f.time>=shot.t+1.75);if(i0<0)return;G.rp={i:i0,e:i1<0?r.length-1:i1,shot,cam:window.RC||(Math.random()<.5?'behind':'side')};G.snap=true;V.note&&V.note('Replay')};
-const wear=(m,x,z,yaw,h,q,o)=>{const b=m.bones;for(let k=0;k<22;k++){const j=o+k*4;b[k].quaternion.set(q[j+1],q[j+2],q[j+3],q[j])}b[0].position.set(h[0],h[1],h[2]);m.mesh.position.set(x,0,z);m.mesh.rotation.y=yaw};
-const hh=[0,0,0];let bx=0,by=0,bz=0,look=[0,0];
-V.pose=dt=>{if(G.rp){const p=G.rp;p.i+=dt*30*.52;if(p.i>=p.e){G.rp=null;G.snap=true;return V.pose(0)}const i=Math.floor(p.i),u=p.i-i,a=V.rec[i],b=V.rec[Math.min(i+1,V.rec.length-1)],mix=(k)=>a[k]+(b[k]-a[k])*u;ball.to(bx=mix(0),by=mix(1),bz=mix(2),dt);const Q=V.Q||(V.Q=new Float32Array(88));
-for(let n=0;n<23;n++){const o=3+n*W;V.men[n].mesh.visible=!G.all[n].off;let y=b[o+2]-a[o+2];y=Math.atan2(Math.sin(y),Math.cos(y));for(let k=0;k<3;k++)hh[k]=mix(o+3+k);for(let k=0;k<88;k+=4){const A=o+6+k;let s=a[A]*b[A]+a[A+1]*b[A+1]+a[A+2]*b[A+2]+a[A+3]*b[A+3]<0?-u:u,l=0;for(let j=0;j<4;j++){Q[k+j]=a[A+j]*(1-u)+b[A+j]*s;l+=Q[k+j]**2}l=1/Math.sqrt(l);for(let j=0;j<4;j++)Q[k+j]*=l}wear(V.men[n],mix(o),mix(o+1),a[o+2]+y*u,hh,Q,0)}}
-else{ball.to(bx=G.B.x,by=G.B.y,bz=G.B.z,dt);G.all.forEach((p,n)=>{V.men[n].mesh.visible=!p.off;wear(V.men[n],p.M.x,p.M.z,p.M.yaw,p.M.h,p.M.q,0)});V.card.visible=!!G.cardup;if(G.cardup){V.card.material.color.set(G.cardup=='red'?'#d8232a':'#f5d21c').convertSRGBToLinear();const j=MO.joint(G.ref.M,13);V.card.position.set(j[0],j[1]+.14,j[2]);V.card.rotation.y=G.ref.M.yaw+.2}}
-if(blob){const q=V.m4||(V.m4=new T.Matrix4());V.men.forEach((m,n)=>{const k=m.mesh.visible?1:0;blob.setMatrixAt(n,q.makeScale(k,k,k).setPosition(m.mesh.position.x+.12,.014,m.mesh.position.z-.14))});const e=.34+cl(by,0,6)*.12;blob.setMatrixAt(23,q.makeScale(e,1,e).setPosition(bx+.02,.013,bz-.02));blob.instanceMatrix.needsUpdate=true}
-for(let k=0;k<2;k++)if(G.nets[k]){if(!G.rp||Math.abs(bx)>53.5){nets[k].hit={...G.nets[k]};if(!G.rp)G.nets[k]=null}}
-if(!G.rp)for(let k=0;k<2;k++)nets[k].step(dt);else{const k=G.rp.shot.a>0?0:1;if(Math.abs(bx)>53.7&&!G.rp.hit){G.rp.hit=1;nets[k].hit={y:cl(by,.3,2.2),z:bz,t:0,a:.75}}nets[k].step(dt*.52)}
-fl.step(G.time+(G.rp?G.rp.i/30:0));V.crowd.step(dt)};
-// ---- cameras. `wide` = how many metres of the pitch the picture shows from left to right
-V.shoot=dt=>{
-  const a=V.w/V.h||1.3,m=G.rp?'replay':G.view=='tv'?(V.mode=='near'?'near':'tv'):G.view,free=G.B.st=='free'&&!G.rp,lead=t=>free&&!G.look?cl(G.B.vx*t,-6,6):0,qx=G.look&&!G.rp?G.look.x:bx,qz=G.look&&!G.rp?G.look.z:bz;let P,L,wide,k=2.4,fast=2.6;
-  if(m=='replay'){const s=G.rp.shot,g=s.a*52.5;
-    if(G.rp.cam=='behind'){const c=Math.sign(s.z||1);P=[s.a*60.5,3.6,-c*6.5];L=[g-s.a*cl(Math.abs(g-bx)*.75,0,18),.9+by*.25,cl(bz*.8,-10,10)];wide=8+7*a}
-    else{const c=-Math.sign(s.z||1);P=[s.a*55.2,5.2,c*15.5];L=[g-s.a*cl(Math.abs(g-bx)*.62,0,13),.7+by*.2,cl(bz*.72+c*.6,-7.5,7.5)];wide=7+6.5*a}fast=6}
-  else if(m=='party'&&G.star){const M=G.star.M,v=H(M.vx,M.vz),d=v>1?Math.atan2(M.vx,M.vz):M.yaw;V.pd=V.pd==null||G.snap?d:V.pd+Math.atan2(Math.sin(d-V.pd),Math.cos(d-V.pd))*Math.min(1,dt*1.2);const e=V.pd+.42;P=[cl(M.x+Math.sin(e)*8.4,-56.4,56.4),1.9,cl(M.z+Math.cos(e)*8.4,-37.6,60)];L=[M.x,1.12,M.z];wide=2.2+3.1*a;fast=4;k=3.2}
-  else if(m=='corner'&&G.star){const A=G.A(G.own),g=Math.sign(G.star.M.z);P=[A*58.3,1.95,g*39.4];L=[A*44,.95,g*8];wide=37}          // low behind the flag: the taker near, the box in front of him
-  else if(m=='near'&&G.view=='near'&&G.star){const f=G.star.M;P=[f.x*.94+2,3.4,f.z+15];L=[f.x,1,f.z];wide=3.4+3.4*a}
-  else if(m=='near'){const x=cl(qx+lead(.3),-49,49);P=[x*.93,13.5,qz*.82+31];L=[x,.4+by*.15,Math.max(qz-1.6,-25)];wide=7+9.4*a}
-  else{const x=cl(qx+lead(.42),-46,46),n=cl((Math.abs(qx)-24)/16,0,1);P=[x*.86,24.5,51+qz*.32];L=[x-Math.sign(x)*n*1.5,.2+by*.12,qz>0?qz*.86-1.5:Math.max(qz*.52-1.5,-13.5)];wide=(10.5+15.5*a)*(1-.1*n);k=2;fast=2.2}
-  ball.m.scale.setScalar(m=='tv'?1.5:m=='corner'||m=='near'&&G.view!='near'?1.25:1);
-  const D=H(P[0]-L[0],P[1]-L[1],P[2]-L[2]);let F=Math.atan(wide/a/2/D)*360/PI/V.zoom;
-  const jump=V.lastm!=m&&V.lastm!=null&&(['party','replay','corner'].includes(m)||['party','replay','corner'].includes(V.lastm)||G.view=='near'||V.lastv=='near');V.lastm=m;V.lastv=G.view;
-  if(G.snap||jump){cam.p=P.slice();cam.t=L.slice();cam.f=F;G.snap=false}
-  else{const u=1-Math.exp(-dt*k),w=1-Math.exp(-dt*fast);for(let i=0;i<3;i++){cam.p[i]+=(P[i]-cam.p[i])*u;cam.t[i]+=(L[i]-cam.t[i])*w}cam.f+=(F-cam.f)*u}
-  C.position.set(...cam.p);C.lookAt(...cam.t);C.fov=cam.f;C.updateProjectionMatrix();
-  const d=H(cam.p[0]-cam.t[0],cam.p[1]-cam.t[1],cam.p[2]-cam.t[2]),r=cl(d*Math.tan(cam.f*PI/360)*a*1.2+3,9,30);lit.at(cam.t[0],cam.t[2]-(m=='tv'?2:0),r);
-  // the ring under the man on the ball
-  const p=!G.rp&&G.view=='tv'&&G.mode=='play'&&G.B.p,g=V.ring;if(p){g.position.set(p.M.x,.02,p.M.z);if(V.ringS!==p.s){V.ringS=p.s;g.material.color.set(V.ink[p.s]).convertSRGBToLinear()}}g.material.opacity+=((p?.85:0)-g.material.opacity)*Math.min(1,dt*10);g.visible=g.material.opacity>.03};
-V.draw=()=>R.render(S,C);return V}
-return{make}})();
+var VIEW = (function () {
+  const T = THREE,
+    H = Math.hypot,
+    PI = Math.PI;
+  const cl = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const near0 = a => Math.atan2(Math.sin(a), Math.cos(a)); // the same angle, between half a turn left and half a turn right
+  const W = 95; // numbers kept per man and picture: place, direction, hips, 22 joints
+  const DOWN = 3.6,
+    UP = 5,
+    WAIT = 1.2; // seconds: from under the roof to its place, back up after the final whistle, and the wait before that
+
+  function make(canvas, q = {}) {
+    const R = new T.WebGLRenderer({canvas, antialias: q.aa !== false, powerPreference: 'high-performance', preserveDrawingBuffer: !!q.keep});
+    R.outputEncoding = T.sRGBEncoding;
+    R.toneMapping = T.ACESFilmicToneMapping;
+    R.toneMappingExposure = 1.12;
+    R.shadowMap.enabled = true;
+    R.shadowMap.type = T.PCFSoftShadowMap;
+    const S = new T.Scene();
+    S.fog = new T.Fog('#132238', 45, 290);
+    ST.pitch(S);
+    ST.sky(S);
+    const blades = ST.tufts(S),
+      nets = [ST.goal(S, 1), ST.goal(S, -1)],
+      corners = ST.flags(S),
+      ball = ST.ball(S),
+      lit = ST.light(S, q.shadow || 2048),
+      shade = ST.shades(S, 23),
+      C = new T.PerspectiveCamera(16, 1.3, 1, 300);
+    const V = {R, S, C, men: [], crowd: null, ratio: q.ratio || Math.min(2, window.devicePixelRatio || 1), w: 0, h: 0, zoom: 1, mode: 'tv', far: 0, lush: true};
+    const cam = {p: [0, 18, 66], t: [0, 1, 0], f: 16},
+      old = [];
+    let G = null;
+
+    V.ring = new T.Mesh(
+      new T.RingGeometry(0.4, 0.5, 40).rotateX(-PI / 2),
+      new T.MeshBasicMaterial({color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2})
+    );
+    V.ring.visible = false;
+    V.ring.renderOrder = 2;
+    S.add(V.ring);
+
+    // ---- both clubs: shirts, faces, supporters. names = [both names in full, both names short]
+    V.teams = (t, names) => {
+      V.ink = t.map(x => x.c);
+      V.ringS = null;
+      for (const o of old.splice(0)) {
+        S.remove(o);
+        if (o.geometry && !o.isSkinnedMesh) o.geometry.dispose();
+      }
+      V.men = [];
+      if (V.stand) {
+        S.remove(V.stand);
+        V.crowd.free();
+        V.stand.traverse(o => {
+          if (!o.isMesh) return;
+          o.geometry.dispose();
+          o.material.dispose();
+        });
+      }
+      for (const x of V.trash || []) x.dispose();
+      V.stand = new T.Group();
+      V.crowd = ST.stands(V.stand, t, names, S.fog);
+      if (V.flat) V.crowd.thin();
+      S.add(V.stand);
+      const kits = t.map(x => PL.kit(x.kit)),
+        gk = t.map(x => PL.kit(x.keeper, 512)),
+        black = PL.kit({shirt: '#17181a', trim: '#d9e021', shorts: '#17181a', socks: '#17181a', ink: '#17181a', boots: '#151515'}, 512);
+      V.trash = [...kits, ...gk, black];
+      const dress = m => {
+        m.mesh.receiveShadow = true;
+        S.add(m.mesh);
+        old.push(m.mesh);
+        V.trash.push(m.mesh.material, m.mesh.skeleton);
+        V.men.push(m);
+      };
+      // a mixed squad: faces and skin tones shared out so that neighbours differ
+      const heads = [
+          [4, 1],
+          [3, 1],
+          [7, 1],
+          [0, 1],
+          [1, 1],
+          [2, 1],
+          [5, 1],
+          [8, 1],
+          [7, 0.66],
+          [3, 0.82],
+          [6, 1],
+          [9, 1],
+          [10, 1],
+          [11, 1],
+          [2, 0.74],
+          [7, 0.8],
+          [5, 0.9],
+          [0, 1]
+        ],
+        by = [1, 5, 7, 11, 13][Math.floor(Math.random() * 5)];
+      let k = Math.floor(Math.random() * 18);
+      for (const s of [0, 1])
+        for (let i = 0; i < 11; i++) {
+          const [head, tone] = heads[k % 18],
+            m = PL.man({kit: i ? kits[s] : gk[s], ink: i ? t[s].kit.ink : t[s].keeper.ink, n: GAME.NUM[i], head, tone});
+          k += by;
+          m.mesh.scale.setScalar(i == 0 ? 1.04 : i == 2 || i == 3 || i == 9 ? 1.03 : 0.97 + ((i * 7) % 5) * 0.012);
+          dress(m);
+        }
+      const r = PL.man({kit: black, ink: '#17181a', n: 0, head: 10, tone: 1});
+      r.u.num.value.set(-1, 20, 0, 0);
+      dress(r);
+      V.card = new T.Mesh(new T.PlaneGeometry(0.085, 0.12), new T.MeshBasicMaterial({color: '#f5d21c', side: T.DoubleSide}));
+      V.card.visible = false;
+      S.add(V.card);
+      old.push(V.card);
+    };
+    V.size = (w, h) => {
+      if (w == V.w && h == V.h && V.pr == V.ratio) return;
+      V.w = w;
+      V.h = h;
+      V.pr = V.ratio;
+      R.setPixelRatio(V.ratio);
+      R.setSize(w, h, false);
+      C.aspect = w / h;
+    };
+    V.game = g => {
+      G = g;
+      V.rec = [];
+      V.rt = V.rest = 0;
+      nets.forEach(n => (n.hit = {y: 1, z: 0, t: 9, a: 0}));
+    };
+    // for a slower phone: only the soft patches under the men in place of worked-out shadows, half the crowd, no standing blades
+    V.simple = () => {
+      V.flat = true;
+      V.lush = false;
+      lit.L.castShadow = false;
+      shade.foot.material.opacity = 0.62;
+      shade.long.visible = false;
+      if (V.crowd) V.crowd.thin();
+    };
+
+    // ---- memory of the last seconds, for the replay
+    V.keep = dt => {
+      V.rt += dt;
+      if (V.rt < 1 / 30) return;
+      V.rt -= 1 / 30;
+      const f = new Float32Array(3 + 23 * W);
+      f.set([G.B.x, G.B.y, G.B.z]);
+      G.all.forEach((p, i) => {
+        f.set([p.M.x, p.M.z, p.M.yaw, p.M.h[0], p.M.h[1], p.M.h[2]], 3 + i * W);
+        f.set(p.M.q, 9 + i * W);
+      });
+      f.time = G.time;
+      V.rec.push(f);
+      if (V.rec.length > 330) V.rec.shift();
+    };
+    V.replay = shot => {
+      const r = V.rec,
+        from = r.findIndex(f => f.time >= shot.t - 1.9),
+        to = r.findIndex(f => f.time >= shot.t + 1.75);
+      if (from < 0) return;
+      G.rp = {i: from, e: to < 0 ? r.length - 1 : to, shot, cam: window.RC || (Math.random() < 0.5 ? 'behind' : 'side')};
+      G.snap = true;
+    };
+
+    // ---- everybody into his pose
+    const wear = (m, x, z, yaw, h, joints) => {
+      for (let k = 0; k < 22; k++) m.bones[k].quaternion.set(joints[k * 4 + 1], joints[k * 4 + 2], joints[k * 4 + 3], joints[k * 4]);
+      m.bones[0].position.set(h[0], h[1], h[2]);
+      m.mesh.position.set(x, 0, z);
+      m.mesh.rotation.y = yaw;
+    };
+    const hips = [0, 0, 0],
+      mixed = new Float32Array(88);
+    let bx = 0,
+      by = 0,
+      bz = 0;
+    // one moment of the replay, between two kept pictures
+    function past(p, dt) {
+      const i = Math.floor(p.i),
+        u = p.i - i,
+        a = V.rec[i],
+        b = V.rec[Math.min(i + 1, V.rec.length - 1)],
+        mix = k => a[k] + (b[k] - a[k]) * u;
+      ball.to((bx = mix(0)), (by = mix(1)), (bz = mix(2)), dt);
+      for (let n = 0; n < 23; n++) {
+        const o = 3 + n * W;
+        V.men[n].mesh.visible = !G.all[n].off;
+        for (let k = 0; k < 3; k++) hips[k] = mix(o + 3 + k);
+        for (let k = 0; k < 88; k += 4) {
+          const A = o + 6 + k,
+            s = a[A] * b[A] + a[A + 1] * b[A + 1] + a[A + 2] * b[A + 2] + a[A + 3] * b[A + 3] < 0 ? -u : u;
+          let l = 0;
+          for (let j = 0; j < 4; j++) l += (mixed[k + j] = a[A + j] * (1 - u) + b[A + j] * s) ** 2;
+          for (let j = 0; j < 4; j++) mixed[k + j] /= Math.sqrt(l);
+        }
+        wear(V.men[n], mix(o), mix(o + 1), a[o + 2] + near0(b[o + 2] - a[o + 2]) * u, hips, mixed);
+      }
+    }
+    function present(dt) {
+      ball.to((bx = G.B.x), (by = G.B.y), (bz = G.B.z), dt);
+      G.all.forEach((p, n) => {
+        V.men[n].mesh.visible = !p.off;
+        wear(V.men[n], p.M.x, p.M.z, p.M.yaw, p.M.h, p.M.q);
+      });
+      V.card.visible = !!G.cardup;
+      if (!G.cardup) return;
+      const j = MO.joint(G.ref.M, 13);
+      V.card.material.color.set(G.cardup == 'red' ? '#d8232a' : '#f5d21c').convertSRGBToLinear();
+      V.card.position.set(j[0], j[1] + 0.14, j[2]);
+      V.card.rotation.y = G.ref.M.yaw + 0.2;
+    }
+    V.pose = dt => {
+      if (G.rp && (G.rp.i += dt * 30 * 0.52) >= G.rp.e) {
+        G.rp = null;
+        G.snap = true;
+      }
+      if (G.rp) past(G.rp, dt);
+      else present(dt);
+      V.men.forEach((m, n) => shade.man(n, m.mesh.position.x, m.mesh.position.z, m.mesh.visible));
+      shade.ball(bx, by, bz);
+      shade.done();
+      for (let k = 0; k < 2; k++) {
+        if (G.rp) {
+          // in the replay the net moves again when the ball gets there
+          if (k == (G.rp.shot.a > 0 ? 0 : 1) && Math.abs(bx) > 53.7 && !G.rp.hit) {
+            G.rp.hit = 1;
+            nets[k].hit = {y: cl(by, 0.3, 2.2), z: bz, t: 0, a: 0.75};
+          }
+        } else if (G.nets[k]) {
+          nets[k].hit = {...G.nets[k]};
+          G.nets[k] = null;
+        }
+        nets[k].step(G.rp ? dt * 0.52 : dt);
+      }
+      corners.step(G.time + (G.rp ? G.rp.i / 30 : 0));
+      V.crowd.step(dt, C.position);
+    };
+
+    // ---- cameras. Each says where it stands (P), where it looks (L) and how many metres the picture shows from left to right (wide)
+    const SHOT = {
+      tv(a, x, z, out) {
+        const n = cl((Math.abs(x.now) - 24) / 16, 0, 1),
+          at = cl(x.next, -46, 46);
+        return {
+          P: [at * 0.86, 24, 51.5 + z * 0.32],
+          L: [at - Math.sign(at) * n * 1.5, 0.2 + by * 0.12, z > 0 ? z * 0.86 - 2.6 : Math.max(z * 0.52 - 2.6, -15)],
+          wide: (11 + 16 * a) * (1 - 0.1 * n),
+          slow: 2,
+          fast: 2.2
+        };
+      },
+      close(a, x, z) {
+        const at = cl(x.soon, -49, 49);
+        return {P: [at * 0.93, 13.5, z * 0.82 + 31], L: [at, 0.4 + by * 0.15, Math.max(z - 1.6, -25)], wide: 7 + 9.4 * a};
+      },
+      // one man, for a card or an injury
+      man(a) {
+        const f = G.star.M;
+        return {P: [f.x * 0.94 + 2, 3.4, f.z + 15], L: [f.x, 1, f.z], wide: 3.4 + 3.4 * a};
+      },
+      // the scorer from close to the ground, the stands and the lights behind him
+      party(a, x, z, dt) {
+        const M = G.star.M,
+          d = H(M.vx, M.vz) > 1 ? Math.atan2(M.vx, M.vz) : M.yaw;
+        V.pd = V.pd == null || G.snap ? d : V.pd + near0(d - V.pd) * Math.min(1, dt * 1.2);
+        const e = V.pd + 0.42;
+        return {
+          P: [cl(M.x + Math.sin(e) * 6.4, -56.4, 56.4), 1.15, cl(M.z + Math.cos(e) * 6.4, -37.6, 60)],
+          L: [M.x, 1.56, M.z],
+          wide: 2.4 + 3.1 * a,
+          slow: 3.2,
+          fast: 4
+        };
+      },
+      // low behind the flag: the taker near, the box in front of him
+      corner(a) {
+        const A = G.A(G.own),
+          g = Math.sign(G.star.M.z);
+        return {P: [A * 57.4, 2.3, g * 38.6], L: [A * 44, -1.9, g * 8], wide: 22 + 11 * a};
+      },
+      replay(a) {
+        const s = G.rp.shot,
+          g = s.a * 52.5,
+          away = Math.abs(g - bx),
+          c = Math.sign(s.z || 1);
+        if (G.rp.cam == 'behind')
+          return {P: [s.a * 58.1, 3.5, -c * 6.8], L: [g - s.a * cl(away * 0.75, 0, 18), 0.9 + by * 0.25, cl(bz * 0.8, -10, 10)], wide: 8 + 7 * a, fast: 6};
+        return {P: [s.a * 55.2, 5.2, -c * 15.5], L: [g - s.a * cl(away * 0.62, 0, 13), 0.7 + by * 0.2, cl(bz * 0.72 - c * 0.6, -7.5, 7.5)], wide: 7 + 6.5 * a, fast: 6};
+      }
+    };
+    const LOW = ['party', 'corner'],
+      CUT = ['party', 'corner', 'man', 'replay'];
+    V.shoot = dt => {
+      const a = V.w / V.h || 1.3,
+        free = G.B.st == 'free' && !G.rp && !G.look,
+        eye = G.look && !G.rp ? G.look : {x: bx, z: bz},
+        ahead = t => eye.x + (free ? cl(G.B.vx * t, -6, 6) : 0);
+      const m = G.rp ? 'replay' : (G.view == 'party' || G.view == 'corner') && G.star ? G.view : G.view == 'near' && G.star ? 'man' : V.mode == 'near' ? 'close' : 'tv';
+      const {P, L, wide, slow = 2.4, fast = 2.6} = SHOT[m](a, {now: eye.x, soon: ahead(0.3), next: ahead(0.42)}, eye.z, dt);
+      ball.m.scale.setScalar(m == 'tv' ? 1.5 : m == 'corner' || m == 'close' ? 1.25 : 1);
+      const F = Math.min(66, (Math.atan(wide / a / 2 / H(P[0] - L[0], P[1] - L[1], P[2] - L[2])) * 360) / PI) / V.zoom,
+        jump = V.last && V.last != m && (CUT.includes(m) || CUT.includes(V.last));
+      V.last = m;
+      if (G.snap || jump) {
+        cam.p = P.slice();
+        cam.t = L.slice();
+        cam.f = F;
+        G.snap = false;
+      } else {
+        const u = 1 - Math.exp(-dt * slow),
+          w = 1 - Math.exp(-dt * fast);
+        for (let i = 0; i < 3; i++) {
+          cam.p[i] += (P[i] - cam.p[i]) * u;
+          cam.t[i] += (L[i] - cam.t[i]) * w;
+        }
+        cam.f += (F - cam.f) * u;
+      }
+      let p = cam.p,
+        t = cam.t,
+        f = cam.f;
+      // the flight over the whole ground: far = 1 under the roof, 0 at the camera's own place. The page starts it before the first match, and every match ends with it. calm = never, for a phone set to little movement
+      if (G.done) V.rest += dt;
+      V.far = V.rest > WAIT && !V.calm ? Math.min(1, V.far + dt / UP) : Math.max(0, V.far - dt / DOWN);
+      if (V.far > 0) {
+        const e = 1 - V.far * V.far * (3 - 2 * V.far),
+          go = (x, y) => x + (y - x) * e;
+        p = [go(47, p[0]), go(27, p[1]) - Math.sin(e * PI) * 5, go(30, p[2])];
+        t = [go(-24, t[0]), go(12, t[1]), go(-30, t[2])];
+        f = go(a > 1.5 ? 44 : 56, f);
+      }
+      C.position.set(...p);
+      C.lookAt(...t);
+      C.fov = f;
+      C.updateProjectionMatrix();
+      lit.at(t[0], t[2] - (m == 'tv' ? 2 : 0), cl(H(p[0] - t[0], p[1] - t[1], p[2] - t[2]) * Math.tan((f * PI) / 360) * a * 1.2 + 3, 9, 30));
+      const d = H(t[0] - p[0], t[2] - p[2]) || 1; // the standing blades fill the ground in front of a low camera
+      blades.show(V.lush && LOW.includes(m) && p[1] < 3, p[0] + ((t[0] - p[0]) / d) * 6, p[2] + ((t[2] - p[2]) / d) * 6);
+      // the ring under the man on the ball
+      const man = !G.rp && G.view == 'tv' && G.mode == 'play' && G.B.p,
+        g = V.ring;
+      if (man) {
+        g.position.set(man.M.x, 0.02, man.M.z);
+        if (V.ringS !== man.s) {
+          V.ringS = man.s;
+          g.material.color.set(V.ink[man.s]).convertSRGBToLinear();
+        }
+      }
+      g.material.opacity += ((man ? 0.85 : 0) - g.material.opacity) * Math.min(1, dt * 10);
+      g.visible = g.material.opacity > 0.03;
+    };
+    // everything is drawn once before the match, also what only a goal brings, so that nothing stutters later
+    V.warm = () => R.compile(S, C);
+    V.draw = () => R.render(S, C);
+    return V;
+  }
+  return {make, DOWN};
+})();
+if (typeof module != 'undefined') module.exports = VIEW;

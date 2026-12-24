@@ -29,13 +29,15 @@ const VS=s=>s.replace('#include <common>','#include <common>\nattribute float pa
 const FS=s=>s.replace('#include <common>',`#include <common>
 varying float vPart;uniform sampler2D heads,digits;uniform vec3 skin,face,ink;uniform vec4 num;uniform vec2 cell;
 float dig(vec2 b){float y=clamp(b.y,.02,.98);if(num.x<0.)return texture2D(digits,vec2((num.y+clamp(b.x*2.-.5,.03,.97))*.1,y)).a;return texture2D(digits,vec2((num.x+clamp(b.x*2.,.03,.97))*.1,y)).a+texture2D(digits,vec2((num.y+clamp(b.x*2.-1.,.03,.97))*.1,y)).a;}
-float spc=1.;`).replace('#include <map_fragment>',`
+float spc=.45;`).replace('#include <map_fragment>',`
 vec3 c;if(vPart<5.5){c=mapTexelToLinear(texture2D(map,vUv)).rgb;
-if(vPart<.5){c*=skin;spc=1.7;}else if(vPart<1.5){float a=dig(vec2((.566-vUv.x)/.132,(.805-vUv.y)/.17));c=mix(c,ink*(.35+.65*dot(c,vec3(.333))/max(dot(c,vec3(.333)),.001)),a);}
+if(vPart>.5&&vPart<4.5)c*=.8;if(vPart<.5){c*=skin;spc=1.7;}else if(vPart<1.5){float a=dig(vec2((.566-vUv.x)/.132,(.805-vUv.y)/.17));c=mix(c,ink*(.35+.65*dot(c,vec3(.333))/max(dot(c,vec3(.333)),.001)),a);}
 else if(vPart>2.5&&vPart<3.5){float a=dig(vec2((vUv.x-.115)/.05,(vUv.y-.812)/.052));c=mix(c,ink,a);}else if(vPart>4.5)spc=4.;}
 else{vec4 h=vPart<6.5?texture2D(heads,(cell+vUv)*.25):texture2D(heads,(vec2(cell.x==1.?0.:1.,0.)+vUv)*.25);if(vPart>6.5&&h.a<.35)discard;c=sRGBToLinear(vec4(h.rgb,1.)).rgb*face;spc=1.5*smoothstep(.02,.2,c.r);}
 diffuseColor.rgb*=c;`).replace('#include <normal_fragment_maps>',`
-vec3 mapN=vPart<5.5?texture2D(normalMap,vUv).xyz*2.-1.:vec3(0.,0.,1.);mapN.xy*=normalScale;normal=perturbNormal2Arb(-vViewPosition,normal,mapN,faceDirection);`).replace('#include <specularmap_fragment>','float specularStrength=spc;');
+vec3 mapN=vPart<5.5?texture2D(normalMap,vUv).xyz*2.-1.:vec3(0.,0.,1.);mapN.xy*=normalScale*(vPart>.5&&vPart<4.5?1.7:1.);normal=perturbNormal2Arb(-vViewPosition,normal,mapN,faceDirection);`).replace('#include <specularmap_fragment>','float specularStrength=spc;')
+// light from the lamps behind him along his outline, most of it from above
+.replace('#include <envmap_fragment>',`float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.)*(.3+.7*clamp(dot(normal,vec3(viewMatrix[1])),0.,1.));outgoingLight+=rim*(diffuseColor.rgb*.9+.035)*vec3(.80,.90,1.);`);
 function man(o){const u={heads:{value:D.heads},digits:{value:D.digits},skin:{value:new T.Color()},face:{value:new T.Color(1,1,1)},ink:{value:new T.Color(o.ink||'#ffffff').convertSRGBToLinear()},num:{value:new T.Vector4(o.n>9?Math.floor(o.n/10):-1,o.n%10,0,0)},cell:{value:new T.Vector2(o.head%4,3-Math.floor(o.head/4))}};
 const L=v=>Math.pow(v/255,2.2),nk=D.m.neck[o.head],ar=D.m.arm,f=o.tone||1;u.face.value.setRGB(f,f*(f<1?.97:1),f*(f<1?.93:1));u.skin.value.setRGB(L(nk[0])/L(ar[0])*u.face.value.r,L(nk[1])/L(ar[1])*u.face.value.g,L(nk[2])/L(ar[2])*u.face.value.b);
 const m=new T.MeshPhongMaterial({map:o.kit,normalMap:D.nor,skinning:true,specular:0x0b0b0b,shininess:14,side:o.head==1||o.head==2?T.DoubleSide:T.FrontSide});m.normalScale.set(1,1);m.onBeforeCompile=s=>{Object.assign(s.uniforms,u);s.vertexShader=VS(s.vertexShader);s.fragmentShader=FS(s.fragmentShader)};m.customProgramCacheKey=()=>'man'+(o.head==1||o.head==2?2:1);
