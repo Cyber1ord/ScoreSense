@@ -158,6 +158,16 @@ def tidy_fixtures(conn, today):
     return renamed, dropped
 
 
+def drop_misread(conn, games, today):
+    """games: the season lists as just read, names settled. A club plays once a day: a coming game without a price that is on no list, while its league's list gives one of the two clubs another
+    game that day, was stored under a wrong name and goes (Espanyol's games stood there as Barcelona's)."""
+    listed = {(g["date"], g["home"], g["away"]) for g in games}
+    busy = {(g["date"], g["league"], t) for g in games for t in (g["home"], g["away"])}
+    wrong = [(f["id"],) for f in conn.execute("SELECT rowid AS id, date, league, home, away FROM fixtures WHERE date>=? AND odds_h IS NULL", (today,))
+             if (f["date"], f["home"], f["away"]) not in listed and any((f["date"], f["league"], t) in busy for t in (f["home"], f["away"]))]
+    conn.executemany("DELETE FROM fixtures WHERE rowid=?", wrong)
+
+
 def same_game(h1, a1, h2, a2):
     """Are these two listings the same game under different spellings? Both sides must match: the same name once FC / City / United are dropped,
     or one name's words all inside the other's (Brighton / Brighton Hove Albion). A club's women, youth or second team is never its first team."""

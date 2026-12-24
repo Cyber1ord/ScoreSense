@@ -19,7 +19,7 @@ ALIASES = {
     "Newcastle United": "Newcastle", "Tottenham Hotspur": "Tottenham", "Wolverhampton Wanderers": "Wolves",
     "West Ham United": "West Ham", "Brighton and Hove Albion": "Brighton", "Leeds United": "Leeds", "AFC Bournemouth": "Bournemouth",
     "Leicester City": "Leicester", "Atlético Madrid": "Ath Madrid", "Athletic Bilbao": "Ath Bilbao", "Real Betis": "Betis",
-    "Real Sociedad": "Sociedad", "Rayo Vallecano": "Vallecano", "Celta Vigo": "Celta", "Espanyol": "Espanol",
+    "Real Sociedad": "Sociedad", "Rayo Vallecano": "Vallecano", "Celta Vigo": "Celta", "Espanyol": "Espanol", "RCD Espanyol de Barcelona": "Espanol",
     "Deportivo Alavés": "Alaves", "Borussia Dortmund": "Dortmund", "Borussia Monchengladbach": "M'gladbach",
     "Bayer Leverkusen": "Leverkusen", "Eintracht Frankfurt": "Ein Frankfurt", "Hamburger SV": "Hamburg",
     "1. FC Heidenheim": "Heidenheim", "1. FC Union Berlin": "Union Berlin", "FSV Mainz 05": "Mainz", "FC St. Pauli": "St Pauli",

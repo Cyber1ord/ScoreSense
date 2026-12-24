@@ -60,6 +60,37 @@ def test_openfootball_source_adds_unscored_games_and_maps_known_names():
     assert "2 upcoming" in rep.status[srcs[0]["name"]]
 
 
+SPAIN = json.dumps({"matches": [
+    {"date": "2099-01-03", "team1": "RCD Espanyol de Barcelona", "team2": "FC Barcelona"}, {"date": "2099-01-10", "team1": "RCD Espanyol de Barcelona", "team2": "Real Betis Balompié"},
+    {"date": "2099-01-10", "team1": "CA Osasuna", "team2": "FC Barcelona"}, {"date": "2099-01-17", "team1": "FC Barcelona", "team2": "Elche CF"}]})
+
+
+def _spain(text, listed=()):
+    c = conn()
+    c.executemany("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES ('2025-01-01','SP1','2425',?,?,1,0)", [("Barcelona", "Espanol"), ("Betis", "Osasuna"), ("Elche", "Barcelona")])
+    c.executemany("INSERT INTO fixtures (date, league, home, away, odds_h) VALUES (?,?,?,?,?)", listed); c.commit()
+    refresh(c, leagues=("SP1",), seasons=("2526",), fetch=lambda url: text, sources=[s for s in load_sources(c) if s["kind"] == "openfootball"])
+    return [tuple(r) for r in c.execute("SELECT date, league, home, away FROM fixtures ORDER BY date, league, home")]
+
+
+REAL = [("2099-01-03", "SP1", "Espanol", "Barcelona"), ("2099-01-10", "SP1", "Espanol", "Betis"), ("2099-01-10", "SP1", "Osasuna", "Barcelona"), ("2099-01-17", "SP1", "Barcelona", "Elche")]
+
+
+def test_espanyol_is_not_read_as_barcelona():
+    assert _spain(SPAIN) == REAL
+
+
+def test_a_long_name_with_two_clubs_in_it_is_never_guessed():
+    """Not on the name list in this spelling, but the list does know an Espanyol: then the Barcelona inside the name proves nothing."""
+    assert _spain(SPAIN.replace("RCD Espanyol de Barcelona", "Reial Espanyol de Barcelona"))[0] == ("2099-01-03", "SP1", "Reial Espanyol de Barcelona", "Barcelona")
+
+
+def test_games_once_listed_under_the_wrong_club_go_when_the_season_list_is_read_again():
+    wrong = [("2099-01-03", "SP1", "Barcelona", "Barcelona", None), ("2099-01-10", "SP1", "Barcelona", "Betis", None)]
+    stay = [("2099-01-10", "SP2", "Betis", "Cadiz", None), ("2099-01-17", "SP1", "Elche", "Betis", 2.5), ("2099-01-24", "SP1", "Barcelona", "Betis", None)]     # another league, a price, a day the list is silent on
+    assert _spain(SPAIN, wrong + stay) == sorted(REAL + [s[:4] for s in stay], key=lambda r: r[:3])
+
+
 def test_status_is_saved_on_the_source_row():
     c = conn()
     srcs = [s for s in load_sources(c) if s["kind"] == "openfootball"]

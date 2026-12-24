@@ -260,8 +260,9 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
         if c in alias_clean:                      # the alias list spells it without "FC", "&" and so on
             return known.get(_clean(alias_clean[c]), alias_clean[c])
         toks = set(c.split())
-        hits = [v for k, v in known.items() if k and set(k.split()) <= toks]   # "Brighton" inside "Brighton Hove Albion"
-        return hits[0] if len(hits) == 1 else n
+        hits = {v for k, v in known.items() if k and set(k.split()) <= toks}   # "Brighton" inside "Brighton Hove Albion"
+        also = {known.get(_clean(v), v) for k, v in alias_clean.items() if k and set(k.split()) <= toks}      # but "RCD Espanyol de Barcelona" holds two clubs: no guess then
+        return hits.pop() if len(hits) == 1 and also <= hits else n
 
     def canon(r):
         r["home"], r["away"] = canon_name(r["home"]), canon_name(r["away"])
@@ -353,6 +354,8 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                     except Exception as err:
                         errs.append(f"{url}: {err}")
                 save("fixtures", allf)
+                from scoresense import names as _names
+                _names.drop_misread(conn, allf, today.isoformat())
                 conn.executemany("UPDATE fixtures SET time=? WHERE date=? AND home=? AND away=?", [(f["time"], f["date"], f["home"], f["away"]) for f in allf if f["time"]])
                 fixtures += allf
                 up = [f for f in allf if f["date"] >= today.isoformat()]
