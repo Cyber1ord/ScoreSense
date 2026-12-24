@@ -1806,3 +1806,12 @@ def test_saving_an_api_football_key_tests_it_straight_away(served):
     app.fetch_fn = lambda url, headers=None: json.dumps({"errors": [], "response": {"subscription": {"plan": "Free"}, "requests": {"current": 3, "limit_day": 100}}})
     post_form(port, "/setting", {"apifootball_key": "abc123"})
     assert "key works (plan Free, 3 of 100 requests used today)" in get(port, "/settings")[1]
+
+
+def test_the_desktop_apps_own_start_check_passes(monkeypatch):
+    """The Mac build runs it before it is packed; it had been looking for words the front page no longer has."""
+    import sys
+    import types
+    monkeypatch.setitem(sys.modules, "webview", types.ModuleType("webview"))           # the window library is not needed for the check
+    import scoresense_app
+    assert scoresense_app.selftest() == 0

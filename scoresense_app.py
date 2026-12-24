@@ -33,7 +33,7 @@ def selftest() -> int:
         import time
         time.sleep(0.2)
     import webview  # the window library must load in the packaged app too
-    ok = "ProofPick" in page and "Press Refresh data" in page
+    ok = "ProofPick" in page and "press refresh data" in page.lower()
     print("SELFTEST", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
