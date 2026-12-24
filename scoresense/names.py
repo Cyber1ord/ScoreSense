@@ -92,6 +92,7 @@ def _review(conn, day):
     known = known_names(conn)
     ks = set(known)
     idx = Index(known)
+    ours = {t: o for t, o in conn.execute("SELECT theirs, ours FROM espn_names") if o in ks}          # the cups' spelling of a club -> its league's: the league's model knows only that one
     have = {r[0] for r in conn.execute("SELECT alias FROM aliases")}
     names = sorted({t for r in conn.execute("SELECT home, away FROM fixtures WHERE date >= ?", (day,)) for t in r if t} - ks - have)
     auto, guesses, nohist, hidden = [], [], [], 0
@@ -100,6 +101,7 @@ def _review(conn, day):
             hidden += 1
             continue
         best, score, sure = _match(n, idx)
+        best = ours.get(best, best)
         if best and sure:
             conn.execute("INSERT OR IGNORE INTO aliases (alias, canonical) VALUES (?,?)", (n, best))
             auto.append((n, best))

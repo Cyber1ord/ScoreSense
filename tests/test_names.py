@@ -5,6 +5,7 @@ from scoresense.db import connect, init_schema
 
 
 def _db(tmp_path, played, fixtures):
+    names._CACHE.clear()                                 # the app has one database; here every test has its own
     c = connect(str(tmp_path / "n.db")); init_schema(c)
     for i, (h, a) in enumerate(played):
         c.execute("INSERT INTO matches (date,league,season,home,away,hg,ag) VALUES (?,?,?,?,?,?,?)", (f"2025-01-{i + 1:02d}", "E0", "2425", h, a, 1, 0))
@@ -74,3 +75,12 @@ def test_opening_and_closing_slides_carry_the_new_name():
     for page in ("splash.html", "goodbye.html"):
         html = (Path(__file__).resolve().parent.parent / "android/app/src/main/assets" / page).read_text()
         assert "Proof<b>Pick</b>" in html and "Score<b>Sense</b>" not in html and "1X2" not in html
+
+
+def test_a_club_that_the_cups_spell_differently_is_settled_to_its_leagues_name(tmp_path):
+    """ESPN's cups write "West Bromwich Albion", the league's results "West Brom". A fix to the cup's name leaves the league's model without the club."""
+    c = _db(tmp_path, [("West Brom", "Beta"), ("West Bromwich Albion", "Gamma")], [("West Bromwich", "Beta"), ("West Bromwich Albion FC", "Gamma")])
+    c.execute("INSERT INTO espn_names (theirs, ours) VALUES ('West Bromwich Albion', 'West Brom'), ('Beta', 'Not Played Here')"); c.commit()
+    rv = names.review(c, "2026-12-13")
+    assert rv["guesses"] == [("West Bromwich", "West Brom")] and rv["auto"] == [("West Bromwich Albion FC", "West Brom")]
+    assert c.execute("SELECT canonical FROM aliases WHERE alias='West Bromwich Albion FC'").fetchone()[0] == "West Brom"
