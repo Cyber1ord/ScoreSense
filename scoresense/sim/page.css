@@ -1,0 +1,32 @@
+.ms-pair{display:grid;gap:2px;margin-top:4px;position:relative}.ms-in{position:relative}.ms-in input,.ms-pair input{width:100%}
+#ms-swap{position:absolute;right:0;top:75px;z-index:2;width:52px;height:29px;padding:0;font-size:16px;line-height:1;color:var(--acc)}
+#ms-play,#ms-go{width:100%;min-height:48px;margin-top:14px}
+.ms-sug{position:absolute;left:0;right:0;top:100%;z-index:30;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 10px 28px rgba(0,0,0,.5)}
+.ms-sug button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;text-align:left}.ms-sug button:first-child{border-top:0}
+.ms-sug small{color:var(--mut);font-size:12px;text-align:right}
+.ms-top,.ms-num{margin-top:14px}.ms-teams{display:flex;justify-content:space-between;gap:12px;font-weight:700;font-size:17px;margin-bottom:10px}.ms-teams span{display:flex;align-items:center;gap:8px;min-width:0}.ms-teams span:last-child{text-align:right}
+.ms-dot{width:14px;height:14px;border-radius:50%;flex:none;border:1px solid rgba(255,255,255,.45)}
+.ms-num table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.ms-num .k{margin-top:12px}.ms-num .pgrid{margin-top:12px}
+.ms-sc td{padding:5px 0;font-size:14px}.ms-sc td:first-child{width:52px;font-weight:700;white-space:nowrap}.ms-sc td:last-child{width:58px;text-align:right}.ms-bar{height:8px;border-radius:4px;background:var(--chip);overflow:hidden}.ms-bar i{display:block;height:100%;border-radius:4px;background:var(--acc)}
+.ms-tb td,.ms-tb th{padding:7px 2px;border-bottom:1px solid var(--line);text-align:center;font-size:14px}.ms-tb th{color:var(--mut);font-size:12.5px;font-weight:600;width:30%}.ms-tb td:nth-child(2){color:var(--mut)}.ms-tb td:first-child,.ms-tb td:last-child{font-weight:700}
+.ms-stage{position:relative;margin:14px -16px 0;overflow:hidden;background:#06090b;color:#e8f0ea;aspect-ratio:1.12;--good:#1fd36e;--warn:#f5c542;--bad:#e5383b}
+@supports not (aspect-ratio:1){.ms-stage{height:290px}}
+@media(min-width:620px){.ms-stage{aspect-ratio:1.6;margin:14px 0 0;border-radius:12px}}
+.ms-stage canvas{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;display:block;touch-action:manipulation}
+.ms-shade{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(0,0,0,.38))}
+.ms-cut{position:absolute;top:0;right:0;bottom:0;left:0;background:#06090b;opacity:0;transition:opacity .14s linear;pointer-events:none}
+.ms-bug{position:absolute;left:10px;top:10px;display:flex;border-radius:7px;overflow:hidden;font-size:13px;font-weight:600;line-height:28px;background:rgba(8,14,12,.86)}
+.ms-bug>span{padding:0 8px;white-space:nowrap}.ms-bug .t{border-left:4px solid var(--c)}.ms-bug .s{background:#e8f0ea;color:#0b1311;font-variant-numeric:tabular-nums}.ms-bug .c{color:#9fb0a6;min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
+.ms-cap{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 74px);background:rgba(8,14,12,.88);border-left:4px solid var(--good);border-radius:7px;padding:6px 12px;font-weight:600;font-size:14px;line-height:1.35;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s}
+.ms-cap.on{opacity:1;transform:none}.ms-cap.k-goal{font-size:19px}.ms-cap.k-card{border-color:var(--warn)}.ms-cap.k-red{border-color:var(--bad)}
+.ms-tag{position:absolute;right:10px;top:10px;background:rgba(8,14,12,.86);border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:600;visibility:hidden}
+#ms-full{position:absolute;right:8px;bottom:8px;width:44px;height:44px;padding:0;background:rgba(8,14,12,.72);border-color:transparent;display:grid;place-items:center}
+#ms-full svg{width:20px;height:20px;stroke:#e8f0ea;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ms-load{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;text-align:center;color:#9fb0a6;padding:20px;background:#0b1311}
+.ms-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.ms-row button{min-height:46px;padding:0 4px;font-size:14px}@media(min-width:620px){.ms-row.four{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.ms-feed{list-style:none;margin:12px 0 0;padding:0}.ms-feed li{display:flex;gap:10px;padding:6px 2px;border-bottom:1px solid var(--line);font-size:14px}.ms-feed .m{color:var(--mut);width:32px;flex:none;font-variant-numeric:tabular-nums}
+.ms-ft{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}#ms-stats h3{margin:16px 0 4px}
+.ms-about{margin:14px 0 0;color:var(--mut);font-size:12.5px}.ms-about summary{min-height:44px;display:flex;align-items:center}.ms-about p{margin:0 0 10px}
+body.ms-big{overflow:hidden}body.ms-big .ms-stage{position:fixed;top:0;right:0;bottom:0;left:0;margin:0;border-radius:0;aspect-ratio:auto;height:auto;z-index:99}
+/* Chrome cuts the 3D picture short by the part a completely solid bar covers; a rounded corner stops that (tests/test_simpage.py) */
+div.sbar{border-radius:0 0 1px 1px}

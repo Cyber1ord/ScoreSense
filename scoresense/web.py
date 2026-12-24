@@ -18,7 +18,7 @@ from scoresense import housekeeping, ticketbook, statusbar, switches, slip as sl
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 import os
 
-from scoresense import apifootball, backup, bbinjuries, dataquality, divisions, pricecheck, confidence, gradelog, onepick, smallleagues, sporty, widgetfeed, pricelog, shufflelog
+from scoresense import apifootball, backup, bbinjuries, dataquality, divisions, pricecheck, confidence, gradelog, onepick, smallleagues, sporty, widgetfeed, pricelog, shufflelog, simpage
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -211,11 +211,11 @@ def tpos(pos, n):
     return f"<span class='tpos{cls}' title='Place in the league table'>#{pos}</span>"
 
 
-NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None),
+NAV = [("/", "My model", None), ("/fixtures", "Matches", "Football"), ("/tables", "Tables", None), ("/sim", "Simulator", None),
        ("/basketball", "Basketball", "Basketball"),
        ("/single", "Single pick", "My slips"), ("/slip", "Slip builder", None), ("/results", "Results", None), ("/scorecard", "Scorecard", None), ("/sporty", "SportyBet prices", None), ("/modeltest", "Model test", None),
        ("/modelreport", "Model report", "App"), ("/browser", "Browser", None), ("/mypicks", "My picks", None), ("/tickets", "Ticket totals", None), ("/how", "How it works", None), ("/settings", "Settings", None)]
-ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/single": "⭐", "/slip": "🧾", "/results": "✅", "/scorecard": "📋", "/sporty": "💲", "/modeltest": "⚖",
+ICONS = {"/": "🎯", "/fixtures": "⚽", "/tables": "📊", "/sim": "🎮", "/team": "👥", "/ask": "💬", "/basketball": "🏀", "/single": "⭐", "/slip": "🧾", "/results": "✅", "/scorecard": "📋", "/sporty": "💲", "/modeltest": "⚖",
          "/modelreport": "🧪", "/browser": "🌐", "/mypicks": "📌", "/tickets": "💰", "/how": "❓", "/settings": "⚙"}
 CSS = """
 :root,body.yellow{--bg:#161616;--panel:#1c1c1c;--card:#1f1f1f;--chip:#262626;--line:#303030;--acc:#ffd400;--on:#141414;--mut:#a8a8a8;--accbg:#2b2700;--accbd:#5a4f00;--ok:#4ade80;--okbg:#1d3a28;--no:#fb923c;--nobg:#3d2a17}
@@ -1092,13 +1092,13 @@ class App:
     # ---------- pages ----------
     def page(self, path, query):
         """Returns html for a known path, or None."""
-        known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/team": "Team profile", "/ask": "Ask the model",
+        known = {"/": "Matches", "/fixtures": "Matches", "/mymodel": "My model", "/basketball": "Basketball", "/slip": "Slip builder", "/tables": "Tables", "/sim": "Match simulator", "/team": "Team profile", "/ask": "Ask the model",
                  "/browser": "Browser", "/results": "Results", "/how": "How it works", "/settings": "Settings", "/modelreport": "Model report", "/mypicks": "My picks", "/tickets": "Ticket totals", "/scorecard": "Scorecard", "/modeltest": "Model test", "/backup": "Backup", "/sporty": "SportyBet prices", "/single": "Single pick"}
         if path not in known:
             return None
         here = path + ("?" + urlencode(query, doseq=True) if query else "")
         rows, day = self.state()
-        needs_rows = path in ("/", "/fixtures", "/slip", "/mymodel", "/single")
+        needs_rows = path in ("/", "/fixtures", "/slip", "/mymodel", "/single", "/sim")
         if rows is None and needs_rows:
             self.start_compute()
             body = ("<h1>Getting <i>ready</i></h1><div class='msg'>Calculating predictions… this page opens by itself when they are ready. "
@@ -1659,6 +1659,9 @@ class App:
                     f"<input type='hidden' name='date' value='{when}'><input type='hidden' name='league' value=\"{escape(r['league'])}\">"
                     "<button class='go'>Track this game</button> <span class='mut'>adds it to the list so it is predicted, locked and graded like the others</span></form>")
         return out + self.MM_JS
+
+    def _psim(self, c, rows, day, q):
+        return simpage.body(c, rows, day, q, league_name)
 
     def _psettings(self, c, rows, day, q):
         def btn(path, sid, label, cls=""):
@@ -2937,6 +2940,8 @@ class App:
                 "re-scaling our chances (sharper, more draws) helped our own line by about 0.002 on games it had not seen, nowhere near enough to catch the odds; "
                 "teams with little history are where we lag the odds most (twice as far behind), so the app warns about them instead of guessing. "
                 "Football outcome chances: the market is the benchmark, and APP is shown beside it, not blended into it.</p></div>"
+                "<div class='card'><h3>Simulator</h3><p>Any two teams play 10,000 matches. Results, goals, corners and cards follow My model's own chances. Shots and fouls come from each club's last 30 games, "
+                "offsides and ball share from ESPN's pages of 6,880 games. The 3D match acts out one of those 10,000. It shows how much luck a single match holds; it adds nothing to a pick.</p></div>"
                 "<div class='card'><h3>Checking the chances are honest</h3><p>The <a href='/modelreport'>Model report</a> grades every saved prediction: "
                 "how big the misses were (Brier and ranked probability score), whether 60% chances happen about 60% of the time, and how the goals markets "
                 "(over 2.5, both teams to score, total goals, exact score) are doing. It only uses predictions saved before kick-off.</p></div>"
@@ -3063,6 +3068,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/widgetslip":      # the widget's "Open in slip": its picked games go onto the slip, then the slip page opens
             self.app.handle_widgetslip()
             return self._send(303, "text/plain", "", {"Location": "/slip"})
+        if u.path.startswith("/sim3d/"):         # the files of the 3D match
+            got = simpage.asset(u.path[7:])
+            return self._send(200, got[0], got[1], {"Cache-Control": got[2]}) if got else self._send(404, "text/plain", "not found")
         if u.path == "/ready":   # the loading page asks this instead of reloading itself blindly
             return self._send(200, "text/plain", "yes" if self.app.state()[0] is not None else "no")
         if u.path == "/value":           # the page this one replaced: old links still work

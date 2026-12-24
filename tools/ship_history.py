@@ -1,11 +1,13 @@
-"""Builds the history that ships inside the app. Run it before a release:  python3 tools/ship_history.py CACHE_FOLDER [basketball | football]
+"""Builds the history that ships inside the app. Run it before a release:  python3 tools/ship_history.py CACHE_FOLDER [basketball | football | sides]
   scoresense/bbseed.json.gz  this season's college and NBA games with the line they closed at, and how strong each team was at the end of last season
   scoresense/fbseed.json.gz  football: the last twelve months of the leagues and cups that football-data has no prices for, with the last price before kick-off
+  scoresense/sides.json.gz   football: how often each club is caught offside, how often it catches others, its share of the ball and its shirt colours (for the match simulator)
 ESPN gives a finished game's closing price only on the game's own page, so there is one request a game; the cache folder keeps what was read before."""
 import gzip
 import json
 import sys
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
@@ -134,6 +136,63 @@ def football(folder, today):
     save(shipped.FOOTBALL, {"leagues": out, "names": names})
 
 
+def sides(folder, today):
+    """Offsides and share of the ball stand only on a game's own page: this season's league games, and at least the last six months of leagues that run through the year."""
+    first, played, shirt = min(today - timedelta(days=183), date(today.year - (today.month < 8), 8, 1)), {}, {}
+    slugs = sorted(set(SAME.values()) | {s for s in espnleagues.LEAGUES if not divisions.is_cup("EX:" + s)})
+    months = sorted({f"{first + timedelta(days=i):%Y%m}" for i in range((today - first).days + 1)})
+    with ThreadPoolExecutor(5) as pool:
+        jobs, unknown = [(s, m) for s in slugs for m in months], set()
+
+        def month(j):
+            try:
+                return get(f"{espnleagues.ESPN}/{j[0]}/scoreboard?dates={j[1]}&limit=400")
+            except urllib.error.HTTPError as e:
+                if e.code != 400:                                              # 400: ESPN has no league of that name
+                    raise
+                unknown.add(j[0])
+                return {}
+        for (slug, _), data in zip(jobs, pool.map(month, jobs)):
+            for e in data.get("events", []):
+                done, _ = espnleagues.parse_events([e], espnleagues.PREFIX + slug)
+                if done and first <= date.fromisoformat(done[0]["date"]) < today:
+                    played[e["id"]] = (slug, done[0]["home"], done[0]["away"])
+                    for t in e["competitions"][0]["competitors"]:
+                        two = [t["team"].get(k) or "" for k in ("color", "alternateColor")]
+                        if len(two[0]) == 6:
+                            shirt[done[0][t["homeAway"]]] = [x.lower() for x in two]
+        print(f"sides: {len(played)} games in {len(slugs)} leagues, colours of {len(shirt)} clubs; ESPN does not know {sorted(unknown)}", flush=True)
+
+        def read(i):
+            v = {}
+            for t in (get(f"{espnleagues.ESPN}/{played[i][0]}/summary?event={i}").get("boxscore") or {}).get("teams") or []:
+                x = {s["name"]: s.get("displayValue") for s in t.get("statistics") or []}
+                try:
+                    v[t["homeAway"]] = [int(x["offsides"]), float(x["possessionPct"])]
+                except (KeyError, TypeError, ValueError):
+                    return None
+            return [*v["home"], *v["away"]] if len(v) == 2 and v["home"][1] + v["away"][1] > 90 else None
+        got = cached(folder, "sides", list(played), read, pool)
+        names = spellings(today, pool)
+    clubs, total, leagues, where = {names.get(k, k): [0, 0, 0, 0.0] for k in shirt}, [0, 0, 0], {}, {}
+    for i, (slug, home, away) in played.items():
+        where[names.get(home, home)] = where[names.get(away, away)] = slug
+        if not got.get(i):
+            continue
+        oh, ph, oa, pa = got[i]
+        total = [total[0] + 1, total[1] + oh, total[2] + oa]
+        leagues[slug] = [x + y for x, y in zip(leagues.get(slug, [0, 0]), (2, oh + oa))]
+        for club, mine, theirs, ball in ((home, oh, oa, ph), (away, oa, oh, pa)):
+            c = clubs.get(names.get(club, club), [0, 0, 0, 0.0])
+            clubs[names.get(club, club)] = [c[0] + 1, c[1] + mine, c[2] + theirs, c[3] + ball]
+    shirt, usual = {names.get(k, k): v for k, v in shirt.items()}, (total[1] + total[2]) / total[0] / 2
+    league = lambda k: (lambda x: round((x[1] + 30 * usual) / (x[0] + 30), 2))(leagues.get(where.get(k), [0, 0]))      # offsides differ from 0.9 to 2.2 a side between leagues
+    out = {"home": round(total[1] / total[0], 3), "away": round(total[2] / total[0], 3), "games": total[0], "until": (today - timedelta(days=1)).isoformat(),
+           "clubs": {k: [v[0], v[1], v[2], round(v[3] / v[0], 1) if v[0] else 0, *shirt.get(k, ["", ""]), league(k)] for k, v in sorted(clubs.items())}}
+    print(f"sides: {total[0]} games with numbers, {len(out['clubs'])} clubs, offsides {out['home']} home and {out['away']} away", flush=True)
+    save("sides.json.gz", out)
+
+
 def save(name, content):
     data = gzip.compress(json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode(), 9, mtime=0)
     (HERE / name).write_bytes(data)
@@ -157,6 +216,6 @@ def basketball(folder, today):
 
 
 if __name__ == "__main__":
-    for part in (basketball, football):
+    for part in (basketball, football, sides):
         if len(sys.argv) < 3 or sys.argv[2] == part.__name__:
             part(sys.argv[1], date.today())

@@ -331,3 +331,19 @@ def test_the_saved_market_benchmark_is_the_plain_bookmaker_line_even_when_pinnac
     assert tuple(saved) == pytest.approx(base["m_pure"])
 
 
+
+
+def test_a_row_keeps_the_expected_goals_corners_and_cards_its_numbers_are_made_of(conn):
+    from scoresense import mymodel
+    from scoresense.fixtures import ask_row
+    conn.execute("UPDATE matches SET c_h=6, c_a=4, yc_h=2, yc_a=3, rc_h=0, rc_a=0")
+    conn.execute("INSERT INTO fixture_ou (date, home, away, over_odds, under_odds) VALUES ('2025-06-01','Strong','Weak',1.7,2.2)"); conn.commit()
+    rows = {(r["home"], r["away"]): r for r in fixture_rows(conn, TODAY)}
+    m = rows["Strong", "Weak"]["means"]
+    assert m["goals"][0] > m["goals"][1] and mymodel.poisson_over(sum(m["goals"]), 3) == pytest.approx(rows["Strong", "Weak"]["over25_mkt"], abs=1e-3)
+    assert m["corners"] == pytest.approx((6, 4), abs=0.5) and m["cards"] == pytest.approx((2, 3), abs=0.5)
+    none = rows["Madrid", "Sevilla"]["means"]                                                 # a price, but no past games and no over/under line
+    assert none == {"goals": None, "corners": None, "cards": None}
+    ask = ask_row(conn, "Strong", "Weak", "2025-06-01", odds=(1.5, 4.2, 7.0), over_under=(1.7, 2.2))["means"]
+    assert ask["goals"] == pytest.approx(m["goals"], abs=1e-3) and ask["corners"] == pytest.approx(m["corners"], abs=1e-3)      # the list weighs the past from today, a typed pair from its own day
+    assert ask_row(conn, "Nobody", "No one", "2025-06-01")["means"] == {"goals": None, "corners": None, "cards": None}

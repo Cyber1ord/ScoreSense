@@ -168,6 +168,7 @@ def fixture_rows(conn, today: str) -> list:
         row["mine"] = mymodel.options(grid, share, base_mkt if has_mkt else None, ou_in, w_row)   # his kinds of pick, with chances
         row["blend"], row["blend_w"] = mymodel.blend_hda(grid, base_mkt if has_mkt else None, w_row)   # the chances My model really uses
         row["breakdown"] = mymodel.breakdown(grid, share, base_mkt if has_mkt else None, ou_in, cards, w_row, cards_team, corners_team, trained=True)   # the expanded My model view
+        row["means"] = {"goals": mymodel.goal_means(grid, base_mkt if has_mkt else None, ou_in, w_row), "corners": corners_team, "cards": cards_team}       # what that view is made of: the simulator plays these
         _rating_only_breakdown(row, share)
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None
@@ -251,7 +252,7 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
             notes.append(f"No past matches on record for {t}.")
     row = {"date": day, "time": "", "league": lg or "", "home": home, "away": away, "rest_h": None, "rest_a": None, "signals": None, "cards_mean": None,
            "breakdown": [], "mode": "none", "notes": notes, "history": seen, "m_h": None, "m_d": None, "m_a": None, "p_h": None, "p_d": None, "p_a": None,
-           "lines": None, "move": None, "ai": None, "rev": None}
+           "lines": None, "move": None, "ai": None, "rev": None, "means": {"goals": None, "corners": None, "cards": None}}
     history = _history(conn, lg, day) if lg else None
     model = None
     if history is not None and len(history) and seen[home] and seen[away]:
@@ -293,5 +294,7 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
     w = MODE_W[mode] if MODE_W[mode] is not None else (1.0 if not switches.on(conn, "appweight") else 1.0 - stack.app_weight_for(divisions.CUPS if tie else row.get("league"), stack.league_weights(conn), stack.model_weight(conn)[0]))
     w = w if grid is not None else 1.0
     row["mode"] = "mine" if (grid is not None and base_mkt is not None) else "market" if base_mkt is not None else "app"
-    row["breakdown"] = mymodel.breakdown(grid, half_share(conn), base_mkt, ou if (w > 0 and switches.on(conn, "goalanchor")) else None, cards, w, cards_team, corners_team, trained=True)
+    ou = ou if w > 0 and switches.on(conn, "goalanchor") else None
+    row["breakdown"] = mymodel.breakdown(grid, half_share(conn), base_mkt, ou, cards, w, cards_team, corners_team, trained=True)
+    row["means"] = {"goals": mymodel.goal_means(grid, base_mkt, ou, w), "corners": corners_team, "cards": cards_team}
     return row

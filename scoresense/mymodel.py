@@ -166,16 +166,32 @@ def _row(label, p, src):
     return {"label": label, "p": float(p), "src": src}
 
 
+def goal_means(grid, market=None, over25=None, w_market=None):
+    """The (home, away) goals to expect, or None with nothing to go on: the score grid's total, shared out as the win price says and scaled to the bookmaker's over/under 2.5 line.
+    Without a grid (no past results for the teams) that line itself says how many goals, and the win price who scores them."""
+    if grid is None:
+        if market is None or over25 is None:
+            return None
+        try:
+            return split_by_price(brentq(lambda m: poisson_over(m, 3) - over25, 0.2, 9.0), market)
+        except ValueError:
+            return None
+    n = grid.shape[0]
+    eh = float(sum(i * grid[i, :].sum() for i in range(n)))
+    ea = float(sum(j * grid[:, j].sum() for j in range(n)))
+    if market is not None and (w_market is None or w_market > 0):
+        eh, ea = split_by_price(eh + ea, market)
+    k = anchor_factor(eh + ea, over25) if over25 is not None else 1.0
+    return k * eh, k * ea
+
+
 def _groups_from_line_only(market, over25):
-    """A game with bookmaker prices but no score grid (no past results for the teams): the Over/Under 2.5 line still tells how many goals
-    to expect, and the win prices tell roughly who scores them. Rougher than the grid, so it is labelled, and 1UP and halves are skipped."""
-    if market is None or over25 is None:
+    """A game with bookmaker prices but no score grid: rougher than the grid, so it is labelled, and 1UP and halves are skipped."""
+    means = goal_means(None, market, over25)
+    if means is None:
         return []
-    try:
-        tot = brentq(lambda m: poisson_over(m, 3) - over25, 0.2, 9.0)
-    except ValueError:
-        return []
-    lh, la = split_by_price(tot, market)
+    lh, la = means
+    tot = lh + la
     src = "Market line only (rough)"
     return [{"title": "Team to score", "note": "Over 0.5 and over 1.5 for each team",
              "rows": [_row("Home team to score", poisson_over(lh, 1), src), _row("Away team to score", poisson_over(la, 1), src),
@@ -200,13 +216,7 @@ def breakdown(grid, share, market=None, over25=None, cards=None, w_market=None, 
     groups = [{"title": "Result", "note": "Who wins, or who does not lose", "rows": res}]
     if grid is None:
         return groups + _groups_from_line_only(market, over25)
-    n = grid.shape[0]
-    eh = float(sum(i * grid[i, :].sum() for i in range(n)))
-    ea = float(sum(j * grid[:, j].sum() for j in range(n)))
-    if market is not None and (w_market is None or w_market > 0):
-        eh, ea = split_by_price(eh + ea, market)
-    k = anchor_factor(eh + ea, over25) if over25 is not None else 1.0
-    lh, la = k * eh, k * ea
+    lh, la = goal_means(grid, market, over25, w_market)
     tot = lh + la
     src = "App + O/U line" if over25 is not None else "App"
     est = "Estimate"

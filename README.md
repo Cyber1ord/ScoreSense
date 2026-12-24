@@ -57,6 +57,7 @@ python -m pytest
 - `scoresense/loader.py` downloads and reads football-data.co.uk files
 - `scoresense/model.py` the Dixon-Coles model and the markets
 - `scoresense/trained.py` corrects its expected goals with past closing prices (`pastprice.py`), recent form, ratings and rest (`form.py`); weights: `goalweights.py`, made by `tools/train_goals.py`
+- `scoresense/simulator.py` two teams play 10,000 matches with My model's numbers; `simpage.py` is its page, `scoresense/sim/` the 3D match (`match.js` the play, `view.js` the cameras, `page.js` the buttons), `sides.json.gz` offsides, ball share and shirt colours (made by `tools/ship_history.py`)
 - `scoresense/backup.py` one small file with the whole record (no keys, no PIN), and loading it back: only what is missing is added
 - `scoresense/smallleagues.py` closing prices for 15 smaller leagues from football-data's free country files, joined to ESPN's games
 - `scoresense/bbline.py` college and NBA basketball: team strength read from the closing lines of earlier games; `scoresense/bball.py` the scores-only model for the other competitions

@@ -22,6 +22,7 @@ SETTINGS = [
 ]
 PAGES = [("My model", "home dashboard picks chances", "/"), ("Matches", "football fixtures games today tomorrow", "/fixtures"),
          ("Tables", "league table standings", "/tables"),
+         ("Simulator", "simulate match play two teams 3d emulator game 10000", "/sim"),
          ("Team profile", "team form record rest", "/team"), ("Ask the model", "two teams any match predict", "/ask"),
          ("Basketball", "nba euroleague acb points", "/basketball"), ("Slip builder", "accumulator ticket build my slip", "/slip"),
          ("Single pick", "one game a day best rated 2 odds record won lost", "/single"),

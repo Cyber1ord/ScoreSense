@@ -227,3 +227,24 @@ def test_without_corner_data_there_is_no_corners_group_and_two_up_matches_a_dire
     gs = groups_by_title(mymodel.breakdown(grid(1.8, 0.9), 0.45, cards=4.0))
     assert "Corners" not in gs and "Team corners" not in gs
     assert mymodel.ever_leads_by(1.8, 0.9, 2) < mymodel.ever_leads_by(1.8, 0.9, 1)
+
+
+def test_the_expected_goals_of_each_side_come_from_one_place():
+    g = grid(1.8, 0.9)
+    assert mymodel.goal_means(g) == pytest.approx((1.8, 0.9), abs=1e-3)                    # the app's own grid
+    h, a = mymodel.goal_means(g, market=(0.2, 0.3, 0.5))
+    assert h + a == pytest.approx(2.7, abs=1e-3) and h < a                                  # the total stays, the price says who scores them
+    assert mymodel.goal_means(g, market=(0.2, 0.3, 0.5), w_market=0.0) == pytest.approx((1.8, 0.9), abs=1e-3)
+    h, a = mymodel.goal_means(g, over25=0.70)
+    assert mymodel.poisson_over(h + a, 3) == pytest.approx(0.70, abs=1e-4) and h / a == pytest.approx(2.0, abs=1e-2)
+    h, a = mymodel.goal_means(None, market=(0.6, 0.25, 0.15), over25=0.55)                  # no past games: the two bookmaker lines together
+    assert mymodel.poisson_over(h + a, 3) == pytest.approx(0.55, abs=1e-4) and h > a
+    assert mymodel.goal_means(None, market=(0.6, 0.25, 0.15)) is None and mymodel.goal_means(None) is None
+
+
+def test_the_expanded_view_uses_those_expected_goals():
+    g, market = grid(1.8, 0.9), (0.45, 0.27, 0.28)
+    h, a = mymodel.goal_means(g, market, 0.6)
+    ts = {r["label"]: r["p"] for x in mymodel.breakdown(g, 0.45, market, 0.6, trained=True) if x["title"] == "1UP and 2UP" for r in x["rows"]}
+    from scoresense import sidecal
+    assert ts["Home leads by 1 at any time"] == pytest.approx(sidecal.calibrate("Home leads by 1 at any time", mymodel.ever_leads_by(h, a, 1), True, True), abs=1e-9)
