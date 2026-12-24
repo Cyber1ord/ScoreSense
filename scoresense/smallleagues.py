@@ -240,9 +240,9 @@ def _coming(conn, text, today):
         top, _, _, _ = best = _pick_odds(r, [("Max", ("MaxH", "MaxD", "MaxA"))])
         if top:
             propline.save_best(conn, day, home, away, {k: (p, "") for k, p in zip("hda", best)})
-        for f in conn.execute("SELECT rowid AS id, home, away FROM fixtures WHERE date IN (?,?,?) AND (league LIKE 'VB:%' OR league LIKE 'OA:%')", near).fetchall():
+        for f in conn.execute("SELECT rowid AS id, * FROM fixtures WHERE date IN (?,?,?) AND (league LIKE 'VB:%' OR league LIKE 'OA:%')", near).fetchall():
             if names.same_game(home, away, f["home"], f["away"]):
-                conn.execute("DELETE FROM fixtures WHERE rowid=?", (f["id"],))      # the same game under another site's spelling
+                names.move(conn, f, day, home, away)      # the same game under another site's spelling
         n += 1
     return n
 

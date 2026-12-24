@@ -72,14 +72,58 @@ def _match(name, idx):
     return (idx.by_core[best][0], score, False) if best else (None, 0.0, False)
 
 
+HANGS = ("fixture_best", "fixture_best_seen", "fixture_ou", "fixture_odds_src", "ext_lines", "line_hist", "my_basket", "tracked", "slip_picks", "fav_games", "grade_log", "price_log")      # what is kept under a game's day and names
+TURNS = {"fixture_best": "best_h=best_a, best_a=best_h, best_bk=turned(best_bk)", "ext_lines": "p_h=p_a, p_a=p_h", "line_hist": "p_h=p_a, p_a=p_h, o_h=o_a, o_a=o_h", "slip_picks": "pick=turned(pick)",
+         "my_basket": "label=turned(label)", "grade_log": "label=turned(label)", "price_log": "sel=turned(sel)",
+         "tracked": "app_pick=turned(app_pick), market_pick=turned(market_pick), slip_pick=turned(slip_pick), odds_h=odds_a, odds_a=odds_h"}
+
+
+def turned(text):
+    """The same pick, or list of bookmakers, once the two sides have changed places: "Home win" -> "Away win", "Home or draw" -> "Draw or away", "h" -> "a", "Bet365||Unibet" -> "Unibet||Bet365"."""
+    if not text or text in ("h", "a"):
+        return {"h": "a", "a": "h"}.get(text, text)
+    if "|" in text:
+        return "|".join(text.split("|")[::-1])
+    t = re.sub(r"\b(?:[Hh]ome|[Aa]way)\b", lambda m: {"Home": "Away", "Away": "Home", "home": "away", "away": "home"}[m.group()], text)
+    return {"Away or draw": "Draw or away", "Draw or home": "Home or draw", "Away or home": "Home or away"}.get(t, t)
+
+
+def move(conn, f, day, home, away, way=1):
+    """The listed game f (a row of fixtures with its rowid as id) is really this one: it takes that day and those names, with all that hangs on it (price lines, his slip, his tracked picks). Where the
+    right one is listed as well, f goes and leaves its price: one real game in the list twice could end up on one slip twice. way -1: f had the two sides the wrong way round."""
+    old, new = (f["date"], f["home"], f["away"]), (day, home, away)
+    if old == new:
+        return
+    this, price = "date=? AND home=? AND away=?", (f["odds_h"], f["odds_d"], f["odds_a"])[::way]
+    if not conn.execute("UPDATE OR IGNORE fixtures SET date=?, home=?, away=?, odds_h=?, odds_d=?, odds_a=? WHERE rowid=?", (*new, *price, f["id"])).rowcount:
+        conn.execute("DELETE FROM fixtures WHERE rowid=?", (f["id"],))
+        conn.execute(f"UPDATE fixtures SET time=? WHERE {this} AND COALESCE(time, '')=''", (f["time"], *new))
+        conn.execute(f"UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE {this} AND odds_h IS NULL", (*price, *new))
+    if way < 0:
+        from scoresense import extlines
+        extlines.ensure(conn)
+        conn.create_function("turned", 1, turned)
+    have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for t in HANGS:
+        if t in have:
+            if way < 0 and t in TURNS:
+                conn.execute(f"UPDATE {t} SET {TURNS[t]} WHERE {this}", old)
+            conn.execute(f"UPDATE OR IGNORE {t} SET date=?, home=?, away=? WHERE {this}", (*new, *old))
+            conn.execute(f"DELETE FROM {t} WHERE {this}", old)                 # there under the right name already
+    relabel(conn, *new)
+
+
+def relabel(conn, *game):
+    """His picks show the league and the hour the list has for the game now."""
+    now = conn.execute("SELECT league, time FROM fixtures WHERE date=? AND home=? AND away=?", game).fetchone()
+    for t in ("my_basket", "tracked", "slip_picks") if now else ():
+        conn.execute(f"UPDATE {t} SET league=?, time=? WHERE date=? AND home=? AND away=?", (*now, *game))
+
+
 def rename_listed(conn, alias, name, day):
-    """A name fix counts for the coming games already listed too. Where the game is there under the right name as well, the second one goes and leaves its price: one real game in the list twice
-    could end up on one slip twice."""
-    for f in conn.execute("SELECT rowid AS id, date, home, away, odds_h, odds_d, odds_a FROM fixtures WHERE (home=? OR away=?) AND date>=?", (alias, alias, day)).fetchall():
-        h, a = (name if t == alias else t for t in (f["home"], f["away"]))
-        if not conn.execute("UPDATE OR IGNORE fixtures SET home=?, away=? WHERE rowid=?", (h, a, f["id"])).rowcount:
-            conn.execute("DELETE FROM fixtures WHERE rowid=?", (f["id"],))
-            conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=? AND odds_h IS NULL", (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], h, a))
+    """A name fix counts for the coming games already listed too."""
+    for f in conn.execute("SELECT rowid AS id, * FROM fixtures WHERE (home=? OR away=?) AND date>=?", (alias, alias, day)).fetchall():
+        move(conn, f, f["date"], *(name if t == alias else t for t in (f["home"], f["away"])))
 
 
 _CACHE = {}
@@ -139,21 +183,26 @@ def tidy_fixtures(conn, today):
         conn.execute("INSERT OR REPLACE INTO aliases (alias, canonical) VALUES (?,?)", (alias, name))
     renamed = dropped = 0
     q = ",".join("?" * len(ONCE_A_SEASON))
-    for f in conn.execute(f"SELECT rowid AS id, date, league, home, away, odds_h FROM fixtures WHERE date>=? AND league IN ({q})", (today, *ONCE_A_SEASON)).fetchall():
+    for f in conn.execute(f"SELECT rowid AS id, * FROM fixtures WHERE date>=? AND league IN ({q})", (today, *ONCE_A_SEASON)).fetchall():
         h, a = FIXED.get(f["home"], f["home"]), FIXED.get(f["away"], f["away"])
-        if (h, a) == (f["home"], f["away"]):
-            continue
-        if conn.execute("UPDATE OR IGNORE fixtures SET home=?, away=? WHERE rowid=?", (h, a, f["id"])).rowcount:
-            renamed += 1
-        else:                                       # the right spelling is already listed for that day
-            conn.execute("DELETE FROM fixtures WHERE rowid=?", (f["id"],))
-            dropped += 1
+        if (h, a) != (f["home"], f["away"]):
+            there = conn.execute("SELECT 1 FROM fixtures WHERE date=? AND home=? AND away=?", (f["date"], h, a)).fetchone()      # the right spelling is already listed for that day
+            move(conn, f, f["date"], h, a)
+            renamed, dropped = renamed + (not there), dropped + bool(there)
+    from scoresense import onegame
+    onegame.settle(conn, today)                     # first, so that a cup tie is not taken for the new date of the two clubs' league game
     season = f"{int(today[:4]) - (today[5:7] < '07')}-07-01"
-    dropped += conn.execute(
-        f"DELETE FROM fixtures WHERE date>=? AND odds_h IS NULL AND league IN ({q}) AND ("
-        "EXISTS (SELECT 1 FROM matches m WHERE m.league=fixtures.league AND m.home=fixtures.home AND m.away=fixtures.away AND m.hg IS NOT NULL AND m.date>=?) OR "
-        "EXISTS (SELECT 1 FROM fixtures o WHERE o.league=fixtures.league AND o.home=fixtures.home AND o.away=fixtures.away AND o.date<>fixtures.date AND o.date>=? AND o.odds_h IS NOT NULL))",
-        (today, *ONCE_A_SEASON, season, today)).rowcount
+    for f in conn.execute(
+            f"SELECT f.rowid AS id, f.*, (SELECT m.date FROM matches m WHERE m.league=f.league AND m.home=f.home AND m.away=f.away AND m.hg IS NOT NULL AND m.date>=?) AS played, "
+            "(SELECT o.date FROM fixtures o WHERE o.league=f.league AND o.home=f.home AND o.away=f.away AND o.date<>f.date AND o.date>=? AND o.odds_h IS NOT NULL) AS priced "
+            f"FROM fixtures f WHERE f.date>=? AND f.league IN ({q})", (season, today, today, *ONCE_A_SEASON)).fetchall():
+        if f["played"]:                             # and with a price it is a cup tie that no cup list has yet: the odds feed puts it back under its own name
+            conn.execute("DELETE FROM fixtures WHERE rowid=?", (f["id"],))
+        elif f["priced"] and f["odds_h"] is None:
+            move(conn, f, f["priced"], f["home"], f["away"])
+        else:
+            continue
+        dropped += 1
     conn.commit()
     return renamed, dropped
 

@@ -233,6 +233,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
 
     conn.commit()
     today = date.today()
+    from scoresense import names as _names, onegame
     explicit_seasons = bool(seasons)
     seasons = seasons or default_seasons(today)
     football, basketball = scope != "basketball", scope != "football"
@@ -267,10 +268,24 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     def canon(r):
         r["home"], r["away"] = canon_name(r["home"]), canon_name(r["away"])
 
-    def save(table: str, rows: list) -> int:
+    def listed_as(r, listed):
+        """The listed game a row of an odds feed means. The row takes its names, and its sides where the feed has them the wrong way round."""
+        if onegame.in_our_names(r["league"]):
+            canon(r)
+        same = conn.execute("SELECT date, home, away FROM fixtures WHERE home=? AND away=? AND ABS(julianday(date)-julianday(?))<=1", (r["home"], r["away"], r["date"])).fetchone()
+        if not same:
+            same, way = listed.find(r)
+            if same:
+                if way < 0:
+                    onegame.turn(r)
+                r["home"], r["away"] = same["home"], same["away"]
+        return same
+
+    def save(table: str, rows: list, named=False) -> int:
         added = 0
         for r in rows:
-            canon(r)
+            if not named:
+                canon(r)
             cur = conn.execute(f"INSERT OR IGNORE INTO {table} ({', '.join(r)}) VALUES ({', '.join('?' for _ in r)})", list(r.values()))
             added += cur.rowcount
             if table == "matches" and not cur.rowcount:   # already stored: fill in the extra facts and the closing odds
@@ -326,6 +341,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 ou = [(f.pop("ou_over", None), f.pop("ou_under", None)) for f in ours]   # kept in their own tables
                 tops = [f.pop("best", None) for f in ours]
                 save("fixtures", ours)
+                onegame.follow(conn, ours, today.isoformat(), days=21)
                 conn.executescript(oddsapi.BEST_SCHEMA)
                 for f, top in zip(ours, tops):
                     propline.save_best(conn, f["date"], f["home"], f["away"], top)
@@ -354,7 +370,7 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                     except Exception as err:
                         errs.append(f"{url}: {err}")
                 save("fixtures", allf)
-                from scoresense import names as _names
+                onegame.follow(conn, allf, today.isoformat())
                 _names.drop_misread(conn, allf, today.isoformat())
                 conn.executemany("UPDATE fixtures SET time=? WHERE date=? AND home=? AND away=?", [(f["time"], f["date"], f["home"], f["away"]) for f in allf if f["time"]])
                 fixtures += allf
@@ -395,28 +411,27 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                 from scoresense import extlines, propline
                 rows, status, errs = propline.run(conn, fetch, today.isoformat(), url=src["url"])
                 matched, missed, added = 0, [], 0
-                from scoresense import names as _names
                 from scoresense.fixtures import _team_league
+                listed = onegame.Listed(conn, onegame.coming(conn, today.isoformat())) if rows else None
                 for r in rows:
-                    canon(r)
-                    same = conn.execute("SELECT date FROM fixtures WHERE home=? AND away=? AND ABS(julianday(date)-julianday(?))<=1",
-                                        (r["home"], r["away"], r["date"])).fetchone()
-                    if not same:       # the same game under another spelling?
-                        for fx in conn.execute("SELECT date, home, away FROM fixtures WHERE ABS(julianday(date)-julianday(?))<=1", (r["date"],)).fetchall():
-                            if _names.same_game(r["home"], r["away"], fx["home"], fx["away"]):
-                                r["home"], r["away"], same = fx["home"], fx["away"], fx
-                                break
+                    r["league"] = lg = propline.league_for(r.get("sport"))
+                    same = listed_as(r, listed)
                     if not same:       # PropLine lists a game we do not have: add it, with PropLine's own average prices
                         if not r.get("odds"):
                             missed.append(f"{r['home']} v {r['away']}")
                             continue
-                        lg = propline.league_for(r.get("sport"))
-                        if lg.startswith("OA:"):       # unmapped competition: use the league both teams play in, when they share one
+                        if lg.startswith("OA:") and lg not in onegame.OWN and not onegame.CUP.search(lg):       # unmapped league: use the one both teams play in, when they share one
                             lh, la = _team_league(conn, r["home"]), _team_league(conn, r["away"])
                             lg = lh if lh and lh == la and not str(lh).startswith(("EX:", "OA:")) else lg
-                        added += save("fixtures", [dict(date=r["date"], time=r["time"], league=lg, home=r["home"], away=r["away"],
-                                                        odds_h=r["odds"][0], odds_d=r["odds"][1], odds_a=r["odds"][2])])
-                        same = {"date": r["date"]}
+                        same = dict(date=r["date"], time=r["time"], league=lg, home=r["home"], away=r["away"], odds_h=r["odds"][0], odds_d=r["odds"][1], odds_a=r["odds"][2])
+                        added += save("fixtures", [same], named=True)
+                        listed.add(same)
+                        conn.execute("INSERT OR REPLACE INTO fixture_odds_src VALUES (?,?,?,'propline')", (r["date"], r["home"], r["away"]))
+                    elif r.get("odds") and conn.execute(       # where nobody else has a price PropLine's average is the price, and it follows the market
+                            "UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=? AND (odds_h IS NULL AND league LIKE 'EX:%' OR EXISTS "
+                            "(SELECT 1 FROM fixture_odds_src s WHERE s.date=fixtures.date AND s.home=fixtures.home AND s.away=fixtures.away AND s.src='propline'))",
+                            (*r["odds"], same["date"], r["home"], r["away"])).rowcount:
+                        conn.execute("INSERT OR REPLACE INTO fixture_odds_src VALUES (?,?,?,'propline')", (same["date"], r["home"], r["away"]))
                     matched += 1
                     propline.save_best(conn, same["date"], r["home"], r["away"], r.get("best"))
                     if r["all"]:
@@ -436,23 +451,24 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
                     status += f" · basketball odds for {nb} games"
                     errs = list(errs) + eb
                 added = 0
+                listed = onegame.Listed(conn, onegame.coming(conn, today.isoformat())) if rows else None
                 for r in rows:
+                    same = listed_as(r, listed)   # already known from another source
                     best = {k: r.pop(k, None) for k in ("best_h", "best_d", "best_a", "best_bk")}   # highest prices live in their own table
-                    canon(r)
-                    same = conn.execute("SELECT date FROM fixtures WHERE home=? AND away=? AND ABS(julianday(date)-julianday(?))<=1",
-                                        (r["home"], r["away"], r["date"])).fetchone()   # already known from another source
-                    day_ = r["date"]
+                    day_ = same["date"] if same else r["date"]
                     if same and r["odds_h"]:
                         keep = conn.execute("SELECT 1 FROM fixture_odds_src WHERE date=? AND home=? AND away=? AND src='football-data'",
                                             (same["date"], r["home"], r["away"])).fetchone()      # football-data's (Pinnacle) price stays the main line
                         if not keep:
                             conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE home=? AND away=? AND date=?",
                                          (r["odds_h"], r["odds_d"], r["odds_a"], r["home"], r["away"], same["date"]))
-                        day_ = same["date"]
-                        from scoresense import extlines
-                        extlines.record_odds(conn, "oddsapi", same["date"], r["home"], r["away"], r["odds_h"], r["odds_d"], r["odds_a"])
+                            conn.execute("DELETE FROM fixture_odds_src WHERE date=? AND home=? AND away=?", (same["date"], r["home"], r["away"]))      # no longer PropLine's
                     elif not same:
-                        added += save("fixtures", [r])
+                        added += save("fixtures", [r], named=True)
+                        listed.add(r)
+                    if r["odds_h"]:
+                        from scoresense import extlines
+                        extlines.record_odds(conn, "oddsapi", day_, r["home"], r["away"], r["odds_h"], r["odds_d"], r["odds_a"])
                     if best["best_h"] or best["best_d"] or best["best_a"]:
                         conn.execute("DELETE FROM fixture_best WHERE date=? AND home=? AND away=?", (day_, r["home"], r["away"]))
                         conn.execute("INSERT INTO fixture_best VALUES (?,?,?,?,?,?,?)",
@@ -499,8 +515,8 @@ def refresh(conn, leagues=tuple(LEAGUE_NAMES), seasons=None, fetch=None, sources
     conn.commit()
     if football:
         try:
-            from scoresense import extlines, names as _tidy
-            _tidy.tidy_fixtures(conn, today.isoformat())
+            from scoresense import extlines
+            _names.tidy_fixtures(conn, today.isoformat())
             extlines.fill_closing(conn, (today - timedelta(days=21)).isoformat())      # lower-league results get the last price seen before kick-off
         except Exception as err:
             report.errors.append(f"tidying the game list: {err}")

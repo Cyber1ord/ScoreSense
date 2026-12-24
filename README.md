@@ -55,6 +55,7 @@ python -m pytest
 ## Where things are
 
 - `scoresense/loader.py` downloads and reads football-data.co.uk files
+- `scoresense/onegame.py` one real game, one line in the list: finds the game a feed means under another spelling, another name for the cup, the wrong way round or on an old date
 - `scoresense/model.py` the Dixon-Coles model and the markets
 - `scoresense/trained.py` corrects its expected goals with past closing prices (`pastprice.py`), recent form, ratings and rest (`form.py`); weights: `goalweights.py`, made by `tools/train_goals.py`
 - `scoresense/simulator.py` two teams play 10,000 matches with My model's numbers; `simpage.py` is its page, `scoresense/sim/` the 3D match (`match.js` the play, `view.js` the cameras, `page.js` the buttons), `sides.json.gz` offsides, ball share and shirt colours (made by `tools/ship_history.py`)

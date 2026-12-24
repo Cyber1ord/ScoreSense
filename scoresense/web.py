@@ -1166,7 +1166,8 @@ class App:
             f"<a class='tab{' on' if d == pick_day and not range_mode else ''}' href='{escape(base(d=d, p='', days=''))}'>"
             f"{'Today' if d == day else date.fromisoformat(d).strftime('%a %d %b')}</a>" for d in dates)
         extra = sorted({r["league"] for r in rows if r["league"] not in LEAGUES})
-        every = [c_ for c_ in extra if c_.startswith("OA:UEFA")] + list(LEAGUES) + [c_ for c_ in extra if not c_.startswith("OA:UEFA")]
+        europe = ("EX:uefa.", "OA:UEFA")
+        every = [c_ for c_ in extra if c_.startswith(europe)] + list(LEAGUES) + [c_ for c_ in extra if not c_.startswith(europe)]
         league = league if league in every else "all"
         lopts = "".join(f"<option value=\"{escape(k)}\"{' selected' if k == league else ''}>{escape(league_name(k) if k != 'all' else 'All leagues')}</option>"
                         for k in ["all"] + every)

@@ -8,6 +8,7 @@ from datetime import datetime
 
 from scipy.optimize import brentq
 
+from scoresense import names, onegame
 from scoresense.divisions import is_cup
 from scoresense.smallleagues import FILES, WHOLE
 
@@ -41,6 +42,7 @@ LEAGUES = {   # ESPN slug -> name. Leagues football-data.co.uk already covers (E
     "uefa.europa.conf": "Europe · Conference League", "uefa.nations": "Europe · Nations League", "club.friendly": "World · Club friendlies",
     "fifa.friendly": "World · International friendlies"}
 PREFIX = "EX:"
+LIMIT = 1000                   # games asked for in one answer (January has 490 friendlies). A list this long goes on: what is missing from it is not off
 FACT_COLS = ("shots_h", "shots_a", "sot_h", "sot_a", "c_h", "c_a", "yc_h", "yc_a", "rc_h", "rc_a", "f_h", "f_a", "hthg", "htag")
 
 
@@ -193,12 +195,32 @@ def parse_events(events, league):
             except (KeyError, TypeError, ValueError):
                 pass
             continue
-        if st.get("state") == "in" or any(w in str(st.get("name", "")).upper() for w in ("POSTPONED", "CANCEL", "SUSPENDED", "ABANDON")):
+        if st.get("state") == "in" or any(w in str(st.get("name", "")).upper() for w in CALLED_OFF) or NOBODY in home + away:
             continue
         h, d, a, over, under = _odds_of(comp)
         fixtures.append(dict(date=when.date().isoformat(), time=when.strftime("%H:%M"), league=league, home=home, away=away,
                              odds_h=h, odds_d=d, odds_a=a, ou_over=over, ou_under=under))
     return played, fixtures
+
+
+CALLED_OFF, NOBODY = ("POSTPONED", "CANCEL", "SUSPENDED", "ABANDON"), "TBD "            # "TBD Home", "TBD Away": a game nobody can bet on yet. It comes back with its opponent
+
+
+def still_on(events, league):
+    """(the games ESPN still has on, whatever their state; the pairs put off or called off): what a line of the list is checked against."""
+    on, off = [], set()
+    for e in events:
+        try:
+            sides = {x["homeAway"]: x["team"]["displayName"] for x in e["competitions"][0]["competitors"]}
+            when = datetime.fromisoformat(e["date"].replace("Z", "+00:00")).astimezone()
+            home, away = sides["home"], sides["away"]
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+        if NOBODY in home + away or any(w in str(((e.get("status") or {}).get("type") or {}).get("name", "")).upper() for w in CALLED_OFF):
+            off.add((home, away))
+        else:
+            on.append(dict(date=when.date().isoformat(), time=when.strftime("%H:%M"), league=league, home=home, away=away))
+    return on, off - {(g["home"], g["away"]) for g in on}
 
 
 def _months(today, back, forward=1):
@@ -219,18 +241,20 @@ def run_espn_leagues(conn, fetch, today, months_back=9, leagues=None):
     """Download each league month by month (several at a time) and save. Returns (results added, fixtures added, status line, errors)."""
     leagues = leagues or [k for k in LEAGUES if k not in WHOLE]      # ESPN has no games for those five: they come from football-data's files
     jobs = [(slug, ym) for slug in leagues for ym in _months(today, months_back)]
-    errs, got = [], {}
+    errs, got, whole, clubs = [], {}, {}, None
 
     def one(job):
         slug, ym = job
         try:
-            return job, json.loads(fetch(f"{ESPN}/{slug}/scoreboard?dates={ym}&limit=400", headers=UA)).get("events", []), None
+            return job, json.loads(fetch(f"{ESPN}/{slug}/scoreboard?dates={ym}&limit={LIMIT}", headers=UA)).get("events", []), None
         except Exception as err:
             return job, [], f"{slug} {ym}: {err}"
     with ThreadPoolExecutor(8) as pool:
         for job, events, err in pool.map(one, jobs):
             if err:
                 errs.append(err)
+            elif len(events) < LIMIT:
+                whole.setdefault(job[0], set()).add(f"{job[1][:4]}-{job[1][4:]}")
             got.setdefault(job[0], []).extend(events)
     n_res = n_fx = 0
     with_odds = 0
@@ -247,16 +271,23 @@ def run_espn_leagues(conn, fetch, today, months_back=9, leagues=None):
             conn.execute("DELETE FROM fixtures WHERE league=? AND home=? AND away=? AND ABS(julianday(date)-julianday(?))<=1",
                          (r["league"], r["home"], r["away"], r["date"]))
         for f in fixtures:
-            n_fx += conn.execute("INSERT OR IGNORE INTO fixtures (date, time, league, home, away, odds_h, odds_d, odds_a) VALUES (?,?,?,?,?,?,?,?)",
+            new = conn.execute("INSERT OR IGNORE INTO fixtures (date, time, league, home, away, odds_h, odds_d, odds_a) VALUES (?,?,?,?,?,?,?,?)",
                                  (f["date"], f["time"], f["league"], f["home"], f["away"], f["odds_h"], f["odds_d"], f["odds_a"])).rowcount
+            n_fx += new
+            game = (f["date"], f["home"], f["away"])
+            if not new and conn.execute("UPDATE fixtures SET time=?, league=? WHERE date=? AND home=? AND away=? AND (time IS NOT ? OR league<>?)", (f["time"], code, *game, f["time"], code)).rowcount:
+                names.relabel(conn, *game)      # another kick-off time, or a cup tie an odds feed had put under the league both clubs play in
             if f["odds_h"]:
                 with_odds += 1
                 conn.execute("UPDATE fixtures SET odds_h=?, odds_d=?, odds_a=? WHERE date=? AND home=? AND away=?",
                              (f["odds_h"], f["odds_d"], f["odds_a"], f["date"], f["home"], f["away"]))
+                conn.execute("DELETE FROM fixture_odds_src WHERE date=? AND home=? AND away=? AND src='propline'", (f["date"], f["home"], f["away"]))
                 from scoresense import extlines
                 extlines.record_odds(conn, "espn", f["date"], f["home"], f["away"], f["odds_h"], f["odds_d"], f["odds_a"])
             if f["ou_over"]:
                 conn.execute("INSERT OR REPLACE INTO fixture_ou VALUES (?,?,?,?,?)", (f["date"], f["home"], f["away"], f["ou_over"], f["ou_under"]))
+        on, off = still_on(events, code)
+        clubs = onegame.trim(conn, code, on, off, whole.get(slug, set()) & {g["date"][:7] for g in on}, today, clubs)      # a month with nothing in it says nothing: ESPN answers so when it has trouble
     conn.commit()
     ok = sum(1 for s in got if got[s])
     return n_res, n_fx, f"{n_res} new results and {n_fx} new games from {ok} of {len(leagues)} leagues ({with_odds} with bookmaker prices)", errs
