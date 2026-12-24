@@ -62,6 +62,7 @@ var VIEW = (function () {
       for (const x of V.trash || []) x.dispose();
       V.stand = new T.Group();
       V.crowd = ST.stands(V.stand, t, names, S.fog);
+      corners.colour(t[0].crowd[0]);
       if (V.flat) V.crowd.thin();
       S.add(V.stand);
       const kits = t.map(x => PL.kit(x.kit)),
@@ -75,40 +76,59 @@ var VIEW = (function () {
         V.trash.push(m.mesh.material, m.mesh.skeleton);
         V.men.push(m);
       };
-      // a mixed squad: faces and skin tones shared out so that neighbours differ
+      // a mixed squad: faces and skin tones shared out so that neighbours differ. Everybody has his own boots, some wear a winter shirt under the short one, a few of those gloves
       const heads = [
-          [4, 1],
-          [3, 1],
-          [7, 1],
-          [0, 1],
-          [1, 1],
-          [2, 1],
-          [5, 1],
-          [8, 1],
-          [7, 0.66],
-          [3, 0.82],
-          [6, 1],
-          [9, 1],
-          [10, 1],
-          [11, 1],
-          [2, 0.74],
-          [7, 0.8],
-          [5, 0.9],
-          [0, 1]
-        ],
+        [4, 1],
+        [3, 1],
+        [7, 1],
+        [0, 1],
+        [1, 1],
+        [2, 1],
+        [5, 1],
+        [8, 1],
+        [7, 0.66],
+        [3, 0.82],
+        [6, 1],
+        [9, 1],
+        [10, 1],
+        [11, 1],
+        [2, 0.74],
+        [7, 0.8],
+        [5, 0.9],
+        [0, 1]
+      ];
+      const boots = ['#ffffff', '#161616', '#d8ff3e', '#ff5a1f', '#19c3ff', '#f4f4f4', '#ff2d6f', '#ffd21f'],
         by = [1, 5, 7, 11, 13][Math.floor(Math.random() * 5)];
       let k = Math.floor(Math.random() * 18);
       for (const s of [0, 1])
         for (let i = 0; i < 11; i++) {
           const [head, tone] = heads[k % 18],
-            m = PL.man({kit: i ? kits[s] : gk[s], ink: i ? t[s].kit.ink : t[s].keeper.ink, n: GAME.NUM[i], head, tone});
+            keeper = i == 0,
+            wear = keeper ? t[s].keeper : t[s].kit,
+            cold = keeper || (k * 7 + i) % 10 < 3;
+          const m = PL.man({
+            kit: (keeper ? gk : kits)[s],
+            ink: wear.ink,
+            low: wear.low,
+            edge: wear.edge,
+            n: GAME.NUM[i],
+            head,
+            tone,
+            boot: boots[(k * 3 + i) % 8],
+            layer: cold ? (keeper ? wear.shirt : ['#ffffff', '#141414', wear.sleeve][k % 3]) : null,
+            glove: keeper ? wear.glove : cold && k % 2 ? '#141414' : null,
+            captain: i == 5
+          });
           k += by;
-          m.mesh.scale.setScalar(i == 0 ? 1.04 : i == 2 || i == 3 || i == 9 ? 1.03 : 0.97 + ((i * 7) % 5) * 0.012);
+          const tall = i == 0 ? 1.04 : i == 2 || i == 3 || i == 9 ? 1.03 : 0.97 + ((i * 7) % 5) * 0.012,
+            broad = tall * (0.975 + ((k * 5) % 7) * 0.009);
+          m.mesh.scale.set(broad, tall, broad);
           dress(m);
         }
       const r = PL.man({kit: black, ink: '#17181a', n: 0, head: 10, tone: 1});
       r.u.num.value.set(-1, 20, 0, 0);
       dress(r);
+      V.men.forEach((m, i) => (m.own = (i * 0.618) % 1)); // a number of his own, so that nobody breathes or blinks together
       V.card = new T.Mesh(new T.PlaneGeometry(0.085, 0.12), new T.MeshBasicMaterial({color: '#f5d21c', side: T.DoubleSide}));
       V.card.visible = false;
       S.add(V.card);
@@ -208,7 +228,32 @@ var VIEW = (function () {
       const j = MO.joint(G.ref.M, 13);
       V.card.material.color.set(G.cardup == 'red' ? '#d8232a' : '#f5d21c').convertSRGBToLinear();
       V.card.position.set(j[0], j[1] + 0.14, j[2]);
-      V.card.rotation.y = G.ref.M.yaw + 0.2;
+      V.card.rotation.y = near0(G.ref.M.yaw) * 0.45; // half to the man, half to the camera
+    }
+    // ---- what the faces show: mood = shout, smile, sad, eyes shut, each from 0 to a little over 1
+    let clock = 0;
+    function feel(dt) {
+      clock += dt;
+      const party = !G.rp && G.star && (G.view == 'party' || G.view == 'hero'),
+        glad = party ? G.star.s : G.done && G.sc[0] != G.sc[1] ? (G.sc[0] > G.sc[1] ? 0 : 1) : -1,
+        w = 1 - Math.exp(-dt * 7);
+      G.all.forEach((p, n) => {
+        const {own, u} = V.men[n],
+          mood = u.mood.value,
+          wave = Math.sin(clock * (2.1 + own * 1.3) + own * 40);
+        let shout = 0,
+          smile = 0,
+          sad = 0;
+        if (n < 22 && glad == p.s) {
+          shout = (party ? 0.78 : 0.3) + 0.3 * wave;
+          smile = 1;
+        } else if ((n < 22 && glad >= 0) || (G.view == 'near' && p === G.star)) sad = 1.15;
+        else if (G.rp || H(p.M.vx, p.M.vz) > 5) shout = 0.24 + 0.1 * wave; // out of breath
+        mood.x += (shout - mood.x) * w;
+        mood.y += (smile - mood.y) * w;
+        mood.z += (sad - mood.z) * w;
+        mood.w = (clock * 0.27 + own) % 1 > 0.965 ? 1 : 0.12 * smile;
+      });
     }
     V.pose = dt => {
       if (G.rp && (G.rp.i += dt * 30 * 0.52) >= G.rp.e) {
@@ -217,6 +262,7 @@ var VIEW = (function () {
       }
       if (G.rp) past(G.rp, dt);
       else present(dt);
+      feel(dt);
       V.men.forEach((m, n) => shade.man(n, m.mesh.position.x, m.mesh.position.z, m.mesh.visible));
       shade.ball(bx, by, bz);
       shade.done();
@@ -234,8 +280,26 @@ var VIEW = (function () {
         nets[k].step(G.rp ? dt * 0.52 : dt);
       }
       corners.step(G.time + (G.rp ? G.rp.i / 30 : 0));
-      V.crowd.step(dt, C.position);
+      V.crowd.step(dt);
     };
+
+    // where a man looks on average during the next three seconds of his movement, seen from the way his body stands
+    function gaze(M) {
+      const look = m => {
+        const h = MO.joint(m, 5),
+          f = MO.joint(m, 5, [0, 0, 1]);
+        return Math.atan2(f[0] - h[0], f[2] - h[2]);
+      };
+      if (!M.act) return near0(look(M) - M.yaw);
+      const {a, l} = M.act.e,
+        m = {q: new Float32Array(88), h: new Float32Array(3), x: 0, z: 0, yaw: 0};
+      let sum = 0;
+      for (let i = 1; i < 10; i++) {
+        MO.pose(a + Math.min(l - 2, i * 10), M.act.mir, a + l - 1, m.q, m.h);
+        sum += look(m) / 9;
+      }
+      return sum;
+    }
 
     // ---- cameras. Each says where it stands (P), where it looks (L) and how many metres the picture shows from left to right (wide)
     const SHOT = {
@@ -243,7 +307,7 @@ var VIEW = (function () {
         const n = cl((Math.abs(x.now) - 24) / 16, 0, 1),
           at = cl(x.next, -46, 46);
         return {
-          P: [at * 0.86, 24, 51.5 + z * 0.32],
+          P: [at * 0.86, 17.5, 55 + z * 0.3],
           L: [at - Math.sign(at) * n * 1.5, 0.2 + by * 0.12, z > 0 ? z * 0.86 - 2.6 : Math.max(z * 0.52 - 2.6, -15)],
           wide: (11 + 16 * a) * (1 - 0.1 * n),
           slow: 2,
@@ -252,12 +316,13 @@ var VIEW = (function () {
       },
       close(a, x, z) {
         const at = cl(x.soon, -49, 49);
-        return {P: [at * 0.93, 13.5, z * 0.82 + 31], L: [at, 0.4 + by * 0.15, Math.max(z - 1.6, -25)], wide: 7 + 9.4 * a};
+        return {P: [at * 0.93, 9.6, z * 0.82 + 33], L: [at, 0.9 + by * 0.15, Math.max(z - 2.2, -26)], wide: 7 + 9.4 * a};
       },
-      // one man, for a card or an injury
+      // one man, for a card or an injury. The lens closes in on him and the referee when the card goes up
       man(a) {
         const f = G.star.M;
-        return {P: [f.x * 0.94 + 2, 3.4, f.z + 15], L: [f.x, 1, f.z], wide: 3.4 + 3.4 * a};
+        if (!G.cardup) return {P: [f.x * 0.94 + 2, 3.4, f.z + 15], L: [f.x, 1, f.z], wide: 3.4 + 3.4 * a};
+        return {P: [f.x * 0.94 + 2, 2.6, f.z + 13], L: [f.x + (G.ref.M.x - f.x) * 0.45, 1.3, f.z], wide: 1.6 + 1.9 * a};
       },
       // the scorer from close to the ground, the stands and the lights behind him
       party(a, x, z, dt) {
@@ -273,11 +338,33 @@ var VIEW = (function () {
           fast: 4
         };
       },
-      // low behind the flag: the taker near, the box in front of him
+      // a cut to his face while he cheers: half from the front of where he looks during this cheer, on a side where nobody stands in the way
+      hero(a, x, z, dt) {
+        const M = G.star.M,
+          [hx, hy, hz] = MO.joint(M, 5, [0, 0.08, 0.02]),
+          far = 2.5;
+        if (V.last != 'hero') V.turn = M.yaw + gaze(M);
+        const free = k => {
+          const dx = Math.sin(V.turn + k),
+            dz = Math.cos(V.turn + k);
+          return G.all.every(p => {
+            const px = p.M.x - hx,
+              pz = p.M.z - hz,
+              along = px * dx + pz * dz;
+            return p === G.star || p.off || along < 0 || along > far + 0.6 || Math.abs(px * dz - pz * dx) > 0.5;
+          });
+        };
+        const s = near0(M.yaw - V.turn) < 0 ? -1 : 1; // rather the side that also shows his chest
+        if (V.last != 'hero' || !free(V.goal)) V.goal = [0.35 * s, 0, 0.7 * s, -0.35 * s, 1.1 * s, -0.7 * s, -1.1 * s].find(free) || 0.35 * s;
+        V.side = V.last != 'hero' ? V.goal : V.side + (V.goal - V.side) * (1 - Math.exp(-dt * 3));
+        const e = V.turn + V.side + Math.sin(clock * 0.5) * 0.07;
+        return {P: [hx + Math.sin(e) * far, hy - 0.06, hz + Math.cos(e) * far], L: [hx, hy - 0.17, hz], wide: 0.45 + a, slow: 7, fast: 7};
+      },
+      // low behind the flag, just inside the light boards: the taker near, the box in front of him
       corner(a) {
         const A = G.A(G.own),
           g = Math.sign(G.star.M.z);
-        return {P: [A * 57.4, 2.3, g * 38.6], L: [A * 44, -1.9, g * 8], wide: 22 + 11 * a};
+        return {P: [A * 56.35, 1.9, g * 38.2], L: [A * 43.8, -2.8, g * 8], wide: 22 + 11 * a};
       },
       replay(a) {
         const s = G.rp.shot,
@@ -290,13 +377,21 @@ var VIEW = (function () {
       }
     };
     const LOW = ['party', 'corner'],
-      CUT = ['party', 'corner', 'man', 'replay'];
+      CUT = ['party', 'hero', 'corner', 'man', 'replay'];
     V.shoot = dt => {
       const a = V.w / V.h || 1.3,
         free = G.B.st == 'free' && !G.rp && !G.look,
         eye = G.look && !G.rp ? G.look : {x: bx, z: bz},
         ahead = t => eye.x + (free ? cl(G.B.vx * t, -6, 6) : 0);
-      const m = G.rp ? 'replay' : (G.view == 'party' || G.view == 'corner') && G.star ? G.view : G.view == 'near' && G.star ? 'man' : V.mode == 'near' ? 'close' : 'tv';
+      const m = G.rp
+        ? 'replay'
+        : ['party', 'hero', 'corner'].includes(G.view) && G.star
+          ? G.view
+          : G.view == 'near' && G.star
+            ? 'man'
+            : V.mode == 'near'
+              ? 'close'
+              : 'tv';
       const {P, L, wide, slow = 2.4, fast = 2.6} = SHOT[m](a, {now: eye.x, soon: ahead(0.3), next: ahead(0.42)}, eye.z, dt);
       ball.m.scale.setScalar(m == 'tv' ? 1.5 : m == 'corner' || m == 'close' ? 1.25 : 1);
       const F = Math.min(66, (Math.atan(wide / a / 2 / H(P[0] - L[0], P[1] - L[1], P[2] - L[2])) * 360) / PI) / V.zoom,
@@ -329,10 +424,16 @@ var VIEW = (function () {
         t = [go(-24, t[0]), go(12, t[1]), go(-30, t[2])];
         f = go(a > 1.5 ? 44 : 56, f);
       }
+      // close to a face the ground behind him sinks into the haze
+      const deep = m == 'hero' ? 1 : m == 'party' ? 0.35 : 0;
+      S.fog.near = 45 - 38 * deep;
+      S.fog.far = 290 - 120 * deep;
+      V.crowd.soft(deep * 1.8);
       C.position.set(...p);
       C.lookAt(...t);
       C.fov = f;
       C.updateProjectionMatrix();
+      V.crowd.from(C.position);
       lit.at(t[0], t[2] - (m == 'tv' ? 2 : 0), cl(H(p[0] - t[0], p[1] - t[1], p[2] - t[2]) * Math.tan((f * PI) / 360) * a * 1.2 + 3, 9, 30));
       const d = H(t[0] - p[0], t[2] - p[2]) || 1; // the standing blades fill the ground in front of a low camera
       blades.show(V.lush && LOW.includes(m) && p[1] < 3, p[0] + ((t[0] - p[0]) / d) * 6, p[2] + ((t[2] - p[2]) / d) * 6);

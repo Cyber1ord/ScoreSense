@@ -46,7 +46,13 @@ def test_every_camera_keeps_what_matters_in_the_picture(saw, shape):
     assert m["done"] and m["bad"] == [], m["bad"]
     share = {k: seen / n for k, (n, seen) in m["seen"].items()}
     assert share.pop("ball near" if shape == "near" else "ball tv") > .985 and share.pop("ball replay") > .85
-    assert set(share) == {"party head", "party feet", "corner head", "corner feet"} and min(share.values()) > .95, share
+    assert min(share.pop("hero face"), share.pop("hero free")) > .8                  # the scorer's face is turned to the camera, and nobody runs through the picture for long
+    must, maybe = {"party head", "party feet", "hero head", "hero glad", "others sad", "card men", "card itself"}, {"corner head", "corner feet"}
+    assert must <= set(share) <= must | maybe and min(share.values()) > .95, share
+
+
+def test_a_corner_has_its_own_camera(saw):
+    assert any("corner feet" in saw[shape]["seen"] for shape in ("wide", "page", "near"))        # corners come up by themselves, so not every match has one
 
 
 @pytest.mark.parametrize("shape", ["wide", "page", "near"])

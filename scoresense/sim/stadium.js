@@ -112,7 +112,14 @@ vec3 turf(vec2 p, vec3 b, vec4 fine, vec2 w) {
   let U = null; // what the grass, the blades and the people share
 
   function pitch(S) {
-    U = {blades: {value: skin(PIC.grass, {plain: true})}, blots: {value: clouds()}, time: {value: 0}, joy: {value: new T.Vector2()}};
+    U = {
+      blades: {value: skin(PIC.grass, {plain: true})},
+      blots: {value: clouds()},
+      time: {value: 0},
+      joy: {value: new T.Vector2()},
+      span: {value: new T.Vector2(45, 290)},
+      soft: {value: 0}
+    };
     const m = new T.MeshLambertMaterial({color: '#ffffff'});
     m.extensions = {derivatives: true};
     m.onBeforeCompile = s => {
@@ -388,7 +395,7 @@ void main() {`
   // seat = where he stands and how much light he gets, who = face, a number of his own from 0 to 1, colour of the clothes, side (2 = staff)
   function people(S, places, picture, dye, fog) {
     const look = new T.ShaderMaterial({
-      uniforms: {map: {value: picture}, time: U.time, joy: U.joy, dye: {value: dye}, haze: {value: fog.color}, span: {value: new T.Vector2(fog.near, fog.far)}},
+      uniforms: {map: {value: picture}, time: U.time, joy: U.joy, dye: {value: dye}, haze: {value: fog.color}, span: U.span, soft: U.soft},
       vertexShader: `
 attribute vec4 seat, who; uniform float time; uniform vec2 joy, span; uniform vec3 dye[18]; varying vec3 vWear, vWool; varying vec2 vAt; varying float vHaze, vLight;
 void main() {
@@ -409,9 +416,9 @@ void main() {
   vLight = light;
 }`,
       fragmentShader: `
-uniform sampler2D map; uniform vec3 haze; varying vec3 vWear, vWool; varying vec2 vAt; varying float vHaze, vLight;
+uniform sampler2D map; uniform vec3 haze; uniform float soft; varying vec3 vWear, vWool; varying vec2 vAt; varying float vHaze, vLight;
 void main() {
-  vec4 t = texture2D(map, vAt); vec3 m = texture2D(map, vAt - vec2(0., .5)).rgb;
+  vec4 t = texture2D(map, vAt, soft); vec3 m = texture2D(map, vAt - vec2(0., .5), soft).rgb;
   float a = clamp((t.a - .45) / max(fwidth(t.a), 1e-3) + .5, 0., 1.);
   if (a < .3) discard;
   gl_FragColor = vec4(mix(t.rgb * mix(mix(vec3(vLight), vWear, m.r), vWool, m.g), haze, vHaze), a);
@@ -462,7 +469,7 @@ void main() {
       g,
       new T.ShaderMaterial({
         side: T.DoubleSide,
-        uniforms: {time: U.time, joy: U.joy, haze: {value: fog.color}, span: {value: new T.Vector2(fog.near, fog.far)}},
+        uniforms: {time: U.time, joy: U.joy, haze: {value: fog.color}, span: U.span, soft: U.soft},
         vertexShader: `
 attribute vec4 seat; attribute vec2 own; attribute vec3 one, two; uniform float time; uniform vec2 joy, span; varying vec3 vOne, vTwo; varying vec2 vAt; varying float vLight, vHaze;
 void main() {
@@ -902,6 +909,20 @@ void main() {
         party = 7;
         scored = side || 0;
       },
+      // a camera that stands inside a stand would see only the nearest backs: that part is left out. Called for every picture, when the camera is in its place
+      from(eye) {
+        men.forEach((m, k) => {
+          if (k == 8) return (m.visible = eye.y > 6 || (Math.abs(eye.x) < 48 && Math.abs(eye.z) < 37.5)); // the stewards have no legs: never from beside them
+          const x = eye.x * (k < 5 ? 1 : -1) - LX,
+            z = eye.z * (k == 0 || k == 1 || k == 7 ? -1 : 1) - LZ; // metres behind the front walls
+          m.visible = k % 2 ? x < -ROUND || z < -ROUND || H(x + ROUND, z + ROUND) < ROUND - 0.6 : (k % 4 ? x : z) < -0.3;
+        });
+      },
+      // behind a close picture the crowd is out of focus: 0 = sharp
+      soft(v) {
+        U.soft.value = v;
+        U.span.value.set(fog.near, fog.far);
+      },
       // what the big screens say
       write(score, clock) {
         if (score + clock == last) return;
@@ -926,7 +947,7 @@ void main() {
         x.fillText(clock, 256, 220);
         shown.needsUpdate = true;
       },
-      step(dt, eye) {
+      step(dt) {
         const j = U.joy.value;
         U.time.value += dt;
         j.x = Math.max(0, j.x - dt * 0.13);
@@ -934,14 +955,6 @@ void main() {
         party = Math.max(0, party - dt);
         led.offset.x = (led.offset.x + dt * 0.012) % 1;
         led.offset.y = party % 0.9 > 0.28 ? -0.25 - 0.25 * scored : 0;
-        // a camera that stands inside a stand would see only the nearest backs: that part is left out
-        if (eye)
-          men.forEach((m, k) => {
-            if (k == 8) return (m.visible = eye.y > 6 || (Math.abs(eye.x) < 48 && Math.abs(eye.z) < 37.5)); // the stewards have no legs: never from beside them
-            const x = eye.x * (k < 5 ? 1 : -1) - LX,
-              z = eye.z * (k == 0 || k == 1 || k == 7 ? -1 : 1) - LZ; // metres behind the front walls
-            m.visible = k % 2 ? x < -ROUND || z < -ROUND || H(x + ROUND, z + ROUND) < ROUND - 0.6 : (k % 4 ? x : z) < -0.3;
-          });
         tick += dt;
         if (tick < 0.07) return;
         tick = 0;
@@ -992,6 +1005,7 @@ void main() {
         all.push(f);
       }
     return {
+      colour: c => cloth.color.set(c).convertSRGBToLinear(),
       step(t) {
         for (const f of all) {
           const p = f.geometry.attributes.position;

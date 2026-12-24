@@ -2001,14 +2001,24 @@ var GAME = (function () {
           t.M.arms = 'out';
           const M = t.M,
             r = G.ref,
-            rx = M.x + (r.M.x > M.x ? 1.9 : -1.9),
-            rz = M.z - 0.8;
+            side = r.M.x > M.x ? 1 : -1; // he ends beside him, so that both faces can be seen
+          let off = 2.7, // he runs until three steps from him and walks the rest
+            rx = M.x + side * off,
+            rz = M.z - 0.2;
           if (H(r.M.x - rx, r.M.z - rz) > 9) {
             r.M.x = r.M.sx = rx + (rx > M.x ? 6 : -6);
             r.M.z = r.M.sz = rz - 3;
           }
           r.job = {x: rx, z: rz, v: 5};
-          yield until(() => H(r.M.x - rx, r.M.z - rz) < 0.5, 2.6);
+          yield until(() => {
+            const near = H(r.M.x - rx, r.M.z - rz) < (off > 2 ? 0.8 : 0.35);
+            if (near && off > 2) {
+              off = 1.4;
+              r.job.v = 1.7;
+            } else if (near) return true;
+            r.job.x = rx = M.x + side * off;
+            r.job.z = rz = M.z - 0.2;
+          }, 3.6);
           r.M.look = t.M;
           t.M.arms = 0;
           r.M.arms = 'card';
@@ -2198,11 +2208,30 @@ var GAME = (function () {
         .filter(q => q.i && q !== p)
         .sort((u, v) => dist(u, X, Z) - dist(v, X, Z))
         .slice(0, 5);
-      F.forEach((q, i) => {
-        const g = i * 1.2 + rn(0, 0.4);
-        q.job = {x: X + Math.sin(g) * 1.5, z: Z + Math.cos(g) * 1.5, v: rn(5.2, 6.2), fast: true};
-        if (i % 2) q.M.arms = pick(['up', 'one']);
+      // they gather behind him and beside him, so that he can be seen from in front. Each goes to the side he comes from
+      const speed = F.map(() => rn(5.2, 6.2));
+      const gather = (x, z, yaw) => {
+        const back = yaw + PI,
+          from = q => wrap(Math.atan2(q.M.x - x, q.M.z - z) - back);
+        F.sort((u, v) => from(u) - from(v)).forEach((q, i) => {
+          const g = back + (i - (F.length - 1) / 2) * 0.72;
+          q.job = {x: x + Math.sin(g) * 1.4, z: z + Math.cos(g) * 1.4, v: speed[i], fast: true};
+        });
+      };
+      gather(X, Z, at(X - p.M.x, Z - p.M.z));
+      F.forEach((q, i) => i % 2 && (q.M.arms = pick(['up', 'one'])));
+      // now nobody looks at the ball: he looks up to the stand, the others at him, the beaten side at the grass
+      const spot = (m, far, y) => ({
+        y,
+        get x() {
+          return m.x + Math.sin(m.yaw) * far;
+        },
+        get z() {
+          return m.z + Math.cos(m.yaw) * far;
+        }
       });
+      men[s].forEach(q => (q.M.look = q === p ? spot(q.M, 8, 4.5) : spot(p.M, 0, 1.6)));
+      men[1 - s].forEach(q => (q.M.look = spot(q.M, 2, 0)));
       men[1 - s].forEach(q => {
         if (q.i && Math.random() < 0.4)
           run(
@@ -2214,22 +2243,31 @@ var GAME = (function () {
       });
       yield until(() => dist(p, X, Z) < 1.2, 4.2);
       p.M.arms = 0;
-      p.job = {x: p.M.x, z: p.M.z, v: 1, face: at(-X * 0.2, 60)};
-      yield 0.25;
-      if (!p.M.act) p.M.play(K(pick(['m_cheer_05', 'm_cheer_03'])), {still: true});
+      const stop = {x: p.M.x + p.M.vx * 0.22, z: p.M.z + p.M.vz * 0.22},
+        slow = q => until(() => H(q.M.vx, q.M.vz) < 0.9, 0.9);
+      p.job = {...stop, v: 1.5, face: p.M.yaw};
+      gather(stop.x, stop.z, p.M.yaw);
+      yield slow(p);
+      const cheer = pick(['m_cheer_05', 'm_cheer_03']);
+      if (!p.M.act) p.M.play(K(cheer), {still: true});
+      p.M.look = Object.assign(spot(p.M, 8, 1), {y: cheer == 'm_cheer_05' ? 6.4 : 3, up: true}); // the first one bends forward, so he lifts his head
+      G.view = 'hero'; // from close by, now that he stands still
       F.forEach(q =>
         run(
           (function* () {
             yield until(() => dist(q, q.job ? q.job.x : q.M.x, q.job ? q.job.z : q.M.z) < 0.7, 2.4);
             q.M.arms = 0;
+            q.job = {x: q.M.x + q.M.vx * 0.2, z: q.M.z + q.M.vz * 0.2, v: 1.5, face: at(p.M.x - q.M.x, p.M.z - q.M.z)};
+            yield slow(q);
             if (!q.M.act) q.M.play(K(pick(['m_cheer_03', 'm_cheer_04', 'm_claphands_01'])), {still: true});
           })()
         )
       );
-      yield 2.4;
+      yield 3;
       for (const q of all()) {
         q.M.arms = 0;
         q.job = null;
+        q.M.look = B;
       }
     }
     function kickoff(s) {

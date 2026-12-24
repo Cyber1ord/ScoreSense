@@ -1,12 +1,13 @@
 """The match simulator: two teams play 10,000 matches with the numbers My model gives them, and any of those matches can be watched in 3D.
 Results, goals, corners and cards are My model's own. Shots, fouls, offsides and the share of the ball come from the clubs' past games. Nothing here is saved and no pick reads it."""
+import colorsys
 import re
 import unicodedata
 import zlib
 
 import numpy as np
 
-from scoresense import lock, mymodel, shipped, signals
+from scoresense import lock, mymodel, shipped, signals, strips
 from scoresense.context import spellings
 from scoresense.fixtures import _team_league
 
@@ -203,6 +204,21 @@ def far(a, b):
     return ((2 + m / 256) * (r - s) ** 2 + 4 * (g - h) ** 2 + (2 + (255 - m) / 256) * (b1 - b2) ** 2) ** 0.5
 
 
+def alike(a, b):
+    """Could these two shirts be mistaken for each other from the stand? Claret and red could, though they are far apart in numbers; green and blue could not."""
+    (h, s, _), (i, t, _) = (colorsys.rgb_to_hsv(*(int(c[n:n + 2], 16) / 255 for n in (1, 3, 5))) for c in (a, b))
+    light = [0.3 * int(c[1:3], 16) + 0.59 * int(c[3:5], 16) + 0.11 * int(c[5:7], 16) for c in (a, b)]
+    turn = min(abs(h - i), 1 - abs(h - i)) * 360                              # how far apart on the colour circle
+    if min(s, t) > 0.45 and turn > 60:
+        return far(a, b) <= 150
+    return far(a, b) <= APART or (min(s, t) > 0.45 and turn < 30 and abs(light[0] - light[1]) < 90)
+
+
+def _clash(one, two):
+    """The main colours are alike, or one shirt has no colour that the other does not have too. Milan and Inter share the black, but red and blue tell them apart."""
+    return alike(one[0], two[0]) or any(all(any(alike(x, y) for y in b) for x in a) for a, b in ((one, two), (two, one)))
+
+
 def _colours(name, clubs):
     two = [f"#{c}" for c in clubs.get(name, [""] * 6)[4:6] if len(c) == 6]
     return two if two else list(OTHERS[zlib.crc32(name.encode()) % len(OTHERS)])
@@ -213,17 +229,42 @@ def _read(on):
     return max(("#ffffff", "#12161c"), key=lambda c: far(c, on))
 
 
+def _strip(shirt, second, name):
+    """A plain kit in two colours. The pattern woven into the cloth depends on the name, so a club always looks the same."""
+    weave = zlib.crc32(name.encode()) % 8
+    return {"shirt": shirt, "sleeve": shirt, "shorts": second, "socks": shirt, "trim": second, "look": None, "second": None, "weave": weave if weave < 6 else None}
+
+
+def _home(name, clubs):
+    """What this club wears at home: the real colours for the best-known clubs (strips.py), the two colours of the shipped file for all others."""
+    if name in strips.HOME:
+        return {"weave": _strip("", "", name)["weave"], **strips.HOME[name]}
+    own = _colours(name, clubs)
+    return _strip(own[0], next((c for c in own if far(c, own[0]) > 120), _read(own[0])), name)
+
+
+def _seen(kit):
+    """The colours of a shirt that count from the stand."""
+    return [kit["shirt"], kit["second"]] if kit["look"] in ("stripes", "rings", "halves", "checks") else [kit["shirt"]]
+
+
 def kits(home, away, clubs, other=None):
-    """What both sides and their keepers wear: plain shirts in the clubs' colours, no badges. The away side changes when its shirt is too close to the home side's.
+    """What both sides and their keepers wear: the clubs' colours, no badges. The away side changes when its shirt could be mistaken for the home side's.
     clubs: the shipped file's; other: known()'s other spellings."""
-    mine, theirs = (_colours((other or {}).get(t, t), clubs) for t in (home, away))
-    shirts = [mine[0], next(c for c in (*theirs, *PLAIN) if far(c, mine[0]) > APART)]
+    names = [(other or {}).get(t, t) for t in (home, away)]
+    mine, theirs = (_home(n, clubs) for n in names)
+    if _clash(_seen(mine), _seen(theirs)):
+        shirt = next(c for c in (*_colours(names[1], clubs), *PLAIN) if not any(alike(c, x) for x in _seen(mine)))
+        theirs = {**_strip(shirt, _read(shirt), names[1]), "shorts": shirt}                     # a change kit: one colour from top to bottom
+    shirts = [mine["shirt"], theirs["shirt"]]
     gloves = sorted(GLOVES, key=lambda c: -min(far(c, x) for x in shirts))[:2]                  # the keepers get the two colours that stand out most
     out = []
-    for i, (shirt, own) in enumerate(zip(shirts, (mine, theirs))):
-        second = next((c for c in own if far(c, shirt) > 120), _read(shirt))
-        ink = second if far(second, shirt) > 300 else _read(shirt)
-        out.append({"kit": {"shirt": shirt, "trim": second, "shorts": second, "socks": shirt, "ink": ink, "boots": ("#efefef", "#181818")[i]},
-                    "keeper": {"shirt": gloves[i], "trim": "#1c1c1c", "shorts": "#1c1c1c", "socks": gloves[i], "ink": _read(gloves[i]), "boots": ("#181818", "#efefef")[i]},
-                    "crowd": [shirt, second, shirt], "c": next(c for c in (shirt, second, "#9aa3ad") if far(c, "#080e0c") > 90)})
+    for i, kit in enumerate((mine, theirs)):
+        shirt = kit["shirt"]
+        ink = kit["trim"] if far(kit["trim"], shirt) > 300 else _read(shirt)
+        beside = next((c for c in (kit["second"], kit["sleeve"], kit["trim"], kit["shorts"]) if c and far(c, shirt) > 120), _read(shirt))
+        low = next((c for c in (ink, shirt) if far(c, kit["shorts"]) > 250), _read(kit["shorts"]))             # the small number on the shorts
+        out.append({"kit": {**kit, "ink": ink, "low": low, "edge": _read(ink) if kit["look"] else None},      # letters on a pattern get an edge
+                    "keeper": {**_strip(gloves[i], "#1c1c1c", names[i] + " keeper"), "ink": _read(gloves[i]), "low": "#ffffff", "edge": None, "glove": ("#f4f4f4", "#d7ff3e")[i]},
+                    "crowd": [shirt, beside, shirt], "c": next(c for c in (shirt, beside, "#9aa3ad") if far(c, "#080e0c") > 90)})
     return out

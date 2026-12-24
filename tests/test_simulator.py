@@ -1,10 +1,11 @@
 """The match simulator: My model's numbers, played 10,000 times. The numbers come first; the 3D match only acts them out."""
 import math
+import re
 
 import numpy as np
 import pytest
 
-from scoresense import lock, mymodel, shipped, simulator
+from scoresense import lock, mymodel, shipped, simpage, simulator, strips
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import ask_row, fixture_rows
 
@@ -166,10 +167,10 @@ def test_shirts_are_the_clubs_colours_and_never_look_alike():
         for a in [*clubs, "Unknown 2"]:
             two = simulator.kits(h, a, clubs)
             shirts = [two[0]["kit"]["shirt"], two[1]["kit"]["shirt"], two[0]["keeper"]["shirt"], two[1]["keeper"]["shirt"]]
-            assert simulator.far(shirts[0], shirts[1]) > simulator.APART, (h, a, shirts)
+            assert not simulator.alike(shirts[0], shirts[1]), (h, a, shirts)
             assert min(simulator.far(shirts[2], x) for x in shirts[:2]) > simulator.APART and shirts[2] != shirts[3]      # keepers stand out from both sides
             for x in two:
-                assert simulator.far(x["kit"]["ink"], x["kit"]["shirt"]) > 200 and simulator.far(x["c"], "#080e0c") > 90         # the number on the back, and the mark on the dark score line, can be read
+                assert simulator.far(x["kit"]["ink"], x["kit"]["shirt"]) > 200 and simulator.far(x["kit"]["low"], x["kit"]["shorts"]) > 200 and simulator.far(x["c"], "#080e0c") > 90         # the numbers on the back and on the shorts, and the mark on the dark score line, can be read
     assert simulator.kits("Red", "Red too", clubs)[1]["kit"]["shirt"] == "#003399" and simulator.kits("Unknown", "White", clubs) == simulator.kits("Unknown", "White", clubs)
 
 
@@ -193,5 +194,41 @@ def test_every_pair_of_real_clubs_can_be_told_apart():
         for a in looks.values():
             two = simulator.kits(h, a, clubs)
             shirts, gloves = [x["kit"]["shirt"] for x in two], [x["keeper"]["shirt"] for x in two]
-            assert simulator.far(*shirts) > simulator.APART and gloves[0] != gloves[1], (h, a, shirts, gloves)
+            assert not simulator.alike(*shirts) and gloves[0] != gloves[1], (h, a, shirts, gloves)
             assert min(simulator.far(g, x) for g in gloves for x in shirts) > 170 and all(simulator.far(x["kit"]["ink"], x["kit"]["shirt"]) > 200 for x in two), (h, a, shirts, gloves)
+
+
+def test_colours_that_could_be_mistaken_for_each_other_from_the_stand():
+    for a, b in (("#7a263a", "#e03a3e"), ("#fdb913", "#ff7a00"), ("#17181a", "#1d2136"), ("#ffffff", "#f1e7e0")):           # claret and red, amber and orange, black and navy, white and cream
+        assert simulator.alike(a, b) and simulator.alike(b, a), (a, b)
+    for a, b in (("#018749", "#103f79"), ("#db0a16", "#0a3a94"), ("#6cabdd", "#ffffff"), ("#111111", "#ffffff")):           # green and blue, red and blue, sky blue and white, black and white
+        assert not simulator.alike(a, b) and not simulator.alike(b, a), (a, b)
+
+
+@pytest.mark.shipped
+def test_the_best_known_clubs_wear_their_own_kits():
+    clubs = shipped.read(simulator.SIDES)["clubs"]
+    wears = lambda h, a: [x["kit"] for x in simulator.kits(h, a, clubs)]
+    arsenal, chelsea = wears("Arsenal", "Chelsea")
+    assert arsenal["sleeve"] == arsenal["shorts"] == "#ffffff" and arsenal["shirt"] == arsenal["socks"] == "#db0007" and chelsea["shirt"] == chelsea["shorts"] == "#034694"
+    assert [k["look"] for k in wears("Milan", "Inter")] == ["stripes", "stripes"]                                         # both have black in the shirt, yet nobody mixes them up
+    liverpool, united = wears("Liverpool", "Man United")
+    assert liverpool == wears("Liverpool", "Chelsea")[0] and united != wears("Man United", "Chelsea")[0]                    # two red sides: the visitors change
+    painted = set(re.findall(r"^    (\w+)\(x, c\) ", simpage.asset("players.js")[1].decode("utf-8"), re.M))
+    assert len(painted) >= 8 and len(strips.HOME) > 250
+    for name, k in strips.HOME.items():
+        assert k["look"] in painted | {None} and (k["look"] is None) == (k["second"] is None) and all(re.fullmatch("#[0-9a-f]{6}", k[x]) for x in ("shirt", "sleeve", "shorts", "socks", "trim")), name
+
+
+@pytest.mark.shipped
+def test_no_two_of_the_best_known_clubs_can_be_mixed_up_and_every_number_can_be_read():
+    clubs, names = shipped.read(simulator.SIDES)["clubs"], list(strips.HOME)
+    for h in names[::3]:
+        for a in names:
+            if a == h:
+                continue
+            two = simulator.kits(h, a, clubs)
+            assert not simulator._clash(*(simulator._seen(x["kit"]) for x in two)), (h, a)
+            for x in two:
+                for k in (x["kit"], x["keeper"]):
+                    assert simulator.far(k["ink"], k["shirt"]) > 200 and simulator.far(k["low"], k["shorts"]) > 200, (h, a, k)

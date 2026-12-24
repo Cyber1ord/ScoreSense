@@ -39,7 +39,7 @@ const PARTS = ['three.min.js', 'players.js', 'motion.js', 'stadium.js', 'match.j
 const ROWS = {goals: 'Goals', shots: 'Shots', on: 'On target', corners: 'Corners', yellow: 'Yellow cards', red: 'Red cards', offsides: 'Offsides', fouls: 'Fouls', ball: 'Ball share'};
 const LINE = {goal: 'Goal, ', save: 'Shot saved, ', wide: 'Shot off target, ', corner: 'Corner, ', card: 'Yellow card, ', red: 'Red card, ', offside: 'Offside, '};
 const ICON = Object.fromEntries(Object.entries({pause: 'M7 5h4v14H7zM13 5h4v14h-4z', play: 'M8 5l11 7-11 7z', skip: 'M4 6l7 6-7 6zM11 6l7 6-7 6zM18 6h2v12h-2z', next: 'M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z'}).map(([k, d]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`]));
-let turn = -1, now, all, ev, V, G, speed = 1, pause = false, mode = 'tv', last = 0, slow = 0, frames = 0, capEnd = 0, dead = false, ended = 0;                  // ended = when the final whistle went
+let turn = -1, now, all, ev, V, G, speed = 1, pause = false, mode = 'tv', last = 0, slow = 0, frames = 0, capEnd = 0, dead = false, ended = 0, touched = 0;      // ended = when the final whistle went, touched = when somebody last touched the picture
 const n = (k, s) => now[D.keys.indexOf(k) * 2 + s];
 function draw() {
   now = D.g[turn = (turn + 1) % D.g.length]; all = [];
@@ -107,7 +107,8 @@ function cap(text, cls) { $('cap').textContent = text; $('cap').className = 'ms-
 function row(e) { $('feed').prepend(line(e, G.sc)); while ($('feed').children.length > 4) $('feed').lastChild.remove() }
 function note(e) {
   const c = D.k[e.s].c, [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); $('cap').style.setProperty('--c', c); $('cap').style.setProperty('--i', r * .3 + g * .59 + b * .11 > 150 ? '#0b1311' : '#ffffff');      // letters that can be read on the club's colour
-  cap(e.k == 'save' ? 'Great save! ' + who(e.s) + ' denied' : e.k == 'goal' ? 'GOAL! ' + who(e.s) + ' ' + G.sc.join('\u00a0–\u2060\u00a0') : LINE[e.k] + who(e.s), e.k);
+  cap(e.k == 'save' ? 'Great save! ' + who(e.s) + ' denied' : LINE[e.k] + who(e.s), e.k);
+  if (e.k == 'goal') $('cap').replaceChildren(make('b', 'GOAL!'), ' ', make('span', who(e.s) + ' ' + G.sc.join('\u00a0–\u2060\u00a0')));
   if (e.k == 'goal') { $('sc').textContent = G.sc.join(' – '); V.crowd.cheer(1, e.s) }
   row(e);
 }
@@ -123,7 +124,9 @@ function over(v) {
   if (v) { const [a, b] = G.sc; V.crowd.cheer(a == b ? .3 : .85, a == b ? undefined : a > b ? 0 : 1); table(); cap('Full time: ' + D.h + ' ' + G.sc.join(' – ') + ' ' + D.a); capEnd = 0; SND.hush() } else SND.wake();       // the result stays in the picture until the next match
   $('skip').disabled = $('pau').disabled = $('pau2').disabled = v; $('skip2').innerHTML = v ? ICON.next : ICON.skip; $('skip2').setAttribute('aria-label', v ? 'Next match' : 'Skip to full time');
 }
-function hold(v) { pause = v; $('pau').textContent = v ? 'Play' : 'Pause'; $('pau2').innerHTML = v ? ICON.play : ICON.pause; $('pau2').setAttribute('aria-label', v ? 'Play' : 'Pause') }
+// in full screen the buttons leave the picture three seconds after the last touch. The next touch brings them back, and only then can they be pressed
+function wake() { touched = performance.now(); $('stage').classList.remove('idle') }
+function hold(v) { pause = v; wake(); $('pau').textContent = v ? 'Play' : 'Pause'; $('pau2').innerHTML = v ? ICON.play : ICON.pause; $('pau2').setAttribute('aria-label', v ? 'Play' : 'Pause') }
 function skip() {
   const sc = G.sc.slice();
   for (const e of G.finish()) { if (e.k == 'goal') sc[e.s]++; $('feed').prepend(line(e, sc)); while ($('feed').children.length > 4) $('feed').lastChild.remove() }
@@ -135,6 +138,7 @@ function paint(dt) {
   const c = G.done ? 'FT' : G.ht ? 'HT' : Math.max(1, Math.ceil(G.clock)) + "'"; V.crowd.write($('sc').textContent, c); V.draw();
   map(performance.now()); $('cut').style.opacity = G.fade ? 1 : 0; $('tag').style.visibility = G.rp ? 'visible' : 'hidden';
   if ($('ck').textContent != c) $('ck').textContent = c;
+  b.classList.toggle('idle', performance.now() - touched > 3000 && !G.done && document.body.classList.contains('ms-big'));
   if (capEnd && performance.now() > capEnd) { capEnd = 0; $('cap').classList.remove('on') }
 }
 // the small map: where all 22 men and the ball are
@@ -142,8 +146,8 @@ let mapAt = 0;
 function map(t) {
   if (t - mapAt < 80 && t >= mapAt) return; mapAt = t;
   const c = $('map'), x = c.getContext('2d'), W = c.width, H = c.height, k = (W - 16) / 105, px = v => W / 2 + v * k, pz = v => H / 2 + v * k;
-  c.style.opacity = V.far || G.rp || G.view == 'party' || G.view == 'near' || G.done ? 0 : 1;
-  x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(8,20,14,.55)'; x.fillRect(0, 0, W, H); x.strokeStyle = 'rgba(255,255,255,.45)'; x.lineWidth = 1.5;
+  c.style.opacity = V.far || G.rp || G.view != 'tv' || G.done || $('cap').matches('.on.k-goal') ? 0 : 1;
+  x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(8,20,14,.32)'; x.fillRect(0, 0, W, H); x.strokeStyle = 'rgba(255,255,255,.42)'; x.lineWidth = 1.5;
   x.strokeRect(px(-52.5), pz(-34), 105 * k, 68 * k); x.beginPath(); x.moveTo(px(0), pz(-34)); x.lineTo(px(0), pz(34)); x.moveTo(px(9.15), pz(0)); x.arc(px(0), pz(0), 9.15 * k, 0, 7); x.stroke();
   for (const s of [-1, 1]) x.strokeRect(px(s > 0 ? 36 : -52.5), pz(-20.15), 16.5 * k, 40.3 * k);
   for (const p of G.all) { if (p.off || p.ref) continue; x.fillStyle = D.k[p.s].c; x.strokeStyle = 'rgba(0,0,0,.7)'; x.lineWidth = 1; x.beginPath(); x.arc(px(p.M.x), pz(p.M.z), 5, 0, 7); x.fill(); x.stroke() }
@@ -171,7 +175,7 @@ const turn_ = () => document.body.classList.toggle('ms-turn', document.body.clas
 window.addEventListener('resize', turn_);
 function full(on) {
   if (document.body.classList.contains('ms-big') == on) return;
-  document.body.classList.toggle('ms-big', on); turn_(); if ($('full')) $('full').setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+  document.body.classList.toggle('ms-big', on); turn_(); if ($('stage')) wake(); if ($('full')) $('full').setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
   if (on) { history.pushState({ms: 1}, ''); if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}) }
   else { if (document.fullscreenElement) document.exitFullscreen(); if (history.state && history.state.ms) history.back() }
 }
@@ -206,6 +210,11 @@ async function open3d() {
   $('pau').onclick = () => hold(!pause);
   for (const k of ['spd', 'pau', 'skip']) $(k + '2').onclick = () => { if (k == 'skip' && G.done) return start(); $(k).click() };
   $('full').onclick = () => full(!document.body.classList.contains('ms-big'));
+  let first = false;                                                       // the touch that brings the buttons back must not press one of them
+  const b = $('stage');
+  b.addEventListener('pointerdown', () => { first = b.classList.contains('idle'); wake() });
+  b.addEventListener('click', e => { if (first) { first = false; e.stopPropagation() } }, true);
+  b.addEventListener('pointermove', wake); b.addEventListener('focusin', wake);
   document.addEventListener('visibilitychange', () => { if (SND.on && SND.ac) document.hidden ? SND.ac.suspend() : SND.ac.resume() });
   if (TEST) { window.SIM_film = () => { tick(1 / 30); paint(1 / 30) }; window.SIM_go = (s, d) => { for (let t = 0; t < s; t += 1 / 30) { tick(1 / 30); V.pose(1 / 30); V.shoot(1 / 30) } if (d !== 0) paint(1 / 30) }; window.SIM_care = care; return }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { hold(true); V.calm = true }
