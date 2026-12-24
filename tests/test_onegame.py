@@ -280,3 +280,13 @@ def test_football_datas_date_wins_over_an_older_one(c):
     csv = "Div,Date,Time,HomeTeam,AwayTeam,AvgH,AvgD,AvgA\nE1," + "/".join(reversed(b.split("-"))) + ",12:30,Derby,Stoke,2.10,3.40,3.50\n"
     refresh(c, leagues=("E1",), seasons=("2627",), fetch=lambda url, headers=None: csv, sources=[s for s in load_sources(c) if s["kind"] == "fixtures_csv"], scope="football")
     assert games(c, "date, home, away, odds_h") == [(b, "Derby", "Stoke", 2.1)]
+
+
+def test_football_datas_name_for_a_club_wins_over_one_the_app_does_not_know(c):
+    """An odds feed had "Lincoln v West Bromwich" first. A club plays once a day in its league, so football-data's "Lincoln v West Brom" is that game."""
+    a = day(2)
+    put(c, ("E1", "Lincoln", "West Bromwich", (3.64, 3.4, 2.0), a, "16:00"), ("E1", "Stoke", "Derby", (2.0, 3.4, 3.6), a, "16:00"))
+    c.executemany("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES (?,'E1','2627',?,?,1,0)", [(day(-9), "Lincoln", "Hull"), (day(-9), "West Brom", "Stoke"), (day(-16), "Derby", "Lincoln")]); c.commit()
+    csv = "Div,Date,Time,HomeTeam,AwayTeam,AvgH,AvgD,AvgA\n" + "".join(f"E1,{'/'.join(reversed(a.split('-')))},15:00,{h},{x},3.50,3.40,2.05\n" for h, x in (("Lincoln", "West Brom"), ("Hull", "Derby")))
+    refresh(c, leagues=("E1",), seasons=("2627",), fetch=lambda url, headers=None: csv, sources=[s for s in load_sources(c) if s["kind"] == "fixtures_csv"], scope="football")
+    assert games(c, "home, away") == [("Hull", "Derby"), ("Lincoln", "West Brom"), ("Stoke", "Derby")]      # Stoke v Derby stays: two clubs the app knows apart are never taken for one

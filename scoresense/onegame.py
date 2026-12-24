@@ -118,13 +118,13 @@ def turn(r):
 
 
 def follow(conn, games, today, days=0):
-    """games: what a feed the app goes by (football-data, a season list) has on, just saved. A line for the same two clubs that day which is not theirs, spelled otherwise or the wrong way round, goes
-    into theirs. days: how far off an older date of the same game may be; a season list is slow to hear of a new date, football-data is not."""
+    """games: what a feed the app goes by (football-data, a season list) has on, just saved. A line of that day which is one of theirs, with a club the app does not know by that name or the two sides the
+    wrong way round, goes into theirs. days: how far off an older date of the same game may be; a season list is slow to hear of a new date, football-data is not."""
     there, leagues = {(g["date"], g["home"], g["away"]) for g in games}, {g["league"] for g in games}
     odd = [f for f in coming(conn, today) if f["league"] in leagues and (f["date"], f["home"], f["away"]) not in there]
     on = Listed(conn, [g for g in games if g["date"] >= today]) if odd else None
     for f in odd:
-        x, way = on.find(f, least=3)
+        x, way = on.find(f, least=2)
         if days and not x:
             x, way = on.elsewhere(f, days), 1
         if x and (days or x["date"] == f["date"]):
