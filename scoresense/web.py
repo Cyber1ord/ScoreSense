@@ -9,7 +9,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
-from scoresense import applock, logo
+from scoresense import applock, context, logo
 from scoresense.context import league_table, team_profile, team_form
 from scoresense.db import connect, init_schema
 from scoresense.fixtures import fixture_rows, ask_row
@@ -18,7 +18,7 @@ from scoresense import housekeeping, ticketbook, statusbar, switches, slip as sl
 from scoresense.slip import SOURCES, build_slip, PERIODS, period_span, football_candidates, count_build, ICON
 import os
 
-from scoresense import apifootball, backup, bbinjuries, dataquality, pricecheck, confidence, gradelog, onepick, smallleagues, sporty, widgetfeed, pricelog, shufflelog
+from scoresense import apifootball, backup, bbinjuries, dataquality, divisions, pricecheck, confidence, gradelog, onepick, smallleagues, sporty, widgetfeed, pricelog, shufflelog
 from scoresense.sources import get_setting, set_setting, KINDS, add_alias, add_source, delete_source, load_sources, probe, set_enabled
 
 LEAGUES = LEAGUE_NAMES
@@ -1349,21 +1349,34 @@ class App:
         if not r.get("markets"):
             return ""
         n, first, last = c.execute("SELECT COUNT(*), MIN(date), MAX(date) FROM matches WHERE league=? AND date < ?", (r["league"], r["date"])).fetchone()
-        last5 = lambda t: c.execute("SELECT date, home, away, hg, ag FROM matches WHERE (home=? OR away=?) AND date < ? ORDER BY date DESC LIMIT 5",
-                                    (t, t, r["date"])).fetchall()
+        def last5(t):
+            his, vals, _ = context.games_of(c, t)
+            return c.execute(f"SELECT date, home, away, hg, ag FROM matches WHERE {his} AND date < ? ORDER BY date DESC LIMIT 5", (*vals, r["date"])).fetchall()
+
         def games(t):
             return "".join(f"<div class='mut'>{escape(g['date'])} · {escape(g['home'])} {g['hg']}–{g['ag']} {escape(g['away'])}</div>" for g in last5(t)) or "<div class='mut'>none</div>"
+        used = ("the closing prices of both clubs' <b>past</b> games, in their own leagues (half as much after 30 days) and in earlier cup games (half as much after 60 days), who was at home, and how many goals earlier games of this cup had"
+                if r.get("xdiv") else
+                "goals scored and conceded, shots on target, corners, points, rating, rest days, who was at home, how long ago each game was (a game counts half as much after about 8 months), "
+                "and where they are stored the closing prices of both teams' <b>past</b> games (half as much after 30 days)")
         return ("<div class='card'><div class='k'>Data behind the APP line</div>"
-                f"<p>Only <b>games already played before {escape(r['date'])}</b>: {n} results in this league ({escape(first or '-')} to {escape(last or '-')}). "
+                f"<p>Only <b>games already played before {escape(r['date'])}</b>: {n} results in this {'cup' if r.get('xdiv') else 'league'} ({escape(first or '-')} to {escape(last or '-')}). "
                 "Nothing from this game or later is ever used.</p>"
-                "<p><b>Used:</b> goals scored and conceded, shots on target, corners, points, rating, rest days, who was at home, how long ago each game was (a game counts half as much after about 8 months), "
-                "and in the main leagues the closing prices of both teams' <b>past</b> games (half as much after 30 days).<br>"
+                f"<p><b>Used:</b> {used}.<br>"
                 "<b>Not used:</b> this game's own price (it only makes the MARKET line), injuries, line-ups, news, weather.</p>"
                 f"<p><b>Latest games of {escape(r['home'])}</b></p>{games(r['home'])}<p><b>Latest games of {escape(r['away'])}</b></p>{games(r['away'])}</div>")
 
     def _explain_card(self, r):
         """Why the APP line says what it says, in plain words."""
-        ex = r.get("explain")
+        ex, tie = r.get("explain"), r.get("xdiv")
+        if tie:
+            h, a = escape(r["home"]), escape(r["away"])
+            where = [f"{t}: {escape(league_name(lg))} (tier {divisions.tier(lg)})." if lg else f"{t} is not in a league with prices: its strength comes from earlier cup games alone." for t, lg in zip((h, a), tie["leagues"])]
+            lines = [f"Expected goals: <b>{h} {tie['home']:.2f}</b> – <b>{a} {tie['away']:.2f}</b>.", *where,
+                     "How strong a club is inside its league comes from the closing prices of its past games there. How far apart the leagues are comes from the prices of earlier cup games between their clubs.",
+                     "Most likely scores: " + ", ".join(f"{s} ({p * 100:.0f}%)" for s, p in tie["scores"]) + ".",
+                     "This game's own price, injuries and line-ups are not known to the model. In cups clubs often rest players: the bookmakers see that, the model does not."]
+            return "<div class='card'><div class='k'>Why the APP says this</div><ul>" + "".join(f"<li>{x}</li>" for x in lines) + "</ul></div>"
         if not ex:
             return ""
 
@@ -1636,7 +1649,7 @@ class App:
         out += "".join(line(t, v, n) for t, v, n in tabs)
         if r["m_h"] is None:
             out += ("<div class='msg'>No odds, so this is the app model alone. In our tests the app model alone is about 0.005 worse than the bookmaker's line in the main leagues "
-                    "and 0.02 worse in small ones (log-loss), so treat it as weaker than a game with a price. Type the odds above to bring the market in.</div>")
+                    "0.015 worse in small ones and 0.06 worse in cups (log-loss), so treat it as weaker than a game with a price. Type the odds above to bring the market in.</div>")
         own, (inbasket, _) = {}, self._basket_state(c)
         fam = {"Result": mypicks.F_RESULT, "Team to score": mypicks.F_TEAM, "Match goals": mypicks.F_O15, "Halves": mypicks.F_BH}
         out += "<div class='mmb'>" + self._mm_body(c, r, r["breakdown"], own, inbasket, fam) + "</div>"
@@ -1692,7 +1705,7 @@ class App:
         mode = get_setting(c, "my_mode", "learned")
         mode = mode if mode in ("learned", "market") else "learned"
         modecard = ("<div class='card'><h3>How My model makes its prediction</h3><p class='mut'>Learned blend: the market's price, plus the app's own model in any league where it has beaten the market on earlier games. "
-                    "In tests the market's price alone scored better on win/draw/win than the app's own model (by about 0.005 in the main leagues, 0.01 in the smaller ones with past prices and 0.02 in the rest), so for now this is the market's price. "
+                    "In tests the market's price alone scored better on win/draw/win than the app's own model (by about 0.005 in the main leagues, 0.01 to 0.015 in the smaller ones and 0.06 in cups), so for now this is the market's price. "
                     "Market-led: always the bookmaker's chances.</p>"
                     "<form method='post' action='/setting' class='row'><select name='my_mode'>"
                     + "".join(f"<option value='{v}'{' selected' if v == mode else ''}>{t}</option>" for v, t in (("learned", "Learned blend (recommended): weights set by the results"), ("market", "Market-led: the bookmaker's chances")))
@@ -2626,7 +2639,7 @@ class App:
         if not groups:
             return "<div class='mut' style='padding-top:10px'>No model or odds for this game yet.</div>"
         j = agree.football(r)
-        xtag = (f"<div class='srcbox'>🔀 {escape(r['xdiv']['label'])}: each club is weighed by its own league's learned strength.</div>" if r.get("xdiv") else "")
+        xtag = (f"<div class='srcbox'>🔀 {escape(r['xdiv']['label'])}: both sides are put on one scale by the closing prices of their past games.</div>" if r.get("xdiv") else "")
         cmpbar = xtag + (("<div class='cmpbar'>" + "".join(f"<div>{escape(n)}<b>{PICK_SHORT.get(f, f)} {p * 100:.0f}%</b></div>" for n, (f, p) in j["favs"].items()) + "</div>") if j["favs"] else "")
         extra = ""
         ln = r.get("lines")
@@ -2896,12 +2909,16 @@ class App:
     def _phow(self, c, rows, day, q):
         return ("<h1>How it <i>works</i></h1>"
                 "<div class='card'><h3>Two opinions on every game</h3><p><b>MARKET</b> is what the bookmakers think, with their profit margin taken out. "
-                "<b>APP</b> is our own model: it learns each team's attack and defence from past results and from shots on target, then corrects that with what bookmakers priced both teams at in their past games (the main leagues and 15 smaller ones), "
+                "<b>APP</b> is our own model: it learns each team's attack and defence from past results and from shots on target, then corrects that with what bookmakers priced both teams at in their past games (the main leagues and about 40 smaller ones), "
                 "recent form, corners, ratings and rest. It never sees this game's own price. How much each of those counts was learned from 69,669 finished games.</p></div>"
                 "<div class='card'><h3>What testing showed</h3><p>We replayed 10,557 real games from 20 leagues (July 2025 to December 2026) that the model had not learned from, using only what was known before each one. "
                 "Error, lower is better: blind guessing 1.099, our model 1.003, the bookmakers' prices 0.997. So the model is close, but <b>the bookmakers' odds were still the more accurate probability</b>. "
                 "Adding our numbers to the odds did not help. So where odds exist, MARKET is the safer line. APP matters most where there are no odds. "
-                "In the smaller leagues it is further behind: 1.016 against 1.005 on 6,739 games, and further still in leagues with no past prices.</p></div>"
+                "In the smaller leagues it is further behind: 1.016 against 1.005 on 6,739 games of 16 leagues, and 1.013 against 0.998 on 3,451 games of 27 leagues whose past prices came with the app (without those prices: 1.028).</p></div>"
+                "<div class='card'><h3>Cup ties</h3><p>One cup's few results say little about its clubs. So APP reads how strong a club is from the bookmakers' closing prices of its <b>past</b> games in its own league, "
+                "and how far apart two leagues are from the prices of earlier cup games between their clubs. A side from outside those leagues (an under-21 team, an amateur club, a country) is known by its own earlier cup games, "
+                "and marked ⚠ when there are none. Goals are counted cup by cup. On 1,583 cup games from August to December 2026: APP 0.936, our older way 1.027, the bookmakers' closing price 0.873. "
+                "Picks given 65% or more: 361 games, of which 79% won (the older way: 175 games, 66%).</p></div>"
                 "<div class='card'><h3>Basketball</h3><p>In US college games and the NBA, APP reads how strong a team is mostly from the bookmakers' <b>closing lines of its earlier games</b>: one closing line says more than one final score. "
                 "It never sees the line of the game it predicts. We replayed 1,865 college games from 10 November to 23 December 2026 that it had not learned from: winner right 74.8% of the time and margin off by 9.5 points; "
                 "the closing line itself 74.3% and 9.4; our older model, from scores only, 72.6% and 10.2. In 350 NBA games it was off by 10.6 points, the closing line by 10.5, the older model by 11.0. "
@@ -2909,8 +2926,8 @@ class App:
                 "<div class='card'><h3>League table of predictors</h3><p>Same 3,504 games from 5 leagues (Aug 2024 onwards), each predicted before it was played. "
                 "Average penalty for the chance given to what happened (lower is better): bookmakers' closing odds 0.969, opening odds 0.971, "
                 "<b>APP 0.988</b>, our Elo rating 1.013, base rates only 1.076. APP picked the right result 52.3% of the time; the bookmakers 54.1%. "
-                "APP is clearly behind the closing odds and clearly ahead of Elo. Elo is used only for European cup nights, where APP has no data "
-                "(there it scored 0.966 against 1.028 for base rates on 801 cup games).</p></div>"
+                "APP is clearly behind the closing odds and clearly ahead of Elo. Elo is used only where APP has no data "
+                "(on 801 European cup games it scored 0.966 against 1.028 for base rates).</p></div>"
                 "<div class='card'><h3>Against FiveThirtyEight's SPI</h3><p>SPI stopped publishing in December 2018 in the copy we could get, so it cannot be scored on today's games. "
                 "On the 1,614 games from Aug 2017 to Dec 2018 where all four had a line (5 leagues, each game predicted before it was played), average penalty: "
                 "bookmakers' closing odds 0.941, <b>SPI 0.961</b>, <b>APP 0.965</b>, our Elo 0.981. SPI was a little ahead of APP, but the gap is small and "

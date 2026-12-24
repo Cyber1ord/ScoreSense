@@ -60,6 +60,26 @@ def test_run_stores_results_and_fixtures_and_is_safe_to_repeat(tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM fixture_ou").fetchone()[0] == 1
 
 
+def test_every_result_says_which_season_and_stage_it_belongs_to(tmp_path):
+    from scoresense.context import league_table
+
+    def game(day, home, away, year, slug):
+        return {**ev(day, home, away, 1, 0, done=True), "season": {"year": year, "type": 1, "slug": slug}}
+    conn = connect(str(tmp_path / "t.db")); init_schema(conn)
+    conn.execute("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES ('2026-05-02','EX:ned.2','','A','B',1,0)"); conn.commit()      # saved by an older version, without a season
+    data = {"ned.2": [game("2026-05-02T18:00Z", "A", "B", 2025, "2025-26-keuken-kampioen-divisie"), game("2026-08-14T18:00Z", "B", "A", 2026, "2026-27-keuken-kampioen-divisie")],
+            "gua.1": [game("2026-05-02T18:00Z", "C", "D", 2026, "clausura---finals"), game("2026-08-01T18:00Z", "C", "D", 2026, "apertura")],
+            "uefa.champions": [game("2026-08-20T18:00Z", "E", "F", 2026, "playoff-round---first-leg"), game("2026-09-16T18:00Z", "E", "G", 2026, "league-phase")],
+            "jpn.1": [game("2026-08-14T10:00Z", "H", "I", 2026, "regular-season")]}
+    fetch = lambda url, headers=None: json.dumps({"events": next((v for k, v in data.items() if f"/{k}/" in url and "202612" in url), [])})
+    el.run_espn_leagues(conn, fetch, "2026-12-10", months_back=0, leagues=list(data))
+    assert {(r[0], r[1]): r[2] for r in conn.execute("SELECT league, date, season FROM matches")} == {
+        ("EX:ned.2", "2026-05-02"): "2025", ("EX:ned.2", "2026-08-14"): "2026", ("EX:gua.1", "2026-05-02"): "2026 clausura", ("EX:gua.1", "2026-08-01"): "2026 apertura",
+        ("EX:uefa.champions", "2026-08-20"): "2026 playoff-round", ("EX:uefa.champions", "2026-09-16"): "2026 league-phase", ("EX:jpn.1", "2026-08-14"): ""}      # football-data names Japan's seasons
+    assert [(t["team"], t["played"]) for t in league_table(conn, "EX:ned.2", "2026-12-10")] == [("B", 1), ("A", 1)]      # this season only
+    assert {t["team"] for t in league_table(conn, "EX:uefa.champions", "2026-12-10")} == {"E", "G"}
+
+
 def test_a_failing_league_is_reported_not_raised(tmp_path):
     conn = connect(str(tmp_path / "t.db")); init_schema(conn)
 

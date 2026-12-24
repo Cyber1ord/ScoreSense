@@ -130,7 +130,7 @@ def _start(g, fam, year):
     past = g[g["date"].map(season) == year - 1] if len(g) else g
     if len(past) and past["spread"].notna().sum() >= SEASON_LINES:
         return LineModel(fam).fit(past, past["date"].max() + pd.Timedelta(days=1), half=END_HALF).ending()
-    end = (shipped.read(FILE).get("start") or {}).get(fam)
+    end = (shipped.read(shipped.BASKETBALL).get("start") or {}).get(fam)
     return end if end and end.get("season") == year - 1 else None
 
 
@@ -196,19 +196,3 @@ def keep(conn, data, fam, today):
             conn.execute("INSERT OR IGNORE INTO bb_close (date, home, away, league, neutral) VALUES (?,?,?,?,1)", key + (fam,))
     conn.commit()
     return n
-
-
-# ------------------------------------------------------------------ the history that ships with the app
-FILE = "bbseed.json.gz"      # {"games": [[league, date, home, away, points, points, neutral, spread, total, odds, odds]], "start": {league: the end of last season}}
-
-
-def load_shipped(conn):
-    """Adds the shipped games and lines the phone does not have."""
-    def add(d):
-        n = 0
-        for fam, day, h, a, hp, ap, neut, *line in d["games"]:
-            conn.execute("INSERT OR IGNORE INTO bb_games (date, league, home, away, hp, ap) VALUES (?,?,?,?,?,?)", (day, fam, h, a, hp, ap))
-            n += conn.execute("INSERT OR IGNORE INTO bb_close (date, league, home, away, neutral, spread, total, odds_h, odds_a, seen) VALUES (?,?,?,?,?,?,?,?,?,'app')",
-                              (day, fam, h, a, neut, *line)).rowcount
-        return n
-    return shipped.once(conn, FILE, add)

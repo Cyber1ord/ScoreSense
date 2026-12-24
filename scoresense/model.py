@@ -117,6 +117,12 @@ class DixonColes:
         return grid / grid.sum()  # scores above max_goals are ignored, so renormalise
 
 
+def top_scores(grid, n=3):
+    """The likeliest final scores: [("1-1", 0.12), ...]."""
+    flat = sorted(((grid[i, j], i, j) for i in range(grid.shape[0]) for j in range(grid.shape[1])), reverse=True)[:n]
+    return [(f"{i}-{j}", float(p)) for p, i, j in flat]
+
+
 def explain(model: "DixonColes", home: str, away: str, scale_h: float = 1.0, scale_a: float = 1.0, grid=None) -> dict:
     """The numbers behind one prediction, in plain terms (multipliers are against the league average team). grid: the final score grid, when it is not simply the model's own."""
     att_h, dfn_h = model._strength(home)
@@ -124,10 +130,9 @@ def explain(model: "DixonColes", home: str, away: str, scale_h: float = 1.0, sca
     xg_h, xg_a = model.means(home, away)
     xg_h, xg_a = xg_h * scale_h, xg_a * scale_a
     grid = model.score_grid(home, away, scale_h=scale_h, scale_a=scale_a) if grid is None else grid
-    flat = sorted(((grid[i, j], i, j) for i in range(grid.shape[0]) for j in range(grid.shape[1])), reverse=True)[:3]
     return {"xg_h": xg_h, "xg_a": xg_a, "home_boost": math.exp(model.home_adv) - 1,
             "att_h": math.exp(att_h), "dfn_h": math.exp(dfn_h), "att_a": math.exp(att_a), "dfn_a": math.exp(dfn_a),
-            "scores": [(f"{i}-{j}", float(p)) for p, i, j in flat]}
+            "scores": top_scores(grid)}
 
 
 def markets(grid: np.ndarray) -> dict:

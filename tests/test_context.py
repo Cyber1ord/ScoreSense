@@ -62,3 +62,13 @@ def test_team_profile_pulls_it_together(conn):
 def test_team_profile_unknown_team_is_safe(conn):
     p = team_profile(conn, "Nobody", TODAY)
     assert p["pos"] is None and p["rest_days"] is None and p["form"] == [] and p["next"] == []
+
+
+def test_a_club_spelled_two_ways_is_one_club(conn):
+    """ESPN's cups say "Wolverhampton Wanderers", the league says "Wolves": rest days, form and the profile must see all its games."""
+    conn.execute("INSERT INTO espn_names VALUES ('Alpha Athletic', 'A')")
+    conn.execute("INSERT INTO matches (date, league, season, home, away, hg, ag) VALUES ('2025-01-04','EX:eng.fa','2024 third-round','Alpha Athletic','Z',0,1)"); conn.commit()
+    assert rest_days(conn, "Alpha Athletic", "2025-01-10") == rest_days(conn, "A", "2025-01-10") == 2 and rest_days(conn, "A", "2025-01-07") == 3
+    p, q = team_profile(conn, "Alpha Athletic", TODAY), team_profile(conn, "A", TODAY)
+    assert p["form"] == q["form"] == ["D", "L", "W", "W"] and p["league"] == q["league"] == "E0" and p["pos"] == q["pos"] == 1 and p["home"] == q["home"] == {"w": 1, "d": 0, "l": 0, "gf": 2, "ga": 0}
+    assert [g["opponent"] for g in next_games(conn, "Alpha Athletic", TODAY)] == ["B", "C"]

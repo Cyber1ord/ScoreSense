@@ -8,7 +8,8 @@ from datetime import datetime
 
 from scipy.optimize import brentq
 
-from scoresense.smallleagues import WHOLE
+from scoresense.divisions import is_cup
+from scoresense.smallleagues import FILES, WHOLE
 
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) ProofPick/1.0"}
@@ -163,6 +164,15 @@ def match_facts(comp, sides, hg, ag):
     return out
 
 
+def season_of(e, league):
+    """The table a game counts for: "2026" (the year the season began), with the stage where every stage has a table of its own: "2026 apertura", "2026 league-phase"."""
+    s = e.get("season") or {}
+    stage = str(s.get("slug") or "").split("---")[0]
+    if not s.get("year") or league[len(PREFIX):] in FILES.values():      # football-data's files name the seasons of their own leagues
+        return ""
+    return f"{s['year']} {stage}" if stage and (is_cup(league) or stage in ("apertura", "clausura")) else str(s["year"])
+
+
 def parse_events(events, league):
     """(played, fixtures) from ESPN scoreboard events. Games in play, postponed or cancelled are left out."""
     played, fixtures = [], []
@@ -178,7 +188,7 @@ def parse_events(events, league):
         if st.get("completed"):
             try:
                 hg_, ag_ = int(sides["home"]["score"]), int(sides["away"]["score"])
-                played.append(dict(date=when.date().isoformat(), league=league, home=home, away=away, hg=hg_, ag=ag_,
+                played.append(dict(date=when.date().isoformat(), league=league, season=season_of(e, league), home=home, away=away, hg=hg_, ag=ag_,
                                    **match_facts(comp, sides, hg_, ag_)))
             except (KeyError, TypeError, ValueError):
                 pass
@@ -229,7 +239,9 @@ def run_espn_leagues(conn, fetch, today, months_back=9, leagues=None):
         played, fixtures = parse_events(events, code)
         for r in played:
             n_res += conn.execute("INSERT OR IGNORE INTO matches (date, league, season, home, away, hg, ag) VALUES (?,?,?,?,?,?,?)",
-                                  (r["date"], r["league"], "", r["home"], r["away"], r["hg"], r["ag"])).rowcount
+                                  (r["date"], r["league"], r["season"], r["home"], r["away"], r["hg"], r["ag"])).rowcount
+            if r["season"]:
+                conn.execute("UPDATE matches SET season=? WHERE date=? AND home=? AND away=? AND COALESCE(season, '')=''", (r["season"], r["date"], r["home"], r["away"]))
             conn.execute("UPDATE matches SET " + ", ".join(f"{k}=COALESCE(?, {k})" for k in FACT_COLS) + " WHERE date=? AND home=? AND away=?",
                          [r.get(k) for k in FACT_COLS] + [r["date"], r["home"], r["away"]])
             conn.execute("DELETE FROM fixtures WHERE league=? AND home=? AND away=? AND ABS(julianday(date)-julianday(?))<=1",

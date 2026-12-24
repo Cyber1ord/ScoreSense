@@ -128,5 +128,6 @@ def init_schema(conn: sqlite3.Connection) -> None:
     from scoresense.propline import repair
     repair(conn)
     conn.commit()
-    from scoresense import bbline
-    bbline.load_shipped(conn)
+    from scoresense import shipped
+    conn.executescript(shipped.SCHEMA)
+    shipped.load(conn)

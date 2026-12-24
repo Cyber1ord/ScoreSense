@@ -95,6 +95,10 @@ class Strengths:
         att, dfn, base, edge = _solve(h, a, self.y[i], w, len(teams))
         return {t: (att[j], dfn[j]) for t, j in teams.items()}, base, edge
 
+    def latest(self):
+        """(every team's (attack, defence), league average, home edge) from all its games, or None when it has too few prices."""
+        return self._strengths(len(self.day)) if len(self.day) else None
+
     def goals(self, day, home, away):
         """(log home goals, log away goals) that past prices expect, from games before that day only. None when the league has too few prices."""
         k = int(np.searchsorted(self.day, np.datetime64(day, "D").astype(int)))

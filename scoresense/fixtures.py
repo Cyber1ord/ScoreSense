@@ -1,13 +1,14 @@
 """Turns upcoming fixtures into rows the screen can show: model chance beside market odds."""
+from collections import Counter
 from datetime import datetime
 
 import pandas as pd
 
 from scoresense.backtest import shin
-from scoresense.context import league_table, rest_days, team_form  # noqa: F401 (team_form is re-exported)
-from scoresense import divisions, housekeeping, kickoff, switches, apifootball, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, trained, vitibet
+from scoresense.context import league_table, rest_days, spellings, team_form  # noqa: F401 (team_form is re-exported)
+from scoresense import cupline, divisions, housekeeping, kickoff, switches, apifootball, dataquality, matchintel, lock, stack, elo as elomod, extlines, feedback, fpl as fplmod, mymodel, residual, risk, signals, trained, vitibet
 from scoresense.form import Form
-from scoresense.model import DixonColes, explain, markets
+from scoresense.model import DixonColes, explain, markets, top_scores
 from scoresense.outlook import half_share
 
 LOOKAHEAD_DAYS = 31        # games further off have no price and squads will change: working them out only made every rebuild slow (2,042 games -> about 800)
@@ -33,9 +34,13 @@ def fixture_rows(conn, today: str) -> list:
     models = {}
     hl = feedback.half_life(conn)
     histories = {}
+    # a cup's own few results say little about its clubs, so a tie is forecast from the closing prices of all their past games
+    cups = cupline.build(conn, today) if any(divisions.is_cup(f["league"]) for f in fixtures) else None
+    ties = {(f["date"], f["home"], f["away"]): cups.predict(f["league"], f["home"], f["away"]) for f in fixtures if divisions.is_cup(f["league"])}
+    own = {f["league"] for f in fixtures if not ties.get((f["date"], f["home"], f["away"]))}      # the leagues that need a model of their own
     for league in {f["league"] for f in fixtures}:
         history = histories[league] = _history(conn, league, today)
-        models[league] = DixonColes().fit(history, as_of=pd.Timestamp(today), half_life_days=hl, ridge=ridge_for(len(history))) if len(history) else None
+        models[league] = DixonColes().fit(history, as_of=pd.Timestamp(today), half_life_days=hl, ridge=ridge_for(len(history))) if league in own and len(history) else None
 
     dq_ctx = dataquality.context(conn, today)
     league_n = matchintel.league_history(conn)
@@ -45,7 +50,10 @@ def fixture_rows(conn, today: str) -> list:
         cut = pd.Timestamp(today) - pd.Timedelta(days=365)
         h = h[h["date"] >= cut]
         recent[league] = pd.concat([h["home"], h["away"]]).value_counts().to_dict()
-    tables = {lg: {t["team"]: t["pos"] for t in league_table(conn, lg, today)} for lg in models}
+    tables = {lg: league_table(conn, lg, today) for lg in models}
+    tables = {lg: {} if divisions.is_cup(lg) and max((x["played"] for x in t), default=0) < 3 else {x["team"]: x["pos"] for x in t} for lg, t in tables.items()}      # a knockout round has no table
+    same, year_ago = spellings(conn), (pd.Timestamp(today) - pd.Timedelta(days=365)).date().isoformat()
+    games_of = Counter(t for r in conn.execute("SELECT home, away FROM matches WHERE date>=? AND date<?", (year_ago, today)) for t in r) if cups else {}      # for the cup ties: league and cup games
     sig = {}     # per league: every game's facts for cards and corners, and the form the trained goal model reads (built once)
     for league in models:
         full = pd.read_sql_query("SELECT * FROM matches WHERE league = ? AND date < ?", conn, params=(league, today), parse_dates=["date"])
@@ -54,8 +62,6 @@ def fixture_rows(conn, today: str) -> list:
     extlines.ensure(conn)
     ext_w = extlines.scoreboard(conn)     # outside sources only count once their own record has earned it
     share = half_share(conn)
-    div_state = None   # division strengths, built only if a cup tie is on the list
-    xw = divisions.weight(conn)
     elo_state = None   # club Elo ratings, built only if a game has no model (European cup nights)
     mode = _my_mode(conn)
     w_mkt = MODE_W[mode]
@@ -72,35 +78,30 @@ def fixture_rows(conn, today: str) -> list:
         lw = stack.league_weights(conn) if switches.on(conn, "appweight") else {}
     for f in fixtures:
         if learned:                         # the app's own model gets a share only in leagues where the Model test proved it beats the market
-            w_mkt = 1.0 - stack.app_weight_for(f["league"], lw, gw0)
-            if divisions.is_cup(f["league"]):
-                w_mkt = 1.0 - xw        # cup ties between leagues: the division model's own proven share (0 until it has beaten the market on earlier games)
+            w_mkt = 1.0 - stack.app_weight_for(divisions.CUPS if divisions.is_cup(f["league"]) else f["league"], lw, gw0)
         row = {k: f[k] for k in ("date", "time", "league", "home", "away")}
-        model = models[f["league"]]
+        tie = ties.get((f["date"], f["home"], f["away"]))
+        model = None if tie else models[f["league"]]
         grid, kh, ka = (model.score_grid(f["home"], f["away"]) if model else None), 1.0, 1.0
         ai_news = apifootball.news_for(conn, f["date"], f["home"], f["away"])      # saved injury lists: shown and used for risk, never moves the chances
         row["signals"] = None
         row["cards_mean"] = None
         cards = cards_team = corners_team = None
-        if model and sig.get(f["league"]):
+        if (model or tie) and sig.get(f["league"]):
             logs, form = sig[f["league"]]
             when = pd.Timestamp(f["date"])
-            grid, kh, ka = trained.forecast(model, form, when, f["home"], f["away"])
-            row["signals"] = {"scale_h": kh, "scale_a": ka}
+            if model:
+                grid, kh, ka = trained.forecast(model, form, when, f["home"], f["away"])
+                row["signals"] = {"scale_h": kh, "scale_a": ka}
             cards = signals.cards_mean(logs, f["home"], f["away"], when)
             cards_team = signals.cards_team_means(logs, f["home"], f["away"], when)
             corners_team = signals.corners_team_means(logs, f["home"], f["away"], when)
             row["cards_mean"] = cards
-        own_grid, row["xdiv"] = grid, None
-        if divisions.is_cup(f["league"]):         # a cup tie: clubs from different leagues are weighed by their own league's strength, learned from earlier cup results
-            if div_state is None:
-                div_state = divisions.state(conn, today)
-            dp = div_state.predict(div_state.names.canon(f["home"]), div_state.names.canon(f["away"]))
-            if dp and dp["cross"]:
-                grid = divisions.grid(dp)
-                row["xdiv"] = {k: dp[k] for k in ("home_league", "away_league", "tier_h", "tier_a", "gap")}
-                row["xdiv"]["label"] = divisions.label(dp)
-        mk = markets(grid) if (model or row["xdiv"]) else None
+        row["xdiv"] = None
+        if tie:
+            grid = cupline.grid(tie)
+            row["xdiv"] = {"label": divisions.label(tie["leagues"]), "leagues": tie["leagues"], "home": tie["home"], "away": tie["away"], "scores": top_scores(grid)}
+        mk = markets(grid) if (model or tie) else None
         row["markets"] = mk
         row["elo"] = None
         if mk is None:
@@ -111,13 +112,13 @@ def fixture_rows(conn, today: str) -> list:
             if eh in rat and ea in rat:
                 ph, pdr, pa = elomod.outcome_probs(rat[eh], rat[ea])
                 row["elo"] = {"h": ph, "d": pdr, "a": pa}
-        row["explain"] = explain(model, f["home"], f["away"], kh, ka, own_grid) if model else None
-        row["recent_h"], row["recent_a"] = (recent.get(f["league"], {}).get(t, 0) for t in (f["home"], f["away"]))   # games in the last year
-        row["rest_h"], row["rest_a"] = rest_days(conn, f["home"], f["date"]), rest_days(conn, f["away"], f["date"])
+        row["explain"] = explain(model, f["home"], f["away"], kh, ka, grid) if model else None
+        row["recent_h"], row["recent_a"] = (sum(games_of[n] for n in same.get(t, (t,))) if tie else recent.get(f["league"], {}).get(t, 0) for t in (f["home"], f["away"]))   # games in the last year
+        row["rest_h"], row["rest_a"] = rest_days(conn, f["home"], f["date"], same), rest_days(conn, f["away"], f["date"], same)
         row["pos_h"], row["pos_a"] = tables[f["league"]].get(f["home"]), tables[f["league"]].get(f["away"])
         row["pos_n"] = len(tables[f["league"]])      # teams in that table, so the app can mark the bottom three
         # teams the model has never seen get a starting estimate; a misspelt name looks the same
-        row["unseen"] = [t for t in (f["home"], f["away"]) if t not in model.index] if model else []
+        row["unseen"] = tie["new"] if tie else [t for t in (f["home"], f["away"]) if t not in model.index] if model else []
         row["p_h"], row["p_d"], row["p_a"] = (mk["h"], mk["d"], mk["a"]) if mk else (None, None, None)
         row["odds"] = ({"h": f["odds_h"], "d": f["odds_d"], "a": f["odds_a"]}
                        if all(f[k] is not None for k in ("odds_h", "odds_d", "odds_a")) else None)
@@ -166,7 +167,7 @@ def fixture_rows(conn, today: str) -> list:
         ou_in = row["over25_mkt"] if (w_row > 0 and sw_anchor) else None      # "own" mode: the app does not borrow the bookmaker's goals line either
         row["mine"] = mymodel.options(grid, share, base_mkt if has_mkt else None, ou_in, w_row)   # his kinds of pick, with chances
         row["blend"], row["blend_w"] = mymodel.blend_hda(grid, base_mkt if has_mkt else None, w_row)   # the chances My model really uses
-        row["breakdown"] = mymodel.breakdown(grid, share, base_mkt if has_mkt else None, ou_in, cards, w_row, cards_team, corners_team, trained=not row["xdiv"])   # the expanded My model view
+        row["breakdown"] = mymodel.breakdown(grid, share, base_mkt if has_mkt else None, ou_in, cards, w_row, cards_team, corners_team, trained=True)   # the expanded My model view
         _rating_only_breakdown(row, share)
         v = vitibet.lookup(conn, f["date"], f["home"], f["away"])
         row["viti"] = {"h": v["p1"], "d": v["px"], "a": v["p2"]} if v else None
@@ -257,13 +258,22 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
         model = DixonColes().fit(history, as_of=pd.Timestamp(day), half_life_days=feedback.half_life(conn), ridge=ridge_for(len(history)))
         if home not in model.index or away not in model.index:
             model = None
-    if lg and seen[home] and seen[away] and not model:
-        notes.append("The model has not seen one of these teams in that league yet, so there is no app estimate.")
+    tie = None
+    if seen[home] and seen[away] and (not model or divisions.is_cup(lg)):       # clubs that share no league: the scale the cup ties use
+        tie = cupline.build(conn, day).predict(lg if divisions.is_cup(lg) else cupline.FRIENDLY, home, away)
+        if tie:
+            model = None
+            notes.append("These two are not in one league, so both are weighed on one scale: the closing prices of their past games."
+                         + (f" There are none for {' and '.join(tie['new'])} yet, so treat this as a rough guess." if tie["new"] else ""))
+        elif not model:
+            notes.append("The model has not seen one of these teams in that league yet, so there is no app estimate.")
     full = pd.read_sql_query("SELECT * FROM matches WHERE league = ? AND date < ?", conn, params=(lg, day), parse_dates=["date"]) if model else None
     grid = None
     if model:
         grid = trained.forecast(model, Form(full), pd.Timestamp(day), home, away)[0]
-    mk = markets(grid) if model else None
+    elif tie:
+        grid = cupline.grid(tie)
+    mk = markets(grid) if grid is not None else None
     if mk:
         row["p_h"], row["p_d"], row["p_a"] = mk["h"], mk["d"], mk["a"]
     if odds and all(o and o > 1 for o in odds):
@@ -280,7 +290,7 @@ def ask_row(conn, home, away, day, league=None, odds=None, over_under=None):
         notes.append("Nothing to go on: no past matches for the pair and no odds typed in.")
         return row
     mode = _my_mode(conn)
-    w = MODE_W[mode] if MODE_W[mode] is not None else (1.0 if not switches.on(conn, "appweight") else 1.0 - stack.app_weight_for(row.get("league"), stack.league_weights(conn), stack.model_weight(conn)[0]))
+    w = MODE_W[mode] if MODE_W[mode] is not None else (1.0 if not switches.on(conn, "appweight") else 1.0 - stack.app_weight_for(divisions.CUPS if tie else row.get("league"), stack.league_weights(conn), stack.model_weight(conn)[0]))
     w = w if grid is not None else 1.0
     row["mode"] = "mine" if (grid is not None and base_mkt is not None) else "market" if base_mkt is not None else "app"
     row["breakdown"] = mymodel.breakdown(grid, half_share(conn), base_mkt, ou if (w > 0 and switches.on(conn, "goalanchor")) else None, cards, w, cards_team, corners_team, trained=True)

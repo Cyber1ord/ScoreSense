@@ -60,7 +60,8 @@ python -m pytest
 - `scoresense/backup.py` one small file with the whole record (no keys, no PIN), and loading it back: only what is missing is added
 - `scoresense/smallleagues.py` closing prices for 15 smaller leagues from football-data's free country files, joined to ESPN's games
 - `scoresense/bbline.py` college and NBA basketball: team strength read from the closing lines of earlier games; `scoresense/bball.py` the scores-only model for the other competitions
-- `scoresense/shipped.py` history that travels inside the app (`bbseed.json.gz`), made by `tools/ship_history.py CACHE_FOLDER` before a release
+- `scoresense/cupline.py` cup ties: clubs of different leagues on one scale, from the closing prices of their past games
+- `scoresense/shipped.py` history that travels inside the app (`bbseed.json.gz`, `fbseed.json.gz`: results, closing prices, how ESPN spells each club), made by `tools/ship_history.py CACHE_FOLDER` before a release
 - `scoresense/sporty.py` the SportyBet prices page: prices above the sharp bookmakers' fair price (dino.markets, free key), saved and graded
 - `scoresense/kickoff.py` every kick-off on the phone's own clock, and whether a game has started
 - `scoresense/backtest.py` the week-by-week test

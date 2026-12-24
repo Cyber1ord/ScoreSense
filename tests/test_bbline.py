@@ -1,12 +1,11 @@
 """College and NBA: strengths read from the closing lines of earlier games."""
-import gzip
 import json
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from scoresense import bball, bbline, bloader, shipped
+from scoresense import bball, bbline, bloader
 from scoresense.db import connect, init_schema
 
 DAY = pd.Timestamp("2026-11-05")
@@ -166,29 +165,6 @@ def test_the_new_season_starts_from_the_lines_of_the_last_one(c):
     _, true = fill(c, days=60)                                                             # 360 games with a line: Nov 2026 to Mar 2027
     m = bbline.build(c, "NBA", "2027-10-25")
     assert m is not None and m.predict("T11", "T0")["margin"] == pytest.approx(3.0 + 18 * bbline.FAMILIES["NBA"]["carry"], abs=2.0)
-
-
-# ---- the shipped history
-@pytest.mark.shipped
-def test_the_shipped_history_is_there_and_is_loaded_once(tmp_path):
-    conn = connect(str(tmp_path / "t.db")); init_schema(conn)
-    n = dict(conn.execute("SELECT league, COUNT(*) FROM bb_close WHERE spread IS NOT NULL GROUP BY league").fetchall())
-    assert n["NCAA"] > 2000 and n["NBA"] > 400
-    assert conn.execute("SELECT COUNT(*) FROM bb_games WHERE league='NCAA'").fetchone()[0] > 2500
-    assert conn.execute("SELECT COUNT(*) FROM bb_close b LEFT JOIN bb_games g USING (date, home, away) WHERE g.hp IS NULL").fetchone()[0] == 0
-    conn.execute("DELETE FROM bb_close"); conn.commit(); init_schema(conn)
-    assert conn.execute("SELECT COUNT(*) FROM bb_close").fetchone()[0] == 0                # once per file, not at every start
-    p = shipped.read(bbline.FILE)["start"]
-    assert len(p["NCAA"]["m"]) > 340 and len(p["NBA"]["m"]) == 30 and 2 < p["NCAA"]["edge"] < 4 and p["NBA"]["season"] == 2025
-
-
-def test_the_shipped_history_never_replaces_what_the_phone_saved(tmp_path, monkeypatch):
-    conn = connect(str(tmp_path / "t.db")); init_schema(conn)
-    conn.execute("INSERT INTO bb_close (date, league, home, away, neutral, spread) VALUES ('2026-12-01','NBA','A','B',0,-9.0)"); conn.commit()
-    data = gzip.compress(json.dumps({"games": [["NBA", "2026-12-01", "A", "B", 100, 90, 0, -4.5, 220.5, 1.5, 2.6], ["NBA", "2026-12-02", "C", "D", 1, 2, 0, None, None, None, None]], "start": {}}).encode())
-    monkeypatch.setattr(shipped, "raw", lambda name: data)
-    assert bbline.load_shipped(conn) == 1 and bbline.load_shipped(conn) == 0
-    assert [r[0] for r in conn.execute("SELECT spread FROM bb_close ORDER BY date")] == [-9.0, None] and conn.execute("SELECT COUNT(*) FROM bb_games").fetchone()[0] == 2
 
 
 # ---- the loader
