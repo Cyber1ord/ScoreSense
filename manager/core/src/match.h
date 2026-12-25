@@ -201,7 +201,12 @@ struct Call {
 };
 struct Tactic {
 	double attitude = .5, press = .5, tempo = .5, width = .5, line = .5;
-	int order = 0; // what the manager has just called from the bench: 1 long balls, 5 shoot on sight. The other orders only move the sliders
+	// what the manager has called, five things at once. The sliders do the rest
+	int pass = 0;  // 1 short, 2 long
+	int way = 0;   // 1 over the left, 2 through the middle, 3 over the right, 4 over both wings
+	int ball = 0;  // 1 keep it, 2 forward at once
+	int stand = 0; // 1 press high, 2 stand deep
+	int shot = 0;  // 1 on sight, 2 only from good places
 };
 struct Msg {
 	std::string k; // note, sound, cap, replay, end
@@ -525,7 +530,8 @@ private:
 		if (late(given(s)) > -.5 && rnd() < .85) return nullptr; // a foul is due: he keeps the ball and goes on
 		Event *g = next(s, GOAL);
 		const double l = late(g), dry = time - shotT;
-		const bool eager = tactic[s].order == 5; // he shall shoot whenever he sees the goal
+		const bool eager = tactic[s].shot == 1; // he shall shoot whenever he sees the goal
+		if (tactic[s].shot == 2 && !g && c < .085 && rnd() < .8) return nullptr; // he waits for a better place
 		if ((d > (eager ? 29 : 25) && rnd() > .01) || (g && l > -3 && dry < 35 && ((d > 21 && l < 14) || (d > 17.5 && l < 7)))) return nullptr; // nobody shoots from forty metres
 		if (g && ((l > -5 && c > cl(.12 - l * .012, .035, .15)) || (l > -14 && c > .26))) return g;
 		if (l > -3 && dry < 35 && rnd() < .85) return nullptr; // a goal is due: he waits for a better moment
@@ -585,6 +591,11 @@ private:
 		if (p->att) {
 			o.first += (t.attitude - .5) * (p->role == CB ? 8 : p->role == FB || p->role == WB || p->role == DM || p->role == HM ? 14 : 9);
 			o.second *= 1 + (t.width - .5) * .34;
+			if ((t.way == 1 || t.way == 3) && b > 34 && p->role != CB) { // everybody a few steps towards the side he wants, and its full back comes along
+				const double d = t.way == 3 ? 1 : -1, k = cl((b - 34) / 22, 0, 1);
+				o.second = cl(o.second + d * 4.2 * k, -31, 31);
+				if ((p->role == FB || p->role == WB) && p->side * d > 0) o.first += 9 * k;
+			}
 		} else {
 			o.first += (t.line - .5) * 13 * cl((b - 14) / 26, 0, 1) + (t.attitude - .5) * 5 * cl((b - 20) / 30, 0, 1);
 			o.second *= 1 + (t.width - .5) * .14;
@@ -1083,13 +1094,26 @@ private:
 		return .1 * std::exp((u - 105) / 22) + (g < 45 ? .6 * std::exp(-g / 11) * cl(1.25 - (std::fabs(w) / std::max(6.0, 111 - u)) * .55, .35, 1) : 0);
 	}
 	static double room(double m) { return .5 + (.5 * std::min(m, 5.0)) / 5; }
+	// how much the manager likes a pass to this place: where he wants the attack to go, and how long the passes shall be
+	double called(const Tactic &T, int s, double X, double Z, double D, bool high) const {
+		const auto [u, w] = local(s, X, Z);
+		double f = 1;
+		if (T.pass == 1) f *= high ? .45 : D > 21 ? .62 : D < 15 ? 1.14 : 1;
+		if (T.way && u > 34) {
+			const double side = cl(w / 17, -1, 1), out = std::fabs(w);
+			f *= T.way == 1 ? 1 - .34 * side : T.way == 3 ? 1 + .34 * side : T.way == 2 ? 1 + .32 * cl(1 - out / 10, -1, 1) : 1 + .30 * cl((out - 9) / 11, -1, 1);
+		}
+		if (T.ball == 2) f *= 1 + .22 * cl((u - (B.x * A(s) + L)) / 18, -1, 1);
+		return f;
+	}
 	// every pass he could play now: to the feet, into the path, over the top
 	std::vector<Pass> passes(Man *p) {
 		const int s = p->s;
 		const double a = A(s);
 		const auto F = filter(men[1 - s], [](Man *f) { return !f->M.act || f->M.act->e->k != "fall"; });
 		const double line = offLine(s) - L, help = edge(s), face = p->M.yaw, bored = cl((time - since - 8) / 14, 0, 1) * (push[1 - s] > .3 ? 1 : .8) * (1 + (tactic[s].tempo - .5) * .8);
-		const bool far_ = tactic[s].order == 1;
+		const Tactic &T = tactic[s];
+		const bool far_ = T.pass == 2;
 		std::vector<Pass> o;
 		for (Man *q : men[s]) {
 			if (q == p || q->M.act || q->job || (!q->i && local(s, B.x, B.z).first > 45)) continue;
@@ -1143,7 +1167,7 @@ private:
 					double open = 9;
 					for (const Man *f : F) open = std::min(open, H(f->M.x + f->M.vx * t * .5 - X, f->M.z + f->M.vz * t * .5 - Z));
 					const double there = worth(s, X, Z), lose = .002 + .4 * worth(1 - s, X, Z);
-					const double val = (ok * std::sqrt(ok) * there * room(open) * (1 - .05 * turn) * (high ? (far_ ? .52 : .22) * (open < 3 ? .7 : 1) : 1) * (q == p->from ? (q->run ? 1.2 : .85) : 1) * (q->i ? 1 : .7) * (1 - bored * cl((8 - (X - B.x) * a) / 16, 0, .7)) - (1 - ok) * lose) * rn(.93, 1.07);
+					const double val = called(T, s, X, Z, D, high) * (ok * std::sqrt(ok) * there * room(open) * (1 - .05 * turn) * (high ? (far_ ? .52 : .22) * (open < 3 ? .7 : 1) : 1) * (q == p->from ? (q->run ? 1.2 : .85) : 1) * (q->i ? 1 : .7) * (1 - bored * cl((8 - (X - B.x) * a) / 16, 0, .7)) - (1 - ok) * lose) * rn(.93, 1.07);
 					o.push_back({q, X, Z, v, t, high, n, ok, val});
 				}
 			}
@@ -1233,7 +1257,7 @@ private:
 				x = &y;
 				break;
 			}
-		if (x && rnd() < (tactic[p->s].order == 1 ? .25 : .8)) return run(give(p, *x));
+		if (x && rnd() < (tactic[p->s].pass == 2 ? .25 : .8)) return run(give(p, *x));
 		run(punt(p));
 	}
 

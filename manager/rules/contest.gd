@@ -130,9 +130,80 @@ func tactic(i: int) -> float:
 	x += .05 * it.t(1) * clampf((sides[i].power[1] - 74) / 12.0, -1, 1)      # good passers play through a press
 	x += .03 * me.t(4) + it.t(4) * (.045 + speed(i) * .011)                  # a high line squeezes, and is open to quick forwards
 	x += me.t(3) * wings(i) * .012                                           # wide play is worth it with good wings
-	if me.order == 1:
-		x += air(i) * .010                                                   # long balls need men who win them
+	return x + called(i)
+
+
+## what his five calls do to the goals of side i. Each one pays only where he has the men for it, or where the others leave the door open
+func called(i: int) -> float:
+	var k := sides[i].plan.calls
+	var it := sides[1 - i].plan
+	var x := 0.0
+	match k[0]:
+		1: x += clampf((feet(i) - 73) * .006, -.06, .07) - .10 * maxf(0, it.t(1))    # short: good passers, but a press eats it
+		2: x += clampf(air(i) * .010, -.08, .09) + .07 * maxf(0, it.t(1))    # long: men who win the ball in the air; it flies over a press
+	match k[1]:
+		1: x += clampf(flank(i, -1) * .010, -.09, .11) - .006
+		2: x += clampf(centre(i) * .010, -.09, .11) - .006
+		3: x += clampf(flank(i, 1) * .010, -.09, .11) - .006
+		4: x += clampf((flank(i, 1) + flank(i, -1)) * .004, -.06, .07)
+	match k[2]:
+		1: x -= .05
+		2: x += clampf(speed(i) * .009, -.07, .10) + .13 * maxf(0, it.t(0)) + .08 * maxf(0, it.t(4)) - .03
+	if it.calls[2] == 1:                                                     # the others keep the ball: they see less of it
+		x -= .085
 	return x
+
+
+## a side of the pitch: how much better my men there are than the two who defend it. side: 1 my right, -1 my left
+func flank(i: int, side: int) -> float:
+	var a := 0.0
+	var n := 0.0
+	var b := 0.0
+	var m := 0.0
+	for j in range(1, 11):
+		var p := sides[i].on[j]
+		var q := sides[1 - i].on[j]
+		var s: Array = sides[i].plan.places()[j]
+		var t: Array = sides[1 - i].plan.places()[j]
+		if p and signf(s[2] - 50) == side and absf(s[2] - 50) > 25:
+			var w := 1.0 if s[1] > 50 else .55
+			a += (p.s[Footballer.PACE] * .35 + p.s[Footballer.DRIB] * .35 + p.s[Footballer.PASS] * .3) * p.fresh() * w
+			n += w
+		if q and signf(t[2] - 50) == -side and absf(t[2] - 50) > 25:
+			var w := 1.0 if t[1] < 50 else .3
+			b += (q.s[Footballer.DEF] * .6 + q.s[Footballer.PACE] * .4) * q.fresh() * w
+			m += w
+	return clampf((a / n if n else 60.0) - (b / m if m else 62.0) - 1.0, -12, 12)
+
+
+## and through the middle: passes and dribbles against the centre backs and the man before them
+func centre(i: int) -> float:
+	var a := 0.0
+	var n := 0
+	var b := 0.0
+	var m := 0
+	for j in range(1, 11):
+		var p := sides[i].on[j]
+		var q := sides[1 - i].on[j]
+		if p and sides[i].plan.places()[j][0] in [5, 6, 9]:
+			a += (p.s[Footballer.PASS] * .4 + p.s[Footballer.DRIB] * .35 + p.s[Footballer.SHOOT] * .25) * p.fresh()
+			n += 1
+		if q and sides[1 - i].plan.places()[j][0] in [2, 4]:
+			b += (q.s[Footballer.DEF] * .8 + q.s[Footballer.STR] * .2) * q.fresh()
+			m += 1
+	return clampf((a / n if n else 60.0) - (b / m if m else 64.0) + 3.5, -12, 12)
+
+
+## how well the men in the middle and at the back pass
+func feet(i: int) -> float:
+	var a := 0.0
+	var n := 0
+	for j in range(1, 11):
+		var p := sides[i].on[j]
+		if p and sides[i].plan.places()[j][0] in [1, 2, 3, 4, 5, 6]:
+			a += p.s[Footballer.PASS] * p.fresh()
+			n += 1
+	return a / maxi(1, n)
 
 
 ## how much better the forwards of i are in the air than the centre backs of the others
@@ -205,7 +276,9 @@ func wings(i: int) -> float:
 
 func share() -> float:
 	var x := sides[0].power[1] - sides[1].power[1] + (1.5 if not neutral else 0.0)
-	x -= 3.2 * (int(sides[0].plan.order == 1) - int(sides[1].plan.order == 1))  # long balls are often lost
+	for i in 2:                                                              # short passes and patience keep the ball, long balls and counters lose it
+		var k := sides[i].plan.calls
+		x += ([0.0, 2.0, -3.2][k[0]] + [0.0, 3.4, -3.4][k[2]]) * (1 - 2 * i)
 	x += 2.6 * (sides[0].plan.t(1) - sides[1].plan.t(1)) - 2.0 * (sides[0].plan.t(2) - sides[1].plan.t(2)) + 1.6 * (sides[0].plan.t(4) - sides[1].plan.t(4))
 	return clampf(.5 + x * .0125, .24, .76)
 
@@ -255,9 +328,12 @@ func play() -> Array[Dictionary]:
 		if me.goals < it.goals and minute > 60:
 			chance *= 1.08                                                   # behind: everybody forward
 		var p := .095 * pow(x, .38)
-		if me.plan.order == 5:                                               # more shots, from worse places: only worth it for men who can shoot
+		if me.plan.calls[4] == 1:                                            # more shots, from worse places: only worth it for men who can shoot
 			chance *= 1.32
 			p *= clampf(.76 + (aim(i) - sides[i].power[0]) * .008, .60, .88)
+		elif me.plan.calls[4] == 2:                                          # fewer, from better places: only worth it for men who find the gap
+			chance *= .80
+			p *= clampf(1.22 + (feet(i) - sides[i].power[1]) * .008, 1.12, 1.34)
 		if dice.randf() < chance:
 			shot(i, p)
 		if dice.randf() < 1.75 / 93.0 * (1 + .3 * it.plan.t(4)):

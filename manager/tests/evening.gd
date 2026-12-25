@@ -34,6 +34,7 @@ func run() -> void:
 		var games := c.club.row[0]
 		var plan := c.club.plan.v.duplicate()
 		var shape := c.club.plan.shape
+		var called := c.club.plan.calls.duplicate()
 		var cash := c.club.cash
 		g.go("match")
 		var p = g.pages["match"]
@@ -97,7 +98,10 @@ func run() -> void:
 				p.back()
 			elif r < .0022:
 				did.calls += 1
-				p.call_out(dice.randi_range(0, 5))
+				var k := dice.randi() % 5                                    # opens the choices of a button and takes one
+				p.calls.fan.open(k)
+				p.calls.chosen.emit(k, dice.randi() % Plan.CALLS[k][1].size())
+				p.calls.shut()
 			elif r < .003:
 				p.view.near = not p.view.near
 			elif r < .0033:
@@ -123,7 +127,7 @@ func run() -> void:
 			await process_frame
 		ok(g.now == "after", "the slip comes", g.now)
 		ok(c.club.row[0] == games + 1, "the match counts", [games, c.club.row[0]])
-		ok(c.club.plan.v == plan and c.club.plan.shape == shape, "his own plan is back", [plan, c.club.plan.v])
+		ok(c.club.plan.v == plan and c.club.plan.shape == shape and c.club.plan.calls == called, "his own plan is back", [plan, c.club.plan.v, c.club.plan.calls])
 		ok(c.club.cash != cash and Vector2i(c.slip.score[0], c.slip.score[1]) == score if c.slip.has("score") else true, "money and score on the slip")
 		ok(g.find_children("*", "SubViewport", true, false).filter(func(x): return x is MatchView).is_empty() and p.view == null, "the stadium is gone")
 		print("%s %d - %d %s, %d steps, %.1f s, %s" % [c.slip.home.short, score.x, score.y, c.slip.away.short, steps, (Time.get_ticks_msec() - t) / 1000.0, did])

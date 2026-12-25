@@ -5,6 +5,7 @@ var page: Page
 var sliders: Array[Slide] = []
 var ways: Array[Tap] = []
 var was := PackedFloat32Array()
+var calls := Calls.new()
 
 
 func about(p: Page) -> PlaySheet:
@@ -14,7 +15,7 @@ func about(p: Page) -> PlaySheet:
 
 func build() -> void:
 	title = "Style of play"
-	centre(560, 318)
+	centre(560, 356)
 	was = page.numbers()
 	add(Tap.new("Close", "bare").at(box.end.x - 74, box.position.y + 8, 60, 32)).tapped.connect(close)
 	var x := box.position.x + 18
@@ -30,12 +31,20 @@ func build() -> void:
 		ways.append(t)
 	for k in 5:
 		var s := add(Slide.new(page.plan().v[k])) as Slide
-		s.at(box.position.x + 190, box.position.y + 104 + k * 30, 220, 30)
+		s.at(box.position.x + 190, box.position.y + 96 + k * 29, 220, 29)
 		s.reach = 0
 		s.moved.connect(func(v: float):
 			page.plan().v[k] = v
 			_moved())
 		sliders.append(s)
+	calls.plan = page.plan()
+	calls.position = Vector2(box.position.x + 18, box.position.y + 250)
+	calls.size = Vector2(box.size.x - 36, 46)
+	add(calls)
+	calls.chosen.connect(func(k: int, way: int):
+		page.plan().calls[k] = way
+		calls.queue_redraw()
+		_moved())
 	_moved()
 
 
@@ -56,7 +65,7 @@ func _moved() -> void:
 func draw_inside() -> void:
 	var x := box.position.x
 	for k in 5:
-		var y := box.position.y + 104 + k * 30
+		var y := box.position.y + 96 + k * 29
 		Look.put(self, Plan.SLIDERS[k][0], x + 18, y, 13, Look.CHALK, Look.semi())
 		Look.put(self, Plan.SLIDERS[k][1], x + 180, y, 11.5, Look.HAZE, null, 2)
 		Look.put(self, Plan.SLIDERS[k][2], x + 420, y, 11.5, Look.HAZE)

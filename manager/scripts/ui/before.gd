@@ -21,12 +21,14 @@ func _ready() -> void:
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	front.draw.connect(_front)
 	add(front)
-	for t: String in ["Change the team", "Study them", "Talk to the team", "Only the result"]:
+	for t: String in ["Change the team", "Study them", "Talk to the team", "Energy", "Only the result"]:
 		chips.append(add(Tap.new(t)) as Tap)
 	chips[0].tapped.connect(func(): g.go("tactics"))
 	chips[1].tapped.connect(func(): g.sheet(StudySheet.new()))
 	chips[2].tapped.connect(func(): g.sheet(WordsSheet.new()))
-	chips[3].tapped.connect(func(): g.quick_result())
+	chips[3].sign_ = "pack"
+	chips[3].tapped.connect(func(): g.sheet(CareSheet.new()))
+	chips[4].tapped.connect(func(): g.quick_result())
 	add(back)
 	back.sign_ = "back"
 	back.pad = 6

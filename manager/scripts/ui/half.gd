@@ -6,6 +6,7 @@ var front := Control.new()
 var tools: Array[Tap] = []
 var said_ := -1
 var came := 0.0
+var drunk := false
 const X := 566.0
 
 
@@ -16,7 +17,7 @@ func _init() -> void:
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	front.draw.connect(_front)
 	add_child(front)
-	for t: String in ["Change a man", "Line-up", "All numbers"]:
+	for t: String in ["Change a man", "Line-up", "All numbers", "Drinks: +10 energy"]:
 		var q := Tap.new(t, "dark", 12)
 		add_child(q)
 		tools.append(q)
@@ -27,6 +28,14 @@ func of(page: Page) -> HalfBoard:
 	tools[0].tapped.connect(func(): p.g.sheet(MenSheet.new().about(p.live, p.g.fresh_arc)))
 	tools[1].tapped.connect(p.show_board)
 	tools[2].tapped.connect(func(): p.g.sheet(StatsSheet.new().about(p.live.c.sides[0].club, p.live.c.sides[1].club, p.live.numbers())))
+	tools[3].sign_ = "pack"
+	tools[3].tapped.connect(func():
+		var why := p.g.c.drink(p.live.c, p.live.mine)
+		p.g.say(why if why else "They drink and catch their breath")
+		if why == "":
+			drunk = true
+			p.live.legs()
+		fresh())
 	return self
 
 
@@ -40,6 +49,7 @@ func fresh() -> void:
 	for t in tools:
 		t.at(x, size.y - 46, t.wide(), 32)
 		x += t.wide() + 8
+	tools[3].off = drunk or p.g.c.stars < Career.CARE.drink[0]
 	front.queue_redraw()
 
 
@@ -72,6 +82,7 @@ func _front() -> void:
 	Look.put(front, "Half time, %s" % s.home.ground, mid, 27, 12.4, Look.CHALK, Look.semi(), 1)
 	var low := Result.board(front, s, mid, 46, 520, 1 - pow(1 - t, 3))
 	Result.numbers(front, s, mid, maxf(low + 14, size.y - 186), came - .25, 166, 25)
+	Look.put(front, "Costs %d points. You have %d" % [Career.CARE.drink[0], p.g.c.stars] if not drunk else "Your eleven has 10 more energy", tools[3].position.x + tools[3].size.x + 10, size.y - 30, 11, Look.HAZE)
 	Look.put(front, "What do you tell them?", X, 44, 19, Look.CHALK, Look.head())
 	var d: int = l.score.x - l.score.y if l.mine == 0 else l.score.y - l.score.x
 	for k in 3:

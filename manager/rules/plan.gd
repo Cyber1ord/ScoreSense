@@ -233,15 +233,25 @@ func t(i: int) -> float:
 	return (now(i) - .5) * 2.0
 
 
-## what the manager calls from the bench during a match, on top of his sliders: attitude, pressing, tempo, width, back line
-const ORDERS := ["", "Long balls", "Keep the ball", "Press now", "Wide play", "Shoot on sight"]
-const CALLS := [[.0, .0, .0, .0, .0], [.0, .0, .14, .0, .0], [-.03, .0, -.30, .0, .0], [.0, .36, .05, .0, .08], [.0, .0, .0, .36, .0], [.0, .0, .06, .0, .0]]
-var order := 0                                                               # one of them; only while a match runs
+## what he can call, before a match or from the bench. One choice of each of the five, and all five work together: [what it is about, [name, sign, what it does to the sliders]]
+const CALLS := [
+	["Passes", [["Mixed", "mixed", []], ["Short passes", "short", [.0, .0, -.04, -.05, .0]], ["Long balls", "long", [.0, .0, .14, .0, .0]]]],
+	["Attack through", [["Anywhere", "ways", []], ["The left", "left", []], ["The middle", "middle", [.0, .0, .0, -.22, .0]], ["The right", "right", []], ["Both wings", "wide", [.0, .0, .0, .36, .0]]]],
+	["With the ball", [["Normal", "ball", []], ["Keep it", "hold", [-.03, .0, -.30, .0, .0]], ["Quick counter", "counter", [-.06, -.05, .24, .0, -.10]]]],
+	["Without the ball", [["Normal", "shape", []], ["Press high", "press", [.0, .36, .05, .0, .08]], ["Stand deep", "deep", [-.10, -.22, .0, -.06, -.34]]]],
+	["Shooting", [["Normal", "aim", []], ["On sight", "shoot", [.0, .0, .06, .0, .0]], ["Good chances", "patient", [.0, .0, -.05, .0, .0]]]]]
+const NOTHING := [0, 0, 0, 0, 0]
+var calls := PackedInt32Array(NOTHING)
 
 
-## a slider with the order on top
+## a slider with his calls on top
 func now(i: int) -> float:
-	return clampf(v[i] + CALLS[order][i], 0, 1)
+	var x := v[i]
+	for k in 5:
+		var does: Array = CALLS[k][1][calls[k]][2]
+		if not does.is_empty():
+			x += does[i]
+	return clampf(x, 0, 1)
 
 
 func values() -> Array:

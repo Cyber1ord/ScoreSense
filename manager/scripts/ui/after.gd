@@ -221,14 +221,33 @@ func _players(s: Dictionary) -> void:
 		Look.fade(front, r, Color(tone.darkened(.40), t), Color(tone.darkened(.78), t), 7)
 		var pic := Studio.face(p)
 		if pic:
-			var z := minf(r.size.x - 8, tall - 74)
+			var z := minf(r.size.x - 8, tall - (74 if men[k].size() < 4 else 90))
 			Look.picture(front, pic, Rect2(r.get_center().x - z * .5, r.position.y + 25, z, z), 0, Rect2(0, 0, 1, 1), Color(1, 1, 1, t))
 		var good := Look.FIT if mark >= 7.5 else Look.CHALK if mark >= 5.5 else Look.FLARE
 		Look.put(front, "%.1f" % mark, r.position.x + 8, r.position.y + 16, 22, Color(good, t), Look.head())
 		Look.put(front, Footballer.POS[p.pos], r.end.x - 7, r.position.y + 14, 10.2, Color(1, 1, 1, .85 * t), Look.bold(), 2)
-		var low := Rect2(r.position.x, r.end.y - 38, r.size.x, 38)
+		var gain: float = men[k][3] if men[k].size() > 3 else -1.0
+		var low := Rect2(r.position.x, r.end.y - (38 if gain < 0 else 57), r.size.x, 38 if gain < 0 else 57)
 		Look.fill(front, low, Color(.035, .067, .122, .90 * t), 7, 12)
 		Look.put(front, p.last(), low.position.x + 7, low.position.y + 12, 11.6, Color(Look.CHALK, t), Look.bold(), 0, r.size.x - 12)
+		if gain >= 0:                                                        # what he has learnt: the way to the next full point of rating
+			var g_ := _in(.55 + .03 * k)
+			var was_ := p.rating - gain
+			was_ += .5                                                       # 84 stands for everything from 83.5 to 84.5, as on every other page
+			var full := floorf(was_)
+			var up: bool = floorf(p.rating + .5) > full and g_ > .5
+			var b := Rect2(low.position.x + 27, low.position.y + 27, r.size.x - 66, 5)
+			Look.put(front, str(int(full) + (1 if up else 0)), low.position.x + 7, b.get_center().y, 14, Color(Look.LAMP if up else Look.CHALK, t), Look.head())
+			Look.pill(front, b, Color(Look.CHALK, .16 * t))
+			var now_ := was_ + gain * g_ - full
+			if up:
+				now_ -= 1.0
+			if now_ > .03:
+				Look.pill(front, Rect2(b.position, Vector2(maxf(5, b.size.x * minf(1, now_)), 5)), Color(Look.FIT, t))
+			var old := (was_ - full) * b.size.x
+			if old > 5 and not up:
+				Look.pill(front, Rect2(b.position, Vector2(old, 5)), Color(Look.CHALK, .85 * t))
+			Look.put(front, "+%d%%" % maxi(1, roundi(gain * 100)), low.end.x - 6, b.get_center().y, 11, Color(Look.FIT, t), Look.bold(), 2)
 		Look.bar(front, Rect2(low.position.x + 7, low.end.y - 12, r.size.x - 36, 5), men[k][2] / 100.0 * t, Look.level(men[k][2]))
 		Look.put(front, str(roundi(men[k][2])), low.end.x - 6, low.end.y - 9.5, 10, Color(Look.HAZE, t), Look.semi(), 2)
 		for j in goals.get(p.last(), 0):                                     # a ball for every goal
@@ -243,7 +262,7 @@ func _brings(s: Dictionary) -> void:
 	var w := size.x - x - 24
 	Look.put(front, "After matchday %d" % c.club.row[0], 60, 27, 19, Look.CHALK, Look.head())
 	var third := (w - 16) / 3
-	var boxes := [["+%d" % s.packs, "energy pack" if s.packs == 1 else "energy packs", Look.LAMP if s.packs else Look.HAZE], ["%d" % s.trust[1], "board, was %d" % s.trust[0], Look.FIT if s.trust[1] > s.trust[0] else Look.CHALK if s.trust[1] == s.trust[0] else Look.FLARE],
+	var boxes := [["+%d" % s.get("stars", 0), "points%s" % ("" if s.packs == 0 else ", %d energy pack%s" % [s.packs, "" if s.packs == 1 else "s"]), Look.LAMP], ["%d" % s.trust[1], "board, was %d" % s.trust[0], Look.FIT if s.trust[1] > s.trust[0] else Look.CHALK if s.trust[1] == s.trust[0] else Look.FLARE],
 		[s.mood, "mood of the men", {"Up": Look.FIT, "Down": Look.FLARE}.get(s.mood, Look.CHALK)]]
 	for k in 3:
 		var t := _in(.1 + k * .1)

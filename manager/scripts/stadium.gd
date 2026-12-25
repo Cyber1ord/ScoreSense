@@ -68,7 +68,7 @@ func build(clubs: Array) -> void:
 	plane.size = Vector2(172, 132)
 	var grass := MeshInstance3D.new()
 	grass.mesh = plane
-	grass.material_override = Crew.look("grass", {"blades": load("res://ground/grass.webp"), "blots": load("res://ground/clouds.png")})
+	grass.material_override = Crew.look("grass", {"blades": load("res://ground/grass.webp"), "again": load("res://ground/grass.webp"), "blots": load("res://ground/clouds.png"), "marks": load("res://ground/marks.png")})
 	add_child(grass)
 	lawn = grass
 

@@ -55,6 +55,8 @@ func _begin() -> void:
 		sides.append(a)
 	core.start(c.dice.randi() % 1000000, {"rate": RATE, "replay": true, "live": true, "show": row, "mine": mine, "share": c.share(), "sides": sides,
 		"formations": [c.sides[0].plan.shape, c.sides[1].plan.shape], "tactics": [Array(c.sides[0].plan.v), Array(c.sides[1].plan.v)]})
+	for i in 2:
+		core.set_calls(i, Array(c.sides[i].plan.calls))
 	core.hold_half(true)
 	corner_men()
 	_mind = c.sides[1 - mine].plan.v.duplicate()
@@ -107,6 +109,7 @@ func _ahead() -> void:
 		if c.sides[1 - mine].plan.v != _mind:
 			_mind = c.sides[1 - mine].plan.v.duplicate()
 			core.set_tactic(1 - mine, Array(_mind))
+		core.set_calls(1 - mine, Array(c.sides[1 - mine].plan.calls))
 
 
 ## hands the model's new events to the picture
@@ -199,16 +202,23 @@ func swap(j: int, p: Footballer) -> bool:
 	return true
 
 
+## their energy has changed: the 3D match runs with the new legs
+func legs() -> void:
+	for j in 11:
+		if me().on[j]:
+			core.set_values(mine, j, values(me().on[j], me().energy[j]))
+
+
 ## the sliders have moved
 func sliders() -> void:
 	core.set_tactic(mine, me().plan.values())
-	core.set_order(mine, me().plan.order)
+	core.set_calls(mine, Array(me().plan.calls))
 	c.stale = true
 
 
-## something he calls from the bench: one of Plan.ORDERS, 0 = as planned
-func call_out(k: int) -> void:
-	me().plan.order = k
+## something he calls from the bench: k = which of the five things of Plan.CALLS, way = what he wants there, 0 = nothing special
+func call_out(k: int, way: int) -> void:
+	me().plan.calls[k] = way
 	sliders()
 
 

@@ -53,6 +53,8 @@ static func open_(g: Game, q: Dictionary) -> void:
 			g.go("squad", "Until")
 		"tired":
 			g.sheet(TiredSheet.new().about(q.man))
+		"hurt":
+			g.sheet(CareSheet.new().about(q.man))
 		"window", "news", "scout":
 			g.go("transfers", q.man)
 		"built", "sponsor", "money", "board":

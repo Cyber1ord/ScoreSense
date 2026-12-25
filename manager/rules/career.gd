@@ -137,7 +137,7 @@ func morning() -> void:
 		var tired := club.plan.xi.filter(func(p): return p != null and p.energy < 68)
 		tired.sort_custom(func(a, b): return a.energy < b.energy)
 		for p: Footballer in tired.slice(0, 2):
-			say("tired", p, "%s is tired" % p.last(), "Rest him or use a pack" if packs > 0 else "Rest him", g[0])
+			say("tired", p, "%s is tired" % p.last(), "Rest him or give him energy", g[0])
 	for p in club.men:
 		if p.hurt == w.day:
 			p.what = ""
@@ -350,6 +350,89 @@ func night(played: bool) -> void:
 		known[club.plan.shape] = minf(100, known.get(club.plan.shape, 20.0) + 4.0)
 
 
+# ---------------------------------------------------------------- points, and what they buy
+## every match brings points. They pay for energy, for a man who is hurt or out of form; the club's money can pay as well
+## what it is: [points, share of what a win brings in money, how much it gives]
+const CARE := {"team": [100, .35, 18.0], "man": [25, .05, PACK], "form": [40, .09, .9], "heal": [60, .16, .40], "drink": [60, .20, 10.0]}
+var stars := 100
+var treats := []                                                             # [day, what]: whoever does it again within a week pays more
+var treated := {}                                                            # man's id: the day a doctor looked at him
+
+
+static func earned(points: int, mine_: int, theirs: int, away: bool) -> int:
+	return (60 if points == 3 else 28 if points == 1 else 12) + mini(mine_, 5) * 8 + (12 if theirs == 0 else 0) + (10 if points == 3 and away else 0)
+
+
+func care_cost(kind: String, money: bool) -> int:
+	var n := treats.filter(func(t): return t[1] == kind and w.day - t[0] < 7).size() if kind == "team" else 0
+	if money:
+		return int(Market.tidy(Money.win(league()) * CARE[kind][1] * pow(1.7, n)))
+	return int(round(CARE[kind][0] * pow(1.5, n) / 5.0) * 5)
+
+
+## "" = done, otherwise why not
+func care(kind: String, p: Footballer, money: bool) -> String:
+	if kind == "team":
+		if club.men.all(func(q): return q.energy > 96 or q.hurt > w.day):
+			return "Nobody needs it"
+	elif kind == "man" and (p.hurt > w.day or p.energy > 98):
+		return "He does not need it" if p.hurt <= w.day else "He is hurt. Send the doctor"
+	elif kind == "form" and p.form >= 1.4:
+		return "He could not be in better form"
+	elif kind == "heal":
+		if p.hurt <= w.day + 1:
+			return "He is as good as back"
+		if treated.get(p.id, -9) == p.hurt:
+			return "The doctor has done what he can"
+	var cost := care_cost(kind, money)
+	if kind == "man" and packs > 0:
+		packs -= 1
+	elif money:
+		if club.cash < cost:
+			return "You need %s for that" % Money.text(cost)
+		book("Upkeep", -cost)
+	else:
+		if stars < cost:
+			return "You need %d points for that" % cost
+		stars -= cost
+	treats.append([w.day, kind])
+	if treats.size() > 30:
+		treats.pop_front()
+	match kind:
+		"team":
+			for q in club.men:
+				if q.hurt <= w.day:
+					q.energy = minf(100, q.energy + CARE.team[2])
+		"man": p.energy = minf(100, p.energy + PACK)
+		"form": p.form = minf(1.5, p.form + CARE.form[2])
+		"heal":
+			p.hurt = w.day + maxi(1, floori((p.hurt - w.day) * (1.0 - CARE.heal[2])))
+			treated[p.id] = p.hurt
+	return ""
+
+
+## what a match teaches a man, in points of rating: more for a good mark, more for the young, most for those who are far from their best
+static func learnt(p: Footballer, minutes: int, mark: float, today: int, ground: int) -> float:
+	var a := p.years(today)
+	var good := minutes / 90.0 * clampf(.55 + (mark - 6.0) * .45, .15, 2.2)
+	var young := 1.25 if a < 21 else 1.1 if a < 24 else 1.0 if a < 28 else .7 if a < 31 else .45 if a < 34 else .3
+	var room := clampf((99.0 - p.rating) / 15.0, .05, 1)                      # the best of the world hardly get better
+	return maxf(.01, good * young * (.075 * room + .012 * clampf(p.top - p.rating, 0, 25)) * (1.0 + .04 * (ground - 2)))
+
+
+## half time: drinks for the men on the pitch
+func drink(m: Contest, side: int) -> String:
+	if stars < CARE.drink[0]:
+		return "You need %d points for that" % CARE.drink[0]
+	stars -= CARE.drink[0]
+	var s := m.sides[side]
+	for j in 11:
+		if s.on[j]:
+			s.energy[j] = minf(100, s.energy[j] + CARE.drink[2])
+	m.stale = true
+	return ""
+
+
 func use_pack(p: Footballer) -> bool:
 	if packs <= 0 or p.energy > 98 or p.hurt > w.day:
 		return false
@@ -493,6 +576,18 @@ func full_time(c: Contest) -> Dictionary:
 	if points == 3:
 		more = 2 if running % 3 == 0 else 1
 		packs = mini(12, packs + more)                                       # nobody can hoard them
+	var gains := {}
+	for p: Footballer in me.marks:                                           # everybody who has played is a little better than before
+		var was_ := p.rating
+		var x := Career.learnt(p, me.minutes.get(p, 0), me.marks[p], w.day, house.training)
+		for k in 9:
+			if k == Footballer.STAM or Footballer.WEIGH[p.pos][k] > 0:
+				p.s[k] = minf(98, p.s[k] + x)
+		p.settle()
+		p.top = maxf(p.top, p.rating)
+		gains[p] = p.rating - was_
+	var bright := Career.earned(points, me.goals, it.goals, i == 1)
+	stars += bright
 	var up := 0.0
 	for p in club.men:
 		var plays := me.marks.has(p)
@@ -513,7 +608,7 @@ func full_time(c: Contest) -> Dictionary:
 			goals.append([e.minute, e.by.last() if e.by else "", e.help.last() if e.help else "", e.side, e.how])
 	var best := c.best()
 	slip.merge({"home": c.sides[0].club, "away": c.sides[1].club, "score": [c.sides[0].goals, c.sides[1].goals], "points": points, "rows": rows, "sum": sum, "packs": more, "trust": [roundi(was), roundi(trust)], "mood": "Up" if up > 1 else "Down" if up < -1 else "Same", "goals": goals, "best": best,
-		"men": me.marks.keys().map(func(p): return [p, me.marks[p], p.energy]), "theirs": it.marks.keys().map(func(p): return [p, it.marks[p], p.energy]), "stats": [c.numbers(0), c.numbers(1)], "day": w.day, "ground": c.sides[0].club.ground})
+		"stars": bright, "men": me.marks.keys().map(func(p): return [p, me.marks[p], p.energy, gains[p]]), "theirs": it.marks.keys().map(func(p): return [p, it.marks[p], p.energy]), "stats": [c.numbers(0), c.numbers(1)], "day": w.day, "ground": c.sides[0].club.ground})
 	for k: String in ["men", "theirs"]:
 		slip[k].sort_custom(func(a, b): return a[1] > b[1])
 	var plays_again := next_match()

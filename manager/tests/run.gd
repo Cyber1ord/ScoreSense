@@ -26,7 +26,8 @@ func _init() -> void:
 	live()
 	dead_balls()
 	season()
-	ok(ended == 12, "every test came to its end", ended)
+	care()
+	ok(ended == 13, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -117,6 +118,49 @@ func keeping() -> void:
 	ended += 1
 
 
+## points and what they buy, and the five calls that work together
+func care() -> void:
+	var w := World.fresh(5)
+	var c := Career.take(w, 1)
+	var p := c.club.men[4]
+	for q in c.club.men:
+		q.energy = 60
+		q.hurt = 0
+	c.stars = 260
+	ok(c.care("team", null, false) == "" and c.stars == 160 and p.energy == 60 + Career.CARE.team[2], "the whole team for points", [c.stars, p.energy])
+	ok(c.care_cost("team", false) == 150 and c.care("team", null, false) == "" and c.stars == 10, "a second time within a week costs more", c.stars)
+	ok(c.care("team", null, false) != "" and c.stars == 10, "no points, no energy")
+	var cash := c.club.cash
+	var cost := c.care_cost("team", true)
+	ok(cost > 0 and c.care("team", null, true) == "" and absf(c.club.cash - cash + cost) < 2, "and for money", [cost, cash - c.club.cash])
+	c.packs = 1
+	p.energy = 50
+	ok(c.care("man", p, false) == "" and c.packs == 0 and p.energy == 50 + Career.PACK and c.stars == 10, "a pack is used before he pays")
+	c.stars = 100
+	p.hurt = w.day + 20
+	ok(c.care("man", p, false) != "" and c.care("heal", p, false) == "" and p.hurt == w.day + 12, "the doctor", p.hurt - w.day)
+	ok(c.care("heal", p, false) != "", "only once for one injury")
+	p.hurt = 0
+	p.form = 0
+	ok(c.care("form", p, false) == "" and p.form > .5, "form")
+	var m := Contest.of(w.clubs[1], w.clubs[2], w.day, w.dice)
+	var plain := m.sides[0].rate
+	var seen := {}
+	for k in 5:
+		for way in Plan.CALLS[k][1].size():
+			m.sides[0].plan.calls = PackedInt32Array(Plan.NOTHING)
+			m.sides[0].plan.calls[k] = way
+			m.weigh()
+			ok(m.sides[0].rate > plain * .7 and m.sides[0].rate < plain * 1.4, "one call changes a match, it does not decide it", [k, way, plain, m.sides[0].rate])
+			seen[snappedf(m.sides[0].rate, .0001)] = true
+	ok(seen.size() >= 9, "the calls differ", seen.keys())
+	m.sides[0].plan.calls = PackedInt32Array([2, 4, 2, 1, 1])
+	m.weigh()
+	ok(m.sides[0].rate > plain * .5 and m.sides[0].rate < plain * 1.8 and Array(m.sides[0].plan.values()).all(func(x): return x >= 0 and x <= 1), "all five together", m.sides[0].rate / plain)
+	m.sides[0].plan.calls = PackedInt32Array(Plan.NOTHING)
+	ended += 1
+
+
 ## a whole season: the ceremony comes on its day, it survives the saving, the words at half time do what they promise
 func season() -> void:
 	var w := World.fresh(3)
@@ -138,6 +182,7 @@ func season() -> void:
 			m.finish()
 			c.full_time(m)
 			ok(c.slip.theirs.size() >= 11 and c.slip.men.size() >= 11, "marks for both teams")
+			ok(c.slip.men.all(func(q): return q[3] > 0 and q[3] < 1.0), "everybody who has played is a little better", c.slip.men.map(func(q): return snappedf(q[3], .01)))
 		c.next_day()
 	var g := c.gala
 	ok(l.over and not g.is_empty(), "the ceremony comes when the last match has been played", days_)

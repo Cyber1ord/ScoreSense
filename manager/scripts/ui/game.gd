@@ -59,6 +59,7 @@ class RailBar extends Control:
 
 class Strip extends Control:
 	var g: Game
+	var care := Rect2()                                                      # points and packs: a press opens the page for energy
 	func _draw() -> void:
 		if g.c == null:
 			return
@@ -73,17 +74,28 @@ class Strip extends Control:
 		Look.bar(self, Rect2(x - 54, y - 3, 54, 6), g.c.trust / 100.0, Look.FIT if g.c.trust >= 45 else Look.LAMP if g.c.trust >= 25 else Look.FLARE)
 		x -= 60
 		x -= Look.put(self, "Board", x, y, 11.5, Look.HAZE, null, 2) + 22
-		x -= Look.put(self, "energy packs" if g.c.packs != 1 else "energy pack", x, y, 11.5, Look.HAZE, null, 2) + 6
-		x -= Look.put(self, str(g.c.packs), x, y, 14, Look.CHALK, Look.semi(), 2) + 6
+		var end := x
+		x -= Look.put(self, str(g.c.packs), x, y, 14, Look.CHALK, Look.semi(), 2) + 4
 		draw_texture_rect(Look.icon("pack"), Rect2(x - 15, y - 7.5, 15, 15), false, Look.LAMP)
-		x -= 15 + 22
+		x -= 15 + 12
+		x -= Look.put(self, "points", x, y, 11.5, Look.HAZE, null, 2) + 5
+		x -= Look.put(self, str(g.c.stars), x, y, 14, Look.CHALK, Look.semi(), 2) + 5
+		draw_texture_rect(Look.icon("points"), Rect2(x - 15, y - 8, 15, 15), false, Look.LAMP)
+		x -= 15
+		care = Rect2(x - 8, 3, end - x + 16, size.y - 6)
+		Look.ring(self, care, Color(Look.CHALK, .22), 6, 1.2)
+		x -= 22
 		x -= Look.put(self, "to spend", x, y, 11.5, Look.HAZE, null, 2) + 6
 		x -= Look.put(self, Look.money(g.c.club.cash), x, y, 14, Look.CHALK if g.c.club.cash >= 0 else Look.FLARE, Look.semi(), 2) + 22
 		Look.put(self, Day.long(g.c.w.day), x, y, 12.5, Look.CHALK, null, 2)
 	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and e.position.x < 220:
-			accept_event()
-			g.go("club")
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.position.x < 220:
+				accept_event()
+				g.go("club")
+			elif care.grow(6).has_point(e.position):
+				accept_event()
+				g.sheet(CareSheet.new())
 
 
 class Arc extends Control:

@@ -314,6 +314,29 @@ func prepare(c: Club, other: Club) -> void:
 	var gap := c.level - other.level
 	c.plan.v[0] = clampf(.5 + gap * .018 + dice.randfn(0, .04), .22, .78)
 	c.plan.v[4] = clampf(.5 + gap * .015 + dice.randfn(0, .05), .25, .75)
+	# what he calls: now and then something that suits his men, or the size of the task
+	var k := PackedInt32Array(Plan.NOTHING)
+	var out := [0.0, 0.0, 0.0]                                               # the left, the middle, the right
+	var n := [0, 0, 0]
+	for j in range(1, 11):
+		var p := c.plan.xi[j]
+		var at: Array = c.plan.places()[j]
+		if p and at[1] > 25:
+			var side := 0 if at[2] < 25 else 2 if at[2] > 75 else 1
+			out[side] += p.rating
+			n[side] += 1
+	for side in 3:
+		out[side] = out[side] / n[side] if n[side] else 0.0
+	if dice.randf() < .5:
+		k[1] = 2 if out[1] > maxf(out[0], out[2]) + 1 else 4 if absf(out[0] - out[2]) < 1.5 else 1 if out[0] > out[2] else 3
+	if gap < -5 and dice.randf() < .6:
+		k[2] = 2
+		k[3] = 2 if gap < -8 else 0
+		k[0] = 2 if dice.randf() < .4 else 0
+	elif gap > 5 and dice.randf() < .5:
+		k[2] = 1 if dice.randf() < .5 else 0
+		k[3] = 1 if dice.randf() < .4 else 0
+	c.plan.calls = k
 
 
 ## writes a finished match down

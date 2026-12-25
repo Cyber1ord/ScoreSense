@@ -30,7 +30,8 @@ global uniform vec4 roof; // half as long and half as wide as the opening in it,
 #define UP above
 #define DOWN below
 
-const vec2 DISC[12] = {vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621), vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893), vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598)};
+// the first four lie far apart: where they agree there is no edge of a shadow, and the other eight are not asked
+const vec2 DISC[12] = {vec2(-0.840, -0.074), vec2(0.185, -0.893), vec2(0.962, -0.195), vec2(-0.203, 0.621), vec2(0.519, 0.767), vec2(-0.326, -0.406), vec2(-0.696, 0.457), vec2(0.473, -0.480), vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598)};
 
 // by day: does the sun reach this place, or is the roof in its way? A row of glass panes in the roof lets stripes of light through
 float roof_at(vec3 at) {
@@ -52,7 +53,10 @@ float sun_at(vec3 at, vec3 n, float soft, vec2 pixel) {
 	float a = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))) * 6.2832;
 	mat2 turn = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * (soft * length(shade_from[0].xyz + vec3(0.0)));
 	float s = 0.0;
-	for (int i = 0; i < 12; i++) { s += step(textureLod(shade_map, p.xy + turn * DISC[i], 0.0).r, p.z + 0.0030); }
+	for (int i = 0; i < 4; i++) { s += step(textureLod(shade_map, p.xy + turn * DISC[i], 0.0).r, p.z + 0.0030); }
+	if (s < 0.5) { return 0.0; }
+	if (s > 3.5) { return open_sky; }
+	for (int i = 4; i < 12; i++) { s += step(textureLod(shade_map, p.xy + turn * DISC[i], 0.0).r, p.z + 0.0030); }
 	return s / 12.0 * open_sky;
 }
 

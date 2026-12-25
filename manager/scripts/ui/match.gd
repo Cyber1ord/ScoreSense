@@ -21,6 +21,7 @@ var break_ := false                                                          # h
 var mood := .5                                                               # 0 = everybody back, .5 = his plan, 1 = everybody forward
 var own := PackedFloat32Array()                                              # his sliders before the match
 var kept_v := PackedFloat32Array()                                           # and what they go back to afterwards
+var kept_calls := PackedInt32Array()
 var shape := ""
 var clubs := []
 var asked := {}
@@ -212,40 +213,6 @@ class Plate extends Control:
 				x += ws
 		Look.put(self, t, x + wt - 11, 14, z, Look.HAZE, f, 2)
 		size = Vector2(x + wt, 28)
-
-
-## five orders from the bench: one at a time, a second press takes it back
-class Calls extends Control:
-	const SIGNS := ["", "long", "hold", "press", "wide", "shoot"]
-	var p: Page
-	var down := -1
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_STOP
-	func box_(k: int) -> Rect2:
-		var w := (size.x + 6) / 5.0
-		return Rect2(k * w, 0, w - 6, size.y)
-	func _draw() -> void:
-		if p.live == null:
-			return
-		var on: int = p.live.me().plan.order
-		for k in 5:
-			var r := box_(k)
-			var full := on == k + 1
-			Look.box(self, r, Look.CHALK if full else Color(.12, .19, .31, .95) if down == k else Color(.063, .11, .192, .88), 6, Look.CHALK if full else Color(Look.CHALK, .30), 1.2)
-			var ink := Look.INK if full else Look.CHALK
-			draw_texture_rect(Look.icon(SIGNS[k + 1]), Rect2(r.get_center().x - 10, r.position.y + 5, 20, 20), false, ink)
-			Look.put(self, Plan.ORDERS[k + 1], r.get_center().x, r.end.y - 10.5, minf(9.4, 9.4 * (r.size.x - 9) / Look.width("Shoot on sight", 9.4, Look.semi())), ink, Look.semi(), 1)
-	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-			accept_event()
-			var k := clampi(int(e.position.x / (size.x + 6) * 5), 0, 4)
-			if e.pressed:
-				down = k
-			else:
-				if down == k and Rect2(Vector2.ZERO, size).grow(8).has_point(e.position):
-					p.call_out(0 if p.live.me().plan.order == k + 1 else k + 1)
-				down = -1
-			queue_redraw()
 
 
 ## how far the team goes forward: a slider from blue to red
@@ -484,7 +451,7 @@ var dots := [Color.RED, Color.BLUE]
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	for x: Control in [flat, over, plate, calls, lean, chart, goal]:
+	for x: Control in [flat, over, plate, lean, chart, goal]:
 		x.p = self
 	flat.visible = false
 	add(flat)
@@ -510,6 +477,7 @@ func _ready() -> void:
 		speed = 1.0 if speed == 3.0 else speed + 1
 		_tools())
 	add(calls)
+	calls.chosen.connect(call_out)
 	add(lean)
 	add(chart)
 	add(card)
@@ -540,6 +508,8 @@ func open(_what = null) -> void:
 		await get_tree().process_frame
 	own = c.club.plan.v.duplicate()
 	kept_v = own.duplicate()
+	kept_calls = c.club.plan.calls.duplicate()
+	calls.plan = c.club.plan
 	shape = c.club.plan.shape
 	var contest := c.kick_off(true)
 	MatchCore.load_moves(FileAccess.get_file_as_bytes("res://data/motion.bin"))
@@ -804,18 +774,23 @@ func set_mood(v: float) -> void:
 		talk.mood(v, live.mine)
 
 
-func call_out(k: int) -> void:
-	live.call_out(k)
+const SAID := [["Pass as you see it", "Short passes, keep it on the grass", "Long balls to the front"], ["Attack where there is room", "Everything over the left", "Straight through the middle", "Everything over the right", "Out to both wings"],
+	["Play your game", "Keep the ball, make them run", "Win it and go. Forward at once"], ["Back to your shape", "Press them high. It costs energy", "Stand deep and wait for them"], ["Shoot when it is right", "Shoot whenever you see the goal", "Only shoot from a good place"]]
+const TOLD := {"0 2": 1, "2 1": 2, "3 1": 3, "1 4": 4, "4 1": 5}                # what the people at the microphone have a line for
+
+
+func call_out(k: int, way: int) -> void:
+	live.call_out(k, way)
 	calls.queue_redraw()
-	if talk:
-		talk.order(k, live.mine)
-	g.say(["Back to your plan", "Long balls to the front", "Keep the ball, make them run", "Press them now. It costs energy", "Out to the wings", "Shoot whenever you see the goal"][k])
+	if talk and TOLD.has("%d %d" % [k, way]):
+		talk.order(TOLD["%d %d" % [k, way]], live.mine)
+	g.say(SAID[k][way])
 
 
 func finish() -> void:
 	var c := g.c
 	live.c.sides[live.mine].plan.v = kept_v
-	live.c.sides[live.mine].plan.order = 0
+	live.c.sides[live.mine].plan.calls = kept_calls
 	c.club.plan.shape = shape
 	c.full_time(live.c)
 	Quality.rest(get_viewport())

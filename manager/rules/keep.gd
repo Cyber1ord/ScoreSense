@@ -58,13 +58,13 @@ static func save(path: String, c: Career) -> bool:
 		sale.append(1 if p.sale else 0)
 	var clubs := []
 	for x in w.clubs:
-		clubs.append([x.id, x.name, x.short, x.code, x.league, x.seats, x.ground, x.home_kit, x.away_kit, x.fame, x.fans, x.cash, x.power, x.level, x.due, x.row, x.last, x.titles, x.plan.shape, x.plan.v, x.plan.known, x.plan.xi.map(func(p): return index.get(p, -1)), x.plan.bench.map(func(p): return index.get(p, -1)), x.plan.takes.map(func(p): return index.get(p, -1))])
+		clubs.append([x.id, x.name, x.short, x.code, x.league, x.seats, x.ground, x.home_kit, x.away_kit, x.fame, x.fans, x.cash, x.power, x.level, x.due, x.row, x.last, x.titles, x.plan.shape, x.plan.v, x.plan.known, x.plan.xi.map(func(p): return index.get(p, -1)), x.plan.bench.map(func(p): return index.get(p, -1)), x.plan.takes.map(func(p): return index.get(p, -1)), x.plan.calls])
 	var leagues := []
 	for l in w.leagues:
 		leagues.append([l.code, l.name, l.land, l.level, l.start, l.end, l.up, l.down, l.rich, l.clubs, l.games, l.next, l.over, l.years])
 	var man := func(p): return index.get(p, -1)
 	var data := {"v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man),
-		"job": {"trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown, "told": c.told, "known": c.known, "honours": c.honours, "gala": _plain(c.gala, index), "scouts": c.scouts.map(func(s): return {"name": s.name, "task": s.task, "until": s.until, "found": s.found.map(man), "seen": s.seen}),
+		"job": {"trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown, "told": c.told, "known": c.known, "honours": c.honours, "stars": c.stars, "treats": c.treats, "treated": c.treated, "gala": _plain(c.gala, index), "scouts": c.scouts.map(func(s): return {"name": s.name, "task": s.task, "until": s.until, "found": s.found.map(man), "seen": s.seen}),
 			"extra": c.extra.map(func(x): return [index.get(x[0], -1), x[1]]), "bids": c.bids.map(func(x): return [index.get(x.man, -1), x.club, x.fee, x.until, x.asked]), "desk": c.desk.map(func(m): return [m.kind, index.get(m.man, -1), m.title, m.text, m.day, m.until, m.data, m.seen]), "slip_day": c.slip.get("day", 0)}}
 	# first beside the old one, then in its place; the one before stays as well, in case the phone dies while it writes
 	var f := FileAccess.open_compressed(path + ".new", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
@@ -219,6 +219,8 @@ static func _read(path: String) -> Career:
 		w.clubs[i].plan.bench.assign(d.clubs[i][22].map(man))
 		if d.clubs[i].size() > 23:
 			w.clubs[i].plan.takes = d.clubs[i][23].map(man)
+		if d.clubs[i].size() > 24:
+			w.clubs[i].plan.calls = d.clubs[i][24]
 	for i: int in d.moved:
 		if i >= 0:
 			w.moved[w.men[i]] = true
@@ -258,6 +260,9 @@ static func _read(path: String) -> Career:
 		c.slip = {"day": j.slip_day}
 	c.known = j.get("known", {})
 	c.honours = j.get("honours", [])
+	c.stars = j.get("stars", 100)
+	c.treats = j.get("treats", [])
+	c.treated = j.get("treated", {})
 	c.gala = _whole(j.get("gala", {}), w.men)
 	for s: Dictionary in j.get("scouts", []):
 		s.found = s.found.map(man).filter(func(p): return p != null)

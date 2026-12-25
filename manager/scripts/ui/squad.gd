@@ -56,12 +56,7 @@ func _ready() -> void:
 		t.size_ = 12
 	renew.tapped.connect(func(): g.sheet(TalkSheet.new().about(who)))
 	sell.tapped.connect(func(): g.sheet(LeaveSheet.new().about(who)))
-	pack.tapped.connect(func():
-		if g.c.use_pack(who):
-			g.say("%s has %d energy now" % [who.last(), roundi(who.energy)])
-		else:
-			g.say("No pack left. Wins bring new ones" if g.c.packs <= 0 else "He does not need it")
-		g.fresh())
+	pack.tapped.connect(func(): g.sheet(CareSheet.new().about(who)))
 
 
 func veil() -> Array:
@@ -137,11 +132,11 @@ func fresh() -> void:
 	list.chosen = men.find(who)
 	man.at(EDGE - 2, 44, 166, h - 44)
 	man.frame = Vector2(1.985 - (h - 44) / 200.0 * 1.06, 1.985)
-	pack.say("%d" % g.c.packs)
+	pack.say("")
+	pack.pad = 13
 	pack.at(w - 168, h - 44, 46)
 	renew.at(w - 116, h - 44, 56)
 	sell.at(w - 54, h - 44, 44)
-	pack.off = g.c.packs <= 0
 	front.queue_redraw()
 	super()
 

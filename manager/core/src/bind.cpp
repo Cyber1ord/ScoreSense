@@ -142,7 +142,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("head", "index"), &MatchCore::head);
 		ClassDB::bind_method(D_METHOD("messages"), &MatchCore::messages);
 		ClassDB::bind_method(D_METHOD("set_tactic", "side", "values"), &MatchCore::set_tactic);
-		ClassDB::bind_method(D_METHOD("set_order", "side", "order"), &MatchCore::set_order);
+		ClassDB::bind_method(D_METHOD("set_calls", "side", "calls"), &MatchCore::set_calls);
 		ClassDB::bind_method(D_METHOD("set_corner_man", "side", "id"), &MatchCore::set_corner_man);
 		ClassDB::bind_method(D_METHOD("set_formation", "side", "name"), &MatchCore::set_formation);
 		ClassDB::bind_method(D_METHOD("change", "side", "slot", "man"), &MatchCore::change);
@@ -341,7 +341,11 @@ public:
 		return a;
 	}
 	void set_tactic(int s, const Array &v) { tactic_(m->tactic[s], v); }
-	void set_order(int s, int k) { m->tactic[s].order = k; }
+	void set_calls(int s, const Array &a) {
+		pm::Tactic &t = m->tactic[s];
+		int *to[5] = {&t.pass, &t.way, &t.ball, &t.stand, &t.shot};
+		for (int k = 0; k < 5 && k < a.size(); k++) *to[k] = int(a[k]);
+	}
 	void set_corner_man(int s, int id) { m->cornerMan[s] = id; }
 	void set_formation(int s, const String &f) {
 		const std::string n = f.utf8().get_data();
