@@ -173,7 +173,7 @@ func _ready() -> void:
 				c.full_time(m)
 			c.next_day()
 		go(opt.get("page", "office"), opt.get("arg"))
-	elif FileAccess.file_exists(SAVE) and not opt.has("start"):
+	elif Keep.there(SAVE) and not opt.has("start"):
 		if load_game():
 			go("office")
 		else:
@@ -404,7 +404,7 @@ func quiet_day() -> bool:
 	if c.sacked or not c.match_today().is_empty():
 		return false
 	for m in c.desk:
-		if not before.has(m) and m.kind in ["offer", "contract", "mood", "hurt", "board", "season", "money", "boys", "title"]:
+		if not before.has(m) and m.kind in ["offer", "contract", "ending", "mood", "hurt", "board", "season", "money", "boys", "title"]:
 			say(m.title)
 			return false
 	return true

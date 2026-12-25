@@ -103,13 +103,39 @@ func keeping() -> void:
 	c.next_day()
 	k.next_day()
 	ok(absf(k.club.men[5].energy - c.club.men[5].energy) < .01 and k.w.leagues[0].games.size() == w.leagues[0].games.size(), "the next day goes the same way", [k.club.men[5].energy, c.club.men[5].energy])
-	DirAccess.open("user://").remove("test.sav")
+	ok(Keep.save("user://test.sav", c), "saved a second time")
+	var bad := FileAccess.open("user://test.sav", FileAccess.WRITE)          # the phone died while it wrote
+	bad.store_string("half a file")
+	bad.close()
+	k = Keep.read("user://test.sav")
+	ok(k != null and k.w.day == w.day - 1, "a damaged file gives the career of the time before")
+	for end in ["", ".old", ".new"]:
+		if FileAccess.file_exists("user://test.sav" + end):
+			DirAccess.open("user://").remove("test.sav" + end)
 	ended += 1
 
 
 func career() -> void:
 	var w := World.fresh(9)
 	var c := Career.take(w, 1)
+	c.told = {}
+	c.desk.clear()
+	for q in c.club.men:
+		q.until = w.day + 900
+	for j in 5:
+		c.club.plan.xi[j + 2].until = w.day + 150
+	c._ending()
+	c._ending()
+	ok(c.desk.filter(func(m): return m.kind == "ending").size() == 1 and c.desk.filter(func(m): return m.kind == "contract").is_empty(), "five contracts that end make one message", c.desk.map(func(m): return m.title))
+	c.desk.clear()
+	c._ending()
+	ok(c.desk.is_empty(), "and it does not come back every week")
+	for j in 5:
+		c.club.plan.xi[j + 2].until = w.day + (60 if j == 0 else 900)
+	c._ending()
+	ok(c.desk.size() == 1 and c.desk[0].kind == "contract", "but once more shortly before the end")
+	c = Career.take(World.fresh(9), 1)
+	w = c.w
 	var p: Footballer = c.club.plan.xi[5]
 	p.energy = 50
 	c.packs = 1

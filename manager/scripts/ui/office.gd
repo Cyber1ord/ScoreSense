@@ -152,7 +152,7 @@ func _message(on: CanvasItem, i: int, r: Rect2) -> void:
 		Look.disc(on, mid, 13, q.man.num, q.man.energy, s[0], s[1])
 	else:
 		on.draw_circle(mid, 13, Color(0.933, 0.945, 0.918, .14), true, -1, true)
-		on.draw_texture_rect(Look.icon({"window": "transfers", "built": "club", "sponsor": "club", "money": "club", "title": "cup", "news": "transfers", "gone": "squad", "boys": "squad", "season": "tables"}.get(q.kind, "office")), Rect2(mid - Vector2(8, 8), Vector2(16, 16)), false, Look.CHALK)
+		on.draw_texture_rect(Look.icon({"window": "transfers", "built": "club", "sponsor": "club", "money": "club", "title": "cup", "news": "transfers", "gone": "squad", "boys": "squad", "ending": "squad", "season": "tables"}.get(q.kind, "office")), Rect2(mid - Vector2(8, 8), Vector2(16, 16)), false, Look.CHALK)
 	Look.put(on, q.title, r.position.x + 44, r.position.y + 12.5, 12.5, Look.CHALK, Look.bold() if not q.seen else Look.semi(), 0, r.size.x - 50)
 	Look.put(on, q.text, r.position.x + 44, r.position.y + 27.5, 11.5, Look.HAZE, null, 0, r.size.x - 50)
 
@@ -169,6 +169,8 @@ func _open(q: Dictionary) -> void:
 			g.say("This offer is no longer open")
 		"contract", "mood":
 			g.sheet(TalkSheet.new().about(q.man))
+		"ending":
+			g.go("squad", "Until")
 		"tired":
 			g.sheet(TiredSheet.new().about(q.man))
 		"window", "news":

@@ -64,9 +64,9 @@ static func save(path: String, c: Career) -> bool:
 		leagues.append([l.code, l.name, l.land, l.level, l.start, l.end, l.up, l.down, l.rich, l.clubs, l.games, l.next, l.over, l.years])
 	var man := func(p): return index.get(p, -1)
 	var data := {"v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man),
-		"job": {"trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown,
+		"job": {"trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown, "told": c.told,
 			"extra": c.extra.map(func(x): return [index.get(x[0], -1), x[1]]), "bids": c.bids.map(func(x): return [index.get(x.man, -1), x.club, x.fee, x.until, x.asked]), "desk": c.desk.map(func(m): return [m.kind, index.get(m.man, -1), m.title, m.text, m.day, m.until, m.data, m.seen]), "slip_day": c.slip.get("day", 0)}}
-	# first beside the old one, then in its place: if the phone dies in between, the old one is still there
+	# first beside the old one, then in its place; the one before stays as well, in case the phone dies while it writes
 	var f := FileAccess.open_compressed(path + ".new", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return false
@@ -74,11 +74,24 @@ static func save(path: String, c: Career) -> bool:
 	f.close()
 	var d := DirAccess.open(path.get_base_dir())
 	if FileAccess.file_exists(path):
-		d.remove(path)
+		d.rename(path, path + ".old")
 	return d.rename(path + ".new", path) == OK
 
 
+static func there(path: String) -> bool:
+	return FileAccess.file_exists(path) or FileAccess.file_exists(path + ".old")
+
+
 static func read(path: String) -> Career:
+	for end: String in ["", ".new", ".old"]:
+		if FileAccess.file_exists(path + end):
+			var c := _read(path + end)
+			if c:
+				return c
+	return null
+
+
+static func _read(path: String) -> Career:
 	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return null
@@ -206,6 +219,7 @@ static func read(path: String) -> Career:
 	c.aims = j.aims
 	c.talks = j.talks
 	c.boys = j.boys
+	c.told = j.get("told", {})                                               # what came later than the first version is read like this
 	c.sacked = j.sacked
 	c.seasons = j.seasons
 	c.piece = j.piece

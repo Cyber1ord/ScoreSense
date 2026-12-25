@@ -30,6 +30,10 @@ func _ready() -> void:
 
 
 func open(what = null) -> void:
+	if what is String:                                                       # "Until": those whose contract ends first
+		by = BY.find(what)
+		who = null
+		what = null
 	order()
 	choose(what if what is Footballer and what.club == g.c.club.i else who if who and who.club == g.c.club.i else men[0])
 	if what:
@@ -108,7 +112,8 @@ func _draw() -> void:
 	var l := w - 150.0
 	var r := w - 12.0
 	Look.put(self, who.name, l, 58, 21 if Look.width(who.name, 21, Look.head()) < r - l else 16, Look.CHALK, Look.head(), 0, r - l + 26)
-	Look.put(self, "%s, %d, %s" % [Footballer.PLACE[who.pos], who.age(c.w.day), Look.nation(c.w, who)], l, 77, 11.5, Look.HAZE, null, 0, r - l + 4)
+	var line := "%s, %d, %s" % [Footballer.PLACE[who.pos], who.age(c.w.day), Look.nation(c.w, who)]
+	Look.put(self, line, l, 77, minf(11.5, 11.5 * (r - l) / Look.width(line, 11.5)), Look.HAZE)
 	var y := 97.0
 	var order_ := [0, 1, 2, 3, 4, 5, 6, 8] if who.pos else [7, 0, 2, 5, 8]
 	for k: int in order_:

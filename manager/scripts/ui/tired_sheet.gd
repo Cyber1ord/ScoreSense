@@ -44,8 +44,8 @@ func draw_inside() -> void:
 	var y := box.position.y
 	var s := Skinned.disc(g.c.club, p)
 	Look.disc(self, Vector2(box.end.x - 44, y + 44), 24, p.num, p.energy, s[0], s[1])
-	Look.put(self, "Energy %d. Under 75 he plays worse, under 55 much worse." % roundi(p.energy), x, y + 54, 12.5, Look.HAZE, null, 0, box.size.x - 96)
-	Look.put(self, "A pack gives him 22. You have %d; every win brings one." % g.c.packs, x, y + 76, 12.5, Look.HAZE, null, 0, box.size.x - 96)
+	Look.put(self, "His energy is %d. Under 75 he plays worse." % roundi(p.energy), x, y + 54, 12.5, Look.HAZE, null, 0, box.size.x - 96)
+	Look.put(self, "A pack gives him 22 more. You have %d." % g.c.packs, x, y + 76, 12.5, Look.HAZE, null, 0, box.size.x - 96)
 	var m := g.c.next_match()
 	if not m.is_empty():
 		Look.put(self, "Next match: %s" % Day.full(m[0]), x, y + 98, 12.5)

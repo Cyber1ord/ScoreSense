@@ -39,6 +39,7 @@ var seasons := []                                                            # [
 var piece := 40.0                                                            # how well set pieces are known, 0 to 100
 var bids := []                                                               # offers for his men: {man, club, fee, until, asked}
 var grown := {}                                                              # man's id: rating at the start of the month
+var told := {}                                                               # man's id: how often his contract was brought up
 
 
 static func take(world: World, c: int) -> Career:
@@ -139,15 +140,43 @@ func morning() -> void:
 				say("contract", p, "%s is 17" % p.last(), "Offer him his first real contract", w.day + 14)
 	if w.day % 7 == 1:
 		for p in club.men:
-			if p.until - w.day < 200 and (p.rating > club.level - 5 or p.top > club.level + 1) and p.years(w.day) < 34:
-				say("contract", p, "%s's contract ends in %s" % [p.last(), Day.MONTHS[Day.parts(p.until)[1] - 1]], "Renew it, or he leaves for nothing", w.day + 20)
 			if p.mood < 38:
 				say("mood", p, "%s is unhappy" % p.last(), "He wants to play more" if p.apps < club.row[0] * .4 else "He is thinking about leaving", w.day + 10)
+		_ending()
 	var o := World.window(w.day)
 	if o and not World.window(w.day - 1):
 		say("window", null, "The transfer window is open", "Until %s" % Day.date(o), w.day + 5)
 	elif o and o - w.day == 3:
 		say("window", null, "The window closes in three days", "Then not again before %s" % Day.date(World.opens(o + 1)), o)
+
+
+## contracts that run out come up twice, half a year and ten weeks before the end; three or more in one message
+func _ending() -> void:
+	var men: Array[Footballer] = []
+	var new := false
+	for p in club.men:
+		var left := p.until - w.day
+		if left >= 200:
+			told.erase(p.id)
+		elif (p.rating > club.level - 5 or p.top > club.level + 1) and p.years(w.day) < 34:
+			men.append(p)
+			var turn := 1 if left > 70 else 2
+			if told.get(p.id, 0) < turn:
+				told[p.id] = turn
+				new = true
+	if not new:
+		return
+	men.sort_custom(func(a, b): return a.rating > b.rating)
+	var months := {}
+	for p in men:
+		months[Day.MONTHS[Day.parts(p.until)[1] - 1]] = 1
+	var when: String = "in " + months.keys()[0] if months.size() == 1 else "soon"
+	desk = desk.filter(func(m): return m.kind != "ending")
+	if men.size() < 3:
+		for p in men:
+			say("contract", p, "%s's contract ends %s" % [p.last(), when], "Renew it, or he leaves for nothing", w.day + 30)
+	else:
+		say("ending", null, "%d contracts end %s" % [men.size(), when], "%s, %s and %d more" % [men[0].last(), men[1].last(), men.size() - 2], w.day + 30)
 
 
 ## the matches of his club that are still to come
@@ -483,6 +512,8 @@ func pay_day() -> void:
 		if club.cash < 0:
 			trust = clampf(trust - 6, 0, 100)
 			say("money", null, "The club owes money", "Sell somebody. The board is watching", w.day + 12)
+		if trust > 62:                                                       # good will does not last for ever
+			trust = lerpf(trust, 62, .10)
 		var place := l.place(w, club.i)
 		if club.row[0] > 5 and aims.size() and aims[0].kind == "place":
 			trust = clampf(trust + clampf((aims[0].value - place) * .5, -3, 2.0), 0, 100)
@@ -719,6 +750,8 @@ func aim_state(a: Dictionary) -> Array:
 
 func year_end() -> void:
 	var l := league()
+	if club.row[0] < 5:                                                      # he only came when everything was over
+		return
 	var at := l.place(w, club.i)
 	seasons.append([Day.year(w.day), l.name, at, club.row[6]])
 	var money := Money.place(l, at)
