@@ -2,7 +2,7 @@
 import cv2, numpy as np, sys, os
 from PIL import Image
 A = '/tmp/look/Microsoft-Rocketbox/Assets/Avatars/'
-FACTS = []; OUT = '/home/claude/sports-prediction-app/manager/people/'
+FACTS = []; OUT = '/home/claude/match-simulator-src/godot/raw/'
 HEADS = [l.split() for l in open('/tmp/gd/want.txt') if l.strip()]
 S = 1024
 rd = lambda f, m='RGB', s=S: np.asarray(Image.open(f).convert(m).resize((s, s), Image.LANCZOS)).astype(np.float32)
@@ -24,8 +24,27 @@ def tex(f, c, kind):
 def save(a, name): Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(OUT + name, compress_level=6)
 
 
+def clean(col, c):
+    """one head was photographed in yellow light, one is a fireman with soot on his face"""
+    if c == 'm024': col = np.clip(col * np.array([1.02, .955, 1.22]), 0, 255)
+    if c == 'm134':
+        L = lab(col); inside = (((u - .5) / .19) ** 2 + ((v - .70) / .16) ** 2 < 1) & (v > .585); wide = cv2.GaussianBlur(L, (0, 0), 26); d = L[..., 0] - wide[..., 0]
+        keep = np.zeros_like(d); 
+        for x, y, a, b in ((.42, .725, .075, .045), (.58, .725, .075, .045), (.5, .66, .06, .07), (.5, .60, .10, .03)): keep = np.maximum(keep, 1 - st(.8, 1.25, ((u - x) / a) ** 2 + ((v - y) / b) ** 2))      # eyes, brows, nose and mouth stay
+        w = cv2.GaussianBlur((inside * (1 - keep)).astype(np.float32), (0, 0), 6)[..., None] * .8; mid = np.median(L[inside & (keep < .1)], 0); fine = L - cv2.GaussianBlur(L, (0, 0), 3.5); even = cv2.GaussianBlur(L, (0, 0), 40) * .5 + mid * .5 + fine
+        col = np.clip(cv2.cvtColor((L * (1 - w) + even * w).astype(np.float32), cv2.COLOR_LAB2RGB) * 255, 0, 255)
+    return col
+
+
+def eye(col):
+    """the eyes were photographed with a window in them: it goes, the lamps of the stadium are drawn by the shader"""
+    x0, y0, r = .2633 * S, .9323 * S, .0215 * S; yy, xx = np.mgrid[0:S, 0:S]; d = np.hypot(xx + .5 - x0, yy + .5 - y0) / r; g = col.max(-1); ring = (d > .5) & (d < .95); usual = np.median(g[ring])
+    spot = (d < .93) & (g > max(usual * 1.45, 62)); spot = cv2.dilate(spot.astype(np.uint8), np.ones((3, 3), np.uint8)) & (d < .95).astype(np.uint8); a = col.astype(np.uint8); fixed = cv2.inpaint(a, spot, 3, cv2.INPAINT_TELEA).astype(np.float32)
+    pupil = st(.36, .28, d)[..., None]; return fixed * (1 - pupil) + np.array([9., 8, 8]) * pupil * (d < 1)[..., None] + fixed * pupil * (d >= 1)[..., None]
+
+
 def head(j, f, c):
-    col = rd(tex(f, c, 'head_color')); nor = rd(tex(f, c, 'head_normal')); gl = rd(tex(f, c, 'head_specular'), 'L'); L = lab(col)
+    col = rd(tex(f, c, 'head_color')); nor = rd(tex(f, c, 'head_normal')); gl = rd(tex(f, c, 'head_specular'), 'L'); L = lab(col); col = eye(clean(col, c)); L = lab(col)
     skin = np.median(np.concatenate([box(L, .42, .58, .75, .81), box(L, .385, .43, .61, .66), box(L, .57, .615, .61, .66)]), 0); hair = np.median(box(L, .12, .30, .84, .92), 0); gap = np.linalg.norm(skin - hair)
     if c == 'sm021':                      # the soldier's collar becomes neck
         low = v < np.interp(u, [0, .06, .2, .5, .8, .95, 1], [.62, .575, .50, .455, .50, .60, .62]); neck = np.median(box(col, .42, .58, .47, .50), 0); keep = cv2.GaussianBlur((low & (v > .30)).astype(np.float32), (0, 0), 14)[..., None]; col = col * (1 - keep) + neck * keep; nor = nor * (1 - keep) + np.array([128, 128, 255.]) * keep
@@ -39,7 +58,7 @@ def head(j, f, c):
         t = np.asarray(Image.open(f'{A}{f}/Textures/{c}_opacity_color.tga').convert('RGBA').resize((S, S), Image.LANCZOS)).astype(np.float32); a = t[..., 3:] / 255; w = cv2.GaussianBlur(a, (0, 0), 9)[..., None] if a.ndim == 2 else cv2.GaussianBlur(a[..., 0], (0, 0), 9)[..., None]
         rgb = np.where(a > .5, t[..., :3], cv2.GaussianBlur(t[..., :3] * a, (0, 0), 9) / np.maximum(w, .02)); on = a > .5 if a.ndim == 2 else a[..., 0] > .5
         want, have = np.percentile(col[m > .7], 68, 0) * 1.15 if (m > .7).any() else rgb[on].mean(0), rgb[on].mean(0); rgb = np.clip(rgb * np.clip(want / np.maximum(have, 4), .8, 3.2), 0, 255); print('   tufts', c, have.round(), '->', want.round()); save(np.dstack([rgb, t[..., 3]]), f'h{j:02d}_o.png')
-    nk = np.median(box(col, .44, .56, .47, .52), 0); lin = lambda x: (np.asarray(x, float) / 255) ** 2.2; q = np.mean([np.log(lin(np.median(box(col, *b), 0)) + 1e-4) for b in ((.37, .42, .56, .62), (.58, .63, .56, .62), (.44, .56, .80, .85))], 0); tone = np.exp(q) / lin([200, 141, 115]); grey = float(tone @ [.35, .5, .15]); tone = grey * (tone / grey) ** .55; FACTS.append({'code': c, 'tone': [round(float(x), 3) for x in tone], 'hair': [round(float(x)) for x in (np.median(col[m > .7], 0) if (m > .7).any() else [30, 25, 20])], 'much': round(float(m.mean()), 3), 'tufts': c in ('m300', 'm006', 'm014', 'm013', 'm008', 'm020', 'm024', 'm152')}); return [round(float(x)) for x in nk], round(float(gap), 1), round(float(m.mean()), 3)
+    nk = np.median(box(col, .44, .56, .47, .52), 0); lin = lambda x: (np.asarray(x, float) / 255) ** 2.2; q = np.mean([np.log(lin(np.median(box(col, *b), 0)) + 1e-4) for b in ((.37, .42, .56, .62), (.58, .63, .56, .62), (.44, .56, .80, .85))], 0); tone = np.exp(q) / lin([200, 141, 115]); grey = float(tone @ [.35, .5, .15]); tone = grey * (tone / grey) ** .55; FACTS.append({'code': c, 'tone': [round(float(x if x > 1 else x ** .78), 3) for x in tone], 'hair': [round(float(x)) for x in (np.median(col[m > .7], 0) if (m > .7).any() else [30, 25, 20])], 'much': round(float(m.mean()), 3), 'tufts': c in ('m300', 'm006', 'm014', 'm013', 'm008', 'm020', 'm024', 'm152')}); return [round(float(x)) for x in nk], round(float(gap), 1), round(float(m.mean()), 3)
 
 
 def body():
@@ -62,4 +81,4 @@ if __name__ == '__main__':
     import json
     body()
     for j, (f, c) in enumerate(HEADS): print(j, c, *head(j, f, c))
-    json.dump(FACTS, open(OUT + 'heads.json', 'w'))
+    json.dump(FACTS, open('/home/claude/sports-prediction-app/manager/people/heads.json', 'w'))

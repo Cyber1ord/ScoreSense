@@ -86,7 +86,7 @@ func build(clubs: Array, shadow := 2048) -> void:
 	var black := {"shirt": Color("#1b1c1f"), "sleeve": Color("#1b1c1f"), "shorts": Color("#1b1c1f"), "socks": Color("#1b1c1f"), "trim": Color("#d9e021"), "ink": Color("#1b1c1f"), "low": Color("#1b1c1f"), "number": 0, "weave": 9, "shown": 0.0}
 	_put(Man.new().build(22, black, {"boot": Color("#151515")}))
 	for i in 23:
-		_mood.append([0.0, 0.0, 0.0, 0.0])
+		_mood.append([0.0, 0.0, 0.0, 0.0, 0.0])
 
 
 func _put(m: Man) -> void:
@@ -190,24 +190,26 @@ func _feel(dt: float) -> void:
 			continue
 		var own := fmod(n * 0.618, 1.0)
 		var wave := sin(_clock * (2.1 + own * 1.3) + own * 40)
-		var want := [0.0, 0.0, 0.0, 0.10]
+		var want := [0.0, 0.05, 0.0, 0.0, 0.12]                                # laugh, smile, sad, out of breath, strain
 		var side := -1 if n == 22 else (0 if n < 11 else 1)
 		if side >= 0 and glad == side:
-			want = [(0.70 if party else 0.25) + 0.3 * wave, 0.8, 0.0, 0.0]
+			var b := clampf((0.62 if party else 0.2) + 0.38 * wave, 0.0, 1.0)  # a laugh comes and goes, the smile stays: together they make one face, never two on top of each other
+			want = [b, 0.95 - b, 0.0, 0.0, 0.0]
 		elif (side >= 0 and glad >= 0) or (st.view == 1 and n == star):
-			want = [0.0, 0.0, 1.05, 0.3]
+			want = [0.0, 0.0, 0.95, 0.15, 0.0]
 		else:
 			var v: Vector2 = m.speed
 			if not _film.is_empty() or v.length() > 5:
-				want = [0.20 + 0.08 * wave, 0.0, 0.0, 0.5] # out of breath
+				want = [0.0, 0.0, 0.0, 0.60 + 0.25 * wave, 0.35]
+			elif v.length() > 2:
+				want = [0.0, 0.0, 0.0, 0.35 + 0.15 * wave, 0.10]
 		var f: Array = _mood[n]
-		for k in 4:
+		for k in 5:
 			f[k] += (want[k] - f[k]) * w
-		m.feel("bold", clampf(f[0], 0, 1.1))
-		m.feel("happy", f[1])
-		m.feel("sad", f[2])
-		m.feel("effort", f[3])
-		m.feel("shut", 1.0 if fmod(_clock * 0.27 + own, 1.0) > 0.965 else 0.13 + 0.10 * f[1])
+		for k in 5:
+			m.feel(["bold", "happy", "sad", "breathe", "effort"][k], f[k])
+		m.feel("shut", 1.0 if fmod(_clock * 0.27 + own, 1.0) > 0.968 else 0.05)
+		m.feel("raise", 0.14 + 0.10 * f[0])
 
 
 ## ---- cameras. Each says where it stands, where it looks and how many metres the picture shows from left to right

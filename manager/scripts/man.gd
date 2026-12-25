@@ -9,6 +9,8 @@ var hair: MeshInstance3D
 var cloth: ShaderMaterial
 var size := Vector3.ONE
 var close := true ## near enough for hair and a living face
+var near: Array[MeshInstance3D] = [] ## the full parts, and the simple ones for a man who is small in the picture
+var simple: Array[MeshInstance3D] = []
 var speed := Vector2.ZERO
 var _was := Vector3.ZERO
 
@@ -59,14 +61,22 @@ func build(head: int, kit: Dictionary, opt := {}) -> Man:
 	cloth = look("kit", {"relief": pic("kit_n"), "digits": pic("digits"), "sponsor": pic("sponsor")})
 	for k in kit:
 		cloth.set_shader_parameter(k, kit[k])
-	_part("kit", skin).material_override = cloth
+	near.append(_part("kit", skin))
+	near[0].material_override = cloth
 	arms = _part("skin", skin)
 	arms.material_override = look("skin", {"colour": pic("skin_c"), "relief": pic("skin_n"), "tone": Vector3(facts.tone[0], facts.tone[1], facts.tone[2])})
-	_part("boots", skin).material_override = look("boots", {"colour": pic("boots_c"), "relief": pic("boots_n"), "boot": opt.get("boot", Color.WHITE)})
+	var boots := _part("boots", skin)
+	boots.material_override = look("boots", {"colour": pic("boots_c"), "relief": pic("boots_n"), "boot": opt.get("boot", Color.WHITE)})
 	face = _part("head" + h, skin)
 	face.set_surface_override_material(0, look("skin", {"colour": pic("h%s_c" % h), "relief": pic("h%s_n" % h)}))
 	if face.mesh.get_surface_count() > 1:
 		face.set_surface_override_material(1, look("tufts", {"colour": pic("h%s_o" % h)}))
+	near.append_array([arms, boots, face])
+	for k in 4:
+		var o := _part(["kit", "skin", "boots", "head" + h][k] + "_far", skin)
+		o.material_override = near[k].material_override if k < 3 else face.get_surface_override_material(0)
+		o.visible = false
+		simple.append(o)
 	if opt.get("hair", true) and ResourceLoader.exists("res://people/hair%s.res" % h):
 		hair = _part("hair" + h, skin)
 		hair.material_override = look("hair", {"colour": pic("h%s_c" % h), "long": opt.get("long", 0.009), "curl": opt.get("curl", 0.0)})
@@ -90,6 +100,9 @@ func detail(px: float) -> void:
 		hair.visible = px > 330
 	if c != close:
 		close = c
+		for k in 4:
+			near[k].visible = c
+			simple[k].visible = not c
 		if not c:
 			for i in People.LOOKS.size():
 				face.set_blend_shape_value(i, 0.0)

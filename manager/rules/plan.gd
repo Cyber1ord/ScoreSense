@@ -1,0 +1,198 @@
+class_name Plan extends RefCounted
+## Formation, the five sliders, the eleven and the bench.
+## the places in the order of the match code: position, and where it stands on the board (percent; to the right is forward)
+const SHAPES := {
+	"4-3-3": [[0, 7, 50], [1, 26, 86], [2, 22, 63], [2, 22, 37], [3, 26, 14], [4, 44, 50], [5, 57, 72], [5, 59, 29], [7, 80, 85], [9, 87, 50], [8, 80, 15]],
+	"4-2-3-1": [[0, 7, 50], [1, 26, 86], [2, 22, 63], [2, 22, 37], [3, 26, 14], [4, 43, 64], [5, 43, 36], [6, 64, 50], [7, 74, 85], [9, 87, 50], [8, 74, 15]],
+	"4-4-2": [[0, 7, 50], [1, 26, 86], [2, 22, 63], [2, 22, 37], [3, 26, 14], [4, 46, 63], [5, 46, 37], [9, 84, 36], [7, 56, 86], [9, 84, 64], [8, 56, 14]],
+	"3-5-2": [[0, 7, 50], [1, 48, 88], [2, 23, 74], [2, 20, 50], [2, 23, 26], [4, 42, 50], [5, 59, 68], [5, 59, 32], [3, 48, 12], [9, 85, 64], [9, 85, 36]],
+	"5-3-2": [[0, 7, 50], [1, 30, 88], [2, 22, 72], [2, 19, 50], [2, 22, 28], [4, 43, 50], [5, 59, 70], [5, 59, 30], [3, 30, 12], [9, 85, 64], [9, 85, 36]],
+	"3-4-3": [[0, 7, 50], [1, 47, 88], [2, 23, 74], [2, 20, 50], [2, 23, 26], [4, 45, 63], [5, 45, 37], [3, 47, 12], [7, 79, 83], [9, 87, 50], [8, 79, 17]]}
+## what a formation is good and bad at beside the 4-3-3: points of attack, midfield, defence. None is best for everybody.
+const LEANS := {"4-3-3": [.0, .0, .0], "4-2-3-1": [.4, .3, -.6], "4-4-2": [1.3, -1.1, .1], "3-5-2": [.3, 1.2, -1.9], "5-3-2": [-1.9, .4, 1.8], "3-4-3": [2.0, -.4, -1.9]}
+const NAMES := ["4-3-3", "4-2-3-1", "4-4-2", "3-5-2", "5-3-2", "3-4-3"]
+const SLIDERS := [["Attitude", "Defend", "Attack"], ["Pressing", "Wait", "Hunt"], ["Tempo", "Calm", "Fast"], ["Width", "Narrow", "Wide"], ["Back line", "Deep", "High"]]
+## what each position gives to attack, midfield and defence
+const GIVES := [[.0, .0, .0], [.26, .35, .78], [.05, .06, 1.0], [.26, .35, .78], [.15, .92, .62], [.45, 1.0, .30], [.80, .78, .10], [.85, .40, .14], [.85, .40, .14], [1.0, .12, .03]]
+
+var shape := "4-3-3"
+var v := PackedFloat32Array([.5, .5, .5, .5, .5])                            # attitude, pressing, tempo, width, back line
+var xi: Array[Footballer] = []
+var bench: Array[Footballer] = []
+var known := {"4-3-3": 80.0}                                                 # how well the team knows a formation: 0 to 100
+
+
+func places() -> Array:
+	return SHAPES[shape]
+
+
+static func want(p: Footballer, place: int, today: int, care: float) -> float:
+	if not p.can_play(today):
+		return -99.0 + p.rating * .01
+	var e := p.energy
+	return p.at(place) * lerpf(1.0, Footballer.tired(e), care) - maxf(0, 66 - e) * .12 * care
+
+
+## the best eleven for this formation and nine for the bench. care = how much tired legs count
+func pick(men: Array[Footballer], today: int, care := 1.0) -> void:
+	var slots: Array = SHAPES[shape]
+	xi.resize(11)
+	xi.fill(null)
+	var left := men.duplicate()
+	var order := [0, 9, 2, 3, 1, 4, 5, 6, 7, 8, 10]
+	for i in order:
+		var place: int = slots[i][0]
+		var best: Footballer = null
+		var most := -INF
+		for p: Footballer in left:
+			if (p.pos == 0) != (place == 0) and left.size() > 11:
+				continue
+			var w := Plan.want(p, place, today, care)
+			if w > most:
+				most = w
+				best = p
+		if best == null and not left.is_empty():
+			best = left[0]
+		xi[i] = best
+		left.erase(best)
+	# two men change places, or one from outside comes in, as long as it gets better
+	for turn in 3:
+		var better := false
+		for i in range(1, 11):
+			if xi[i] == null:
+				continue
+			var a: int = slots[i][0]
+			var now := Plan.want(xi[i], a, today, care)
+			for j in range(i + 1, 11):
+				var b: int = slots[j][0]
+				if a == b or xi[j] == null:
+					continue
+				if Plan.want(xi[j], a, today, care) + Plan.want(xi[i], b, today, care) > now + Plan.want(xi[j], b, today, care) + .05:
+					var x := xi[i]
+					xi[i] = xi[j]
+					xi[j] = x
+					now = Plan.want(xi[i], a, today, care)
+					better = true
+			for p: Footballer in left:
+				if p.pos != 0 and Plan.want(p, a, today, care) > now + .05:
+					left.append(xi[i])
+					xi[i] = p
+					left.erase(p)
+					better = true
+					break
+		if not better:
+			break
+	fill_bench(left, today)
+
+
+func fill_bench(left: Array, today: int) -> void:
+	var ready := left.filter(func(p: Footballer): return p.can_play(today))
+	ready.sort_custom(func(a: Footballer, b: Footballer): return a.rating * a.fresh() > b.rating * b.fresh())
+	bench.clear()
+	for p: Footballer in ready:                                              # one keeper, then two for every line, then the best
+		if p.pos == 0 and bench.is_empty():
+			bench.append(p)
+			break
+	for line: Array in [[1, 2, 3], [4, 5, 6], [7, 8, 9]]:
+		var n := 0
+		for p: Footballer in ready:
+			if n < 2 and p.pos in line and not bench.has(p):
+				bench.append(p)
+				n += 1
+	for p: Footballer in ready:
+		if bench.size() >= 9:
+			break
+		if not bench.has(p) and p.pos != 0:
+			bench.append(p)
+
+
+## throws out who cannot play and puts the best man for the place in; says whether anything changed
+func repair(men: Array[Footballer], today: int) -> bool:
+	var changed := false
+	if xi.size() != 11:
+		pick(men, today)
+		return true
+	for i in 11:
+		if xi[i] == null or not men.has(xi[i]) or not xi[i].can_play(today):
+			var place: int = SHAPES[shape][i][0]
+			var best: Footballer = null
+			var most := -INF
+			for p in men:
+				if xi.has(p) or (p.pos == 0) != (place == 0):
+					continue
+				var w := Plan.want(p, place, today, 1.0)
+				if w > most:
+					most = w
+					best = p
+			if best:
+				xi[i] = best
+				changed = true
+	var keep := bench.filter(func(p: Footballer): return men.has(p) and p.can_play(today) and not xi.has(p))
+	if keep.size() < mini(9, men.size() - 11):
+		var left := men.filter(func(p: Footballer): return not xi.has(p))
+		var had := bench.duplicate()
+		fill_bench(left, today)
+		for p: Footballer in had:
+			if keep.has(p) and not bench.has(p) and bench.size() > 1:
+				bench[bench.size() - 1] = p
+		changed = true
+	return changed
+
+
+## the other formation: every man goes to the place that suits him best
+func reshape(to: String, today: int) -> void:
+	shape = to
+	var men: Array[Footballer] = []
+	for p in xi:
+		if p:
+			men.append(p)
+	var spare := bench.duplicate()
+	pick(men, today, 0.0)
+	bench = spare
+
+
+## attack, midfield, defence, goal of the men on the pitch. on: null where a man is missing
+func numbers(on: Array = xi, tired := true) -> PackedFloat32Array:
+	var a := 0.0
+	var m := 0.0
+	var d := 0.0
+	var wa := 0.0
+	var wm := 0.0
+	var wd := 0.0
+	var g := 40.0
+	var slots: Array = SHAPES[shape]
+	for i in 11:
+		var place: int = slots[i][0]
+		var p: Footballer = on[i]
+		if place == 0:
+			g = p.at(0) * (p.fresh() if tired else 1.0) if p else 25.0
+			continue
+		var k: Array = GIVES[place]
+		wa += k[0]
+		wm += k[1]
+		wd += k[2]
+		if p == null:                                                        # a man short: the others cover a part of his work
+			a += k[0] * 22
+			m += k[1] * 22
+			d += k[2] * 22
+			continue
+		var r := p.at(place) * (p.fresh() if tired else 1.0)
+		a += k[0] * r
+		m += k[1] * r
+		d += k[2] * r
+	var k: Array = LEANS[shape]
+	var strange := (1.0 - clampf(known.get(shape, 0.0), 0, 100) * .01) * 2.6      # a formation the team has not trained
+	return PackedFloat32Array([a / wa + k[0] - strange, m / wm + k[1] - strange, d / wd + k[2] - strange, g])
+
+
+static func one(p: PackedFloat32Array) -> float:
+	return p[0] * .33 + p[1] * .27 + p[2] * .29 + p[3] * .11
+
+
+func t(i: int) -> float:
+	return (v[i] - .5) * 2.0
+
+
+## energy a man of 27 with ordinary stamina leaves on the pitch in 90 minutes
+func burns() -> float:
+	return 29.0 * (1.0 + t(1) * .19 + t(2) * .09 + t(0) * .04)

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Manager, mock-ups</title>
+<style>
+@font-face{font-family:Archivo;src:url(archivo.woff2);font-weight:100 900;font-stretch:62% 125%}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--night:#0e1a2e;--stand:#1b2b45;--chalk:#eef1ea;--haze:#a9b8cb;--turf:#3f8c3c;--lamp:#ffce54;--flare:#ff6f4e;--fit:#62c863;--club:#db0007;--ink:#fff}
+body{background:#05090f;font:500 12.5px/1.3 Archivo;color:var(--chalk);width:850px}
+.s{position:relative;width:850px;height:392px;overflow:hidden;background:var(--night)}
+.bg{position:absolute;inset:0;background-size:cover;background-position:center}
+.bg:after{content:"";position:absolute;inset:0;background:var(--veil)}
+h1,h2,.n{font-stretch:78%;font-weight:750;letter-spacing:.1px}
+/* the rail and the strip */
+.rail{position:absolute;left:0;top:0;bottom:0;width:64px;background:rgba(8,15,28,.78);border-right:1.5px solid rgba(238,241,234,.2);display:grid;grid-template-rows:repeat(7,1fr);padding:4px 0}
+.rail div{display:grid;place-items:center;align-content:center;gap:2px;color:var(--haze);font-size:10.5px;font-stretch:88%;position:relative}
+.rail svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rail .on{color:#fff;font-weight:650}.rail .on:before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:4px;background:var(--club);border-radius:0 3px 3px 0}
+.top{position:absolute;left:64px;right:0;top:0;height:38px;display:flex;align-items:center;gap:22px;padding:0 16px 0 14px;border-bottom:1.5px solid rgba(238,241,234,.2)}
+.top .club{display:flex;align-items:center;gap:8px;font-size:18px;font-stretch:78%;font-weight:750;margin-right:auto}
+.top span{display:flex;align-items:center;gap:6px;white-space:nowrap}.top b{font-weight:700;font-stretch:88%;font-size:14px}.top small{color:var(--haze);font-size:11.5px}
+.trust{width:54px;height:6px;border-radius:3px;background:rgba(238,241,234,.2);overflow:hidden}.trust i{display:block;height:100%;background:var(--fit)}
+/* the corner arc: the main button always sits where the right thumb is */
+.arc{position:absolute;right:0;bottom:0;width:116px;height:116px;border-top-left-radius:100%;background:var(--club);display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;padding:0 13px 13px 0;text-align:right;box-shadow:0 0 0 3px rgba(238,241,234,.9),0 0 26px rgba(0,0,0,.5)}
+.arc b{font-size:19px;font-stretch:78%;font-weight:800;line-height:1.05}.arc small{font-size:11px;opacity:.92}
+/* a man: his number, and his energy as the ring around it */
+.m{--e:80;--c:var(--fit);width:32px;height:32px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--e)*1%),rgba(238,241,234,.22) 0);display:grid;place-items:center;flex:none}
+.m i{width:24px;height:24px;border-radius:50%;background:var(--club);color:var(--ink);display:grid;place-items:center;font-style:normal;font-weight:800;font-stretch:76%;font-size:13px}
+.m.w{--c:var(--lamp)}.m.l{--c:var(--flare)}.m.s{width:26px;height:26px}.m.s i{width:19px;height:19px;font-size:11px}
+.gk i{background:#e8c62e;color:#14181f}
+.col{position:absolute;top:38px;bottom:0}
+.line{border-left:1.5px solid rgba(238,241,234,.2)}
+.hz{color:var(--haze)}.r{text-align:right}.c{text-align:center}
+.btn{display:inline-grid;place-items:center;min-height:32px;padding:0 13px;border-radius:5px;border:1.5px solid rgba(238,241,234,.42);font-weight:650;font-size:12.5px;white-space:nowrap}
+.btn.on{background:var(--chalk);color:#0e1a2e;border-color:var(--chalk)}
+table{border-collapse:collapse;width:100%}td,th{padding:0 6px;height:27px;text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}th{font-weight:500;color:var(--haze);font-size:11.5px;height:25px}tr+tr td{border-top:1px solid rgba(238,241,234,.12)}
+td.n{font-size:14.5px}
+.bar{height:6px;border-radius:3px;background:rgba(238,241,234,.18);overflow:hidden}.bar i{display:block;height:100%;background:var(--chalk)}
+</style>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="kit" viewBox="0 0 24 24"><path d="M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-1 2-7 2-8 0z"/></symbol>
+<symbol id="i0" viewBox="0 0 24 24"><path d="M4 21V9l8-6 8 6v12h-6v-6h-4v6z"/></symbol>
+<symbol id="i1" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5.2a3 3 0 0 1 0 5.8M18 14.4c2 .8 3 2.800 3 5.600"/></symbol>
+<symbol id="i2" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14"/><path d="M12 5v14M3 9h3v6H3M21 9h-3v6h3"/><circle cx="12" cy="12" r="2.500"/></symbol>
+<symbol id="i3" viewBox="0 0 24 24"><path d="M12 4 6 19h12zM4 19h16M9 12h6"/></symbol>
+<symbol id="i4" viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4"/></symbol>
+<symbol id="i5" viewBox="0 0 24 24"><path d="M3 18V9c3-3 15-3 18 0v9M3 13c3-2 15-2 18 0M8 18v-4M16 18v-4M3 18h18"/></symbol>
+<symbol id="i6" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M9 4v16"/></symbol>
+<symbol id="pack" viewBox="0 0 24 24"><path d="M13 2 5 14h6l-1 8 8-12h-6z"/></symbol>
+</defs></svg>
+<body>
+<script>
+const NAV=['Office','Squad','Tactics','Training','Transfers','Club','Tables'];
+const rail=k=>`<div class="rail">${NAV.map((n,i)=>`<div class="${i==k?'on':''}"><svg><use href="#i${i}"/></svg>${n}</div>`).join('')}</div>`;
+const strip=(date='Thu 24 December 2026',money='€48.2m',packs=3,trust=82)=>`<div class="top"><span class="club"><svg width="22" height="22" style="fill:#db0007;stroke:#fff;stroke-width:1.2"><use href="#kit"/></svg>Arsenal</span><span>${date}</span><span><b>${money}</b><small>to spend</small></span><span><svg width="15" height="15" style="fill:var(--lamp)"><use href="#pack"/></svg><b>${packs}</b><small>energy packs</small></span><span><small>Board</small><span class="trust"><i style="width:${trust}%"></i></span></span></div>`;
+const lvl=e=>e<55?'l':e<75?'w':'';
+const man=(n,e,x='')=>`<span class="m ${lvl(e)} ${x}" style="--e:${e}"><i>${n}</i></span>`;
+const S=(id,k,bg,veil,html,top=strip())=>document.write(`<section class="s" id="${id}"><div class="bg" style="background-image:url(${bg});--veil:${veil}"></div>${html}${k==null?'':top+rail(k)}</section>`);
+const NIGHT='linear-gradient(rgba(14,26,46,.93),rgba(14,26,46,.93))';
+
+// ---- 1 office
+S('office',0,'ground.jpg','linear-gradient(90deg,rgba(9,17,31,.35),rgba(9,17,31,.30) 48%,rgba(14,26,46,.95) 60%)',`
+<img src="c.png" style="position:absolute;left:78px;bottom:-128px;height:400px;filter:drop-shadow(0 8px 14px rgba(0,0,0,.6))"><img src="a.png" style="position:absolute;left:412px;bottom:-128px;height:400px;filter:drop-shadow(0 8px 14px rgba(0,0,0,.6))">
+<div style="position:absolute;left:190px;width:228px;top:62px;text-align:center;text-shadow:0 1px 8px rgba(0,0,0,.8)"><div style="font-size:12.5px">Sunday 27 December, away</div><h1 style="font-size:33px;line-height:1.02;margin:6px 0 10px">Crystal Palace<br>v Arsenal</h1>
+<div style="display:flex;height:9px;border-radius:5px;overflow:hidden;margin:0 6px"><i style="width:14%;background:#2f62c9"></i><i style="width:20%;background:#9fb0c4"></i><i style="width:66%;background:var(--club)"></i></div><div style="margin-top:7px">My model gives you 66% to win</div>
+<div style="display:flex;gap:7px;justify-content:center;margin-top:16px;text-shadow:none"><span class="btn on">Pick the team</span><span class="btn">Study Palace</span></div></div>
+<div class="col line" style="left:536px;right:0;padding:9px 14px"><h2 style="font-size:16px;margin-bottom:3px">On your desk</h2>
+<table>${[[man(33,58,'s'),'Calafiori is tired','Rest him or use a pack'],[man(4,81,'s'),'Brentford want White','€31m, answer by Saturday'],[man(56,92,'s'),'Dowman turns 17 in a week','Offer his first contract'],[man(23,88,'s'),'Merino is 30','His pace has started to drop']].map(([m,a,b])=>`<tr><td style="width:38px;height:37px">${m}</td><td><b>${a}</b><br><span class="hz" style="font-size:11.5px">${b}</span></td></tr>`).join('')}</table>
+<h2 style="font-size:16px;margin:9px 0 0">Premier League</h2><table style="width:176px">${[[1,'Arsenal',16,37],[2,'Man City',16,31],[3,'Brighton',16,30],[4,'Liverpool',16,29]].map(r=>`<tr style="${r[0]==1?'font-weight:700':''}"><td style="height:21px">${r[0]}</td><td style="height:21px;width:90px">${r[1]}</td><td class="r hz" style="height:21px">${r[2]}</td><td class="r" style="height:21px">${r[3]}</td></tr>`).join('')}</table></div>
+<div class="arc"><b>Next day</b><small>Fri 25 Dec</small></div>`);
+
+// ---- 2 squad
+const SQ=[[1,'David Raya',31,'GK',86,95,'Happy','2028','€28m','gk'],[4,'Ben White',29,'RB',82,81,'Unsure','2028','€33m'],[2,'William Saliba',25,'CB',86,74,'Happy','2030','€82m'],[6,'Gabriel Magalhães',29,'CB',87,84,'Happy','2029','€64m'],[33,'Riccardo Calafiori',24,'LB',83,58,'Happy','2029','€51m'],[41,'Declan Rice',27,'CM',88,71,'Happy','2029','€96m'],[39,'Bruno Guimarães',29,'CM',86,79,'Happy','2030','€70m'],[8,'Martin Ødegaard',28,'AM',86,77,'Happy','2028','€74m'],[7,'Bukayo Saka',25,'RW',88,90,'Happy','2030','€115m'],[29,'Kai Havertz',27,'ST',84,66,'Happy','2028','€55m'],[17,'Christos Tzolis',24,'LW',82,83,'Happy','2031','€44m']];
+S('squad',1,'ground.jpg',NIGHT,`
+<div class="col" style="left:64px;width:516px;padding:0 8px"><table><tr><th></th><th>Player</th><th class="r">Age</th><th>Plays</th><th class="r">Rating</th><th class="r">Energy</th><th>Mood</th><th>Until</th><th class="r">Worth</th></tr>
+${SQ.map(p=>`<tr style="${p[0]==7?'background:rgba(238,241,234,.12)':''}"><td style="width:36px">${man(p[0],p[5],'s '+(p[9]||''))}</td><td style="font-weight:650">${p[1]}</td><td class="r">${p[2]}</td><td>${p[3]}</td><td class="r n">${p[4]}</td><td class="r" style="color:${p[5]<60?'var(--flare)':p[5]<75?'var(--lamp)':'inherit'}">${p[5]}</td><td class="${p[6]=='Unsure'?'':'hz'}" style="${p[6]=='Unsure'?'color:var(--lamp)':''}">${p[6]}</td><td class="hz">${p[7]}</td><td class="r">${p[8]}</td></tr>`).join('')}</table></div>
+<div class="col line" style="left:588px;right:0;background:rgba(27,43,69,.55);overflow:hidden"><img src="b7.png" style="position:absolute;left:0;top:8px;height:432px"><div style="position:absolute;left:112px;right:12px;top:8px"><h1 style="font-size:23px;line-height:1.05">Bukayo Saka</h1><div class="hz">Right wing, 25, England</div>
+<table style="margin-top:5px">${[['Pace',86],['Shooting',84],['Passing',85],['Dribbling',89],['Defending',63],['Strength',71],['Stamina',82]].map(([k,v])=>`<tr><td style="height:20px;padding-left:0;border:0">${k}</td><td style="width:52px;height:20px;border:0;padding:0"><div class="bar"><i style="width:${v}%"></i></div></td><td class="r n" style="height:20px;border:0;font-size:13.5px;padding-right:0">${v}</td></tr>`).join('')}</table>
+<div style="margin-top:5px;font-weight:650">Rating by age</div><svg viewBox="0 0 140 62" style="width:100%;display:block"><path d="M0 50H140" stroke="rgba(238,241,234,.3)"/><path d="M4 44C24 26 40 13 62 9" fill="none" stroke="#eef1ea" stroke-width="2.4"/><path d="M62 9C80 6 92 8 104 17S130 38 137 46" fill="none" stroke="#eef1ea" stroke-width="2" stroke-dasharray="3 4" opacity=".75"/><circle cx="62" cy="9" r="4" fill="var(--club)" stroke="#fff" stroke-width="1.6"/>${[[4,17],[62,25],[100,31],[134,36]].map(([x,t])=>`<text x="${x}" y="60" fill="#a9b8cb" font-size="9.500" text-anchor="middle" style="text-anchor:${x<9?'start':'middle'}">${t}</text>`).join('')}</svg></div>
+<div style="position:absolute;left:112px;bottom:12px;display:flex;gap:6px"><span class="btn">Renew</span><span class="btn">Sell</span></div></div>`);
+
+// ---- 3 tactics
+const XI=[[1,7,50,95,'gk'],[4,26,86,81],[2,22,63,74],[6,22,37,84],[33,26,14,58],[41,44,50,71],[39,56,72,79],[8,60,28,77],[7,80,85,90],[29,86,50,66],[17,80,15,83]];
+S('tactics',2,'ground.jpg',NIGHT,`
+<div style="position:absolute;left:76px;top:48px;width:462px;height:286px;border-radius:4px;overflow:hidden;background:repeating-linear-gradient(90deg,#3f8c3c 0 38.500px,#397f37 38.500px 77px)">
+<svg viewBox="0 0 105 65" style="position:absolute;inset:0;width:100%;height:100%" fill="none" stroke="#eef1ea" stroke-width=".42" opacity=".92"><rect x="2" y="2" width="101" height="61"/><path d="M52.500 2v61"/><circle cx="52.500" cy="32.500" r="8.600"/><rect x="2" y="13.500" width="15.500" height="38"/><rect x="87.500" y="13.500" width="15.500" height="38"/><rect x="2" y="23.800" width="5.200" height="17.400"/><rect x="97.800" y="23.800" width="5.200" height="17.400"/></svg>
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%" stroke="#ffce54" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"><path d="M29 14C40 10 52 8 64 10" vector-effect="non-scaling-stroke" stroke-dasharray="5 5"/><path d="M61 9l3.200 1.200-2.800 2.400" vector-effect="non-scaling-stroke"/><path d="M84 77C86 71 87 67 87 62" vector-effect="non-scaling-stroke" stroke-dasharray="5 5"/><path d="M85.6 65.5l1.4-4.5 1.6 4.3" vector-effect="non-scaling-stroke"/></svg>
+${XI.map(([n,x,y,e,g])=>`<span style="position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%);display:grid;justify-items:center;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))">${man(n,e,g||'')}<b style="font-size:11px;font-stretch:84%;margin-top:1px;text-shadow:0 1px 3px #143">${{1:'Raya',4:'White',2:'Saliba',6:'Gabriel',33:'Calafiori',41:'Rice',39:'Guimarães',8:'Ødegaard',7:'Saka',29:'Havertz',17:'Tzolis'}[n]}</b></span>`).join('')}</div>
+<div style="position:absolute;left:76px;bottom:9px;display:flex;align-items:center;gap:11px"><span class="hz">Bench</span>${[[13,97,'gk'],[12,86],[15,90],[5,93],[36,95],[23,88],[10,84],[20,91],[14,94]].map(([n,e,g])=>man(n,e,g||'')).join('')}</div>
+<div class="col" style="left:552px;right:12px;padding-top:9px"><div style="display:flex;flex-wrap:wrap;gap:5px">${['4-3-3','4-2-3-1','4-4-2','3-5-2','5-3-2','3-4-3'].map((f,i)=>`<span class="btn ${i?'':'on'}" style="min-height:28px;padding:0 9px;font-stretch:84%">${f}</span>`).join('')}</div>
+<div style="margin-top:9px;display:grid;gap:6px">${[['Attitude','Defend','Attack',68],['Pressing','Wait','Hunt',82],['Tempo','Calm','Fast',60],['Width','Narrow','Wide',74],['Back line','Deep','High',64]].map(([k,a,b,v])=>`<div style="display:grid;grid-template-columns:62px 40px 1fr 40px;align-items:center;gap:7px"><b style="font-weight:650">${k}</b><span class="hz r" style="font-size:11px">${a}</span><span style="position:relative;height:5px;border-radius:3px;background:rgba(238,241,234,.25)"><i style="position:absolute;left:${v}%;top:50%;width:17px;height:17px;border-radius:50%;background:var(--chalk);transform:translate(-50%,-50%)"></i></span><span class="hz" style="font-size:11px">${b}</span></div>`).join('')}</div>
+<table style="margin-top:9px;width:178px">${[['Attack','84','87','var(--fit)'],['Midfield','86','86','var(--haze)'],['Defence','86','83','var(--flare)'],['Energy used','28','34','var(--lamp)']].map(r=>`<tr><td style="height:23px;padding-left:0">${r[0]}</td><td class="r hz" style="height:23px">${r[1]}</td><td class="r n" style="height:23px;color:${r[3]}">${r[2]}</td></tr>`).join('')}</table></div>
+<div class="arc"><b>Use this</b><small>for Sunday</small></div>`);
+
+// ---- 4 training
+const DAYS=[['Mon','21',['Gym','l'],['Passing','m']],['Tue','22',['Pressing','h'],['Finishing','m']],['Wed','23',['Pressing','h'],['Shape','m']],['Thu','24',['Recovery','r'],['Set pieces','l']],['Fri','25',['Rest','r'],['Rest','r']],['Sat','26',['Shape','l'],['Travel','r']],['Sun','27',['Palace away','x'],null]];
+const TC={r:['rgba(98,200,99,.24)','#bfe8bf'],l:['rgba(238,241,234,.16)','#eef1ea'],m:['rgba(255,206,84,.28)','#ffe3a0'],h:['rgba(255,111,78,.34)','#ffc9bb'],x:['var(--club)','#fff']};
+const EN=[86,79,71,76,85,91,60];
+S('training',3,'ground.jpg',NIGHT,`
+<div class="col" style="left:64px;width:510px;padding:9px 10px 0 12px"><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px">${DAYS.map((d,i)=>`<div style="text-align:center;${i==3?'':''}"><div style="font-weight:${i==3?800:600};font-stretch:88%;height:20px;color:${i==3?'#fff':'var(--haze)'}">${d[0]} ${d[1]}</div>${[d[2],d[3]].map((x,j)=>x?`<div style="height:${x[1]=='x'?87:41}px;margin-top:5px;border-radius:4px;display:grid;place-items:center;font-size:12px;font-stretch:84%;font-weight:650;line-height:1.1;background:${TC[x[1]][0]};color:${TC[x[1]][1]};padding:2px">${x[0]}</div>`:'').join('')}</div>`).join('')}</div>
+<div style="margin-top:12px;display:flex;justify-content:space-between"><b style="font-weight:650">Energy of the first eleven</b><span class="hz">Sunday at kick-off <b style="color:var(--fit)">91</b>, after the match <b style="color:var(--lamp)">60</b></span></div>
+<svg viewBox="0 0 488 126" style="width:100%;display:block;margin-top:2px">${[100,75,50].map(v=>`<path d="M22 ${12+(100-v)*1.75}H488" stroke="rgba(238,241,234,.16)"/><text x="0" y="${16+(100-v)*1.75}" fill="#a9b8cb" font-size="11">${v}</text>`).join('')}
+<path d="M${EN.map((e,i)=>`${34+i*69.500} ${12+(100-e)*1.75}`).slice(0,4).join('L')}" fill="none" stroke="#eef1ea" stroke-width="3" stroke-linejoin="round"/><path d="M${EN.map((e,i)=>`${34+i*69.500} ${12+(100-e)*1.75}`).slice(3).join('L')}" fill="none" stroke="#eef1ea" stroke-width="2.500" stroke-dasharray="4 6" stroke-linejoin="round"/>
+${EN.map((e,i)=>`<circle cx="${34+i*69.500}" cy="${12+(100-e)*1.75}" r="${i==3?6:4.500}" fill="${e<65?'#ffce54':'#62c863'}" stroke="#0e1a2e" stroke-width="2"/><text x="${34+i*69.500}" y="${12+(100-e)*1.75+(i==6||i==2?19:-10)}" fill="#eef1ea" font-size="12.500" font-weight="700" text-anchor="middle">${e}</text>`).join('')}</svg>
+<div style="display:flex;gap:16px;align-items:center;margin-top:5px"><b style="font-weight:650">Extra work</b>${[[7,90,'Finishing'],[41,71,'Long passes'],[56,92,'Strength'],[17,83,'Crosses']].map(([n,e,t])=>`<span style="display:flex;gap:6px;align-items:center">${man(n,e,'s')}${t}</span>`).join('')}</div></div>
+<div class="col line" style="left:586px;right:0;padding:9px 14px"><h2 style="font-size:16px">Getting better</h2>${[[56,'Dowman, 16','71','74 by May',74,92],[49,'Lewis-Skelly, 20','79','81 by May',55,86],[3,'Mosquera, 22','79','80 by May',38,95]].map(([n,a,b,t,w,e])=>`<div style="display:flex;gap:9px;align-items:center;margin-top:7px">${man(n,e,'s')}<div style="flex:1"><div style="display:flex;justify-content:space-between"><b style="font-weight:650">${a}</b><span>${b}</span></div><div class="bar" style="margin:3px 0 2px"><i style="width:${w}%;background:var(--fit)"></i></div><span class="hz" style="font-size:11px">${t}</span></div></div>`).join('')}
+<h2 style="font-size:16px;margin-top:11px">Getting older</h2>${[[23,'Merino, 30','Pace 68, was 71',88],[1,'Raya, 31','Keepers last until 34',95]].map(([n,a,b,e])=>`<div style="display:flex;gap:9px;align-items:center;margin-top:6px">${man(n,e,'s '+(n==1?'gk':''))}<div><b style="font-weight:650">${a}</b><br><span class="hz" style="font-size:11px">${b}</span></div></div>`).join('')}</div>
+<div class="arc"><b>Next day</b><small>Fri 25 Dec</small></div>`);
+
+// ---- 5 transfers
+S('transfers',4,'ground.jpg',NIGHT,`
+<div class="col" style="left:64px;width:470px;padding:9px 8px 0 12px"><div style="display:flex;gap:6px;flex-wrap:wrap">${['Forwards','Up to 24','Up to €60m','Rating 75+'].map(x=>`<span class="btn" style="min-height:29px;padding:0 8px;font-stretch:90%">${x}</span>`).join('')}<span class="btn on" style="min-height:29px;padding:0 10px;margin-left:auto">Search</span></div>
+<table style="margin-top:5px"><tr><th>Player</th><th>Club</th><th class="r">Age</th><th class="r">Goals</th><th class="r">Rating</th><th class="r">Could reach</th><th class="r">Price</th></tr>
+${[['Charalambos Kostoulas','Brighton',19,4,77,'87','€46m'],['Thierno Barry','Everton',24,7,79,'83','€48m'],['Mohamed Belloumi','Hull',24,4,78,'81','€32m'],['Alysson','Aston Villa',20,8,79,'86','€58m'],['Dango Ouattara','Brentford',24,3,80,'83','€54m'],['Liam Delap','Forest',23,5,78,'83','€41m'],['Matias Fernandez-Pardo','Newcastle',21,3,77,'85','€44m'],['William Osula','Newcastle',23,1,75,'80','€26m'],['Emersonn','Ipswich',22,3,75,'81','€23m']].map((r,i)=>`<tr style="${i==0?'background:rgba(238,241,234,.12)':''}"><td style="font-weight:650">${r[0]}</td><td class="hz">${r[1]}</td><td class="r">${r[2]}</td><td class="r">${r[3]}</td><td class="r n">${r[4]}</td><td class="r hz">${r[5]}</td><td class="r">${r[6]}</td></tr>`).join('')}</table></div>
+<div class="col line" style="left:544px;right:0;padding:9px 14px;background:rgba(27,43,69,.55)"><h1 style="font-size:21px;line-height:1.05">Charalambos Kostoulas</h1><div class="hz">Striker, 19, Greece, contract until 2030</div>
+<div style="margin-top:9px;padding:8px 10px;background:rgba(238,241,234,.1);border-radius:5px">Brighton say <b>“€46m is too little for a boy of 19. Come back with 50.”</b></div>
+<div style="display:grid;gap:9px;margin-top:11px">${[['Fee','€48m',62],['Wage a week','€95,000',50],['Years','5',80],['Bonus for a win','€6,000',30]].map(([k,v,p])=>`<div style="display:grid;grid-template-columns:88px 1fr 60px;gap:9px;align-items:center"><span>${k}</span><span style="position:relative;height:5px;border-radius:3px;background:rgba(238,241,234,.25)"><i style="position:absolute;left:${p}%;top:50%;width:17px;height:17px;border-radius:50%;background:var(--chalk);transform:translate(-50%,-50%)"></i></span><b class="r n" style="font-size:14px">${v}</b></div>`).join('')}</div>
+<div style="margin-top:14px;width:170px"><div>Brighton accept: <b style="color:var(--lamp)">58%</b></div><div style="margin-top:3px">He wants to come: <b style="color:var(--fit)">Yes</b></div><div class="hz" style="margin-top:3px">Left to spend: €0.2m</div><div class="hz" style="margin-top:3px">Window closes 1 February</div></div></div>
+<div class="arc"><b>Make offer</b><small>€48m</small></div>`,strip('Sat 2 January 2027'));
+
+// ---- 6 match
+S('match',null,'match.jpg','linear-gradient(90deg,rgba(9,17,31,.72),rgba(9,17,31,0) 25%)',`
+<div style="position:absolute;left:12px;top:10px;display:flex;border-radius:6px;overflow:hidden;font-weight:650;line-height:28px;background:rgba(8,14,24,.88)"><span style="padding:0 9px;border-left:4px solid #1b458f">CRY</span><span style="padding:0 10px;background:var(--chalk);color:#0e1a2e;font-weight:800">0 – 1</span><span style="padding:0 9px;border-left:4px solid #f1f1f1">ARS</span><span style="padding:0 10px;color:var(--haze)">63'</span></div>
+<div style="position:absolute;left:12px;top:48px;display:grid;gap:3px;--club:#f1f1f1;--ink:#12161c">${[[1,86,'Raya','gk'],[4,52,'White'],[2,61,'Saliba'],[6,64,'Gabriel'],[33,38,'Calafiori'],[41,57,'Rice'],[39,62,'Guimarães'],[8,59,'Ødegaard'],[7,66,'Saka'],[29,49,'Havertz'],[17,63,'Tzolis']].map(([n,e,a,g])=>`<div style="display:flex;align-items:center;gap:7px;height:28px;font-size:12px">${man(n,e,'s '+(g||''))}<span style="${n==33?'font-weight:800':''}">${a}</span></div>`).join('')}</div>
+<div style="position:absolute;left:122px;top:152px;width:206px;background:var(--chalk);color:#12203a;border-radius:6px;padding:8px 11px;box-shadow:0 6px 18px rgba(0,0,0,.4)"><b>Calafiori is running on empty</b><div style="font-size:12px;margin-top:1px">Hincapié is fresh and plays there too.</div><div style="display:flex;gap:7px;margin-top:7px"><span class="btn" style="min-height:28px;background:#12203a;color:#fff;border-color:#12203a">Swap</span><span class="btn" style="min-height:28px;border-color:rgba(18,32,58,.4)">Keep him on</span></div></div>
+<div style="position:absolute;left:246px;bottom:12px;display:flex;border-radius:6px;overflow:hidden;background:rgba(8,14,24,.82)">${['Hold it','Balanced','Attack','All out'].map((x,i)=>`<span style="padding:0 17px;line-height:38px;font-weight:650;${i==1?'background:var(--chalk);color:#0e1a2e':''}">${x}</span>`).join('')}</div>
+<div style="position:absolute;right:12px;top:10px;display:flex;gap:7px">${['Tactics','Stats','2×'].map(x=>`<span class="btn" style="background:rgba(8,14,24,.8);border-color:transparent;min-height:34px">${x}</span>`).join('')}</div>
+<div class="arc"><b>Pause</b><small>3 changes left</small></div>`);
+
+// ---- 7 after the match
+S('after',null,'ground.jpg','linear-gradient(90deg,rgba(14,26,46,.90),rgba(14,26,46,.72) 45%,rgba(14,26,46,.93))',`
+<div style="position:absolute;left:24px;top:18px;width:262px"><div class="hz">Full time, Selhurst Park</div><div style="display:flex;align-items:baseline;gap:14px;margin-top:4px"><h1 style="font-size:68px;line-height:.95;font-weight:800">1 – 2</h1></div><h2 style="font-size:20px;margin-top:4px">Crystal Palace v Arsenal</h2><table style="margin-top:12px;width:230px">${[["24'",'Havertz','Ødegaard'],["71'",'Mateta',''],["81'",'Saka','Rice']].map(r=>`<tr><td class="hz" style="width:36px;padding-left:0">${r[0]}</td><td style="font-weight:650">${r[1]}</td><td class="hz">${r[2]?'pass by '+r[2]:''}</td></tr>`).join('')}</table>
+<div style="margin-top:16px;display:flex;gap:9px;align-items:center"><span>Best man</span>${man(7,58)}<b>Saka 8.4</b></div></div>
+<div style="position:absolute;left:292px;top:20px;width:290px;background:var(--chalk);color:#12203a;padding:14px 18px 12px;-webkit-mask:radial-gradient(circle 7px at 0 12px,transparent 98%,#000) 0 0/100% 24px;transform:rotate(-1.2deg)"><h2 style="font-size:21px">What the win brings</h2>
+<table style="margin-top:4px;--l:rgba(18,32,58,.16)">${[['Prize for the win','+ €1,900,000'],['Sponsor, third win running','+ €600,000'],['Shirts sold','+ €85,000'],['Win bonus for the players','− €410,000'],['Travel','− €60,000']].map(r=>`<tr><td style="padding-left:0;border-color:rgba(18,32,58,.16);height:28px">${r[0]}</td><td class="r" style="padding-right:0;border-color:rgba(18,32,58,.16);height:28px;font-weight:650">${r[1]}</td></tr>`).join('')}<tr><td style="padding-left:0;border-top:2px solid #12203a;height:36px"><b>Into the club</b></td><td class="r n" style="padding-right:0;border-top:2px solid #12203a;font-size:20px">€2,115,000</td></tr></table>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:9px;text-align:center">${[['+1','energy pack'],['82 → 85','board'],['Up','mood']].map(([a,b])=>`<div style="background:rgba(18,32,58,.09);border-radius:4px;padding:5px 2px"><b class="n" style="font-size:16px">${a}</b><div style="font-size:11px">${b}</div></div>`).join('')}</div></div>
+<div style="position:absolute;left:594px;right:16px;top:18px"><h2 style="font-size:16px">Your players</h2><table style="margin-top:2px"><tr><th></th><th></th><th class="r">Played</th><th class="r">Energy</th></tr>${[[7,'Saka','8.4',58],[29,'Havertz','7.9',41],[41,'Rice','7.7',49],[6,'Gabriel','7.4',60],[8,'Ødegaard','7.3',52]].map(([n,a,r,e])=>`<tr><td style="width:36px">${man(n,e,'s')}</td><td>${a}</td><td class="r n">${r}</td><td class="r" style="color:${e<55?'var(--flare)':'var(--lamp)'}">${e}</td></tr>`).join('')}</table>
+<div class="hz" style="margin-top:8px;width:128px">Fulham wait on Wednesday. Plan two days of recovery.</div></div>
+<div class="arc"><b>Go on</b><small>Mon 28 Dec</small></div>`);
+
+// ---- 8 club and money
+S('club',5,'ground.jpg','linear-gradient(90deg,rgba(14,26,46,.93) 0,rgba(14,26,46,.90) 60%,rgba(14,26,46,.93))',`
+<div class="col" style="left:64px;width:430px;padding:9px 10px 0 14px"><h2 style="font-size:16px">Buildings</h2><table>${[['Stadium','60,700 seats','Add 4,000 seats','€38m, 30 weeks','More ticket money'],['Training ground','Level 4','Level 5','€14m, 12 weeks','Players grow 6% faster'],['Medical centre','Level 3','Level 4','€9m, 8 weeks','Energy comes back 8% faster'],['Academy','Level 4','Level 5','€12m, 12 weeks','Better boys every summer'],['Scouts','Level 3','Level 4','€4m, 4 weeks','See what a player could reach']].map((r,i)=>`<tr><td style="padding-left:0;height:46px"><b style="font-size:13.5px">${r[0]}</b><br><span class="hz">${r[1]}</span></td><td><b style="font-weight:650">${r[4]}</b><br><span class="hz" style="font-size:11.5px">${r[3]}</span></td><td class="r"><span class="btn" style="min-height:31px">${r[2]}</span></td></tr>`).join('')}</table>
+<div style="margin-top:9px;display:flex;gap:8px;align-items:center"><b style="font-weight:650">Shirt sponsor until June 2028</b><span class="hz">€46m a year and €200,000 for every win</span></div></div>
+<div class="col line" style="left:508px;right:0;padding:9px 14px"><h2 style="font-size:16px">Money this season</h2><svg viewBox="0 0 310 104" style="width:100%;display:block;margin-top:4px">${[['Aug',34,52],['Sep',46,38],['Oct',55,40],['Nov',49,41],['Dec',58,43],['Jan',44,62],['Feb',47,40],['Mar',52,41],['Apr',50,42],['May',74,44]].map(([m,a,b],i)=>`<rect x="${4+i*31}" y="${84-a}" width="11" height="${a}" rx="1.500" fill="#62c863" opacity="${i>4?.45:1}"/><rect x="${17+i*31}" y="${84-b}" width="11" height="${b}" rx="1.500" fill="#ff6f4e" opacity="${i>4?.45:1}"/><text x="${16+i*31}" y="98" fill="#a9b8cb" font-size="10.500" text-anchor="middle">${m}</text>`).join('')}</svg>
+<div style="display:flex;gap:16px;font-size:11.5px" class="hz"><span><i style="display:inline-block;width:9px;height:9px;background:#62c863;border-radius:2px"></i> In</span><span><i style="display:inline-block;width:9px;height:9px;background:#ff6f4e;border-radius:2px"></i> Out</span><span>Pale is what I expect</span></div>
+<table style="margin-top:3px;width:250px">${[['Tickets','€61m'],['Television and prizes','€88m'],['Sponsors','€42m'],['Wages and bonuses','−€118m']].map(r=>`<tr><td style="padding-left:0;height:22px">${r[0]}</td><td class="r" style="height:22px">${r[1]}</td></tr>`).join('')}</table>
+<h2 style="font-size:16px;margin-top:8px">The board wants</h2><div style="width:200px;margin-top:2px;line-height:1.5">A place in the top 4<br>The last 8 of the FA Cup<br>Two academy boys in the team</div></div>
+<div class="arc"><b>Next day</b><small>Fri 25 Dec</small></div>`);
+</script>
+</body></html>

@@ -1,0 +1,860 @@
+# Facts and judgements that no page gives. Edit freely: one line, one fact. Then run world.py again.
+#
+# [seats]   club as ESPN writes it | how many people fit into the ground (rounded; for grounds that are never full, what the club can fill at best)
+# [level]   club | how good its best eleven are, where results in its own league say too little
+# [players] name | how good he is today, in my judgement | positions, the best one first
+[seats]
+AFC Bournemouth|11300
+Arsenal|60700
+Aston Villa|42900
+Brentford|17250
+Brighton & Hove Albion|31900
+Chelsea|40300
+Coventry City|32600
+Crystal Palace|25500
+Everton|52800
+Fulham|29600
+Hull City|25600
+Ipswich Town|30000
+Leeds United|37600
+Liverpool|61300
+Manchester City|61500
+Manchester United|74300
+Newcastle United|52300
+Nottingham Forest|30400
+Sunderland|49000
+Tottenham Hotspur|62900
+Birmingham City|29400
+Blackburn Rovers|31400
+Bolton Wanderers|28700
+Bristol City|27000
+Burnley|21900
+Cardiff City|33300
+Charlton Athletic|27100
+Derby County|33600
+Lincoln City|10700
+Middlesbrough|34700
+Millwall|20100
+Norwich City|27400
+Portsmouth|20900
+Preston North End|23400
+Queens Park Rangers|18400
+Sheffield United|32000
+Southampton|32400
+Stoke City|30100
+Swansea City|21100
+Watford|22200
+West Bromwich Albion|26900
+West Ham United|62500
+Wolverhampton Wanderers|31800
+Wrexham|12600
+AFC Wimbledon|9200
+Barnsley|23300
+Blackpool|16600
+Bradford City|25100
+Bromley|5200
+Burton Albion|6900
+Cambridge United|8100
+Doncaster Rovers|15200
+Huddersfield Town|24100
+Leicester City|32300
+Leyton Orient|9300
+Luton Town|12000
+Mansfield Town|9200
+Milton Keynes Dons|22000
+Notts County|19800
+Oxford United|12500
+Peterborough United|15300
+Plymouth Argyle|17900
+Reading|24200
+Sheffield Wednesday|39700
+Stevenage|7800
+Stockport County|10900
+Wigan Athletic|25100
+Wycombe Wanderers|10100
+Accrington Stanley|5450
+Barnet|6500
+Bristol Rovers|12300
+Cheltenham Town|7100
+Chesterfield|10500
+Colchester United|10100
+Crawley Town|6100
+Crewe Alexandra|10150
+Exeter City|8700
+Fleetwood Town|5300
+Gillingham|11600
+Grimsby Town|9050
+Newport County|7850
+Northampton Town|7800
+Oldham Athletic|13500
+Port Vale|15700
+Rochdale|10250
+Rotherham United|12000
+Salford City|5100
+Shrewsbury Town|9900
+Swindon Town|15700
+Tranmere Rovers|16800
+Walsall|11300
+York City|8500
+Alavés|19800
+Athletic Club|53300
+Atlético Madrid|70700
+Barcelona|80000
+Celta Vigo|24800
+Deportivo|32500
+Elche|31400
+Espanyol|40000
+Getafe|16500
+Levante|26400
+Málaga|30000
+Osasuna|23500
+Racing Santander|22200
+Rayo Vallecano|14700
+Real Betis|64000
+Real Madrid|83200
+Real Sociedad|39300
+Sevilla|43900
+Valencia|49400
+Villarreal|23500
+Albacete|17500
+Almería|18300
+Burgos|12200
+CD Sabadell|11900
+Castellón|15500
+Ceuta|6500
+Cádiz|20700
+Córdoba|21800
+Eibar|8200
+Eldense|5800
+FC Andorra|6000
+Girona|14600
+Granada|19300
+Las Palmas|32400
+Leganés|12500
+Mallorca|23100
+RC Celta Fortuna|5000
+Real Oviedo|30500
+Real Sociedad II|4000
+Real Valladolid|27600
+Sporting Gijón|29400
+Tenerife|22800
+1. FC Union Berlin|22000
+Bayer Leverkusen|30200
+Bayern Munich|75000
+Borussia Dortmund|81400
+Borussia Mönchengladbach|54000
+Eintracht Frankfurt|58000
+FC Augsburg|30700
+FC Cologne|50000
+Hamburg SV|57000
+Mainz|33300
+RB Leipzig|47800
+SC Freiburg|34700
+SC Paderborn 07|15000
+SV Elversberg|15000
+Schalke 04|62300
+TSG Hoffenheim|30200
+VfB Stuttgart|60400
+Werder Bremen|42100
+1. FC Heidenheim 1846|15000
+1. FC Magdeburg|30100
+1. FC Nürnberg|50000
+Arminia Bielefeld|27300
+Dynamo Dresden|32100
+Energie Cottbus|22500
+Hannover 96|49000
+Hertha Berlin|74500
+Holstein Kiel|15000
+Kaiserslautern|49300
+Karlsruher SC|34300
+SV Darmstadt 98|17800
+SpVgg Greuther Fürth|16600
+St. Pauli|29500
+TSV Eintracht Braunschweig|23300
+VfL Bochum|26000
+VfL Osnabruck|15700
+VfL Wolfsburg|30000
+AC Milan|75800
+AS Roma|70600
+Atalanta|24900
+Bologna|36500
+Cagliari|16400
+Como|13600
+Fiorentina|36000
+Frosinone|16200
+Genoa|33200
+Internazionale|75800
+Juventus|41500
+Lazio|70600
+Lecce|31500
+Monza|17100
+Napoli|54700
+Parma|22400
+Sassuolo|21500
+Torino|28200
+Udinese|25100
+Venezia|12000
+Arezzo|13100
+Ascoli|12500
+Benevento|16900
+Carrarese|5500
+Catanzaro|14600
+Cesena|23900
+Cremonese|15200
+Empoli|16300
+Hellas Verona|31000
+Juve Stabia|7600
+Mantova|14900
+Modena|21200
+Padova|18000
+Palermo|36400
+Pisa|12500
+Sampdoria|33200
+Sudtirol|5500
+US Avellino|10200
+Vicenza|12000
+Virtus Entella|5500
+AJ Auxerre|18500
+AS Monaco|16400
+Angers|18800
+Brest|15200
+Le Havre AC|25200
+Le Mans|25000
+Lens|38200
+Lille|50200
+Lorient|18100
+Lyon|59200
+Marseille|67400
+Nice|36200
+Paris FC|20000
+Paris Saint-Germain|47900
+Stade Rennais|29800
+Strasbourg|32000
+Toulouse|33100
+Troyes|20400
+AS Nancy Lorraine|20100
+Annecy|15700
+Boulogne|15000
+Clermont Foot|11900
+Dijon FCO|15500
+Dunkerque|4900
+Grenoble|20100
+Guingamp|18900
+Metz|28800
+Montpellier|22000
+Nantes|35300
+Pau|4000
+Red Star FC 93|5600
+Rodez Aveyron|5900
+Saint-Étienne|42000
+Sochaux|20000
+Stade Laval|11100
+Stade de Reims|21000
+ADO Den Haag|15000
+AZ Alkmaar|19500
+Ajax Amsterdam|55900
+Excelsior|4500
+FC Groningen|22500
+FC Twente|30200
+FC Utrecht|23800
+Feyenoord Rotterdam|47500
+Fortuna Sittard|12500
+Go Ahead Eagles|10000
+Heerenveen|26100
+NEC Nijmegen|12500
+PEC Zwolle|14000
+PSV Eindhoven|35000
+SC Cambuur|15000
+Sparta Rotterdam|11000
+Telstar|5200
+Willem II|14700
+Académico de Viseu|6900
+Alverca|7700
+Arouca|5600
+Benfica|68100
+Braga|30300
+C.D. Nacional|5200
+Casa Pia|5000
+Estoril|8000
+Estrela|9300
+FC Famalicao|5300
+FC Porto|50000
+Gil Vicente|12000
+Maritimo|10600
+Moreirense|6100
+Rio Ave|5300
+Santa Clara|12500
+Sporting CP|52100
+Vitória de Guimaraes|30000
+Aberdeen|20900
+Celtic|60400
+Dundee|11800
+Dundee United|14200
+Falkirk|7900
+Heart of Midlothian|19900
+Hibernian|20400
+Kilmarnock|15000
+Motherwell|13700
+Rangers|51700
+St Johnstone|10700
+St Mirren|7900
+Anderlecht|22500
+Antwerp|16600
+Cercle Brugge KSV|12000
+Club Brugge|29100
+KAA Gent|20000
+KV Kortrijk|9400
+KV Mechelen|16700
+KVC Westerlo|8000
+Lommel SK|8000
+OH Leuven|10000
+RAAL La Louvière|8000
+Racing Genk|23700
+Royal Charleroi SC|14900
+Sint-Truidense|14600
+Standard Liege|27700
+Union St.-Gilloise|9400
+Waasland-Beveren|8200
+Zulte-Waregem|12400
+Alanyaspor|10100
+Amed SFK|33000
+Besiktas|42600
+Caykur Rizespor|15600
+Erzurum BB|23300
+Eyupspor|8000
+Fenerbahce|47800
+Galatasaray|53800
+Gaziantep FK|33500
+Genclerbirligi|20600
+Goztepe|19700
+Istanbul Basaksehir|17200
+Kasimpasa|14200
+Kocaelispor|34800
+Konyaspor|42000
+Samsunspor|34700
+Trabzonspor|40800
+Çorum FK|15000
+AEK Athens|32500
+Aris|22800
+Asteras Tripoli|7400
+Atromitos|10000
+Iraklis|27700
+Kalamata|5600
+Kifisia|5000
+Levadiakos|5900
+Olympiacos|33300
+PAOK|28700
+Panathinaikos|32000
+Panetolikos|7500
+Volos NFC|9000
+AmaZulu|20000
+Kaizer Chiefs|45000
+Mamelodi Sundowns|28900
+Orlando Pirates|37500
+Stellenbosch|16000
+Atlanta United FC|42500
+Austin FC|20700
+CF Montréal|19600
+Charlotte FC|38000
+Chicago Fire FC|28000
+Colorado Rapids|18000
+Columbus Crew|20400
+D.C. United|20000
+FC Cincinnati|25500
+FC Dallas|19000
+Houston Dynamo FC|20700
+Inter Miami CF|26700
+LA Galaxy|27000
+LAFC|22000
+Minnesota United FC|19600
+Nashville SC|30100
+New England Revolution|30000
+New York City FC|28700
+Orlando City SC|25500
+Philadelphia Union|18500
+Portland Timbers|25200
+Real Salt Lake|20200
+Red Bull New York|25000
+San Diego FC|28000
+San Jose Earthquakes|18000
+Seattle Sounders FC|37700
+Sporting Kansas City|18500
+St. Louis CITY SC|22400
+Toronto FC|28400
+Vancouver Whitecaps|22100
+América|60000
+Atlante|20000
+Atlas|30000
+Atlético de San Luis|25100
+Cruz Azul|35000
+FC Juárez|19700
+Guadalajara|48000
+León|31300
+Monterrey|51000
+Necaxa|23000
+Pachuca|26000
+Puebla|25000
+Pumas UNAM|40000
+Querétaro|33000
+Santos|29000
+Tigres UANL|41600
+Tijuana|27300
+Toluca|29000
+Aldosivi|20000
+Argentinos Juniors|26000
+Atlético Tucumán|35200
+Banfield|30000
+Barracas Central|5000
+Belgrano (Córdoba)|34000
+Boca Juniors|57200
+Defensa y Justicia|18000
+Deportivo Riestra|3000
+Estudiantes de La Plata|32000
+Estudiantes de Río Cuarto|12000
+Gimnasia (Mendoza)|14000
+Gimnasia La Plata|24000
+Huracán|42000
+Independiente|42000
+Independiente Rivadavia|24000
+Instituto (Córdoba)|26500
+Lanús|40000
+Newell's Old Boys|42000
+Platense|24000
+Racing Club|51000
+River Plate|85000
+Rosario Central|46900
+San Lorenzo|45000
+Sarmiento (Junín)|18000
+Talleres (Córdoba)|50000
+Tigre|26300
+Unión (Santa Fe)|27500
+Vélez Sarsfield|45500
+Al Ahli|55000
+Al Ettifaq|15000
+Al Hilal|26000
+Al Ittihad|60000
+Al Nassr|26100
+Al Qadsiah|22000
+Al Shabab|15000
+AC Horsens|10400
+AGF|20000
+Brøndby IF|28000
+F.C. København|38000
+FC Midtjylland|11600
+FC Nordsjælland|10300
+Lyngby Boldklub|10000
+Odense Boldklub|15800
+Randers FC|10300
+Silkeborg IF|10000
+Sønderjyske Fodbold|10000
+Viborg FF|10000
+AIK|40000
+BK Häcken|6300
+Djurgården|30000
+Falkenbergs FF|5500
+GAIS|18400
+Hammarby IF|30000
+IF Brommapojkarna|5000
+IF Elfsborg|16200
+IFK Göteborg|18400
+IFK Norrköping|15700
+IK Sirius|10500
+Kalmar FF|12000
+Malmö FF|22500
+Mjällby AIF|6500
+Västerås SK|7000
+Örgryte IS|18400
+Austria Lustenau|5100
+Austria Vienna|17600
+Grazer AK|16300
+LASK Linz|19100
+RB Salzburg|30200
+Rapid Vienna|28300
+SC Rheindorf Altach|8500
+SK Sturm Graz|16300
+SV Josko Ried|7600
+TSV Hartberg|4600
+WSG Swarovski Tirol|12000
+Wolfsberger|7300
+FC Basel|37500
+FC Lugano|10000
+FC Luzern|16800
+FC Sion|14300
+FC Thun|10000
+FC Zürich|26100
+Grasshoppers|22000
+Lausanne Sports|12500
+Servette|26000
+St. Gallen|20000
+Winterthur|8400
+Young Boys|31800
+Auckland FC|25000
+Melbourne Victory|29500
+Sydney FC|32000
+Western Sydney Wanderers FC|22000
+Avispa Fukuoka|21600
+Cerezo Osaka|24500
+FC Tokyo|45000
+Gamba Osaka|39700
+JEF United Ichihara-Chiba|19500
+Kashima Antlers|38700
+Kashiwa Reysol|15100
+Kawasaki Frontale|26200
+Kyoto Sanga|21600
+Machida Zelvia|15300
+Nagoya Grampus|38000
+Sanfrecce Hiroshima|28500
+Shimizu S-Pulse|19600
+Urawa Red Diamonds|58000
+Vissel Kobe|28900
+Yokohama F. Marinos|45000
+Shandong Taishan|45000
+Shanghai Port FC|37000
+Shanghai Shenhua FC|33700
+East Bengal FC|35000
+Kerala Blasters FC|35000
+Mohun Bagan Super Giant|45000
+Bengaluru FC|24000
+FC GOA|18600
+Enyimba|16000
+Kano Pillars|16000
+Rangers International|22000
+Rivers United FC|16000
+Plateau United|14000
+Shooting Stars SC|10000
+Remo Stars|5000
+Kwara United|18000
+[level]
+Paris Saint-Germain|87.0
+Real Madrid|87.0
+Barcelona|87.5
+Bayern Munich|87.0
+Arsenal|87.0
+Manchester City|86.0
+Liverpool|85.0
+Chelsea|83.5
+Internazionale|85.0
+Manchester United|82.5
+Napoli|83.0
+Juventus|81.5
+AC Milan|82.0
+Atlético Madrid|83.5
+Borussia Dortmund|82.5
+Tottenham Hotspur|81.0
+Newcastle United|81.5
+Al Hilal|80.5
+[players]
+Gianluigi Donnarumma|89|GK
+Thibaut Courtois|89|GK
+David Raya|88|GK
+Alisson Becker|87|GK
+Mike Maignan|87|GK
+Jan Oblak|86|GK
+Joan García|86|GK
+Gregor Kobel|86|GK
+Unai Simón|86|GK
+Diogo Costa|86|GK
+Emiliano Martínez|85|GK
+Yassine Bounou|84|GK
+Vanja Milinkovic-Savic|84|GK
+Mile Svilar|86|GK
+Ederson|84|GK
+Yann Sommer|83|GK
+Jordan Pickford|84|GK
+Senne Lammens|83|GK
+Dean Henderson|83|GK
+Bart Verbruggen|83|GK
+Manuel Neuer|83|GK
+Marco Carnesecchi|83|GK
+Giorgi Mamardashvili|83|GK
+Lucas Chevalier|82|GK
+Matvei Safonov|82|GK
+Jonas Urbig|81|GK
+Guglielmo Vicario|82|GK
+Robert Sánchez|81|GK
+Matz Sels|82|GK
+Bernd Leno|82|GK
+Gerónimo Rulli|82|GK
+Dominik Livakovic|81|GK
+Anatoliy Trubin|82|GK
+Alex Remiro|84|GK
+David De Gea|82|GK
+Michele Di Gregorio|81|GK
+Djordje Petrovic|81|GK
+Caoimhín Kelleher|81|GK
+Robin Roefs|81|GK
+Gabriel Magalhães|90|CB
+William Saliba|89|CB
+Virgil van Dijk|86|CB
+Rúben Dias|86|CB
+Alessandro Bastoni|87|CB LB
+Willian Pacho|87|CB
+Marquinhos|86|CB
+Dayot Upamecano|87|CB
+Jonathan Tah|86|CB
+Pau Cubarsí|86|CB
+Nico Schlotterbeck|86|CB
+Cristian Romero|85|CB
+Micky van de Ven|85|CB
+Josko Gvardiol|86|CB LB
+Marc Guéhi|85|CB
+Bremer|85|CB
+Ezri Konsa|84|CB RB
+Éder Militão|85|CB RB
+Antonio Rüdiger|83|CB
+Dean Huijsen|84|CB
+Ibrahima Konaté|84|CB
+Eric García|83|CB RB
+Ronald Araujo|82|CB RB
+Kim Min-Jae|83|CB
+Murillo|83|CB
+Nikola Milenkovic|83|CB
+Lisandro Martínez|83|CB
+Matthijs de Ligt|83|CB
+Levi Colwill|82|CB
+Trevoh Chalobah|82|CB
+Sven Botman|82|CB
+Marcos Senesi|82|CB
+Jan Paul van Hecke|82|CB
+James Tarkowski|82|CB
+Jarrad Branthwaite|82|CB
+Maxence Lacroix|82|CB
+Chris Richards|82|CB
+Edmond Tapsoba|83|CB
+Strahinja Pavlovic|84|CB
+Evan Ndicka|83|CB
+Gianluca Mancini|82|CB
+Amir Rrahmani|82|CB
+Alessandro Buongiorno|82|CB
+Pierre Kalulu|82|CB RB
+Giorgio Scalvini|82|CB
+Abdukodir Khusanov|83|CB RB
+Illia Zabarnyi|82|CB
+Lucas Beraldo|80|CB LB
+Jérémy Jacquet|82|CB
+Robin Le Normand|81|CB
+Dávid Hancko|82|CB LB
+José María Giménez|80|CB
+Achraf Hakimi|90|RB
+Nuno Mendes|90|LB
+Jules Koundé|86|RB CB
+Jurriën Timber|86|RB CB
+Federico Dimarco|87|LB
+Marc Cucurella|86|LB
+Alejandro Grimaldo|85|LB
+Alphonso Davies|84|LB
+Riccardo Calafiori|84|LB CB
+Denzel Dumfries|84|RB
+Trent Alexander-Arnold|84|RB
+Reece James|84|RB DM
+Ben White|82|RB CB
+Piero Hincapié|83|CB LB
+Nico O'Reilly|84|LB CM
+Matheus Nunes|82|RB CM
+Rayan Aït-Nouri|80|LB
+Myles Lewis-Skelly|80|LB CM
+Konrad Laimer|84|RB CM
+Josip Stanisic|83|RB CB
+João Cancelo|83|RB LB
+Alejandro Balde|82|LB
+Álvaro Carreras|82|LB
+Pedro Porro|83|RB
+Daniel Muñoz|83|RB
+Tino Livramento|82|RB LB
+Lewis Hall|82|LB
+Milos Kerkez|80|LB
+Jeremie Frimpong|81|RB RW
+Malo Gusto|81|RB
+Adrien Truffert|82|LB
+Neco Williams|81|LB RB
+Destiny Udogie|80|LB
+Theo Hernández|82|LB
+Marcos Llorente|84|RB CM
+Giovanni Di Lorenzo|82|RB
+Andrea Cambiaso|81|LB RB
+David Raum|82|LB
+Lucas Digne|79|LB
+Lucas Hernández|80|LB CB
+Diogo Dalot|80|RB LB
+Patrick Dorgu|80|LB LW
+Vitinha|91|CM DM
+Pedri|91|CM
+Rodri|88|DM
+Declan Rice|90|DM CM
+Jude Bellingham|89|AM CM
+Joshua Kimmich|89|DM RB
+Bruno Fernandes|89|AM CM
+João Neves|88|CM DM
+Federico Valverde|88|CM RB
+Moisés Caicedo|88|DM
+Dominik Szoboszlai|87|CM RB
+Martin Ødegaard|86|AM CM
+Florian Wirtz|87|AM LW
+Jamal Musiala|88|AM
+Cole Palmer|87|AM RW
+Phil Foden|86|AM RW
+Rayan Cherki|87|AM RW
+Bruno Guimarães|87|DM CM
+Frenkie de Jong|87|CM DM
+Martín Zubimendi|86|DM
+Aleksandar Pavlovic|86|DM
+Enzo Fernández|86|CM AM
+Ryan Gravenberch|86|DM CM
+Alexis Mac Allister|85|CM
+Sandro Tonali|86|DM CM
+Elliot Anderson|86|DM CM
+Nicolò Barella|86|CM
+Hakan Çalhanoglu|85|DM
+Hakan Calhanoglu|85|DM
+Scott McTominay|86|CM AM
+Aurélien Tchouaméni|86|DM CB
+Arda Güler|86|AM CM RW
+Fermín López|87|AM CM
+Dani Olmo|85|AM LW
+Fabián Ruiz|85|CM
+Warren Zaïre-Emery|84|CM RB
+Eberechi Eze|85|AM LW
+Morgan Rogers|85|AM LW
+Nico Paz|86|AM
+Morten Hjulmand|85|DM
+Kevin De Bruyne|83|AM CM
+Stanislav Lobotka|84|DM
+Adam Wharton|84|DM CM
+Angelo Stiller|84|DM
+Granit Xhaka|83|DM CM
+Pablo Barrios|84|CM
+Álex Baena|83|LW AM
+Kai Havertz|84|ST AM
+Mikel Merino|82|CM ST
+Eduardo Camavinga|83|CM DM
+Bernardo Silva|83|CM RW
+Mateo Kovacic|80|CM DM
+Youri Tielemans|83|CM
+Morgan Gibbs-White|84|AM
+Bryan Mbeumo|86|RW ST
+Casemiro|82|DM
+Kobbie Mainoo|83|CM
+Luka Modric|82|CM
+Adrien Rabiot|84|CM
+Manuel Locatelli|82|DM
+Khéphren Thuram|83|CM
+Weston McKennie|82|CM RB
+Lennart Karl|83|AM RW
+Tom Bischof|81|CM LB
+Ismael Saibari|85|AM CM
+Isco|82|AM
+Gavi|82|CM
+Marc Bernal|80|DM
+Rodrigo De Paul|81|CM
+Ruben Neves|83|DM
+Rúben Neves|83|DM
+Sergej Milinkovic-Savic|83|CM
+N'Golo Kanté|77|DM
+James Maddison|82|AM
+Xavi Simons|83|AM LW
+Ayyoub Bouaddi|82|CM DM
+Kees Smit|82|CM
+Kylian Mbappé|93|ST LW
+Erling Haaland|92|ST
+Harry Kane|92|ST
+Lamine Yamal|92|RW
+Ousmane Dembélé|91|RW ST
+Michael Olise|91|RW AM
+Raphinha|90|LW ST
+Khvicha Kvaratskhelia|90|LW
+Vinícius Júnior|89|LW ST
+Bukayo Saka|89|RW
+Lautaro Martínez|89|ST
+Julián Álvarez|89|ST
+Désiré Doué|88|RW LW AM
+Luis Díaz|88|LW
+Victor Osimhen|88|ST
+Mohamed Salah|86|RW
+Alexander Isak|87|ST
+Kenan Yildiz|87|LW AM
+Nico Williams|86|LW
+Rafael Leão|86|LW ST
+Hugo Ekitiké|86|ST
+Serhou Guirassy|85|ST
+Deniz Undav|85|ST
+Jérémy Doku|86|LW RW
+Antoine Semenyo|86|LW RW
+Matheus Cunha|85|LW ST AM
+João Pedro|86|ST AM
+Viktor Gyökeres|85|ST
+Yan Diomande|87|LW RW
+Marcus Thuram|86|ST
+Omar Marmoush|83|ST LW
+Bradley Barcola|85|LW RW
+Cody Gakpo|83|LW
+Gabriel Martinelli|82|LW
+Leandro Trossard|82|LW
+Noni Madueke|83|RW LW
+Estêvão|85|RW
+Pedro Neto|84|RW LW
+Anthony Gordon|85|LW ST
+Ferran Torres|84|ST RW
+Gabriel Jesus|81|ST
+Karim Adeyemi|83|RW LW
+Marcus Rashford|83|LW ST
+Robert Lewandowski|82|ST
+Serge Gnabry|84|RW AM
+Endrick|83|ST
+Rodrygo|84|RW LW
+Franco Mastantuono|81|RW
+Mika Godts|84|LW
+Maghnes Akliouche|84|RW AM
+Iliman Ndiaye|84|LW RW
+Jarrod Bowen|84|RW ST
+Mohammed Kudus|83|RW
+Dejan Kulusevski|83|RW AM
+Dominic Solanke|82|ST
+Ollie Watkins|84|ST
+Ivan Toney|83|ST
+Benjamin Sesko|83|ST
+Rasmus Højlund|83|ST
+Rasmus Hojlund|83|ST
+Igor Thiago|85|ST
+Jean-Philippe Mateta|84|ST
+Ismaïla Sarr|84|RW
+Yankuba Minteh|82|RW
+Kaoru Mitoma|83|LW
+Danny Welbeck|80|ST
+Dušan Vlahovic|83|ST
+Dusan Vlahovic|83|ST
+Christian Pulisic|85|RW LW ST
+Pio Esposito|85|ST
+Ademola Lookman|84|LW ST
+Charles De Ketelaere|84|AM ST
+Gianluca Scamacca|82|ST
+Moise Kean|83|ST
+Donyell Malen|84|ST RW
+Paulo Dybala|82|AM ST
+Romelu Lukaku|80|ST
+Mikel Oyarzabal|85|ST
+Takefusa Kubo|83|RW
+Antony|83|RW
+Mason Greenwood|85|RW ST
+Pierre-Emerick Aubameyang|80|ST
+Folarin Balogun|83|ST
+Alexander Sørloth|82|ST
+Giuliano Simeone|83|RW
+Antoine Griezmann|80|ST AM
+Patrik Schick|84|ST
+Nick Woltemade|83|ST
+Vangelis Pavlidis|84|ST
+Luis Suárez|83|ST
+Samu Aghehowa|83|ST
+Victor Froholdt|84|CM
+Pedro Gonçalves|83|LW AM
+Lionel Messi|85|RW AM
+Cristiano Ronaldo|80|ST
+Sadio Mané|80|LW ST
+João Félix|84|AM ST
+Kingsley Coman|82|LW RW
+Darwin Núñez|81|ST
+Son Heung-Min|82|LW ST
+Leroy Sané|82|RW
+Senny Mayulu|82|CM ST AM
+Dro Fernández|79|CM AM
+Florian Wirtz|87|AM LW

@@ -8,15 +8,15 @@ A = '/tmp/look/Microsoft-Rocketbox/Assets/Avatars/'
 OUT = '/tmp/gd/people/'
 HEADS = [l.split() for l in open('/tmp/gd/want.txt') if l.strip()]
 two = lambda n, w: {n + 'Left': w, n + 'Right': w}
-MIX = {
-    'shout': {'AK_25_JawOpen': .92, **{'AK_48_MouthUpperUpLeft': .55, 'AK_49_MouthUpperUpRight': .55, 'AK_34_MouthLowerDownLeft': .35, 'AK_35_MouthLowerDownRight': .35, 'AK_03_BrowInnerUp': .35, 'AK_04_BrowOuterUpLeft': .35, 'AK_05_BrowOuterUpRight': .35, 'AK_46_MouthStretchLeft': .25, 'AK_47_MouthStretchRight': .25}},
-    'smile': {'AK_44_MouthSmileLeft': 1.45, 'AK_45_MouthSmileRight': 1.45, 'AK_07_CheekSquintLeft': .9, 'AK_08_CheekSquintRight': .9, 'AK_19_EyeSquintLeft': .6, 'AK_20_EyeSquintRight': .6, 'AK_48_MouthUpperUpLeft': .30, 'AK_49_MouthUpperUpRight': .30, 'AK_46_MouthStretchLeft': .5, 'AK_47_MouthStretchRight': .5, 'AK_28_MouthDimpleLeft': .4, 'AK_29_MouthDimpleRight': .4, 'AK_25_JawOpen': .10},
-    'sad': {'AK_30_MouthFrownLeft': 1., 'AK_31_MouthFrownRight': 1., 'AK_03_BrowInnerUp': .55, 'AK_01_BrowDownLeft': .75, 'AK_02_BrowDownRight': .75, 'AK_09_EyeBlinkLeft': .3, 'AK_10_EyeBlinkRight': .3, 'AK_42_MouthShrugLower': .5, 'AK_36_MouthPressLeft': .3, 'AK_37_MouthPressRight': .3},
+MIX = {                                                                              # tried out on a sheet of faces in the light of the match (tools/faces.gd), not one by one
+    'laugh': {'HB_07_MouthSmile': 1.0, 'AU_06_CheekRaiser': 1.0, 'AK_25_JawOpen': .42, 'AK_03_BrowInnerUp': .2, 'AK_04_BrowOuterUpLeft': .3, 'AK_05_BrowOuterUpRight': .3},
+    'smile': {'AA_VI_12_I': .8, 'AU_12_LipCornerPuller': .7, 'AU_06_CheekRaiser': 1.0},
+    'sad': {'AU_15_LipCornerDepressor': .8, 'AU_01_InnerBrowRaiser': .8, 'AU_17_ChinRaiser': .4, 'AU_41_LidDroop': .35, 'AU_24_LipPressor': .3},
     'shut': {'AK_09_EyeBlinkLeft': 1., 'AK_10_EyeBlinkRight': 1.},
-    'breathe': {'AK_25_JawOpen': .30, 'AK_38_MouthPucker': .15, 'AK_32_MouthFunnel': .25},
-    'effort': {'AK_01_BrowDownLeft': 1., 'AK_02_BrowDownRight': 1., 'AK_50_NoseSneerLeft': .6, 'AK_51_NoseSneerRight': .6, 'AK_19_EyeSquintLeft': .6, 'AK_20_EyeSquintRight': .6, 'AK_46_MouthStretchLeft': .6, 'AK_47_MouthStretchRight': .6, 'AK_34_MouthLowerDownLeft': .5, 'AK_35_MouthLowerDownRight': .5, 'AK_25_JawOpen': .12},
+    'breathe': {'AU_25_LipsPart': .55, 'AU_26_JawDrop': .45, 'AK_32_MouthFunnel': .10},
+    'effort': {'AU_04_BrowLowerer': .45, 'AU_07_LidTightener': .5, 'AU_25_LipsPart': .5, 'AU_20_LipStretcher': .35, 'AU_26_JawDrop': .25},
     'raise': {'AK_03_BrowInnerUp': 1., 'AK_04_BrowOuterUpLeft': 1., 'AK_05_BrowOuterUpRight': 1.},
-    'left': {'AK_16_EyeLookOutLeft': 0., 'AK_15_EyeLookOutLeft': 1., 'AK_14_EyeLookInRight': 1.},
+    'left': {'AK_15_EyeLookOutLeft': 1., 'AK_14_EyeLookInRight': 1.},
     'right': {'AK_13_EyeLookInLeft': 1., 'AK_16_EyeLookOutRight': 1.},
     'down': {'AK_11_EyeLookDownLeft': 1., 'AK_12_EyeLookDownRight': 1.}}
 NAMES = list(MIX)
@@ -61,11 +61,26 @@ def collect(objects):
     return dict(p=P, u=U, b=np.where(w > 0, top, 0), w=w, k=K, n=N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9), i=T, d=np.array(D) if len(D) and len(D[0]) else np.zeros((len(P), 0)))
 
 
+def calm(d, link, uv):
+    """inside the mouth every point moves with the points it is joined to"""
+    inside = np.where((uv[:, 0] < .2) & (uv[:, 1] < .38))[0]; near = {i: [] for i in inside}
+    for a, b in link:
+        if a in near: near[a].append(b)
+        if b in near: near[b].append(a)
+    out = d.copy(); n = 0
+    for i, w in near.items():
+        if len(w) > 2:
+            m = np.median(d[w], 0)
+            if np.linalg.norm(d[i] - m) > .0028: out[i] = m; n += 1
+    return out
+
+
 def face(f):
     n = f.split('/')[1]; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=A + f + '/Export/' + n + '_facial.fbx', automatic_bone_orientation=False)
     o = [x for x in bpy.data.objects if x.type == 'MESH'][0]; me = o.data; kb = me.shape_keys.key_blocks; nv = len(me.vertices)
     def co(b): a = np.zeros(nv * 3); b.data.foreach_get('co', a); return a.reshape(-1, 3)
     base = co(kb[0]); R = np.array(o.matrix_world)[:3, :3]; D = []; uv = np.zeros((nv, 2)); uv[[l.vertex_index for l in me.loops]] = [x.uv[:] for x in me.uv_layers[0].data]
+    link = np.zeros((len(me.edges), 2), int); me.edges.foreach_get('vertices', link.ravel()) if False else None; link = np.array([e.vertices[:] for e in me.edges])
     other = np.c_[1 - uv[:, 0], uv[:, 1]]; twin = np.concatenate([((other[q:q + 500, None] - uv[None]) ** 2).sum(2).argmin(1) for q in range(0, nv, 500)]); X = R.T @ np.diag([-1., 1, 1]) @ R / (np.linalg.norm(R[0]) ** 2)                       # the point on the other half of the face; and what is left there is right here
     for m in NAMES:
         d = np.zeros((nv, 3))
@@ -74,7 +89,7 @@ def face(f):
                 if k.endswith('Left') and m not in ('left', 'right') and k[6:-4] + 'Right' in ''.join(MIX[m]): continue                     # the two halves of these faces were not made alike: the better half serves for both
                 e = w * (co(kb[k]) - base); d += e + (e[twin] @ X.T if k.endswith('Right') and m not in ('left', 'right') else 0)
             elif w: print('   no', k)
-        D.append(d @ R.T @ M.T)
+        D.append(calm(d @ R.T @ M.T, link, uv))
     D = np.concatenate(D, 1); o.shape_key_clear(); me.vertices.foreach_set('co', base.ravel()); me.update()
     for q in range(len(NAMES)): me.attributes.new(f'd{q}', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', D[:, 3 * q:3 * q + 3].astype(np.float32).ravel())
     return o

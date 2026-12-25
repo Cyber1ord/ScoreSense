@@ -1,0 +1,497 @@
+class_name Contest extends RefCounted
+## One match, minute by minute. The same model plays the quick results and tells the 3D match what happens.
+enum {GOAL = 1, SAVE = 2, WIDE = 4, CORNER = 8, OFFSIDE = 16, CARD = 32, RED = 64, HURT = 128, SWAP = 256}
+const HOME := 1.47                                                           # goals of two equal teams, at home and away
+const AWAY := 1.20
+const STEP := .046                                                           # one point more: so much more goals (as a power of e)
+const SHOTS := 12.6
+const TAKES := [.004, .10, .12, .10, .16, .42, .66, .80, .80, 1.25]          # who shoots, by position
+const GIVES := [.02, .42, .10, .42, .42, .85, 1.10, 1.0, 1.0, .50]           # who gives the last pass
+const RUNS := [.24, 1.06, .86, 1.06, 1.02, 1.10, 1.0, 1.08, 1.08, .95]       # how much a position costs
+
+
+class Eleven:
+	var club: Club
+	var plan: Plan
+	var on: Array[Footballer] = []                                           # eleven places; null = sent off or hurt without a change
+	var bench: Array[Footballer] = []
+	var energy := PackedFloat32Array()                                       # of the men on the pitch
+	var was := {}                                                            # man: energy at kick-off
+	var minutes := {}                                                        # man: minutes on the pitch
+	var marks := {}                                                          # man: his mark
+	var power := PackedFloat32Array([60, 60, 60, 60])
+	var changes := 5
+	var goals := 0
+	var shots := 0
+	var on_goal := 0
+	var corners := 0
+	var offsides := 0
+	var fouls := 0
+	var yellow := {}
+	var red := 0
+	var ball := 0.0                                                          # sum of the share of the ball
+	var auto := true                                                         # the computer makes the changes
+	var rate := 0.0                                                          # goals to expect in 90 minutes, as things are now
+	var expect := 0.0                                                        # at kick-off
+
+
+var sides: Array[Eleven] = []
+var minute := 0
+var today := 0
+var dice: RandomNumberGenerator
+var events: Array[Dictionary] = []                                           # {minute, kind, side, by, help, off, on}
+var length := 90
+var neutral := false
+var added := 0
+var wing := PackedFloat32Array([0, 0])
+var old_v := PackedFloat32Array()
+var stale := true
+
+
+static func of(home: Club, away: Club, day: int, dice_: RandomNumberGenerator) -> Contest:
+	var c := Contest.new()
+	c.today = day
+	c.dice = dice_
+	for k: Club in [home, away]:
+		var s := Eleven.new()
+		s.club = k
+		s.plan = k.plan
+		s.on.assign(k.plan.xi)
+		s.bench.assign(k.plan.bench)
+		s.energy.resize(11)
+		for i in 11:
+			var p := s.on[i]
+			if p:
+				s.energy[i] = p.energy
+				s.was[p] = p.energy
+				s.minutes[p] = 0
+				s.marks[p] = 6.0
+		c.sides.append(s)
+	c.length = 91 + dice_.randi_range(1, 5)
+	c.weigh()
+	c.sides[0].expect = c.sides[0].rate
+	c.sides[1].expect = c.sides[1].rate
+	return c
+
+
+## chances of home win, draw, away win and the goals to expect, before the match
+static func odds(l: float, m: float) -> PackedFloat32Array:
+	var h := 0.0
+	var d := 0.0
+	var p := PackedFloat32Array()
+	var q := PackedFloat32Array()
+	var x := exp(-l)
+	var y := exp(-m)
+	for k in 11:
+		p.append(x)
+		q.append(y)
+		x *= l / (k + 1)
+		y *= m / (k + 1)
+	for i in 11:
+		for j in 11:
+			var w := p[i] * q[j]
+			if i > j:
+				h += w
+			elif i == j:
+				d += w
+	return PackedFloat32Array([h, d, maxf(0, 1 - h - d)])
+
+
+## works out again how strong both sides are now and what that means for the goals
+func weigh() -> void:
+	stale = false
+	for s in sides:
+		for i in 11:
+			if s.on[i]:
+				s.on[i].energy = s.energy[i]                                 # the men carry their energy of this minute
+		s.power = s.plan.numbers(s.on)
+	for i in 2:
+		var me := sides[i]
+		var it := sides[1 - i]
+		var a := me.power
+		var b := it.power
+		var delta := .62 * (a[0] - (.72 * b[2] + .28 * b[3])) + .38 * (a[1] - b[1])
+		var x := tactic(i)
+		var base := (HOME if i == 0 else AWAY) if not neutral else (HOME + AWAY) * .5
+		me.rate = clampf(base * exp(STEP * delta + x), .08, 7.5)
+
+
+## what the sliders of both sides do to the goals of side i (as a power of e)
+func tactic(i: int) -> float:
+	var me := sides[i].plan
+	var it := sides[1 - i].plan
+	var x := .17 * me.t(0) + .15 * it.t(0)                                   # attack brings goals at both ends
+	x += .05 * me.t(2) + .05 * it.t(2)                                       # so does a high tempo
+	x += .085 * me.t(1) - .02 * it.t(1)                                      # pressing wins the ball; it costs energy
+	x += .05 * it.t(1) * clampf((sides[i].power[1] - 74) / 12.0, -1, 1)      # good passers play through a press
+	x += .03 * me.t(4) + it.t(4) * (.045 + speed(i) * .011)                  # a high line squeezes, and is open to quick forwards
+	x += me.t(3) * wings(i) * .012                                           # wide play is worth it with good wings
+	return x
+
+
+## how much quicker the forwards of i are than the defenders of the others
+func speed(i: int) -> float:
+	var a := 0.0
+	var n := 0
+	var b := 0.0
+	var k := 0
+	for j in range(1, 11):
+		var p := sides[i].on[j]
+		var q := sides[1 - i].on[j]
+		if p and sides[i].plan.places()[j][0] >= 7:
+			a += p.s[0]
+			n += 1
+		if q and sides[1 - i].plan.places()[j][0] == 2:
+			b += q.s[0]
+			k += 1
+	return clampf(a / maxi(1, n) - b / maxi(1, k) - 8.0, -14, 14)
+
+
+## how much better the wings are than the middle
+func wings(i: int) -> float:
+	var a := 0.0
+	var n := 0
+	var b := 0.0
+	var k := 0
+	for j in range(1, 11):
+		var p := sides[i].on[j]
+		if p == null:
+			continue
+		var place: int = sides[i].plan.places()[j][0]
+		if place in [1, 3, 7, 8]:
+			a += p.at(place)
+			n += 1
+		elif place >= 4:
+			b += p.at(place)
+			k += 1
+	return clampf(a / maxi(1, n) - b / maxi(1, k), -10, 10)
+
+
+func share() -> float:
+	var x := sides[0].power[1] - sides[1].power[1] + (1.5 if not neutral else 0.0)
+	x += 2.6 * (sides[0].plan.t(1) - sides[1].plan.t(1)) - 2.0 * (sides[0].plan.t(2) - sides[1].plan.t(2)) + 1.6 * (sides[0].plan.t(4) - sides[1].plan.t(4))
+	return clampf(.5 + x * .0125, .24, .76)
+
+
+func someone(s: Eleven, weights: Array, skill: int, not_him: Footballer = null) -> Footballer:
+	var sum := 0.0
+	var w := PackedFloat32Array()
+	w.resize(11)
+	var slots := s.plan.places()
+	for i in 11:
+		var p := s.on[i]
+		if p and p != not_him:
+			var k: float = weights[slots[i][0]]
+			w[i] = k * exp((p.s[skill] - 70) * .032)
+			sum += w[i]
+	var x := dice.randf() * sum
+	for i in 11:
+		x -= w[i]
+		if x <= 0 and w[i] > 0:
+			return s.on[i]
+	for p in s.on:
+		if p:
+			return p
+	return null
+
+
+func tell(kind: int, side: int, by: Footballer = null, help: Footballer = null) -> Dictionary:
+	var e := {"minute": mini(minute, 90), "kind": kind, "side": side, "by": by, "help": help, "n": events.size()}
+	events.append(e)
+	return e
+
+
+## one minute. Gives what happened in it.
+func play() -> Array[Dictionary]:
+	var first := events.size()
+	minute += 1
+	if minute % 5 == 1 or stale:
+		weigh()
+	var h := share()
+	sides[0].ball += h
+	sides[1].ball += 1 - h
+	for i in 2:
+		var me := sides[i]
+		var it := sides[1 - i]
+		var x := me.rate / 1.335
+		var chance := SHOTS * pow(x, .62) / 93.0
+		if me.goals < it.goals and minute > 60:
+			chance *= 1.08                                                   # behind: everybody forward
+		if dice.randf() < chance:
+			shot(i, .106 * pow(x, .38))
+		if dice.randf() < 1.75 / 93.0 * (1 + .3 * it.plan.t(4)):
+			me.offsides += 1
+			tell(OFFSIDE, i, someone(me, TAKES, 0))
+		if dice.randf() < 10.8 / 93.0 * (1 + .18 * me.plan.t(1)):
+			foul(i)
+		tire(i)
+	for i in 2:
+		if sides[i].auto:
+			manage(i)
+	return events.slice(first)
+
+
+func shot(i: int, p: float) -> void:
+	var me := sides[i]
+	var it := sides[1 - i]
+	me.shots += 1
+	var who := someone(me, TAKES, 1)
+	if who == null:
+		return
+	var r := dice.randf()
+	var kind := .47 if r < .60 else 1.22 if r < .90 else 3.6                 # half chances, good ones, great ones: on average 1
+	var keeper := it.on[0]
+	var q := clampf(p * kind * exp((who.at(9) * who.fresh() - me.power[0]) * .012), .01, .8)
+	if dice.randf() < q:
+		var help := someone(me, GIVES, 2, who) if dice.randf() < .74 else null
+		me.on_goal += 1
+		score(tell(GOAL, i, who, help))
+	elif dice.randf() < .26 + .05 * kind:
+		me.on_goal += 1
+		if keeper:
+			it.marks[keeper] += .10 + .10 * minf(kind, 2)
+		tell(SAVE, i, who)
+		if dice.randf() < .34:
+			corner(i)
+	else:
+		tell(WIDE, i, who)
+		if dice.randf() < .30:
+			corner(i)
+		me.marks[who] -= .03
+
+
+func score(e: Dictionary) -> void:
+	var i: int = e.side
+	var me := sides[i]
+	var it := sides[1 - i]
+	me.goals += 1
+	credit(e, e.by, e.help)
+	for j in 11:
+		var p := it.on[j]
+		if p:
+			it.marks[p] -= .28 if it.plan.places()[j][0] <= 3 else .08
+		p = me.on[j]
+		if p:
+			me.marks[p] += .06
+
+
+## the 3D match says who really scored
+func credit(e: Dictionary, by: Footballer, help: Footballer) -> void:
+	var m := sides[e.side].marks
+	if e.has("paid"):
+		for k: Array in e.paid:
+			m[k[0]] -= k[1]
+	e.by = by
+	e.help = help
+	e.paid = []
+	for k: Array in [[by, 1.05], [help, .62]]:
+		if k[0] and m.has(k[0]):
+			m[k[0]] += k[1]
+			e.paid.append(k)
+
+
+func corner(i: int) -> void:
+	sides[i].corners += 1
+	tell(CORNER, i)
+
+
+func foul(i: int) -> void:
+	var me := sides[i]
+	me.fouls += 1
+	if dice.randf() > .175:
+		return
+	var who := someone(me, [.12, 1, 1.05, 1, 1.35, 1, .7, .65, .65, .75], 5)
+	if who == null:
+		return
+	if me.yellow.has(who) and dice.randf() < .42 or dice.randf() < .022:
+		tell(RED, i, who)
+		off(i, who)
+	elif not me.yellow.has(who):
+		me.yellow[who] = minute
+		me.marks[who] -= .25
+		tell(CARD, i, who)
+
+
+func off(i: int, who: Footballer) -> void:
+	var me := sides[i]
+	me.red += 1
+	me.marks[who] -= 1.6
+	var j := me.on.find(who)
+	if j >= 0:
+		me.on[j] = null
+	if j == 0:                                                               # the keeper is off: a field player goes, the second keeper comes
+		var gk: Footballer = null
+		for p in me.bench:
+			if p.pos == 0:
+				gk = p
+		if gk and me.changes > 0:
+			me.changes -= 1
+			me.bench.erase(gk)
+			enter(i, 0, gk)
+			for k in [9, 10, 8, 7]:
+				if me.on[k]:
+					tell(SWAP, i, gk, me.on[k])
+					me.on[k] = null
+					break
+	stale = true
+
+
+func enter(i: int, j: int, p: Footballer) -> void:
+	var me := sides[i]
+	me.on[j] = p
+	me.energy[j] = p.energy
+	if not me.was.has(p):
+		me.was[p] = p.energy
+		me.minutes[p] = 0
+		me.marks[p] = 6.0
+
+
+## a change: the man from the bench goes to place j
+func swap(i: int, j: int, p: Footballer) -> bool:
+	var me := sides[i]
+	if me.changes <= 0 or not me.bench.has(p):
+		return false
+	var out := me.on[j]
+	if out == null:
+		return false
+	out.energy = me.energy[j]
+	me.changes -= 1
+	me.bench.erase(p)
+	enter(i, j, p)
+	var e := tell(SWAP, i, p, out)
+	e.place = j
+	stale = true
+	return true
+
+
+func tire(i: int) -> void:
+	var me := sides[i]
+	var burn := me.plan.burns() / 93.0
+	var slots := me.plan.places()
+	for j in 11:
+		var p := me.on[j]
+		if p == null:
+			continue
+		me.minutes[p] += 1
+		me.energy[j] = maxf(4, me.energy[j] - cost(p, today) * burn * float(RUNS[slots[j][0]]))
+		if dice.randf() < .0001 * (1 + maxf(0, 70 - me.energy[j]) * .035) * (1 + .15 * me.plan.t(1)):
+			hurt(i, j, p)
+
+
+static func cost(p: Footballer, day: int) -> float:
+	return (1.0 + (76 - p.s[8]) * .009) * (1.0 + maxf(0, p.years(day) - 29) * .014)
+
+
+func hurt(i: int, j: int, p: Footballer) -> void:
+	var e := tell(HURT, i, p)
+	e.place = j
+	Harm.happens(p, today, dice)
+	var me := sides[i]
+	p.energy = me.energy[j]
+	if me.auto:
+		var q := reserve(me, j)
+		if q and me.changes > 0:
+			swap(i, j, q)
+			return
+	if not me.auto:
+		return                                                               # the manager decides; until then he limps
+	me.on[j] = null
+	stale = true
+
+
+func reserve(me: Eleven, j: int) -> Footballer:
+	var place: int = me.plan.places()[j][0]
+	var best: Footballer = null
+	var most := -INF
+	for p in me.bench:
+		if (p.pos == 0) != (place == 0):
+			continue
+		var w := p.at(place) * p.fresh()
+		if w > most:
+			most = w
+			best = p
+	return best
+
+
+## the manager on the other bench: changes for tired men, more risk when behind, less when ahead
+func manage(i: int) -> void:
+	var me := sides[i]
+	var it := sides[1 - i]
+	if minute == 60 or minute == 75 or minute == 84:
+		var d := me.goals - it.goals
+		var was := me.plan.v[0]
+		if d < 0:
+			me.plan.v[0] = minf(.95, was + .16)
+		elif d > 0 and minute >= 75:
+			me.plan.v[0] = maxf(.2, was - .13)
+		stale = true
+	if me.changes > 0 and minute >= 58 and (minute - 58) % 8 == i * 3:
+		var j := -1
+		var least := 1e9
+		for k in range(1, 11):
+			var p := me.on[k]
+			if p == null:
+				continue
+			var w := me.energy[k] + (p.rating - me.club.level) * .8 + (6 if me.yellow.has(p) else 10)
+			if w < least:
+				least = w
+				j = k
+		if j >= 0:
+			var q := reserve(me, j)
+			var place: int = me.plan.places()[j][0]
+			if q and q.at(place) * q.fresh() > me.on[j].at(place) * Footballer.tired(me.energy[j]) - 3.5:
+				swap(i, j, q)
+
+
+func over() -> bool:
+	return minute >= length
+
+
+func finish() -> void:
+	while not over():
+		play()
+
+
+## after the last whistle: energy, matches, goals, cards and marks go to the men
+func close() -> void:
+	for i in 2:
+		var me := sides[i]
+		var it := sides[1 - i]
+		for j in 11:
+			if me.on[j]:
+				me.on[j].energy = me.energy[j]
+		var win := me.goals - it.goals
+		for p: Footballer in me.marks:
+			var place := p.pos
+			var m: float = me.marks[p]
+			var share_: float = me.minutes[p] / 90.0
+			m += clampf(win, -2, 2) * .22 * share_ + dice.randfn(0, .38) + (p.rating - me.club.level) * .025
+			if it.goals == 0 and place <= 3 and me.minutes[p] >= 60:
+				m += .55 if place else .7
+			me.marks[p] = clampf(m, 3.0, 10.0)
+			p.apps += 1
+			p.played += 1
+			p.marks += me.marks[p]
+			p.form = clampf(p.form * .72 + (me.marks[p] - 6.45) * .45 * minf(1, share_ * 1.4), -1.6, 1.6)
+			p.banned = maxi(0, p.banned)
+		for p: Footballer in me.yellow:
+			p.yellows += 1
+			if p.yellows % 5 == 0:
+				p.banned = 1
+	for e in events:
+		if e.kind == GOAL:
+			if e.by:
+				e.by.goals += 1
+			if e.help:
+				e.help.helps += 1
+		elif e.kind == RED:
+			e.by.banned = 1 if sides[e.side].yellow.has(e.by) else dice.randi_range(2, 3)
+
+
+func best() -> Array:
+	var out: Array = [null, 0.0, 0]
+	for i in 2:
+		for p: Footballer in sides[i].marks:
+			if sides[i].marks[p] > out[1]:
+				out = [p, sides[i].marks[p], i]
+	return out

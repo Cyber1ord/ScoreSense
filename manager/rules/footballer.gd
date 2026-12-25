@@ -1,0 +1,181 @@
+class_name Footballer extends RefCounted
+## One player: what he can do, how he is, what he earns.
+enum {GK, RB, CB, LB, DM, CM, AM, RW, LW, ST}
+enum {PACE, SHOOT, PASS, DRIB, DEF, STR, HEAD, KEEP, STAM}
+const POS := ["GK", "RB", "CB", "LB", "DM", "CM", "AM", "RW", "LW", "ST"]
+const PLACE := ["Goalkeeper", "Right back", "Centre back", "Left back", "Holding midfield", "Midfield", "Attacking midfield", "Right wing", "Left wing", "Striker"]
+const SKILLS := ["Pace", "Shooting", "Passing", "Dribbling", "Defending", "Strength", "Heading", "Keeping", "Stamina"]
+## how much each skill counts in each position
+const WEIGH := [
+	[.04, .0, .06, .0, .0, .07, .0, .83],
+	[.24, .0, .18, .14, .32, .08, .04, .0],
+	[.10, .0, .08, .0, .46, .18, .18, .0],
+	[.24, .0, .18, .14, .32, .08, .04, .0],
+	[.07, .06, .28, .10, .35, .14, .0, .0],
+	[.07, .13, .36, .20, .16, .08, .0, .0],
+	[.12, .22, .32, .30, .0, .04, .0, .0],
+	[.28, .20, .18, .32, .02, .0, .0, .0],
+	[.28, .20, .18, .32, .02, .0, .0, .0],
+	[.18, .42, .04, .13, .0, .10, .13, .0]]
+## a typical man of each position: his skills beside his rating
+const SHAPE := [
+	[-34, -58, -20, -42, -52, -6, -46, 3, -4],
+	[3, -20, -3, -3, 0, -6, -11, -62, 3],
+	[-8, -35, -12, -20, 3, 4, 4, -60, -2],
+	[3, -20, -3, -3, 0, -6, -11, -62, 3],
+	[-7, -13, 1, -4, 1, 4, -5, -62, 4],
+	[-5, -6, 3, 1, -9, -5, -12, -62, 5],
+	[-2, -1, 2, 3, -29, -13, -19, -62, 0],
+	[5, -4, -4, 4, -33, -13, -23, -62, 1],
+	[5, -4, -4, 4, -33, -13, -23, -62, 1],
+	[0, 3, -10, -2, -43, 1, 0, -62, -3]]
+## how strange a position is for a man of another one: points lost, on top of the skills he lacks there. Rows: he is; columns: he plays.
+const STRANGE := [
+	[0, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+	[30, 0, 3, 3, 4, 5, 7, 4, 6, 9],
+	[30, 3, 0, 3, 3, 6, 9, 9, 9, 9],
+	[30, 3, 3, 0, 4, 5, 7, 6, 4, 9],
+	[30, 4, 3, 4, 0, 1, 4, 7, 7, 9],
+	[30, 5, 6, 5, 1, 0, 1.5, 4, 4, 7],
+	[30, 7, 9, 7, 4, 1.5, 0, 2, 2, 3],
+	[30, 4, 9, 6, 7, 4, 2, 0, 1.5, 3],
+	[30, 6, 9, 4, 7, 4, 2, 1.5, 0, 3],
+	[30, 9, 9, 9, 9, 7, 3, 3, 3, 0]]
+
+var id := 0
+var name := ""
+var born := 0
+var nation := 0
+var pos := CM
+var also := PackedInt32Array()
+var cm := 0
+var num := 0
+var s := PackedFloat32Array()                                                # the nine skills
+var top := 0.0                                                               # what he may reach
+var rating := 0.0
+var club := -1
+var energy := 92.0
+var mood := 70.0
+var form := 0.0                                                              # about -1.5 to 1.5
+var hurt := 0                                                                # back on this day
+var what := ""                                                               # what he has
+var banned := 0                                                              # matches
+var yellows := 0
+var until := 0                                                               # last day of the contract
+var wage := 0                                                                # euros a week
+var bonus := 0                                                               # euros for a win
+var apps := 0
+var goals := 0
+var helps := 0
+var marks := 0.0                                                             # sum of the marks of this season
+var played := 0                                                              # matches with a mark
+var sale := false
+var old := []                                                                # seasons before: [year, club's short name, matches, goals, rating]
+var _at := PackedFloat32Array()
+
+
+## first skills: his rating, the shape of his position, his height and some luck that is always the same for him
+func shape(r: float) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(id)
+	s.resize(9)
+	var o: Array = SHAPE[pos]
+	var tall := (cm - 182) / 6.0 if cm > 0 else 0.0
+	for i in 9:
+		s[i] = r + o[i] + dice.randfn(0, 4.2)
+	s[STAM] = 76 + o[STAM] * 1.3 + dice.randfn(0, 6)
+	s[HEAD] += tall * 3.5
+	s[STR] += tall * 2.5
+	s[PACE] -= tall * 1.8
+	fit(r)
+
+
+## moves the skills that count for him so that they make this rating
+func fit(r: float) -> void:
+	var w: Array = WEIGH[pos]
+	for k in 5:
+		var now := 0.0
+		for i in 8:
+			now += w[i] * s[i]
+		if absf(r - now) < 0.02:
+			break
+		for i in 8:
+			if w[i] > 0:
+				s[i] = clampf(s[i] + r - now, 12, 98)
+	for i in 9:
+		s[i] = clampf(s[i], 8, 98)
+	settle()
+
+
+## call after every change of a skill
+func settle() -> void:
+	_at = PackedFloat32Array()
+	var w: Array = WEIGH[pos]
+	var r := 0.0
+	for i in 8:
+		r += w[i] * s[i]
+	rating = r
+
+
+## how good he is in a position
+func at(p: int) -> float:
+	if p == pos:
+		return rating
+	if _at.is_empty():
+		_at.resize(10)
+		for q in 10:
+			var w: Array = WEIGH[q]
+			var r := 0.0
+			for i in 8:
+				r += w[i] * s[i]
+			_at[q] = r - (1.0 if also.has(q) else float(STRANGE[pos][q]))
+			if q != pos:
+				_at[q] = minf(_at[q], rating - .5)
+	return _at[p]
+
+
+## how much of it is there today: tired legs, form and mood
+func fresh() -> float:
+	return tired(energy) * (1.0 + form * .012 + (mood - 65) * .0004)
+
+
+static func tired(e: float) -> float:
+	if e >= 78:
+		return 1.0
+	if e >= 50:
+		return 1.0 - (78 - e) * .0036
+	return .90 - (50 - e) * .006
+
+
+func age(today: int) -> int:
+	return Day.age(born, today)
+
+
+func years(today: int) -> float:
+	return (today - born) / 365.25
+
+
+func can_play(today: int) -> bool:
+	return hurt <= today and banned <= 0
+
+
+func last() -> String:
+	return Footballer.surname(name)
+
+
+static func surname(n: String) -> String:
+	var p := n.split(" ", false)
+	if p.size() < 2:
+		return n
+	var k := p.size() - 1
+	if p[k].trim_suffix(".") in ["Jr", "Júnior", "Junior", "Neto", "Filho", "II", "III"] and k > 1:
+		k -= 1
+	var out := p[k]
+	while k > 1 and p[k - 1].to_lower() in ["van", "von", "de", "der", "den", "di", "da", "dos", "del", "la", "le", "el", "al", "ter", "ten", "bin", "ben", "mac", "st."]:
+		k -= 1
+		out = p[k] + " " + out
+	return out
+
+
+func mark() -> float:
+	return marks / played if played else 0.0

@@ -1,7 +1,7 @@
 # From the raw parts to what the engine reads: the shirt hangs loose, the cloth gets four times the faces, every point knows how much sky it sees.
 import numpy as np, json, struct, sys, trimesh
 from trimesh.ray.ray_pyembree import RayMeshIntersector
-R = '/tmp/gd/people/'; OUT = '/home/claude/sports-prediction-app/manager/people/'
+R = '/tmp/gd/people/'; OUT = '/home/claude/sports-prediction-app/manager/people/'; PIC = '/home/claude/match-simulator-src/godot/raw/'
 BIND = (lambda b: np.array(json.loads(b[4:4 + struct.unpack('<I', b[:4])[0]])['bind']))(open(OUT + 'moves.bin', 'rb').read())
 L = lambda n: {k: v for k, v in np.load(R + n + '.npz').items()}
 st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
@@ -82,7 +82,7 @@ SHELLS = 9
 def hair(h, j):
     """the hair as nine thin layers above the head: points with much hair stand up further. Colour = (shade, how much hair, which layer)"""
     from PIL import Image
-    mask = np.asarray(Image.open(OUT + f'h{j:02d}_c.png').split()[3]).astype(float) / 255; S = len(mask); T = h['i'][np.isin(h['k'][h['i'][:, 0]], (6,))]; w = mask[np.clip(((1 - h['u'][:, 1]) * S).astype(int), 0, S - 1), np.clip((h['u'][:, 0] * S).astype(int), 0, S - 1)]
+    mask = np.asarray(Image.open(PIC + f'h{j:02d}_c.png').split()[3]).astype(float) / 255; S = len(mask); T = h['i'][np.isin(h['k'][h['i'][:, 0]], (6,))]; w = mask[np.clip(((1 - h['u'][:, 1]) * S).astype(int), 0, S - 1), np.clip((h['u'][:, 0] * S).astype(int), 0, S - 1)]
     T = T[w[T].mean(1) > .04]
     if not len(T): return None
     used = np.unique(T); new = np.full(len(w), -1); new[used] = np.arange(len(used)); T = new[T]; n = len(used); P = {k: np.concatenate([h[k][used]] * SHELLS) for k in ('p', 'n', 'u', 'b', 'w', 'k', 'd')}; lv = np.repeat((np.arange(SHELLS) + 1) / SHELLS, n)
@@ -117,10 +117,10 @@ if __name__ == '__main__':
     kit = gussets(loose(L('kit'))); base = {**kit, 'p': kit['p'].copy()}; kit = round_edges(finer(kit)); kit['n'] = smooth(kit['p'], kit['i']); skin = bare(L('skin'), kit); boots = finer(L('boots')); boots['n'] = smooth(boots['p'], boots['i']); boots['u'] = np.c_[(boots['u'][:, 0] - .205) / .59, boots['u'][:, 1] / .275]
     h0 = neck(L('head00'), base); parts = [kit, skin, boots, h0]
     q = skin['d'].reshape(len(skin['p']), -1, 3); n0 = smooth(skin['p'], skin['i']); skin['dn'] = np.stack([smooth(skin['p'] + q[:, s], skin['i']) - n0 for s in range(q.shape[1])])
-    for n, m in (('kit', kit), ('skin', skin), ('boots', boots)):
+    for n, m in (('kit', kit), ('skin', skin), ('boots', boots)) if len(sys.argv) < 2 else ():
         s = {**m, 'p': m['p'] + q[:, 1], 'n': norm(n0 + skin['dn'][1])} if n == 'skin' else m                            # the shade between the fingers is measured on the open hand
         m['c'] = np.c_[sky(s, [x for x in parts if x is not m]), m['k'] / 10., np.zeros((len(m['p']), 1)), np.ones(len(m['p']))]; write(n, m)
-    for j in range(24):
+    for j in ([int(x) for x in sys.argv[1].split(',')] if len(sys.argv) > 1 else range(24)):
         h = neck(L(f'head{j:02d}'), base); h['n'][h['k'] != 7] = smooth(h['p'], h['i'][h['k'][h['i'][:, 0]] != 7])[h['k'] != 7]; t7 = h['k'] == 7; h['n'][t7] = norm(h['p'][t7] - np.array([0, 1.665, -.005])); ao = sky({**h, 'i': h['i'][h['k'][h['i'][:, 0]] != 7]}, [kit]); q = h['d'].reshape(len(h['p']), -1, 3); live = h['i'][h['k'][h['i'][:, 0]] != 7]
         h['dn'] = np.stack([np.where((h['k'] == 7)[:, None], 0, smooth(h['p'] + q[:, s], live) - h['n']) for s in range(q.shape[1])]); h['c'] = np.c_[ao, h['k'] / 10., np.zeros((len(ao), 1)), np.ones(len(ao))]; o = np.argsort(h['k'][h['i'][:, 0]] == 7, kind='stable'); h['i'] = h['i'][o]; write(f'head{j:02d}', h, {'tufts': int((h['k'][h['i'][:, 0]] == 7).sum())}); f = hair(h, j)
         if f: f['d'] = np.zeros((len(f['p']), 0)); write(f'hair{j:02d}', f, {'layers': SHELLS})

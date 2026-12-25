@@ -7,6 +7,11 @@ uniform sampler2D relief : hint_default_black, filter_linear_mipmap_anisotropic,
 uniform vec3 tone = vec3(1.0);
 uniform float sweat = 0.35;
 uniform float depth = 1.0;
+// Television lights a face from lower than the masts stand, otherwise the eyes lie in dark holes: the same four lamps, 32 degrees high, and a soft light from where the camera is
+const vec3 F1 = vec3(-0.517, 0.530, 0.672);
+const vec3 F2 = vec3(0.681, 0.530, 0.505);
+const vec3 F3 = vec3(-0.612, 0.530, -0.587);
+const vec3 F4 = vec3(0.513, 0.530, -0.676);
 varying float part;
 varying float open; // how much sky this point sees
 varying vec3 at;
@@ -40,18 +45,20 @@ void fragment() {
 		mat3 out_of_view = mat3(INV_VIEW_MATRIX);
 		vec3 n = out_of_view * nv, soft_n = normalize(out_of_view * mix(n0, nv, 0.55)), v = out_of_view * VIEW;
 		vec3 a = c.rgb * mix(tone, vec3(1.0), max(eye, mouth));
-		a *= mix(1.0, 0.35, mouth * (1.0 - smoothstep(0.25, 0.5, min(c.g, c.b))));
+		float tooth = smoothstep(0.12, 0.34, min(c.g, c.b));
+		a = mix(a, mix(a * vec3(1.15, 0.85, 0.85), vec3(0.62, 0.57, 0.49) * (0.75 + 0.5 * tooth), tooth), mouth);
 		vec3 bleed = mix(vec3(0.34, 0.12, 0.06), vec3(0.02), max(eye, mouth));
 		float sun = sun_at(at, out_of_view * n0, 0.014, FRAGCOORD.xy);
 		vec3 lit = pow(vec3(sun), mix(vec3(0.55, 0.9, 1.0), vec3(1.0), max(eye, mouth)));
-		float hid = mix(1.0, open, 0.65);
-		vec3 light = C1 * lit * vec3(under(soft_n, M1, bleed).r, under(n, M1, bleed).gb) * mix(1.0, open, 0.35);
-		light += (C2 * under(n, M2, bleed) + C3 * under(n, M3, bleed) + C4 * under(n, M4, bleed)) * hid;
-		vec3 dark = mix(vec3(open * open), vec3(open), vec3(0.90, 0.60, 0.50)); // light that has been from skin to skin is red
-		light += sky_light(n) * dark;
+		float hid = mix(1.0, open, 0.45);
+		vec3 light = C1 * 0.86 * lit * vec3(under(soft_n, F1, bleed).r, under(n, F1, bleed).gb) * mix(1.0, open, 0.30);
+		light += (C2 * under(n, F2, bleed) + C3 * under(n, F3, bleed) + C4 * under(n, F4, bleed)) * hid * 0.95;
+		light += vec3(0.40, 0.385, 0.365) * under(soft_n, normalize(v + vec3(0.0, 0.25, 0.0)), bleed) * mix(1.0, open, 0.55);
+		vec3 dark = mix(vec3(mix(open * open, open, 0.5)), vec3(open), vec3(0.95, 0.70, 0.60)); // light that has been from skin to skin is red
+		light += sky_light(n) * 0.9 * dark;
 		vec3 col = a * light;
 		float gloss = mix((0.25 + r.b * 1.1) * (0.55 + sweat), 1.0, eye) * mix(1.0, 0.9, mouth), tight = mix(mix(18.0, 34.0, r.b), 420.0, eye);
-		vec3 spark = C1 * sun * shine(n, v, M1, tight) + (C2 * shine(n, v, M2, tight) + C3 * shine(n, v, M3, tight) + C4 * shine(n, v, M4, tight)) * hid;
+		vec3 spark = C1 * sun * shine(n, v, F1, tight) + (C2 * shine(n, v, F2, tight) + C3 * shine(n, v, F3, tight) + C4 * shine(n, v, F4, tight)) * hid;
 		float edge = pow(1.0 - max(dot(n, v), 0.0), 4.0);
 		vec3 mirror = glint(reflect(-v, n), mix(6.5, 2.0, eye));
 		col += spark * gloss + mirror * open * open * mix((0.02 + 0.16 * edge) * gloss, 0.05 + 0.30 * edge, eye);
