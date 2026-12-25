@@ -18,6 +18,8 @@ void vertex() {
 	suit = int(a.w + 0.5);
 	number = int(floor(b.w + 0.5));
 	tint = part > 5.5 ? a.rgb : b.rgb;
+	if (part < 1.5) { VERTEX -= NORMAL * tucked(UV) * 0.022; }
+	if (part > 5.5) { VERTEX -= NORMAL * covered(VERTEX); }
 	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
 	at = VERTEX;
 }

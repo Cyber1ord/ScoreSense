@@ -15,12 +15,14 @@ void vertex() {
 	number = int(floor(texelFetch(wear, ivec2(1, row), 0).w + 0.5));
 	// where it hangs loose the cloth lags behind the runner and flaps
 	vec3 q = VERTEX;
+	if (part < 1.5) { q -= NORMAL * tucked(UV) * 0.022; }
 	float loose = part < 1.5 ? smoothstep(1.16, 0.92, q.y) : part < 2.5 ? smoothstep(0.24, 0.42, abs(q.x)) : part < 3.5 ? smoothstep(0.84, 0.56, q.y) : 0.0;
 	vec4 run = texelFetch(crew, ivec2(69, row), 0);
 	float v = min(length(run.xz), 9.0), beat = run.w * (7.0 + v * 1.3) + float(row) * 2.4;
-	q += NORMAL * loose * (sin(beat + q.y * 23.0 + q.x * 9.0) + 0.6 * sin(beat * 1.7 - q.x * 21.0 + q.z * 17.0)) * (0.0012 + 0.0011 * v);
+	// it only ever swings away from the body, never through it
+	q += NORMAL * loose * (1.3 + sin(beat + q.y * 23.0 + q.x * 9.0) + 0.6 * sin(beat * 1.7 - q.x * 21.0 + q.z * 17.0)) * (0.0012 + 0.0009 * v);
 	bend(row, CUSTOM0, q, NORMAL, TANGENT, BINORMAL);
-	q -= vec3(run.x, 0.0, run.z) * loose * 0.0036;
+	q -= vec3(run.x, 0.0, run.z) * loose * 0.0034 * smoothstep(-0.1, 0.7, -dot(NORMAL, vec3(run.x, 0.0, run.z)) / max(v, 1.0));
 	VERTEX = q;
 	at = q;
 }

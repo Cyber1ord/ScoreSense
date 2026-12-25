@@ -18,6 +18,12 @@ varying float part;
 varying flat int suit;
 varying flat int number; // below zero: a shirt with nothing on it
 
+// where the shirt goes on under the sleeve: there it lies a little deeper, or it would show through at the shoulder
+float tucked(vec2 uv) {
+	vec2 q = uv * 640.0;
+	float k = (q.y - 286.0) / 70.0;
+	return abs(k) < 1.1 ? smoothstep(1.0, 13.0, 253.0 - 30.0 * k * k - min(q.x, 640.0 - q.x)) : 0.0;
+}
 float inside(float x, float a, float b, float w) { return clamp((x - a) / w + 0.5, 0.0, 1.0) * clamp((b - x) / w + 0.5, 0.0, 1.0); }
 float box(vec2 q, vec4 b, vec2 w) { return inside(q.x, b.x, b.x + b.z, w.x) * inside(q.y, b.y, b.y + b.w, w.y); }
 float stroke(vec2 p, vec2 a, vec2 b, float r, float w) { vec2 d = b - a; float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); return clamp((r - length(p - a - d * t)) / w + 0.5, 0.0, 1.0); }

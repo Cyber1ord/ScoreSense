@@ -587,6 +587,7 @@ struct Mover {
 	bool run = false; // he runs: his steps are made to measure, not taken from a recording
 	int style = 0;
 	float lean[4] = {1, 0, 0, 0};
+	double real[2] = {0, 0}, rest_[2] = {0, 0}; // how fast he really moved in the last step, and what of it still fades after a change
 	double ph = 0, rv = 3, since = 0, quick = 1, pitch = 0, roll = 0, twist = 0, lastdt = -1; // where he is in his double step, the speed it shows, how long already
 	float foot[6] = {}, was[6] = {}; // where his feet are and where they were a picture ago, in the stadium
 	double x = 0, z = 0, yaw = 0, sx = 0, sz = 0, syaw = 0, vx = 0, vz = 0, ax = 0, az = 0, sw = 0, gx = 0, gz = 0, gyaw = 0, f = 0, t = 0, rate = 1, agile = .24;
@@ -675,6 +676,17 @@ struct Mover {
 		base(std::min(f + ahead * FPS, end() - 1.0), mir, end(), Q, H);
 	}
 	// change to another movement without a jump: carry the difference over and let it fade
+	void source_speed(double *o) const { // how fast the present movement carries him
+		if (run) {
+			o[0] = vx;
+			o[1] = vz;
+			return;
+		}
+		const int i = int(std::min(std::floor(f), double(end() - 1))) * 3;
+		const double c = std::cos(yaw), s = std::sin(yaw), ux = D->r[i] * (mir ? -1 : 1) * rate, uz = D->r[i + 1] * rate;
+		o[0] = ux * c + uz * s;
+		o[1] = -ux * s + uz * c;
+	}
 	template <class C>
 	void change(C to) {
 		constexpr double e = 1.0 / FPS;
@@ -709,6 +721,9 @@ struct Mover {
 			logq(or_ + o, q4);
 			for (int k = 0; k < 3; k++) ov[o + k] = float(double(ov[o + k]) + (double(V[o + k]) - double(U[o + k])));
 		}
+		double now[2];
+		source_speed(now);
+		for (int k = 0; k < 2; k++) rest_[k] = lastdt > 0 && !act ? cl(real[k] - now[k], -2.5, 2.5) : 0;
 	}
 	void go(double f_, int m) {
 		change([&] {
@@ -888,7 +903,7 @@ struct Mover {
 		z += vz * dt;
 		const double ex = sx - x, ez = sz - z, l = std::hypot(ex, ez);
 		if (l > 1e-6) {
-			const double m = std::min(l * (1 - neg(damp(.14) * dt)), .5 * sp * dt);
+			const double m = std::min(l * (1 - neg(damp(.14) * dt)), .5 * sp * dt) * std::min(1.0, since / .25); // softly after a change
 			x += ex / l * m;
 			z += ez / l * m;
 		}
@@ -900,8 +915,19 @@ struct Mover {
 	void step(double dt) {
 		since += dt;
 		if (!act) gait();
+		const double x0 = x, z0 = z;
+		if (!act) {
+			const double e = std::exp(-dt * 11);
+			x += rest_[0] * dt;
+			z += rest_[1] * dt;
+			rest_[0] *= e;
+			rest_[1] *= e;
+		} else
+			rest_[0] = rest_[1] = 0;
 		if (run) {
 			running(dt);
+			real[0] = (x - x0) / dt;
+			real[1] = (z - z0) / dt;
 			shape(dt);
 			return;
 		}
@@ -974,6 +1000,7 @@ struct Mover {
 			f += FPS * n;
 			// stay with the wished path, softly
 			double ex = sx - x, ez = sz - z, k = 1 - neg(damp(.14) * dt), l = std::hypot(ex, ez);
+			k *= std::min(1.0, .15 + since / .25);
 			const double mx = std::max(.06, .55 * std::max(sp, rs)) * dt, m = l * k;
 			if (m > mx) k *= mx / m;
 			x += ex * k;
@@ -988,6 +1015,8 @@ struct Mover {
 			const double ey = wrap(syaw - yaw);
 			yaw += ey * (1 - neg(damp(.2) * dt));
 		}
+		real[0] = (x - x0) / dt;
+		real[1] = (z - z0) / dt;
 		shape(dt);
 	}
 	// he leans: into a bend, forward when he speeds up, back when he brakes. And his chest turns to what he watches

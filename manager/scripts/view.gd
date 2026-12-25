@@ -242,8 +242,8 @@ func _shoot(dt: float) -> void:
 		"tv":
 			var n := clampf((absf(eye.x) - 24) / 16, 0, 1)
 			var at := clampf(ahead.call(0.42), -46, 46)
-			p = Vector3(at * 0.86, 17.5, 55 + z * 0.3)
-			l = Vector3(at - signf(at) * n * 1.5, 0.2 + _b.y * 0.12, z * 0.86 - 2.6 if z > 0 else maxf(z * 0.52 - 2.6, -15))
+			p = Vector3(at * 0.88, 23.0, 52 + z * 0.35) # from high up, so the shape of both teams can be seen
+			l = Vector3(at - signf(at) * n * 1.5, 0.2 + _b.y * 0.12, z * 0.78 - 3.6 if z > 0 else maxf(z * 0.55 - 3.6, -17))
 			wide = (11 + 16 * minf(a, 1.9)) * (1 - 0.1 * n) * (maxf(a, 1.9) / 1.9)
 			slow = 2.0
 			fast = 2.2

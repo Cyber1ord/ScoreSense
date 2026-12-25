@@ -270,6 +270,7 @@ public:
 		d["owner"] = m->B.p ? index(m->B.p) : -1;
 		d["own"] = m->own;
 		d["play"] = m->playing;
+		d["why"] = m->playing ? 0 : m->what;
 		d["done"] = m->done;
 		d["pause"] = m->ht;
 		d["card"] = m->cardup;

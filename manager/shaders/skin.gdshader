@@ -25,6 +25,7 @@ void vertex() {
 	int row = row_of(INSTANCE_CUSTOM.x);
 	tone = texelFetch(wear, ivec2(hairy > 0.5 ? 3 : 0, row), 0).rgb;
 	hair = texelFetch(wear, ivec2(2, row), 0).rgb;
+	if (hairy < 0.5) { VERTEX -= NORMAL * covered(VERTEX); }
 	express(row, VERTEX_ID, VERTEX, NORMAL);
 	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
 	at = VERTEX;
