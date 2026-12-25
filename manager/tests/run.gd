@@ -25,7 +25,8 @@ func _init() -> void:
 	names()
 	live()
 	dead_balls()
-	ok(ended == 11, "every test came to its end", ended)
+	season()
+	ok(ended == 12, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -114,6 +115,51 @@ func keeping() -> void:
 		if FileAccess.file_exists("user://test.sav" + end):
 			DirAccess.open("user://").remove("test.sav" + end)
 	ended += 1
+
+
+## a whole season: the ceremony comes on its day, it survives the saving, the words at half time do what they promise
+func season() -> void:
+	var w := World.fresh(3)
+	var c := Career.take(w, 1)
+	var l := c.league()
+	var days_ := 0
+	while c.gala.is_empty() and days_ < 260:
+		days_ += 1
+		if not c.match_today().is_empty():
+			var m := c.kick_off(false)
+			while m.minute < 45:
+				m.play()
+			var s := m.sides[0 if m.sides[0].club == c.club else 1]
+			var was := s.spirit
+			var d: int = s.goals - m.sides[1 if s == m.sides[0] else 0].goals
+			var k := days_ % 3
+			c.half_words(k, m, 0 if s == m.sides[0] else 1)
+			ok(s.spirit < was if k == 0 or k == 1 and d < 0 or k == 2 and d > 0 else s.spirit > was, "the words at half time", [k, d, was, s.spirit])
+			m.finish()
+			c.full_time(m)
+			ok(c.slip.theirs.size() >= 11 and c.slip.men.size() >= 11, "marks for both teams")
+		c.next_day()
+	var g := c.gala
+	ok(l.over and not g.is_empty(), "the ceremony comes when the last match has been played", days_)
+	ok(g.at == l.table(w).find(c.club) + 1 and g.row[6] == c.club.row[6], "place and points")
+	ok(g.xi.size() == 11 and g.xi.all(func(p): return p != null and p.club in l.clubs) and g.xi.all(func(p): return g.xi.count(p) == 1), "eleven different men of this league")
+	ok(g.scorer.goals == l_most(w, l), "the top scorer", [g.scorer.name, g.scorer.goals])
+	ok(g.xi[0].pos == 0 and g.keeper.pos == 0 and g.young.age(w.day) <= 21 and g.mine.club == c.club.i, "a keeper, a young man, one of his own")
+	ok(Keep.save("user://test2.sav", c), "saved with the ceremony still to come")
+	var k2 := Keep.read("user://test2.sav")
+	ok(k2.gala.scorer.id == g.scorer.id and k2.gala.xi.map(func(p): return p.id) == g.xi.map(func(p): return p.id) and k2.gala.at == g.at and k2.honours == c.honours, "and read again")
+	for end in ["", ".old", ".new"]:
+		if FileAccess.file_exists("user://test2.sav" + end):
+			DirAccess.open("user://").remove("test2.sav" + end)
+	ended += 1
+
+
+func l_most(w: World, l: League) -> int:
+	var n := 0
+	for k in l.clubs:
+		for p in w.clubs[k].men:
+			n = maxi(n, p.goals)
+	return n
 
 
 func career() -> void:

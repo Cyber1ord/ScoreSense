@@ -114,6 +114,11 @@ func _name(s: Dictionary) -> String:
 	return "Season %d/%02d" % [y - 1, y % 100] if Day.parts(s.day)[1] < 8 else "Season %d" % y
 
 
+## "the Premier League", but "La Liga" and "Ligue 1"
+static func the(name_: String) -> String:
+	return name_ if name_.get_slice(" ", 0) in ["La", "LaLiga", "Ligue", "Serie", "Segunda", "Eliteserien", "Allsvenskan", "Superettan"] else "the " + name_
+
+
 func _season(s: Dictionary) -> void:
 	var h := high()
 	var x := 34.0
@@ -125,9 +130,9 @@ func _season(s: Dictionary) -> void:
 	Look.put(front, big, x - 2, 78, 58, Color(Look.CHALK if s.what != "down" else Look.FLARE, e), Look.heavy())
 	var line := ""
 	match s.what:
-		"title": line = "%s win the %s%s" % [g.c.club.name, s.league, ", and go up to the %s" % s.to if s.to else ""]
-		"up": line = "Place %d: next season in the %s" % [s.at, s.to if s.to else "league above"]
-		"down": line = "Place %d of %d: next season in the %s" % [s.at, s.of, s.to if s.to else "league below"]
+		"title": line = "%s win %s%s" % [g.c.club.name, the(s.league), ", and go up to %s" % the(s.to) if s.to else ""]
+		"up": line = "Place %d: next season in %s" % [s.at, the(s.to) if s.to else "the league above"]
+		"down": line = "Place %d of %d: next season in %s" % [s.at, s.of, the(s.to) if s.to else "the league below"]
 		"stay":
 			var f: Club = g.c.w.clubs[s.first[0][0]]
 			line = "of %d. %s are champions with %d points" % [s.of, f.name, s.first[0][1]]
@@ -159,7 +164,7 @@ func _season(s: Dictionary) -> void:
 
 func _best(s: Dictionary) -> void:
 	var h := high()
-	Look.put(front, "The best of the %s" % s.league, 60, 27, 20, Look.CHALK, Look.head())
+	Look.put(front, "The best of %s" % the(s.league), 60, 27, 20, Look.CHALK, Look.head())
 	var wide_ := (size.x - 28 - 24) / 4.0
 	for k in 4:
 		var p: Footballer = s[TITLES[k][0]]
