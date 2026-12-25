@@ -543,8 +543,9 @@ func fresh() -> void:
 	var p := plan()
 	var x0 := 76.0 if live == null else 20.0
 	var room := side() - 24 - x0
-	var tall := minf(room * .6245, h - 60)
-	top.at(x0, h - 40 - tall, room, tall)
+	var tall := minf(room * .6245, h - 58)
+	x0 += (room - tall / .6245) * .5
+	top.at(x0, h - 41 - tall, tall / .6245, tall)
 	field.position = Vector2(x0 - 10, 40)
 	field.size = Vector2(w - x0 + 10, h - 40)
 	seats.position = Vector2(side(), 68)

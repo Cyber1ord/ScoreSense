@@ -239,7 +239,7 @@ func _front() -> void:
 			var col: Color = [Color(home.home_kit[0]), Color("#a9b8cb"), Color(Kits.away(home, away)[0])][k]
 			if k != 1 and Look.far(col, Color("#a9b8cb")) < .45:
 				col = Color(home.home_kit[4]) if k == 0 else Color(away.home_kit[4])
-			front.draw_colored_polygon(Look.rounded(Rect2(at, r.position.y, r.size.x * p[k], r.size.y), 2.5, 9 if k == 0 else 6 if k == 2 else 0), col)
+			Look.fill(front, Rect2(at, r.position.y, r.size.x * p[k], r.size.y), col, 2.5, 9 if k == 0 else 6 if k == 2 else 0)
 			at += r.size.x * p[k]
 		Look.put(front, "My model gives you %d%% to win" % roundi(odds[0] * 100), x, 178, 12.2, Look.CHALK, Look.semi(), 1)
 	_column()

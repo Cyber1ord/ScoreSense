@@ -170,7 +170,7 @@ func _front() -> void:
 			var share := clampf((v - 45) / 52.0, .04, 1) * grow
 			Look.box(front, Rect2(x0 if k else x0 - len, y - 3.5, len, 7), Color(0.933, 0.945, 0.918, .15), 2)
 			var r := Rect2(x0 if k else x0 - len * share, y - 3.5, len * share, 7)
-			front.draw_colored_polygon(Look.rounded(r, 2), ink[k])
+			Look.fill(front, r, ink[k], 2)
 			Look.put(front, str(roundi(v * grow)), mid + side * 199, y, 16.5, Look.CHALK if better == 0 or (better > 0) == (k == 0) else Look.HAZE, Look.head(), 0 if k == 0 else 2)
 	# how they stand
 	for k in 2:

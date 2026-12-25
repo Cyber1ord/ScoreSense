@@ -198,8 +198,15 @@ func swap(j: int, p: Footballer) -> bool:
 
 ## the sliders have moved
 func sliders() -> void:
-	core.set_tactic(mine, Array(me().plan.v))
+	core.set_tactic(mine, me().plan.values())
+	core.set_order(mine, me().plan.order)
 	c.stale = true
+
+
+## something he calls from the bench: one of Plan.ORDERS, 0 = as planned
+func call_out(k: int) -> void:
+	me().plan.order = k
+	sliders()
 
 
 ## another formation, or men who change places: on = the eleven as they should stand

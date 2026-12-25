@@ -130,7 +130,39 @@ func tactic(i: int) -> float:
 	x += .05 * it.t(1) * clampf((sides[i].power[1] - 74) / 12.0, -1, 1)      # good passers play through a press
 	x += .03 * me.t(4) + it.t(4) * (.045 + speed(i) * .011)                  # a high line squeezes, and is open to quick forwards
 	x += me.t(3) * wings(i) * .012                                           # wide play is worth it with good wings
+	if me.order == 1:
+		x += air(i) * .010                                                   # long balls need men who win them
 	return x
+
+
+## how much better the forwards of i are in the air than the centre backs of the others
+func air(i: int) -> float:
+	var a := 0.0
+	var n := 0
+	var b := 0.0
+	var k := 0
+	for j in range(1, 11):
+		var p := sides[i].on[j]
+		var q := sides[1 - i].on[j]
+		if p and sides[i].plan.places()[j][0] == 9:
+			a += p.s[Footballer.HEAD]
+			n += 1
+		if q and sides[1 - i].plan.places()[j][0] == 2:
+			b += q.s[Footballer.HEAD]
+			k += 1
+	return clampf(a / maxi(1, n) - b / maxi(1, k) + 3.0, -10, 10) if n else -8.0
+
+
+## how well his midfielders and forwards shoot
+func aim(i: int) -> float:
+	var a := 0.0
+	var n := 0
+	for j in range(1, 11):
+		var p := sides[i].on[j]
+		if p and sides[i].plan.places()[j][0] >= 5:
+			a += p.s[Footballer.SHOOT] * p.fresh()
+			n += 1
+	return a / maxi(1, n)
 
 
 ## how much quicker the forwards of i are than the defenders of the others
@@ -173,6 +205,7 @@ func wings(i: int) -> float:
 
 func share() -> float:
 	var x := sides[0].power[1] - sides[1].power[1] + (1.5 if not neutral else 0.0)
+	x -= 3.2 * (int(sides[0].plan.order == 1) - int(sides[1].plan.order == 1))  # long balls are often lost
 	x += 2.6 * (sides[0].plan.t(1) - sides[1].plan.t(1)) - 2.0 * (sides[0].plan.t(2) - sides[1].plan.t(2)) + 1.6 * (sides[0].plan.t(4) - sides[1].plan.t(4))
 	return clampf(.5 + x * .0125, .24, .76)
 
@@ -221,8 +254,12 @@ func play() -> Array[Dictionary]:
 		var chance := SHOTS * pow(x, .62) / 93.0
 		if me.goals < it.goals and minute > 60:
 			chance *= 1.08                                                   # behind: everybody forward
+		var p := .095 * pow(x, .38)
+		if me.plan.order == 5:                                               # more shots, from worse places: only worth it for men who can shoot
+			chance *= 1.32
+			p *= clampf(.76 + (aim(i) - sides[i].power[0]) * .008, .60, .88)
 		if dice.randf() < chance:
-			shot(i, .095 * pow(x, .38))
+			shot(i, p)
 		if dice.randf() < 1.75 / 93.0 * (1 + .3 * it.plan.t(4)):
 			me.offsides += 1
 			tell(OFFSIDE, i, someone(me, TAKES, 0))

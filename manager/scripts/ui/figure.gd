@@ -82,6 +82,7 @@ func _pose(dt: float) -> void:
 	man.yaw = turn
 	man.feel("happy", smile)
 	man.feel("raise", .12)
+	man.hold(-.6 if clip == "joy" else 0.0)
 	man.feel("shut", 1.0 if fmod(t * .27 + own, 1.0) > .966 else .04)
 	crew.pose(man, People.idle(turns, clip, t + own), turns, dt)
 	var h := frame.y - frame.x

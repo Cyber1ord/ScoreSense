@@ -92,7 +92,7 @@ class Arc extends Control:
 	var _down := false
 	var _held := 0.0
 	var _ran := false                                                        # the days have run on under the finger
-	const R := 116.0
+	var R := 116.0                                                           # smaller during a match
 	func _draw() -> void:
 		var o := size
 		draw_circle(o, R + 3, Color(0.933, 0.945, 0.918, .9), true, -1, true)
@@ -128,14 +128,16 @@ class Arc extends Control:
 
 class Toast extends Control:
 	var words := ""
+	var up := false                                                          # above the panels of a match
 	var left := 0.0
 	func _draw() -> void:
 		if left <= 0:
 			return
 		var a := clampf(left * 3, 0, 1)
 		var w := Look.width(words, 12.5, Look.semi()) + 30
-		Look.box(self, Rect2(size.x * .5 - w * .5, size.y - 58, w, 34), Color(Look.CHALK, a), 6)
-		Look.put(self, words, size.x * .5, size.y - 41, 12.5, Color(Look.INK, a), Look.semi(), 1)
+		var y := size.y - (112 if up else 58)
+		Look.box(self, Rect2(size.x * .5 - w * .5, y, w, 34), Color(Look.CHALK, a), 6)
+		Look.put(self, words, size.x * .5, y + 17, 12.5, Color(Look.INK, a), Look.semi(), 1)
 	func _process(dt: float) -> void:
 		if left > 0:
 			left -= dt
@@ -201,7 +203,7 @@ func _ready() -> void:
 		p.set_process(false)
 		var t := 0.0
 		var sign_: String = opt.get("until", "")
-		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "end" and p.live.over)):
+		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible)):
 			p.live.step(1 / 30.0)
 			var st: Dictionary = p.live.core.state()
 			if st.film:
@@ -348,10 +350,12 @@ func fresh_arc() -> void:
 	if now != "":
 		arc.words = pages[now].arc()
 		arc.visible = arc.words[0] != ""
+		arc.R = 88.0 if now == "match" and pages[now].get("board") == null and pages[now].get("live") != null else 116.0
 	arc.queue_redraw()
 
 
 func say(s: String) -> void:
+	toast.up = now == "match"
 	toast.words = s
 	toast.left = 1.4 + s.length() * .045
 	toast.queue_redraw()

@@ -200,6 +200,7 @@ struct Call {
 };
 struct Tactic {
 	double attitude = .5, press = .5, tempo = .5, width = .5, line = .5;
+	int order = 0; // what the manager has just called from the bench: 1 long balls, 5 shoot on sight. The other orders only move the sliders
 };
 struct Msg {
 	std::string k; // note, sound, cap, replay, end
@@ -518,10 +519,11 @@ private:
 		if (late(given(s)) > -.5 && rnd() < .85) return nullptr; // a foul is due: he keeps the ball and goes on
 		Event *g = next(s, GOAL);
 		const double l = late(g), dry = time - shotT;
-		if ((d > 25 && rnd() > .01) || (g && l > -3 && dry < 35 && ((d > 21 && l < 14) || (d > 17.5 && l < 7)))) return nullptr; // nobody shoots from forty metres
+		const bool eager = tactic[s].order == 5; // he shall shoot whenever he sees the goal
+		if ((d > (eager ? 29 : 25) && rnd() > .01) || (g && l > -3 && dry < 35 && ((d > 21 && l < 14) || (d > 17.5 && l < 7)))) return nullptr; // nobody shoots from forty metres
 		if (g && ((l > -5 && c > cl(.12 - l * .012, .035, .15)) || (l > -14 && c > .26))) return g;
 		if (l > -3 && dry < 35 && rnd() < .85) return nullptr; // a goal is due: he waits for a better moment
-		if (time - (shotT ? shotT : -99) < 5 || rnd() > (c > .055 ? 1 : c > .035 ? .3 : c > .02 ? .08 : 0) * (d > 18 ? .55 : 1)) return nullptr; // from far out he only tries now and then
+		if (time - (shotT ? shotT : -99) < 5 || rnd() > (eager ? (c > .03 ? 1 : c > .012 ? .55 : .10) : (c > .055 ? 1 : c > .035 ? .3 : c > .02 ? .08 : 0) * (d > 18 ? .55 : 1))) return nullptr; // from far out he only tries now and then
 		Event *a = next(s, SAVE), *b = next(s, WIDE);
 		return a && (!b || rnd() < .28 + c) ? a : b;
 	}
@@ -1076,6 +1078,7 @@ private:
 		const double a = A(s);
 		const auto F = filter(men[1 - s], [](Man *f) { return !f->M.act || f->M.act->e->k != "fall"; });
 		const double line = offLine(s) - L, help = edge(s), face = p->M.yaw, bored = cl((time - since - 8) / 14, 0, 1) * (push[1 - s] > .3 ? 1 : .8) * (1 + (tactic[s].tempo - .5) * .8);
+		const bool far_ = tactic[s].order == 1;
 		std::vector<Pass> o;
 		for (Man *q : men[s]) {
 			if (q == p || q->M.act || q->job || (!q->i && local(s, B.x, B.z).first > 45)) continue;
@@ -1099,7 +1102,7 @@ private:
 				const double D = H(X - B.x, Z - B.z);
 				if (D < 5.5 || D > 48) continue;
 				const double turn = std::fabs(wrap(std::atan2(X - B.x, Z - B.z) - face));
-				const int most = D > 21 && (n || std::fabs(M.z - B.z) > 18 || D > 28) ? 2 : 1;
+				const int most = D > (far_ ? 17 : 21) && (n || std::fabs(M.z - B.z) > 18 || D > 28) ? 2 : 1;
 				for (int high = 0; high < most; high++) {
 					double t, v = 0;
 					if (high)
@@ -1129,7 +1132,7 @@ private:
 					double open = 9;
 					for (const Man *f : F) open = std::min(open, H(f->M.x + f->M.vx * t * .5 - X, f->M.z + f->M.vz * t * .5 - Z));
 					const double there = worth(s, X, Z), lose = .002 + .4 * worth(1 - s, X, Z);
-					const double val = (ok * there * room(open) * (1 - .05 * turn) * (high ? .22 * (open < 3 ? .7 : 1) : 1) * (q == p->from ? .88 : 1) * (q->i ? 1 : .7) * (1 - bored * cl((8 - (X - B.x) * a) / 16, 0, .7)) - (1 - ok) * lose) * rn(.93, 1.07);
+					const double val = (ok * there * room(open) * (1 - .05 * turn) * (high ? (far_ ? .52 : .22) * (open < 3 ? .7 : 1) : 1) * (q == p->from ? .88 : 1) * (q->i ? 1 : .7) * (1 - bored * cl((8 - (X - B.x) * a) / 16, 0, .7)) - (1 - ok) * lose) * rn(.93, 1.07);
 					o.push_back({q, X, Z, v, t, high, n, ok, val});
 				}
 			}
@@ -1219,7 +1222,7 @@ private:
 				x = &y;
 				break;
 			}
-		if (x && rnd() < .8) return run(give(p, *x));
+		if (x && rnd() < (tactic[p->s].order == 1 ? .25 : .8)) return run(give(p, *x));
 		run(punt(p));
 	}
 

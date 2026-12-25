@@ -158,13 +158,13 @@ const TONE := [Color("#e5b826"), Color("#3f8fe0"), Color("#3fa653"), Color("#e84
 const ALL := 15 ## which corners are round: 1 top left, 2 top right, 4 bottom right, 8 bottom left
 
 
-## the outline of a box with round corners
+## the outline of a box with round corners. No two points on one spot: the engine cannot fill such a shape
 static func rounded(r: Rect2, radius := 6.0, corners := ALL) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	radius = minf(radius, minf(r.size.x, r.size.y) * .5)
+	radius = minf(radius, minf(r.size.x, r.size.y) * .5 - .02)
 	for k in 4:
 		var c := Vector2(r.end.x if k in [1, 2] else r.position.x, r.end.y if k > 1 else r.position.y)
-		if corners & (1 << k) == 0 or radius <= 0:
+		if corners & (1 << k) == 0 or radius < .3:
 			out.append(c)
 			continue
 		var m := c + Vector2(-1 if k in [1, 2] else 1, -1 if k > 1 else 1) * radius
@@ -173,9 +173,15 @@ static func rounded(r: Rect2, radius := 6.0, corners := ALL) -> PackedVector2Arr
 	return out
 
 
+## a filled shape in one colour
+static func fill(c: CanvasItem, r: Rect2, color: Color, radius := 6.0, corners := ALL) -> void:
+	if r.size.x > .1 and r.size.y > .1:
+		c.draw_colored_polygon(rounded(r, radius, corners), color)
+
+
 ## a box that goes from one colour to another, from top to bottom or from left to right
 static func fade(c: CanvasItem, r: Rect2, a: Color, b: Color, radius := 0.0, sideways := false, corners := ALL) -> void:
-	if r.size.x <= 0 or r.size.y <= 0:
+	if r.size.x < .1 or r.size.y < .1:
 		return
 	var p := rounded(r, radius, corners)
 	var ink := PackedColorArray()
@@ -186,7 +192,7 @@ static func fade(c: CanvasItem, r: Rect2, a: Color, b: Color, radius := 0.0, sid
 
 ## a picture in a box with round corners. from: the part of the picture that is shown, 0 to 1
 static func picture(c: CanvasItem, t: Texture2D, r: Rect2, radius := 0.0, from := Rect2(0, 0, 1, 1), tint := Color.WHITE, corners := ALL) -> void:
-	if t == null:
+	if t == null or r.size.x < .1 or r.size.y < .1:
 		return
 	var p := rounded(r, radius, corners)
 	var uv := PackedVector2Array()
@@ -245,7 +251,7 @@ static func tone(pos: int) -> Color:
 
 ## his rating on the colour of his line
 static func rate(c: CanvasItem, r: Rect2, value: float, pos: int, size := 12.0, radius := 4.0, corners := ALL) -> void:
-	c.draw_colored_polygon(rounded(r, radius, corners), tone(pos))
+	fill(c, r, tone(pos), radius, corners)
 	put(c, str(roundi(value)), r.get_center().x, r.get_center().y, size, Color("#221800") if pos == 0 else Color.WHITE, head(), 1)
 
 

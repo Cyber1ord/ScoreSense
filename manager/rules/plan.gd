@@ -230,7 +230,22 @@ static func one(p: PackedFloat32Array) -> float:
 
 
 func t(i: int) -> float:
-	return (v[i] - .5) * 2.0
+	return (now(i) - .5) * 2.0
+
+
+## what the manager calls from the bench during a match, on top of his sliders: attitude, pressing, tempo, width, back line
+const ORDERS := ["", "Long balls", "Keep the ball", "Press now", "Wide play", "Shoot on sight"]
+const CALLS := [[.0, .0, .0, .0, .0], [.0, .0, .14, .0, .0], [-.03, .0, -.30, .0, .0], [.0, .36, .05, .0, .08], [.0, .0, .0, .36, .0], [.0, .0, .06, .0, .0]]
+var order := 0                                                               # one of them; only while a match runs
+
+
+## a slider with the order on top
+func now(i: int) -> float:
+	return clampf(v[i] + CALLS[order][i], 0, 1)
+
+
+func values() -> Array:
+	return range(5).map(now)
 
 
 ## the five sliders in two or three words
