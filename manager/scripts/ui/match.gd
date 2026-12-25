@@ -5,6 +5,7 @@ var live: LiveMatch
 var view: MatchView
 var noise: MatchSound
 var over := Over.new()
+var blink := ColorRect.new()                                                 # a short dark moment when the picture jumps to another place
 var card := Card.new()
 var board: Page                                                              # the tactics page as it is during a match
 var tools: Array[Tap] = []
@@ -163,6 +164,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	over.p = self
 	moods.p = self
+	blink.color = Color(.01, .02, .04, 0)
+	blink.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blink.visible = false
+	add(blink)
 	add(over)
 	for t: String in ["Tactics", "Numbers", "2×"]:
 		tools.append(add(Tap.new(t, "dark")) as Tap)
@@ -257,6 +262,8 @@ func _clear() -> void:
 	said = {}
 	minute = -1
 	ended = 0
+	blink.color.a = 0
+	blink.visible = false
 	card.put_away()
 
 
@@ -267,6 +274,8 @@ func fresh() -> void:
 	over.visible = board == null
 	over.position = Vector2.ZERO
 	over.size = size
+	blink.position = Vector2(-80, 0)
+	blink.size = Vector2(size.x + 160, size.y)
 	var x := w - 12
 	for k in [2, 1, 0]:
 		var t := tools[k]
@@ -395,6 +404,9 @@ func _process(dt: float) -> void:
 		if not break_:
 			live.step(d)
 		view.show_match(d)
+		var dark: bool = view.st.get("fade", 0) > 0
+		blink.color.a = move_toward(blink.color.a, 1.0 if dark else 0.0, d * (9.0 if dark else 4.0))
+		blink.visible = blink.color.a > .004
 		live.look(view.st)
 		_news()
 		if int(live.clock) != minute:

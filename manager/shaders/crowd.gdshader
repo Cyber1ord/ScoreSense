@@ -12,6 +12,7 @@ varying vec3 wear;
 varying vec3 wool;
 varying vec2 where;
 varying float light;
+varying float blur;
 void vertex() {
 	vec4 own = INSTANCE_CUSTOM;
 	vec3 seat = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -28,10 +29,11 @@ void vertex() {
 	wear = dye[int(own.z + 0.5)] * light;
 	wool = dye[side > 0.5 ? 17 : 16] * light;
 	VERTEX = (VIEW_MATRIX * vec4(seat, 1.0)).xyz;
+	blur = soft * clamp((PROJECTION_MATRIX[1][1] / max(-VERTEX.z, 1.0) - 0.045) / 0.04, 0.0, 1.0); // small people would vanish when they are blurred
 }
 void fragment() {
-	vec4 t = texture(pic, where, soft);
-	vec3 m = texture(pic, where + vec2(0.0, 0.5), soft).rgb;
+	vec4 t = texture(pic, where, blur);
+	vec3 m = texture(pic, where + vec2(0.0, 0.5), blur).rgb;
 	if (clamp((t.a - 0.45) / max(fwidth(t.a), 1e-3) + 0.5, 0.0, 1.0) < 0.3) { discard; }
 	ALBEDO = film(far_away(t.rgb * mix(mix(vec3(light), wear, m.r), wool, m.g), -VERTEX.z));
 }

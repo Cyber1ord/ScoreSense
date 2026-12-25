@@ -113,7 +113,11 @@ func show_match(dt: float) -> void:
 		_snap = true
 	if st.film:
 		_play_film(dt)
+	elif not _film.is_empty() and st.fade > 0:
+		pass # the last picture stays until everybody stands at his place again
 	else:
+		if not _film.is_empty():
+			_snap = true
 		_film = {}
 		core.place(dt)
 		_roll(st.ball)
@@ -170,8 +174,6 @@ func _play_film(dt: float) -> void:
 
 func skip_film() -> void:
 	core.film_over()
-	_film = {}
-	_snap = true
 
 
 ## what the faces show
@@ -250,7 +252,7 @@ func _shoot(dt: float) -> void:
 		"close":
 			var at := clampf(ahead.call(0.3), -49, 49)
 			p = Vector3(at * 0.93, 9.6, z * 0.82 + 33)
-			l = Vector3(at, 0.9 + _b.y * 0.15, maxf(z - 2.2, -26))
+			l = Vector3(at, 0.9 + _b.y * 0.15, clampf(z - 2.2, -26, 27.5))
 			wide = 7 + 9.4 * minf(a, 1.9)
 		"man": # one man, for a card or an injury. The lens closes in on him and the referee when the card goes up
 			var f := men[star].position

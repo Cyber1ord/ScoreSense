@@ -89,6 +89,21 @@ class Pieces:
 				add(pt.call(a, d0, y0), pt.call(b, d0, y0), pt.call(b, d1, y1), pt.call(a, d1, y1), (run + a * l) / metres, (run + b * l) / metres, v0, v1, low, high)
 			run += l
 
+	# what stands on the side of the main camera goes into a file of its own, so that it can be left out when the camera stands behind it
+	func split(name: String) -> void:
+		var other := Pieces.new(g)
+		var rest := Pieces.new(g)
+		for q in p.size() / 4:
+			var o := other if p[q * 4].z > 36 and p[q * 4 + 1].z > 36 and p[q * 4 + 2].z > 36 and p[q * 4 + 3].z > 36 else rest
+			var n := o.p.size()
+			for j in 4:
+				o.p.append(p[q * 4 + j])
+				o.v.append(v[q * 4 + j])
+				o.k.append(k[q * 4 + j])
+			o.i.append_array([n, n + 2, n + 1, n, n + 3, n + 2])
+		rest.save(name)
+		other.save(name + "_near")
+
 	func save(name: String) -> void:
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
@@ -154,7 +169,7 @@ func bowl() -> void:
 	plain.ring(15.1, 10.5, 15.1, 10.9, 9, 0, 1, 0.012, 0.012)
 	plain.ring(30.2, 27.1, 30.2, 32.6, 9, 0, 1, 0.01, 0.006)
 	plain.ring(6, 30.5, 6, 31.7, 9, 0, 1, 0.1, 0.16) # the front edge of the roof
-	seats.save("seats")
+	seats.split("seats")
 	# banners of the supporters along the front wall
 	var hung := Pieces.new(self)
 	for k in part.size():
@@ -167,7 +182,7 @@ func bowl() -> void:
 				var q := at(p, u, 0.36)
 				return Vector3(q[0], y, q[1])
 			hung.add(pt.call(float(i) / n, 1.22), pt.call(float(i + 1) / n, 1.22), pt.call(float(i + 1) / n, 2.4), pt.call(float(i) / n, 2.4), i * l / n / 38 + k * 0.31, (i + 1) * l / n / 38 + k * 0.31, v, v + 0.5, 0.26, 0.3)
-	hung.save("banners")
+	hung.split("banners")
 	var roof := Pieces.new(self)
 	roof.ring(30.2, 32.5, 6, 30.5, 9, 0, 1, 0.03, 0.2)
 	roof.save("roof")
@@ -185,8 +200,8 @@ func bowl() -> void:
 		plain.add(pt.call(a, 0.98), pt.call(b, 0.98), pt.call(out.call(b), 0.98), pt.call(out.call(a), 0.98), 0, 1, 0, 1, 0.07, 0.07)
 		plain.add(pt.call(out.call(b), 0), pt.call(out.call(a), 0), pt.call(out.call(a), 0.98), pt.call(out.call(b), 0.98), 0, 1, 0, 1, 0.022, 0.05)
 	boards.ring(14.95, 13.5, 14.95, 14.5, 43, 0.75, 1, 0.8, 0.8)
-	boards.save("boards")
-	plain.save("walls")
+	boards.split("boards")
+	plain.split("walls")
 	# a big screen in each of the two far corners
 	var screens := Pieces.new(self)
 	for k in [1, 7]:

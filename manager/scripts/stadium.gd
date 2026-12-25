@@ -21,6 +21,7 @@ var _scored := 0
 var _tick := 0.0
 var _halo: MultiMesh
 var _seats := []
+var _near: Array[MeshInstance3D] = [] ## the stand under the main camera
 var _screen: Screen
 var _dice := RandomNumberGenerator.new()
 
@@ -37,6 +38,12 @@ func _mesh(res: String, m: Material, layers := 1) -> MeshInstance3D:
 	o.layers = layers
 	add_child(o)
 	return o
+
+
+## a part of the ring whose piece on the camera's side can be left out
+func _ring(res: String, m: Material) -> void:
+	_mesh(res, m)
+	_near.append(_mesh(res + "_near", m))
 
 
 ## clubs = two times {name, short, crowd: [main colour, second colour]}
@@ -65,15 +72,15 @@ func build(clubs: Array) -> void:
 	add_child(grass)
 	lawn = grass
 
-	_mesh("walls", Crew.look("ring", {"has_pic": 0.0}))
-	_mesh("seats", Crew.look("ring", {"pic": load("res://ground/seatrow.png"), "tint": Color(c0[0]), "tinted": 1.0}))
+	_ring("walls", Crew.look("ring", {"has_pic": 0.0}))
+	_ring("seats", Crew.look("ring", {"pic": load("res://ground/seatrow.png"), "tint": Color(c0[0]), "tinted": 1.0}))
 	_mesh("roof", Crew.look("ring", {"pic": load("res://ground/beams.png")}))
 	_mesh("rooms", Crew.look("ring", {"pic": load("res://ground/rooms.png")}))
 	_mesh("lamps", Crew.look("ring", {"pic": load("res://ground/lampface.png"), "hazy": 0.0}))
 	_boards = Crew.look("ring")
-	_mesh("boards", _boards)
+	_ring("boards", _boards)
 	var banners := Crew.look("ring")
-	_mesh("banners", banners)
+	_ring("banners", banners)
 	var screen := Crew.look("ring")
 	_mesh("screens", screen)
 	var words := Words.new()
@@ -200,6 +207,8 @@ func seen_from(eye: Vector3) -> void:
 			var z := eye.z * (-1 if k == 0 or k == 1 or k == 7 else 1) - LZ # metres behind the front walls
 			on = (x < -ROUND or z < -ROUND or Vector2(x + ROUND, z + ROUND).length() < ROUND - 0.6) if k % 2 else (x if k % 4 else z) < -0.3
 		crowd[k].visible = on
+	for o in _near:
+		o.visible = eye.z < LZ - 0.3
 
 
 ## behind a close picture the crowd is out of focus: 0 = sharp
