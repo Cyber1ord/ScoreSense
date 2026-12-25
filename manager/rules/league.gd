@@ -130,7 +130,7 @@ func make(first: int, last_: int, times: int, dice: RandomNumberGenerator, keep_
 	var winter := Vector2i(0, 0)
 	if land in ["Germany", "Austria", "Switzerland", "Denmark", "Netherlands", "Turkey", "Sweden", "France", "Spain", "Italy", "Belgium"]:
 		var y := Day.year(first)
-		winter = Vector2i(Day.of(y, 12, 22), Day.of(y + 1, 1, {"Germany": 11, "Austria": 40, "Switzerland": 18, "Denmark": 44}.get(land, 3)))
+		winter = Vector2i(Day.of(y, 12, 22), Day.of(y, 12, 31) + int({"Germany": 11, "Austria": 40, "Switzerland": 18, "Denmark": 44}.get(land, 3)))
 	var d := League.days(first, last_, r.size(), winter)
 	var new_: Array[PackedInt32Array] = []
 	for k in r.size():

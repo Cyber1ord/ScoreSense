@@ -47,7 +47,7 @@ func look(today: int) -> void:
 	plan.pick(men, today)
 	power = plan.numbers()
 	level = Plan.one(power)
-	due = today + 9 + i % 5
+	due = today + 18 + i % 7
 
 
 func wages() -> float:

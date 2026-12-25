@@ -29,7 +29,7 @@ static func tidy(x: float) -> float:
 
 ## a fair wage a week in a league
 static func fair(rating: float, rich: float) -> float:
-	return 2500.0 * exp((rating - 55) * .137) * pow(rich, .45)
+	return 60000.0 * exp((rating - 75) * .092) * pow(rich, .75)
 
 
 ## what his club asks for him

@@ -15,6 +15,7 @@ var news := []                                                               # [
 var ids := -1000000
 var first_day := 0
 signal contract_over(p: Footballer)
+static var SCHOOL := -1.6                                                      # how good a club's own boys may become, beside the club: found by letting the years pass (tests/years.gd)
 
 
 static func fresh(seed_: int, file := "res://data/world.json") -> World:
@@ -171,11 +172,8 @@ func tick() -> void:
 		for c in leagues[clubs[me].league].clubs:
 			if c != me:
 				rest(clubs[c])
-	for k in range(day % 7, men.size(), 7):
-		grow(men[k], 7.0 / 365.25)
-	for k in range(day % 11, clubs.size(), 11):
-		if clubs[k].i != me:
-			clubs[k].look(day)
+	for k in range(day % 14, men.size(), 14):
+		grow(men[k], 14.0 / 365.25)
 	var w := window(day)
 	if w > 0:
 		Market.deals(self, .030 if Day.parts(day)[1] in [7, 8] else .016)
@@ -226,8 +224,10 @@ func quick(l: League, g: PackedInt32Array) -> void:
 	var h := clubs[g[1]]
 	var a := clubs[g[2]]
 	for c: Club in [h, a]:
-		if day >= c.due or c.plan.repair(c.men, day):
+		if day >= c.due:
 			c.look(day)
+		elif c.plan.repair(c.men, day):
+			c.power = c.plan.numbers()
 	var r := expect(h, a)
 	g[3] = World.poisson(r[0], dice)
 	g[4] = World.poisson(r[1], dice)
@@ -498,7 +498,7 @@ func boy(c: Club, quality := -1.0) -> Footballer:
 			p.pos = q
 	p.cm = roundi(dice.randfn([190, 180, 188, 179, 183, 181, 178, 177, 177, 184][p.pos], 5))
 	var q_ := quality if quality >= 0 else .5
-	var best := clampf(c.fame - 9.5 + q_ * 5 + dice.randfn(0, 6.2) + (dice.randf() * 9 if dice.randf() < .12 else 0.0), 45, 95)
+	var best := clampf(c.fame + SCHOOL + (q_ - .5) * 5 + dice.randfn(0, 4.8) + (dice.randf() * 8 if dice.randf() < .10 else 0.0), 45, 95)
 	p.top = best
 	p.club = c.i
 	p.shape(clampf(best - dice.randf_range(13, 22) - (2 if p.pos == 0 else 0), 38, 78))

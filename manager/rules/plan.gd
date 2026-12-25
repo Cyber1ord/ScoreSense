@@ -36,74 +36,102 @@ static func want(p: Footballer, place: int, today: int, care: float) -> float:
 ## the best eleven for this formation and nine for the bench. care = how much tired legs count
 func pick(men: Array[Footballer], today: int, care := 1.0) -> void:
 	var slots: Array = SHAPES[shape]
-	xi.resize(11)
-	xi.fill(null)
-	var left := men.duplicate()
-	var order := [0, 9, 2, 3, 1, 4, 5, 6, 7, 8, 10]
-	for i in order:
+	var n := men.size()
+	# how good every man is in every place that is needed, worked out once
+	var need := PackedInt32Array()
+	need.resize(11)
+	var w: Array[PackedFloat32Array] = []
+	w.resize(10)
+	for i in 11:
 		var place: int = slots[i][0]
-		var best: Footballer = null
+		need[i] = place
+		if w[place].is_empty():
+			var row := PackedFloat32Array()
+			row.resize(n)
+			for k in n:
+				row[k] = Plan.want(men[k], place, today, care)
+			w[place] = row
+	var free := PackedByteArray()
+	free.resize(n)
+	free.fill(1)
+	var who := PackedInt32Array()
+	who.resize(11)
+	for i: int in [0, 9, 2, 3, 1, 4, 5, 6, 7, 8, 10]:
+		var row := w[need[i]]
+		var best := -1
 		var most := -INF
-		for p: Footballer in left:
-			if (p.pos == 0) != (place == 0) and left.size() > 11:
-				continue
-			var w := Plan.want(p, place, today, care)
-			if w > most:
-				most = w
-				best = p
-		if best == null and not left.is_empty():
-			best = left[0]
-		xi[i] = best
-		left.erase(best)
+		for k in n:
+			if free[k] and row[k] > most and (men[k].pos == 0) == (need[i] == 0):
+				most = row[k]
+				best = k
+		if best < 0:                                                         # nobody of his kind is left
+			for k in n:
+				if free[k]:
+					best = k
+					break
+		who[i] = best
+		if best >= 0:
+			free[best] = 0
 	# two men change places, or one from outside comes in, as long as it gets better
 	for turn in 3:
 		var better := false
 		for i in range(1, 11):
-			if xi[i] == null:
+			if who[i] < 0:
 				continue
-			var a: int = slots[i][0]
-			var now := Plan.want(xi[i], a, today, care)
+			var a := w[need[i]]
 			for j in range(i + 1, 11):
-				var b: int = slots[j][0]
-				if a == b or xi[j] == null:
+				if need[i] == need[j] or who[j] < 0:
 					continue
-				if Plan.want(xi[j], a, today, care) + Plan.want(xi[i], b, today, care) > now + Plan.want(xi[j], b, today, care) + .05:
-					var x := xi[i]
-					xi[i] = xi[j]
-					xi[j] = x
-					now = Plan.want(xi[i], a, today, care)
+				var b := w[need[j]]
+				if a[who[j]] + b[who[i]] > a[who[i]] + b[who[j]] + .05:
+					var x := who[i]
+					who[i] = who[j]
+					who[j] = x
 					better = true
-			for p: Footballer in left:
-				if p.pos != 0 and Plan.want(p, a, today, care) > now + .05:
-					left.append(xi[i])
-					xi[i] = p
-					left.erase(p)
-					better = true
-					break
+			var now := a[who[i]]
+			var best := -1
+			for k in n:
+				if free[k] and a[k] > now + .05 and men[k].pos != 0:
+					now = a[k]
+					best = k
+			if best >= 0:
+				free[who[i]] = 1
+				free[best] = 0
+				who[i] = best
+				better = true
 		if not better:
 			break
+	xi.resize(11)
+	for i in 11:
+		xi[i] = men[who[i]] if who[i] >= 0 else null
+	var left := []
+	for k in n:
+		if free[k]:
+			left.append(men[k])
 	fill_bench(left, today)
 
 
 func fill_bench(left: Array, today: int) -> void:
-	var ready := left.filter(func(p: Footballer): return p.can_play(today))
-	ready.sort_custom(func(a: Footballer, b: Footballer): return a.rating * a.fresh() > b.rating * b.fresh())
 	bench.clear()
-	for p: Footballer in ready:                                              # one keeper, then two for every line, then the best
-		if p.pos == 0 and bench.is_empty():
+	var ready := []
+	for p: Footballer in left:
+		if p.can_play(today):
+			ready.append([p.rating * Footballer.tired(p.energy), p])
+	ready.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var line := [0, 0, 0, 0]                                                 # one keeper, two for every line, then the best
+	for x: Array in ready:
+		var p: Footballer = x[1]
+		@warning_ignore("integer_division")
+		var k := (p.pos + 2) / 3 if p.pos else 0
+		k = mini(k, 3)
+		if line[k] < (2 if k else 1):
+			line[k] += 1
 			bench.append(p)
-			break
-	for line: Array in [[1, 2, 3], [4, 5, 6], [7, 8, 9]]:
-		var n := 0
-		for p: Footballer in ready:
-			if n < 2 and p.pos in line and not bench.has(p):
-				bench.append(p)
-				n += 1
-	for p: Footballer in ready:
+	for x: Array in ready:
 		if bench.size() >= 9:
 			break
-		if not bench.has(p) and p.pos != 0:
-			bench.append(p)
+		if not bench.has(x[1]) and x[1].pos != 0:
+			bench.append(x[1])
 
 
 ## throws out who cannot play and puts the best man for the place in; says whether anything changed

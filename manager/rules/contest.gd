@@ -5,7 +5,7 @@ const HOME := 1.47                                                           # g
 const AWAY := 1.20
 const STEP := .046                                                           # one point more: so much more goals (as a power of e)
 const SHOTS := 12.6
-const TAKES := [.004, .10, .12, .10, .16, .42, .66, .80, .80, 1.25]          # who shoots, by position
+const TAKES := [.004, .11, .14, .11, .18, .44, .68, .80, .80, 1.08]          # who shoots, by position
 const GIVES := [.02, .42, .10, .42, .42, .85, 1.10, 1.0, 1.0, .50]           # who gives the last pass
 const RUNS := [.24, 1.06, .86, 1.06, 1.02, 1.10, 1.0, 1.08, 1.08, .95]       # how much a position costs
 
