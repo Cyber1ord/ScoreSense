@@ -1,6 +1,6 @@
 class_name Looks
 ## Which stock figure stands for a player: a head, a skin and a hair colour that suit him. No likeness of anybody is meant.
-const TONES := [Vector3(1.34, 1.42, 1.40), Vector3(1.10, 1.14, 1.09), Vector3(.93, .90, .83), Vector3(.75, .71, .60), Vector3(.50, .47, .40), Vector3(.365, .335, .29), Vector3(.275, .245, .21)]
+const TONES := [Vector3(1.34, 1.42, 1.40), Vector3(1.10, 1.14, 1.09), Vector3(.93, .90, .83), Vector3(.75, .71, .60), Vector3(.52, .485, .41), Vector3(.405, .365, .31), Vector3(.325, .285, .24)]
 const HAIRS := {"b": Color("#a8824e"), "l": Color("#6e4e30"), "n": Color("#3d281a"), "k": Color("#17110d"), "r": Color("#86401d")}
 const LIGHT := {"pale": 0, "light": 1, "olive": 2, "tan": 3, "brown": 4, "dark": 5, "deep": 6}
 ## how often a skin is seen among the footballers of a country, from the palest to the darkest

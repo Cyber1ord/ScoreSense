@@ -20,6 +20,7 @@ MIX = {                                                                         
     'right': {'AK_13_EyeLookInLeft': 1., 'AK_16_EyeLookOutRight': 1.},
     'down': {'AK_11_EyeLookDownLeft': 1., 'AK_12_EyeLookDownRight': 1.}}
 NAMES = list(MIX)
+CALM = {'AU_12_LipCornerPuller': .30, 'AU_06_CheekRaiser': .16, 'AU_24_LipPressor': .20, 'AU_07_LidTightener': .06}     # at rest: a calm face with a shut mouth, the corners a little up
 
 
 def smooth(P, T, sharp=.25):
@@ -90,6 +91,7 @@ def face(f):
                 e = w * (co(kb[k]) - base); d += e + (e[twin] @ X.T if k.endswith('Right') and m not in ('left', 'right') else 0)
             elif w: print('   no', k)
         D.append(calm(d @ R.T @ M.T, link, uv))
+    base = base + sum(w * (co(kb[k]) - co(kb[0])) for k, w in CALM.items() if k in kb)
     D = np.concatenate(D, 1); o.shape_key_clear(); me.vertices.foreach_set('co', base.ravel()); me.update()
     for q in range(len(NAMES)): me.attributes.new(f'd{q}', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', D[:, 3 * q:3 * q + 3].astype(np.float32).ravel())
     return o

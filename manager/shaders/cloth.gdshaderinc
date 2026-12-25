@@ -71,7 +71,8 @@ vec4 shield(vec2 p, vec2 w) {
 	float r = length(vec2(p.x + 0.021, p.y + 0.004)) - 0.042;
 	d = p.y > -0.004 ? d : r;
 	float a = clamp(0.5 - d / w.y, 0.0, 1.0), rim = clamp(0.5 + (d + 0.0038) / w.y, 0.0, 1.0);
-	return vec4(mix(p.x < 0.0075 || p.y > 0.011 ? second[suit] : ink[suit], vec3(0.93, 0.91, 0.84), rim), a);
+	vec3 line = dot(shirt[suit], vec3(0.3, 0.59, 0.11)) > 0.55 ? ink[suit] * 0.8 : vec3(0.93, 0.91, 0.84);
+	return vec4(mix(p.x < 0.0075 || p.y > 0.011 ? second[suit] : ink[suit], line, rim), a);
 }
 
 vec3 cloth_colour(vec2 uv, out float mark) {

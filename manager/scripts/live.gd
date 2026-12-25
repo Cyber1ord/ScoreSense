@@ -75,7 +75,7 @@ func values(p: Footballer, e: float) -> Dictionary:
 		return {"id": -1, "num": 0}
 	var by := func(k: int, wide: float) -> float: return clampf((p.s[k] - _mean[k]) / wide, -1.0, 1.0)
 	return {"id": number.get(p, -1), "num": p.num, "top": (7.75 + by.call(Footballer.PACE, 22.0) * .7) * lerpf(.84, 1.0, clampf((e - 15) / 50.0, 0, 1)), "pass": by.call(Footballer.PASS, 16.0),
-		"shoot": by.call(Footballer.SHOOT, 18.0), "trick": by.call(Footballer.DRIB, 16.0), "stop": by.call(Footballer.DEF, 20.0), "sure": by.call(Footballer.KEEP, 14.0) if p.pos == 0 else 0.0, "energy": e}
+		"shoot": by.call(Footballer.SHOOT, 18.0), "trick": by.call(Footballer.DRIB, 16.0), "stop": by.call(Footballer.DEF, 20.0), "sure": by.call(Footballer.KEEP, 14.0) if p.pos == 0 else 0.0, "energy": e, "face": Looks._seen.get(p.id, {}).get("head", -1)}
 
 
 ## the match goes on by dt seconds. After it the page shows the picture and then calls look() with the state of it.

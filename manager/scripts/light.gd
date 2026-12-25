@@ -4,9 +4,9 @@ static var now := ""
 
 ## from where, how strong: four lamps, then the sky, the grass, the haze and where it begins, the sky low and high
 const KINDS := {
-	"studio": [[Vector3(-0.44, 0.58, 0.69), Vector3(0.70, 0.12, 0.70), Vector3(-0.64, 0.22, -0.74), Vector3(0.68, 0.30, -0.67)],
-		[Vector3(1.04, 0.995, 0.93), Vector3(0.345, 0.355, 0.385), Vector3(0.66, 0.74, 0.90), Vector3(1.00, 1.04, 1.14)],
-		Vector3(0.325, 0.348, 0.392), Vector3(0.105, 0.112, 0.132), Vector4(0.0065, 0.0159, 0.0395, 1), 0.0, Vector3.ZERO, Vector3.ZERO, 1.0],
+	"studio": [[Vector3(-0.50, 0.60, 0.62), Vector3(0.70, 0.12, 0.70), Vector3(-0.64, 0.22, -0.74), Vector3(0.68, 0.30, -0.67)],
+		[Vector3(1.12, 1.07, 1.00), Vector3(0.300, 0.310, 0.340), Vector3(0.66, 0.74, 0.90), Vector3(1.00, 1.04, 1.14)],
+		Vector3(0.300, 0.322, 0.365), Vector3(0.100, 0.106, 0.126), Vector4(0.0065, 0.0159, 0.0395, 1), 0.0, Vector3.ZERO, Vector3.ZERO, 1.0],
 	"night": [[Vector3(-0.3540, 0.8142, 0.4602), Vector3(0.5168, 0.7657, 0.3828), Vector3(-0.4724, 0.7558, -0.4535), Vector3(0.4068, 0.7396, -0.5362)],
 		[Vector3(1.08, 1.032, 0.941), Vector3(0.450, 0.450, 0.450), Vector3(0.347, 0.396, 0.500), Vector3(0.350, 0.385, 0.460)],
 		Vector3(0.400, 0.430, 0.490), Vector3(0.075, 0.100, 0.060), Vector4(0.0065, 0.0159, 0.0395, 1), 0.0, Vector3.ZERO, Vector3.ZERO, 1.0],

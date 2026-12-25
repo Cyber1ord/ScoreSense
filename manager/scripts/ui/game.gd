@@ -254,7 +254,7 @@ func _ready() -> void:
 			p.live.core.end_show()
 		var t := 0.0
 		var sign_: String = opt.get("until", "")
-		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "half" and p.break_ or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible)):
+		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "half" and p.break_ or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible or sign_.begins_with("view") and int(p.view.st.get("view", 0)) == int(sign_.substr(4)))):
 			p.live.step(1 / 30.0)
 			var st: Dictionary = p.live.core.state()
 			if st.film:

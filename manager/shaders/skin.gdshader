@@ -42,6 +42,8 @@ float shine(vec3 n, vec3 v, vec3 l, float tight) {
 	return (pow(nh, tight) * (tight + 8.0) * 0.040 * 0.65 + pow(nh, tight * 4.0) * (tight * 4.0 + 8.0) * 0.040 * 0.35) * f * clamp(dot(n, l) * 4.0, 0.0, 1.0);
 }
 
+vec3 n0_out(vec3 n0, mat3 m) { return m * n0; }
+
 void fragment() {
 	if (FOR_SHADOW) {
 		ALBEDO = NEARNESS(at);
@@ -56,7 +58,7 @@ void fragment() {
 		vec3 n0 = normalize(NORMAL), nv = normalize(n0 + TANGENT * s.x + BINORMAL * s.y);
 		mat3 out_of_view = mat3(INV_VIEW_MATRIX);
 		vec3 n = out_of_view * nv, soft_n = normalize(out_of_view * mix(n0, nv, 0.55)), v = out_of_view * VIEW;
-		vec3 a = c.rgb * mix(mix(tone, hair, hairy * clamp((c.a - 0.251) / 0.749, 0.0, 1.0)), vec3(1.0), max(eye, mouth));
+		vec3 a = c.rgb * mix(mix(tone, hair, hairy * smoothstep(0.25, 0.75, (c.a - 0.251) / 0.749)), vec3(1.0 + 0.06 * eye), max(eye, mouth));
 		a = mix(a, a * vec3(1.03, 0.99, 0.96), mouth);
 		vec3 bleed = mix(vec3(0.27, 0.13, 0.08), vec3(0.02), max(eye, mouth));
 		float sun = sun_at(at, out_of_view * n0, 0.014, FRAGCOORD.xy);
@@ -77,6 +79,10 @@ void fragment() {
 		vec3 col = a * light;
 		float gloss = mix((0.25 + r.b * 1.1) * (0.55 + sweat), 1.0, eye) * mix(1.0, 0.9, mouth), tight = mix(mix(18.0, 34.0, r.b), 420.0, eye);
 		vec3 spark = C1 * sun * shine(n, v, F1, tight) + (C2 * shine(n, v, F2, tight) + C3 * shine(n, v, F3, tight) + C4 * shine(n, v, F4, tight)) * hid;
+		// the photographer's lamp beside the camera: a small bright window in the eye, a soft shine on brow, nose and cheekbone
+		vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), v)), near_lamp = normalize(v - right * 0.42 + vec3(0.0, 0.40, 0.0));
+		vec3 nh = normalize(v + near_lamp);
+		spark += vec3(1.0, 0.98, 0.95) * (eye * 0.55 * smoothstep(0.9925, 0.9965, dot(normalize(n0_out(n0, out_of_view)), nh)) + (1.0 - max(eye, mouth)) * 0.030 * (0.4 + 1.2 * r.b) * pow(max(dot(n, nh), 0.0), 22.0));
 		float edge = pow(1.0 - max(dot(n, v), 0.0), 4.0);
 		vec3 mirror = glint(reflect(-v, n), mix(6.5, 2.0, eye));
 		col += spark * gloss + mirror * open * open * mix((0.02 + 0.16 * edge) * gloss, 0.05 + 0.30 * edge, eye);

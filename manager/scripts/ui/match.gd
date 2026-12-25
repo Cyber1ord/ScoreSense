@@ -560,6 +560,7 @@ func _man(p: Footballer) -> Dictionary:
 		return {"head": 6, "number": 0}
 	var l := Looks.of(p, g.c.w).duplicate()
 	l["number"] = p.num
+	l["name"] = p.last()
 	return l
 
 

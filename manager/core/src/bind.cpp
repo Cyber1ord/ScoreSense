@@ -48,6 +48,7 @@ class MatchCore : public RefCounted {
 		p.stop = num(d, "stop", 0);
 		p.sure = num(d, "sure", 0);
 		p.energy = num(d, "energy", 100);
+		p.face = int(num(d, "face", -1));
 		if (d.has("left")) p.left = bool(d["left"]);
 	}
 	static void tactic_(pm::Tactic &t, const Array &a) {

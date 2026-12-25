@@ -27,6 +27,8 @@ def save(a, name): Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(OUT
 def clean(col, c):
     """one head was photographed in yellow light, one is a fireman with soot on his face"""
     if c == 'm024': col = np.clip(col * np.array([1.02, .955, 1.22]), 0, 255)
+    if c == 'm102':                       # a band across his forehead: the same man was photographed twice, the other picture has none
+        other = rd(tex('Adults/Male_Adult_12', 'm007', 'head_color')); w = st(.752, .772, v) * (1 - st(.86, .885, v)) * (1 - st(.105, .135, abs(u - .5))) * (other.max(-1) > 60) * (col.max(-1) > 45); w = cv2.GaussianBlur(w.astype(np.float32), (0, 0), 4)[..., None]; col = col * (1 - w) + other * w
     if c == 'm134':
         L = lab(col); inside = (((u - .5) / .19) ** 2 + ((v - .70) / .16) ** 2 < 1) & (v > .585); wide = cv2.GaussianBlur(L, (0, 0), 26); d = L[..., 0] - wide[..., 0]
         keep = np.zeros_like(d); 
@@ -43,6 +45,26 @@ def eye(col):
     pupil = st(.36, .28, d)[..., None]; return fixed * (1 - pupil) + np.array([9., 8, 8]) * pupil * (d < 1)[..., None] + fixed * pupil * (d >= 1)[..., None]
 
 
+def whole(m, c):
+    """no holes in the hair: what is surrounded by hair is hair (fair hair has the colour of skin in places)"""
+    from scipy.ndimage import binary_fill_holes, binary_closing
+    k = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n)); on = (m > .45) & (v > .50); pad = np.pad(on, 60, mode='edge').astype(np.uint8); shut = cv2.morphologyEx(pad, cv2.MORPH_CLOSE, k(61 if c in ('m019', 'm021') else 31))[60:-60, 60:-60] > 0
+    face = (((u - .5) / .165) ** 2 + ((v - .69) / .150) ** 2 < 1) | (((abs(u - .5) - .255) / .050) ** 2 + ((v - .63) / .090) ** 2 < 1); shut &= ~face & (v > .52); shut |= on; soft = cv2.GaussianBlur(shut.astype(np.float32), (0, 0), 3.)
+    if c == 'm019': soft = cv2.GaussianBlur(st(.36, .64, cv2.GaussianBlur(shut.astype(np.float32), (0, 0), 13)).astype(np.float32), (0, 0), 6); return soft * (v > .50)                 # fair hair on fair skin: the line itself is drawn anew
+    return np.maximum(m, soft * (v > .50))
+
+
+def even_skin(col, m):
+    """the light of the photograph goes out of the face: dark rings, bands and stains are evened, pores, brows, eyes and lips stay"""
+    L = lab(col); skin = (1 - st(.05, .4, m)) * (v > .44) * (col.max(-1) > 16); inside = ((u - .5) / .215) ** 2 + ((v - .665) / .215) ** 2 < 1
+    keep = np.zeros_like(m)
+    for x, y, a, b in ((.42, .722, .062, .030), (.58, .722, .062, .030), (.42, .757, .078, .020), (.58, .757, .078, .020), (.5, .648, .042, .022), (.5, .597, .075, .026)): keep = np.maximum(keep, 1 - st(.75, 1.35, ((u - x) / a) ** 2 + ((v - y) / b) ** 2))      # eyes, brows, nostrils, mouth
+    w = (skin * (1 - keep)).astype(np.float32); blur = lambda s: cv2.GaussianBlur(L * w[..., None], (0, 0), s) / np.maximum(cv2.GaussianBlur(w, (0, 0), s), .02)[..., None]
+    low = blur(26); mid = np.median(L[(w > .9) & inside], 0); throat = np.median(L[(abs(u - .5) < .12) & (abs(v - .50) < .02)], 0); mid[1:] = mid[1:] * .55 + throat[1:] * .45; d = low - mid; pull = np.array([.52, .55, .55]); dark = np.clip(-d[..., :1] / 14, 0, 1); pull = np.concatenate([pull[0] + .22 * dark, np.full_like(dark, pull[1]), np.full_like(dark, pull[2])], -1)
+    new = L - d * pull; f = cv2.GaussianBlur((w * inside).astype(np.float32), (0, 0), 10)[..., None]; out = L * (1 - f) + new * f
+    return np.clip(cv2.cvtColor(out.astype(np.float32), cv2.COLOR_LAB2RGB) * 255, 0, 255)
+
+
 def head(j, f, c):
     col = rd(tex(f, c, 'head_color')); nor = rd(tex(f, c, 'head_normal')); gl = rd(tex(f, c, 'head_specular'), 'L'); L = lab(col); col = eye(clean(col, c)); L = lab(col)
     skin = np.median(np.concatenate([box(L, .42, .58, .75, .81), box(L, .385, .43, .61, .66), box(L, .57, .615, .61, .66)]), 0); hair = np.median(box(L, .12, .30, .84, .92), 0); gap = np.linalg.norm(skin - hair)
@@ -53,6 +75,7 @@ def head(j, f, c):
     face = ((u - .5) / .150) ** 2 + ((v - .705) / .125) ** 2; m = m * st(.92, 1.10, face)
     ears = np.minimum(((u - .245) / .045) ** 2 + ((v - .63) / .085) ** 2, ((u - .755) / .045) ** 2 + ((v - .63) / .085) ** 2); m = m * st(.8, 1.2, ears) * st(.44, .52, v); m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.6)
     beard = (v < .60) & (abs(u - .5) < .21); m = np.where(beard, m * (.28 if c in ('m176', 'm021', 'm134', 'm006', 'm152', 'm016') else 0), m)     # a beard is short, and only some have one
+    m = np.where(beard, m, whole(m, c)); col = even_skin(col, m)
     save(np.dstack([col, m * 255]), f'h{j:02d}_c.png'); save(np.dstack([nor[..., 0], nor[..., 1], np.clip(gl * 2.1, 0, 255)]), f'h{j:02d}_n.png')
     if c in ('m300', 'm006', 'm014', 'm013', 'm008', 'm020', 'm024', 'm152'):
         t = np.asarray(Image.open(f'{A}{f}/Textures/{c}_opacity_color.tga').convert('RGBA').resize((S, S), Image.LANCZOS)).astype(np.float32); a = t[..., 3:] / 255; w = cv2.GaussianBlur(a, (0, 0), 9)[..., None] if a.ndim == 2 else cv2.GaussianBlur(a[..., 0], (0, 0), 9)[..., None]

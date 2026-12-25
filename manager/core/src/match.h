@@ -153,6 +153,7 @@ struct Man {
 	// what the manager's man brings with him: 0 = as an ordinary professional, about -1 to 1
 	double pass = 0, shoot = 0, trick = 0, stop = 0, sure = 0;
 	double energy = 100;
+	int face = -1; // which of the heads he wears
 	double knowT = 0, knowX = 0, knowZ = 0; // he sees that the pass is for him: until then, and where it will come
 };
 
@@ -3651,7 +3652,7 @@ private:
 				double c = -1;
 				for (Man *q : men[s]) {
 					if (!q->i || q == no) continue;
-					const double x = (q == hero[s] ? 3 : q->role == ST || q->role == S2 || q->role == AM || q->role == WG ? .8 : .3) + rnd();
+					const double x = (q == hero[s] ? 3 : q->role == ST || q->role == S2 || q->role == AM || q->role == WG ? .8 : .3) + rnd() - (no && no->face == q->face ? 2 : 0); // no twins side by side
 					if (x > c) {
 						c = x;
 						best = q;

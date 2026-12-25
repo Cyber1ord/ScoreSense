@@ -7,7 +7,7 @@ var man: Man
 var turns: Array[Quaternion] = []
 var who: Footballer
 var clip := "stand"
-var smile := .3
+var smile := .12
 var t := 0.0
 var turn := 0.0                                                              # where he looks: 0 to us, PI shows his back
 var turn_to := 0.0
@@ -87,8 +87,33 @@ func _pose(dt: float) -> void:
 	man.feel("raise", .12)
 	man.hold(-.6 if clip == "joy" else 0.0)
 	man.feel("shut", 1.0 if fmod(t * .27 + own, 1.0) > .966 else .04)
-	crew.pose(man, People.idle(turns, clip, t + own, .05, palms), turns, dt)
+	var hips := People.idle(turns, clip, t + own, .05, palms)
+	_look()
+	crew.pose(man, hips, turns, dt)
 	var h := frame.y - frame.x
 	var far := 5.2
 	cam.fov = rad_to_deg(2 * atan(h * .5 / far))
 	cam.position = Vector3(off, (frame.x + frame.y) * .5, far)
+
+
+## he looks at us: a little with the head, the rest with the eyes. Not while he looks around or cheers
+func _look() -> void:
+	man.feel("left", 0)
+	man.feel("right", 0)
+	man.feel("down", 0)
+	if clip in ["look", "joy", "cheer"]:
+		return
+	var up := Quaternion(Vector3.UP, man.yaw)
+	for k in [0, 1, 2, 3, 4]:
+		up = up * turns[k]
+	var face_ := (up * turns[5]) * Vector3.BACK
+	if face_.z < .35:                                                        # he shows us his back or his side
+		return
+	var aside := atan2(face_.x, face_.z)
+	var above := asin(clampf(face_.y, -1, 1)) + .02
+	var part := .55 * smoothstep(.95, .55, absf(aside))
+	turns[5] = up.inverse() * Quaternion(Vector3.UP, -aside * part) * Quaternion(Vector3.RIGHT.rotated(Vector3.UP, aside), above * .7) * up * turns[5]
+	var rest := clampf(aside * (1 - part) / .62, -1, 1)
+	man.feel("left", maxf(0, -rest))
+	man.feel("right", maxf(0, rest))
+	man.feel("down", clampf(above * .3 / .5, 0, 1))
