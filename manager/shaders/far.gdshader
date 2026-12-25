@@ -12,15 +12,18 @@ varying flat vec3 tint;
 
 void vertex() {
 	int row = row_of(INSTANCE_CUSTOM.x);
+	place = UV2;
+	rims = COLOR.ba * 0.05;
+	line_ = row;
 	part = floor(COLOR.g * 10.0 + 0.5); // 1 to 4 kit, 5 boots, 6 skin
-	open = 0.36 + 0.64 * COLOR.r;
+	open = part < 4.5 ? 0.50 + 0.50 * COLOR.r : 0.36 + 0.64 * COLOR.r;
 	vec4 a = texelFetch(wear, ivec2(0, row), 0), b = texelFetch(wear, ivec2(1, row), 0);
 	suit = int(a.w + 0.5);
 	number = int(floor(b.w + 0.5));
 	tint = part > 5.5 ? a.rgb : b.rgb;
-	if (part < 1.5) { VERTEX -= NORMAL * tucked(UV) * 0.022; }
-	if (part > 5.5) { VERTEX -= NORMAL * covered(VERTEX); }
+	float high = VERTEX.y;
 	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
+	if (part > 2.5 && part < 3.5) { VERTEX += normalize(VERTEX - CAMERA_POSITION_WORLD) * 0.05 * smoothstep(0.79, 0.86, high); }
 	at = VERTEX;
 }
 

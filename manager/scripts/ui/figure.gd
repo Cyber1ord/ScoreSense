@@ -14,6 +14,7 @@ var turn_to := 0.0
 var frame := Vector2(.70, 1.96)                                              # from this height to that one, in metres
 var off := 0.0
 var own := 0.0
+var palms := .45
 
 
 func _init() -> void:
@@ -39,7 +40,7 @@ func at(x: float, y: float, w: float, h: float) -> Figure:
 
 ## no match runs: nothing throws a shadow, the light is everywhere
 static func calm_light() -> void:
-	Light.set_("night")
+	Light.set_("studio")
 	RenderingServer.global_shader_parameter_set("shade_from", Projection(Transform3D(Basis(), Vector3(-900, -900, 0))))
 	RenderingServer.global_shader_parameter_set("around", load("res://ground/around.webp"))
 	RenderingServer.global_shader_parameter_set("exposure", 1.0)
@@ -56,6 +57,7 @@ func wear(p: Footballer, w: World, kit: Array, shown := true) -> void:
 		return
 	var l := Looks.of(p, w).duplicate()
 	l["number"] = p.num if shown else -1
+	l["name"] = p.last() if shown else ""
 	crew = Crew.new()
 	crew.dress([Looks.kit(kit)])
 	port.add_child(crew)
@@ -85,7 +87,7 @@ func _pose(dt: float) -> void:
 	man.feel("raise", .12)
 	man.hold(-.6 if clip == "joy" else 0.0)
 	man.feel("shut", 1.0 if fmod(t * .27 + own, 1.0) > .966 else .04)
-	crew.pose(man, People.idle(turns, clip, t + own), turns, dt)
+	crew.pose(man, People.idle(turns, clip, t + own, .05, palms), turns, dt)
 	var h := frame.y - frame.x
 	var far := 5.2
 	cam.fov = rad_to_deg(2 * atan(h * .5 / far))

@@ -123,6 +123,38 @@ func add(who: Dictionary, suit: int) -> Man:
 	return m
 
 
+## the names on the backs: one picture with a line for every man, written by the engine
+var _lines := PackedStringArray()
+var _names: SubViewport
+
+
+func _name(i: int, what: String) -> void:
+	if _names == null:
+		_lines.resize(ROWS)
+		_names = SubViewport.new()
+		_names.size = Vector2i(512, ROWS * 32)
+		_names.disable_3d = true
+		_names.transparent_bg = false
+		_names.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+		var on := Control.new()
+		on.draw.connect(func():
+			on.draw_rect(Rect2(0, 0, 512, ROWS * 32), Color.BLACK)
+			for k in ROWS:
+				if _lines[k] != "":
+					var f := Look.head()
+					var wide := f.get_string_size(_lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 31).x
+					var fit := minf(1.12, 500.0 / wide)
+					on.draw_set_transform(Vector2(256 - wide * fit * .5, k * 32 + 27), 0, Vector2(fit, 1))
+					on.draw_string(f, Vector2.ZERO, _lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 31, Color.WHITE))
+		_names.add_child(on)
+		add_child(_names)
+		for m in _cloth:
+			m.set_shader_parameter("names", _names.get_texture())
+	_lines[i] = what.to_upper()
+	(_names.get_child(0) as Control).queue_redraw()
+	_names.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 ## somebody else takes this place
 func change(i: int, who: Dictionary, suit: int) -> void:
 	for x: Node in [men[i].head, men[i].small, men[i].tufts, men[i].hair]:
@@ -157,6 +189,8 @@ func _make(m: Man, who: Dictionary, suit: int) -> void:
 	for k in 16:
 		_wear[at + k] = [tone.x, tone.y, tone.z, suit, boot.r, boot.g, boot.b, int(who.get("number", -1)), hue.x, hue.y, hue.z, float(who.get("curl", 0.0)), f.x, f.y, f.z, 0.0][k]
 	wear.update(Image.create_from_data(4, ROWS, false, Image.FORMAT_RGBAF, _wear.to_byte_array()))
+	if who.has("name"):
+		_name(m.i, who.name)
 	var both := {"crew": sheet, "wear": wear, "man": m.i}
 	var s := People.shapes("head" + h)
 	var skin := look("skin", both.merged({"colour": pic("h%s_c" % h), "relief": pic("h%s_n" % h), "hairy": 1.0, "shapes": s, "moving": s.get_meta("moving"), "kinds": s.get_meta("kinds")}))

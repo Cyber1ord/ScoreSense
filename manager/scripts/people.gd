@@ -94,7 +94,7 @@ static var _idle := {}
 
 
 ## gives the hips; the 22 turns go into q
-static func idle(q: Array[Quaternion], clip: String, t: float, arms := 0.12) -> Vector3:
+static func idle(q: Array[Quaternion], clip: String, t: float, arms := 0.05, palms := 0.0) -> Vector3:
 	if _idle.is_empty():
 		var b := FileAccess.get_file_as_bytes("res://data/idle.bin")
 		var n := b.decode_u32(0)
@@ -124,4 +124,7 @@ static func idle(q: Array[Quaternion], clip: String, t: float, arms := 0.12) -> 
 		q[k] = Quaternion(d[x], d[x + 1], d[x + 2], d[x + 3]).normalized().slerp(Quaternion(d[y], d[y + 1], d[y + 2], d[y + 3]).normalized(), u)
 		if arms != 0.0 and (k == 7 or k == 11):
 			q[k] = Quaternion(Vector3.BACK, arms if k == 7 else -arms) * q[k]
+		elif palms != 0.0 and (k == 8 or k == 9 or k == 12 or k == 13):       # the palms turn to the thighs: half in the forearm, half in the wrist
+			var left := k < 10
+			q[k] = q[k] * Quaternion((places()[9 if left else 13] - places()[8 if left else 12]).normalized(), palms * (.5 if left else -.5))
 	return Vector3(d[a], d[a + 1], d[a + 2]).lerp(Vector3(d[b], d[b + 1], d[b + 2]), u)

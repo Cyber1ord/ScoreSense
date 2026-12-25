@@ -41,9 +41,3 @@ void bend(int row, vec4 held, inout vec3 p, inout vec3 n, inout vec3 t, inout ve
 	t = normalize(vec3(dot(x.xyz, t), dot(y.xyz, t), dot(z.xyz, t)));
 	b = cross(n, t) * side;
 }
-
-// skin under the cloth lies a little deeper, or the thigh would show through the shorts in full stride. p = the place in the figure as it was made
-float covered(vec3 p) {
-	float x = abs(p.x);
-	return smoothstep(0.605, 0.665, p.y) * step(p.y, 1.04) * step(x, 0.25) * 0.020 + smoothstep(0.374, 0.345, x) * smoothstep(0.15, 0.18, x) * step(1.15, p.y) * step(p.y, 1.56) * 0.012;
-}

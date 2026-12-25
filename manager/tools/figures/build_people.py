@@ -113,6 +113,9 @@ def across(m):
 
 def write(name, m, extra=None):
     n = len(m['p']); blobs = [('p', m['p'].astype('<f4')), ('n', m['n'].astype('<f4')), ('t', across(m).astype('<f4')), ('u', np.c_[m['u'][:, 0], 1 - m['u'][:, 1]].astype('<f4')), ('b', m['b'].astype('<i4')), ('w', (m['w'] / m['w'].sum(1, keepdims=True)).astype('<f4')), ('c', m['c'].astype('<f4')), ('i', m['i'][:, [0, 2, 1]].astype('<i4'))]
+    for k, x in (('j', 'mid'), ('f', 'far')):                                          # simpler versions made of the same points
+        if x in m: blobs.append((k, m[x][:, [0, 2, 1]].astype('<i4')))
+    if 'place' in m: blobs.append(('v', m['place'].astype('<f4')))
     if m['d'].shape[1]: blobs += [('d', m['d'].astype('<f4').reshape(n, -1, 3).transpose(1, 0, 2)), ('dn', m['dn'].astype('<f4'))]
     head, body, at = {'points': n, 'faces': len(m['i']), **(extra or {})}, b'', 0
     for k, a in blobs: b = np.ascontiguousarray(a).tobytes(); head[k] = [at, len(b)]; body += b; at += len(b)

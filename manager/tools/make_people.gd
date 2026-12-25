@@ -3,7 +3,7 @@ extends SceneTree
 ## Every point carries its joints as plain numbers: our own shader bends the figures (shaders/crew.gdshaderinc), not the engine.
 ## godot --headless --path . --script res://tools/make_people.gd [-- head13 head09]
 const BONES := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT  # with four small numbers the engine passes on only the first (4.7, Compatibility)
-const EACH := [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR, Mesh.ARRAY_CUSTOM0]
+const EACH := [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_COLOR, Mesh.ARRAY_CUSTOM0]
 var total := 0
 var distant := {}
 
@@ -59,6 +59,8 @@ func _order(a: Array, order: PackedInt32Array, index: PackedInt32Array) -> Array
 	b[Mesh.ARRAY_INDEX] = index
 	var n: int = a[Mesh.ARRAY_VERTEX].size()
 	for k: int in EACH:
+		if a[k] == null:
+			continue
 		var per: int = a[k].size() / n
 		var out = a[k].duplicate()
 		out.resize(order.size() * per)
@@ -100,6 +102,10 @@ func _part(n: String) -> void:
 	a[Mesh.ARRAY_NORMAL] = cut.call("n").to_vector3_array()
 	a[Mesh.ARRAY_TANGENT] = cut.call("t").to_float32_array()
 	a[Mesh.ARRAY_TEX_UV] = cut.call("u").to_vector2_array()
+	if n in ["kit", "skin", "boots"]:                                        # the place on the cloth in metres
+		var v2 := PackedVector2Array()
+		v2.resize(points)
+		a[Mesh.ARRAY_TEX_UV2] = cut.call("v").to_vector2_array() if h.has("v") else v2
 	a[Mesh.ARRAY_COLOR] = colour
 	a[Mesh.ARRAY_CUSTOM0] = held
 	var index: PackedInt32Array = cut.call("i").to_int32_array()
@@ -180,10 +186,13 @@ func _part(n: String) -> void:
 			mid = x
 		if x.size() < far.size() and x.size() >= all.size() * 0.2:
 			far = x
+	if h.has("j"):                                                           # made by hand: the coarser cuts of the cloth
+		mid = cut.call("j").to_int32_array()
+		far = cut.call("f").to_int32_array()
 	if not n.begins_with("head"):                                            # same points, fewer triangles: the expressions still fit
 		var m2 := a.duplicate()
 		m2[Mesh.ARRAY_INDEX] = mid
-		_keep(_mesh([m2]), n + "_mid")
+		_keep(_mesh([m2 if not h.has("j") else _slim(a, mid)]), n + "_mid")
 		distant[n] = _slim(a, far)
 	else:
 		_keep(_mesh([_slim(a, far)]), n + "_far")

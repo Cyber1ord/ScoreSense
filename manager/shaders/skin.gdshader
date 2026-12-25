@@ -29,7 +29,6 @@ void vertex() {
 	int row = row_of(INSTANCE_CUSTOM.x);
 	tone = texelFetch(wear, ivec2(hairy > 0.5 ? 3 : 0, row), 0).rgb;
 	hair = texelFetch(wear, ivec2(2, row), 0).rgb;
-	if (hairy < 0.5) { VERTEX -= NORMAL * covered(VERTEX); }
 	express(row, VERTEX_ID, VERTEX, NORMAL);
 	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
 	at = VERTEX;
@@ -59,7 +58,7 @@ void fragment() {
 		vec3 n = out_of_view * nv, soft_n = normalize(out_of_view * mix(n0, nv, 0.55)), v = out_of_view * VIEW;
 		vec3 a = c.rgb * mix(mix(tone, hair, hairy * clamp((c.a - 0.251) / 0.749, 0.0, 1.0)), vec3(1.0), max(eye, mouth));
 		a = mix(a, a * vec3(1.03, 0.99, 0.96), mouth);
-		vec3 bleed = mix(vec3(0.34, 0.12, 0.06), vec3(0.02), max(eye, mouth));
+		vec3 bleed = mix(vec3(0.27, 0.13, 0.08), vec3(0.02), max(eye, mouth));
 		float sun = sun_at(at, out_of_view * n0, 0.014, FRAGCOORD.xy);
 		vec3 lit = pow(vec3(sun), mix(vec3(0.55, 0.9, 1.0), vec3(1.0), max(eye, mouth)));
 		float hid = mix(1.0, open, 0.45);
