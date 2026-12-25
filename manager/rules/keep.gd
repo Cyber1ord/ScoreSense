@@ -64,7 +64,7 @@ static func save(path: String, c: Career) -> bool:
 		leagues.append([l.code, l.name, l.land, l.level, l.start, l.end, l.up, l.down, l.rich, l.clubs, l.games, l.next, l.over, l.years])
 	var man := func(p): return index.get(p, -1)
 	var data := {"v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man),
-		"job": {"trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown, "told": c.told, "known": c.known, "scouts": c.scouts.map(func(s): return {"name": s.name, "task": s.task, "until": s.until, "found": s.found.map(man), "seen": s.seen}),
+		"job": {"trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown, "told": c.told, "known": c.known, "honours": c.honours, "gala": _plain(c.gala, index), "scouts": c.scouts.map(func(s): return {"name": s.name, "task": s.task, "until": s.until, "found": s.found.map(man), "seen": s.seen}),
 			"extra": c.extra.map(func(x): return [index.get(x[0], -1), x[1]]), "bids": c.bids.map(func(x): return [index.get(x.man, -1), x.club, x.fee, x.until, x.asked]), "desk": c.desk.map(func(m): return [m.kind, index.get(m.man, -1), m.title, m.text, m.day, m.until, m.data, m.seen]), "slip_day": c.slip.get("day", 0)}}
 	# first beside the old one, then in its place; the one before stays as well, in case the phone dies while it writes
 	var f := FileAccess.open_compressed(path + ".new", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
@@ -76,6 +76,24 @@ static func save(path: String, c: Career) -> bool:
 	if FileAccess.file_exists(path):
 		d.rename(path, path + ".old")
 	return d.rename(path + ".new", path) == OK
+
+
+## a dictionary with men in it: their places in the list instead of them
+static func _plain(d: Dictionary, index: Dictionary) -> Dictionary:
+	var out := {}
+	for k in d:
+		var v = d[k]
+		out[k] = [-9, index.get(v, -1)] if v is Footballer else [-8, v.map(func(p): return index.get(p, -1))] if k == "xi" else v
+	return out
+
+
+static func _whole(d: Dictionary, men: Array) -> Dictionary:
+	var man := func(i: int): return men[i] if i >= 0 else null
+	var out := {}
+	for k in d:
+		var v = d[k]
+		out[k] = man.call(v[1]) if v is Array and v.size() == 2 and v[0] is int and v[0] == -9 else v[1].map(man) if v is Array and v.size() == 2 and v[0] is int and v[0] == -8 else v
+	return out
 
 
 static func there(path: String) -> bool:
@@ -239,6 +257,8 @@ static func _read(path: String) -> Career:
 	if j.slip_day:
 		c.slip = {"day": j.slip_day}
 	c.known = j.get("known", {})
+	c.honours = j.get("honours", [])
+	c.gala = _whole(j.get("gala", {}), w.men)
 	for s: Dictionary in j.get("scouts", []):
 		s.found = s.found.map(man).filter(func(p): return p != null)
 		c.scouts.append(s)

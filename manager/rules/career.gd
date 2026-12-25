@@ -40,6 +40,8 @@ var slip := {}                                                               # w
 var boys := {}                                                               # ids of the club's own boys
 var sacked := false
 var seasons := []                                                            # [year, league, place, points]
+var honours := []                                                            # what he has won: [year, kind, name, club]
+var gala := {}                                                               # the season is over: who was the best, what it was for him. Until he has seen it
 var piece := 40.0                                                            # how well set pieces are known, 0 to 100
 var bids := []                                                               # offers for his men: {man, club, fee, until, asked}
 var grown := {}                                                              # man's id: rating at the start of the month
@@ -956,6 +958,61 @@ func aim_state(a: Dictionary) -> Array:
 	return [club.cash, 0, club.cash >= 0]
 
 
+## the last match of his league has been played: the table is final. Who was the best, and what does it mean for his club?
+func close_season(l: League) -> void:
+	if club.row[0] < 5:                                                      # he only came when everything was over
+		return
+	var t := l.table(w)
+	var at := t.find(club) + 1
+	var some: Array[Footballer] = []
+	var most := 1
+	for k in l.clubs:
+		for p in w.clubs[k].men:
+			if p.apps > 0:
+				some.append(p)
+				most = maxi(most, p.played)
+	var good := func(p: Footballer) -> float: return p.mark() + (p.rating - 70) * .012 + p.apps * .004
+	var often := some.filter(func(p): return p.played >= most * .45)
+	often.sort_custom(func(a, b): return good.call(a) > good.call(b))
+	some.sort_custom(func(a, b): return a.goals * 100 + a.helps > b.goals * 100 + b.helps)
+	var eleven := []
+	for place: int in [0, 1, 2, 2, 3, 4, 5, 6, 7, 9, 8]:
+		var him: Footballer = null
+		for p in often:
+			if p.pos == place and not eleven.has(p):
+				him = p
+				break
+		if him == null:                                                      # nobody of this position played often enough
+			for p in often:
+				if not eleven.has(p) and p.pos and (him == null or p.at(place) > him.at(place)):
+					him = p
+		eleven.append(him)
+	var young: Footballer = null
+	for p in often:
+		if p.age(w.day) <= 21 and (young == null or good.call(p) > good.call(young)):
+			young = p
+	var safe: Footballer = null                                              # behind the best defence
+	for k in l.clubs:
+		var c := w.clubs[k]
+		for p in c.men:
+			if p.pos == 0 and p.played >= most * .45 and (safe == null or float(c.row[5]) / maxi(1, c.row[0]) < float(w.clubs[safe.club].row[5]) / maxi(1, w.clubs[safe.club].row[0])):
+				safe = p
+	var mine: Footballer = null
+	for p in club.men:
+		if p.played >= most * .3 and (mine == null or good.call(p) > good.call(mine)):
+			mine = p
+	var what := "title" if at == 1 else "up" if l.up > 0 and at <= l.up else "down" if l.down > 0 and at > t.size() - l.down else "stay"
+	var to := ""
+	if at <= l.up or what == "down":
+		for k in w.leagues:
+			if k.land == l.land and k.level == l.level + (1 if what == "down" else -1):
+				to = k.name
+	if at == 1:
+		honours.append([Day.year(w.day), "league", l.name, club.short])
+	gala = {"league": l.name, "level": l.level, "land": l.land, "day": w.day, "at": at, "of": t.size(), "what": what, "to": to, "row": club.row.duplicate(), "money": Money.place(l, at), "scorer": some[0] if some and some[0].goals else null, "best": often[0] if often else null, "young": young, "keeper": safe,
+		"xi": eleven, "mine": mine, "aims": aims.map(func(a): return [a.text, aim_state(a)[2]]), "first": t.slice(0, 3).map(func(c): return [c.i, c.row[6]])}
+
+
 func year_end() -> void:
 	var l := league()
 	if club.row[0] < 5:                                                      # he only came when everything was over
@@ -1016,6 +1073,8 @@ func next_day() -> void:
 			say("boys", best[0], "%d boys come up from the academy" % best.size(), "%s could reach %d" % [best[0].last(), roundi(best[0].top)], w.day + 14)
 	else:
 		w.tick()
+		if not was_over and before.over:
+			close_season(before)
 		if not was_over and before.over and not before.years.is_empty() and before.years[-1][1] == club.i:
 			trust = clampf(trust + 12, 0, 100)
 			say("title", null, "Champions!", "%s win the %s" % [club.name, before.name], w.day + 30)

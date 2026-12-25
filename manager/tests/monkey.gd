@@ -57,6 +57,8 @@ func run() -> void:
 		for s in g.sheets.get_children():
 			var name_: String = s.get_script().resource_path.get_file()
 			been[name_] = been.get(name_, 0) + 1
+		if opt.has("loud") and k % int(opt.loud) == 0:
+			print("press %d, %s, day %d, %.0f s" % [k, g.now, g.c.w.day if g.c else 0, Time.get_ticks_msec() / 1000.0])
 		var before := g.c.w.day if g.c else 0
 		var p := Vector2(dice.randf() * size.x, dice.randf() * size.y)
 		var x := dice.randf()
@@ -88,7 +90,7 @@ func run() -> void:
 					if int(page.live.clock) != page.minute:
 						page.minute = int(page.live.clock)
 						page._legs()
-					if page.break_ or page.live == null:
+					if page.live == null or page.break_ or page.live.over:
 						break
 				changes = maxi(changes, 5 - page.live.me().changes)
 		if g.c and g.c.w.day != before:

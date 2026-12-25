@@ -180,11 +180,17 @@ func _ready() -> void:
 		if opt.has("scout"):                                                 # a picture with a scout on the road
 			c.send_scout(0)
 		for d in int(opt.get("days", "0")):
+			if opt.get("page", "") == "season" and not c.gala.is_empty():
+				break
 			if not c.match_today().is_empty():
 				var m := c.kick_off(false)
 				m.finish()
 				c.full_time(m)
 			c.next_day()
+		if opt.has("gala"):                                                  # a picture of another end of the season: title, up, down
+			c.gala.what = opt.gala
+			c.gala.at = {"title": 1, "up": 2, "down": 19}[opt.gala]
+			c.gala.to = "Championship"
 		if opt.has("look"):
 			load("res://scripts/ui/match.gd").look_ = int(opt.look)
 		go(opt.get("page", "office"), opt.get("arg"))
@@ -367,7 +373,7 @@ func go(name: String, what = null) -> void:
 	for k: String in pages:
 		pages[k].visible = k == name
 	now = name
-	var plain := name in ["start", "before", "after", "match"]
+	var plain := name in ["start", "before", "after", "match", "season"]
 	rail.visible = not plain
 	strip.visible = not plain
 	back.visible = name != "match"
@@ -449,6 +455,9 @@ func next_day() -> void:
 		say("Hold the button down and the days run on by themselves")
 	if c.sacked:
 		say("The board has let you go")
+	if not c.gala.is_empty():
+		go("season")
+		return
 	fresh()
 
 
@@ -460,6 +469,9 @@ func quiet_day() -> bool:
 	c.next_day()
 	days_since_save += 1
 	fresh()
+	if not c.gala.is_empty():
+		go("season")
+		return false
 	if c.sacked or not c.match_today().is_empty():
 		return false
 	for m in c.desk:
