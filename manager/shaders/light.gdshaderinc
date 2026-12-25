@@ -1,4 +1,5 @@
-// The light of a night match, worked out in one go for every material: four masts of floodlights and the glow of the stands.
+// The light of a match, worked out in one go for every material: at night four masts of floodlights and the glow of the stands,
+// by day the sun as the first of the four, the sky, and the shadow of the stadium roof. light.gd sets it.
 // The engine's own lamps with shadows add their light wrongly in this renderer (after the picture is already made for the screen), so we do it ourselves.
 global uniform sampler2D shade_map : filter_nearest, repeat_disable; // seen from the brightest mast: how near to it is the first thing it meets
 global uniform mat4 shade_from; // from a place in the stadium to that picture (x, y = where, z = how near, 0 to 1)
@@ -7,28 +8,52 @@ global uniform float exposure;
 global uniform vec4 haze; // colour of the night air
 global uniform vec2 haze_span; // metres from the camera: from where it begins to where nothing else is seen
 
-const vec3 M1 = vec3(-0.3540, 0.8142, 0.4602);
-const vec3 M2 = vec3(0.5168, 0.7657, 0.3828);
-const vec3 M3 = vec3(-0.4724, 0.7558, -0.4535);
-const vec3 M4 = vec3(0.4068, 0.7396, -0.5362);
-const vec3 C1 = vec3(1.08, 1.032, 0.941);
-const vec3 C2 = vec3(0.450, 0.450, 0.450);
-const vec3 C3 = vec3(0.347, 0.396, 0.500);
-const vec3 C4 = vec3(0.350, 0.385, 0.460);
-const vec3 UP = vec3(0.400, 0.430, 0.490);
-const vec3 DOWN = vec3(0.075, 0.100, 0.060);
+global uniform vec3 lamp1; // from where the light comes
+global uniform vec3 lamp2;
+global uniform vec3 lamp3;
+global uniform vec3 lamp4;
+global uniform vec3 shine1; // how strong it is, and its colour
+global uniform vec3 shine2;
+global uniform vec3 shine3;
+global uniform vec3 shine4;
+global uniform vec3 above; // the light of the sky, and what the grass gives back
+global uniform vec3 below;
+global uniform vec4 roof; // half as long and half as wide as the opening in it, how high, and 1 = the sun shines
+#define M1 lamp1
+#define M2 lamp2
+#define M3 lamp3
+#define M4 lamp4
+#define C1 shine1
+#define C2 shine2
+#define C3 shine3
+#define C4 shine4
+#define UP above
+#define DOWN below
 
 const vec2 DISC[12] = {vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621), vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893), vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598)};
 
-// how much of the brightest mast reaches this place: 1 all, 0 none. soft = metres
+// by day: does the sun reach this place, or is the roof in its way? A row of glass panes in the roof lets stripes of light through
+float roof_at(vec3 at) {
+	if (roof.w < 0.5) { return 1.0; }
+	vec2 q = at.xz + lamp1.xz / lamp1.y * (roof.z - at.y), a = abs(q) - roof.xy + 16.0;
+	float d = length(max(a, 0.0)) + min(max(a.x, a.y), 0.0) - 16.0; // metres in from the edge of the roof
+	if (d < -0.4) { return 1.0; }
+	float along = a.x > a.y ? q.y : q.x, beam = abs(fract(along / 7.6) - 0.5) * 7.6;
+	float pane = smoothstep(5.0, 5.4, d) * (1.0 - smoothstep(8.6, 9.0, d)) * (1.0 - smoothstep(3.25, 3.55, beam));
+	return 1.0 - smoothstep(-0.35, 0.35, d) * (1.0 - 0.80 * pane);
+}
+
+// how much of the brightest mast, or of the sun, reaches this place: 1 all, 0 none. soft = metres
 float sun_at(vec3 at, vec3 n, float soft, vec2 pixel) {
+	float open_sky = roof_at(at);
+	if (open_sky < 0.02) { return 0.0; }
 	vec3 p = (shade_from * vec4(at + n * 0.014, 1.0)).xyz;
-	if (min(p.x, p.y) < 0.0 || max(p.x, p.y) > 1.0) { return 1.0; }
+	if (min(p.x, p.y) < 0.0 || max(p.x, p.y) > 1.0) { return open_sky; }
 	float a = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))) * 6.2832;
 	mat2 turn = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * (soft * length(shade_from[0].xyz + vec3(0.0)));
 	float s = 0.0;
 	for (int i = 0; i < 12; i++) { s += step(textureLod(shade_map, p.xy + turn * DISC[i], 0.0).r, p.z + 0.0030); }
-	return s / 12.0;
+	return s / 12.0 * open_sky;
 }
 
 vec3 sky_light(vec3 n) { return mix(DOWN, UP, n.y * 0.5 + 0.5); }

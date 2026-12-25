@@ -1,5 +1,6 @@
 // The door between the engine and the match: the engine asks for a step, gets the men into their places and hears what happened.
 #include "match.h"
+#include "speak.h"
 #include <gdextension_interface.h>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -148,6 +149,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("set_values", "side", "slot", "man"), &MatchCore::set_values);
 		ClassDB::bind_method(D_METHOD("hold_half", "on"), &MatchCore::hold_half);
 		ClassDB::bind_method(D_METHOD("finish"), &MatchCore::finish);
+		ClassDB::bind_method(D_METHOD("end_show"), &MatchCore::end_show);
 	}
 
 public:
@@ -163,6 +165,7 @@ public:
 		m->share = num(d, "share", .5);
 		m->live_list = bool(d.get("live", false));
 		m->wantReplay = bool(d.get("replay", false));
+		m->wantShow = bool(d.get("show", false));
 		m->setup(name(0), name(1));
 		for (int s = 0; s < 2; s++) {
 			if (t.size() > s) tactic_(m->tactic[s], t[s]);
@@ -316,6 +319,11 @@ public:
 			d["k"] = String(x.k.c_str());
 			d["text"] = String(x.text.c_str());
 			d["side"] = x.s;
+			if (x.k == "talk") {
+				d["a"] = x.a;
+				d["b"] = x.b;
+				d["x"] = x.x;
+			}
 			if (x.e) {
 				d["kind"] = int(x.e->k);
 				d["id"] = x.e->id;
@@ -345,6 +353,9 @@ public:
 		m->changes.push_back({s, slot, [d](pm::Man &p) { dress(p, d); }});
 	}
 	void set_values(int s, int slot, const Dictionary &d) { dress(*m->P[s][slot], d); }
+	void end_show() {
+		if (m) m->showing = false;
+	}
 	void hold_half(bool on) { m->holdHalf = on; }
 	Array finish() {
 		Array a;
@@ -360,8 +371,51 @@ public:
 	}
 };
 
+// Sets recorded pieces to one sentence. parts: [piece, seconds of silence before it (less than 0: they overlap), pitch, loudness]
+class Speaker : public RefCounted {
+	GDCLASS(Speaker, RefCounted)
+	pm::Mouth mouth;
+
+protected:
+	static void _bind_methods() {
+		ClassDB::bind_method(D_METHOD("say", "parts"), &Speaker::say);
+		ClassDB::bind_method(D_METHOD("set_early", "samples"), &Speaker::set_early);
+	}
+
+public:
+	void set_early(int n) { mouth.early = std::max(0, n); }
+	PackedByteArray say(const Array &parts) {
+		std::vector<float> all;
+		for (int i = 0; i < parts.size(); i++) {
+			const Array a = parts[i];
+			if (a.size() < 4) continue;
+			const PackedByteArray b = a[0];
+			const double gap = a[1], pitch = a[2];
+			const float loud = float(double(a[3]));
+			const std::vector<float> x = pm::Mouth::tune(mouth.open(b.ptr(), size_t(b.size())), std::clamp(pitch, .5, 2.0));
+			const int64_t at = std::max<int64_t>(0, int64_t(all.size()) + int64_t(gap * pm::Mouth::RATE));
+			if (all.size() < size_t(at) + x.size()) all.resize(size_t(at) + x.size(), 0.f);
+			for (size_t k = 0; k < x.size(); k++) all[size_t(at) + k] += x[k] * loud;
+		}
+		PackedByteArray o;
+		o.resize(int64_t(all.size()) * 2);
+		uint8_t *w = o.ptrw();
+		for (size_t k = 0; k < all.size(); k++) {
+			float v = all[k];
+			const float m = std::fabs(v);
+			if (m > .8f) v = std::copysign(.8f + .2f * std::tanh((m - .8f) / .2f), v);
+			const int16_t s = int16_t(std::lround(v * 32700.f));
+			w[k * 2] = uint8_t(uint16_t(s) & 255);
+			w[k * 2 + 1] = uint8_t(uint16_t(s) >> 8);
+		}
+		return o;
+	}
+};
+
 static void init_core(ModuleInitializationLevel l) {
-	if (l == MODULE_INITIALIZATION_LEVEL_SCENE) ClassDB::register_class<MatchCore>();
+	if (l != MODULE_INITIALIZATION_LEVEL_SCENE) return;
+	ClassDB::register_class<MatchCore>();
+	ClassDB::register_class<Speaker>();
 }
 static void end_core(ModuleInitializationLevel) {}
 

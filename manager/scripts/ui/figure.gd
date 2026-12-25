@@ -39,6 +39,7 @@ func at(x: float, y: float, w: float, h: float) -> Figure:
 
 ## no match runs: nothing throws a shadow, the light is everywhere
 static func calm_light() -> void:
+	Light.set_("night")
 	RenderingServer.global_shader_parameter_set("shade_from", Projection(Transform3D(Basis(), Vector3(-900, -900, 0))))
 	RenderingServer.global_shader_parameter_set("around", load("res://ground/around.webp"))
 	RenderingServer.global_shader_parameter_set("exposure", 1.0)

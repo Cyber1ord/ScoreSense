@@ -9,10 +9,14 @@ uniform float hairy = 0.0; // 1 on a head: there the fourth channel says how muc
 uniform float sweat = 0.35;
 uniform float depth = 1.0;
 // Television lights a face from lower than the masts stand, otherwise the eyes lie in dark holes: the same four lamps, 32 degrees high, and a soft light from where the camera is
-const vec3 F1 = vec3(-0.517, 0.530, 0.672);
-const vec3 F2 = vec3(0.681, 0.530, 0.505);
-const vec3 F3 = vec3(-0.612, 0.530, -0.587);
-const vec3 F4 = vec3(0.513, 0.530, -0.676);
+#define F1 face1
+#define F2 face2
+#define F3 face3
+#define F4 face4
+global uniform vec3 face1; // the same lamps, a little lower: under a high light the eyes would be black holes
+global uniform vec3 face2;
+global uniform vec3 face3;
+global uniform vec3 face4;
 varying float part;
 varying float open; // how much sky this point sees
 varying vec3 at;

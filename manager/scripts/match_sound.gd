@@ -77,11 +77,11 @@ func hush(yes: bool) -> void:
 
 
 ## tension: how close the ball is to a goal, 0 to 1
-func breathe(dt: float, tension: float, home_ball: bool) -> void:
+func breathe(dt: float, tension: float, home_ball: bool, voice := 0.0) -> void:
 	_all = move_toward(_all, _want, dt * .8)
 	glad = maxf(0, glad - dt * .11)
 	var x := maxf(glad, tension * (.55 if home_ball else .3))
-	crowd.volume_db = lerpf(crowd.volume_db if crowd.volume_db > -60 else -40.0, -17 + 11 * x + linear_to_db(maxf(.001, _all)) if on else -80.0, 1 - exp(-dt * 2.2))
+	crowd.volume_db = lerpf(crowd.volume_db if crowd.volume_db > -60 else -40.0, -17 + 11 * x - 3.5 * voice + linear_to_db(maxf(.001, _all)) if on else -80.0, 1 - exp(-dt * 2.2))
 	crowd.pitch_scale = 1.0 + .05 * x
 	_claps -= dt
 	if _claps < 0:

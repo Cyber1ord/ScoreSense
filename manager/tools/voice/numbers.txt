@@ -1,0 +1,1 @@
+# scores and counts, one recording each. key = what the game asks for

@@ -26,6 +26,7 @@ void vertex() {
 	seat.y += 0.70 + (side > 1.5 ? 0.55 : 0.0) + h * 1.68 * big + up * abs(sin(beat * 2.9)) * 0.26; // the stewards stand: their vests show above the boards
 	where = vec2((own.x + 0.5 + ax) / 16.0, 1.0 - (11.0 - pose + h) / 12.0);
 	light = 1.35 * (own.w - side) / 0.9 * (0.74 + 0.28 * fract(c * 5.9)) * (1.0 + up * 0.12);
+	if (roof.w > 0.5) { light *= mix(1.1, 1.9, roof_at(seat)); }
 	wear = dye[int(own.z + 0.5)] * light;
 	wool = dye[side > 0.5 ? 17 : 16] * light;
 	VERTEX = (VIEW_MATRIX * vec4(seat, 1.0)).xyz;

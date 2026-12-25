@@ -68,3 +68,71 @@ soft={
 "type": "float",
 "value": 0.0
 }
+lamp1={
+"type": "vec3",
+"value": Vector3(-0.3540, 0.8142, 0.4602)
+}
+lamp2={
+"type": "vec3",
+"value": Vector3(0.5168, 0.7657, 0.3828)
+}
+lamp3={
+"type": "vec3",
+"value": Vector3(-0.4724, 0.7558, -0.4535)
+}
+lamp4={
+"type": "vec3",
+"value": Vector3(0.4068, 0.7396, -0.5362)
+}
+shine1={
+"type": "vec3",
+"value": Vector3(1.08, 1.032, 0.941)
+}
+shine2={
+"type": "vec3",
+"value": Vector3(0.45, 0.45, 0.45)
+}
+shine3={
+"type": "vec3",
+"value": Vector3(0.347, 0.396, 0.5)
+}
+shine4={
+"type": "vec3",
+"value": Vector3(0.35, 0.385, 0.46)
+}
+above={
+"type": "vec3",
+"value": Vector3(0.4, 0.43, 0.49)
+}
+below={
+"type": "vec3",
+"value": Vector3(0.075, 0.1, 0.06)
+}
+face1={
+"type": "vec3",
+"value": Vector3(-0.517, 0.53, 0.672)
+}
+face2={
+"type": "vec3",
+"value": Vector3(0.681, 0.53, 0.505)
+}
+face3={
+"type": "vec3",
+"value": Vector3(-0.62, 0.53, -0.58)
+}
+face4={
+"type": "vec3",
+"value": Vector3(0.53, 0.53, -0.66)
+}
+sky_low={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+sky_high={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+roof={
+"type": "vec4",
+"value": Vector4(64.7, 45.9, 30.5, 0)
+}

@@ -148,8 +148,10 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var k := a.split("=", true, 1)
 		opt[k[0]] = k[1] if k.size() > 1 else "1"
+	LiveMatch.row = not opt.has("norow")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Figure.calm_light()
+	Talk.prepare()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(studio)
 	studio.taken.connect(func():                                             # new pictures are there: whoever waits for them draws again
@@ -191,6 +193,29 @@ func _ready() -> void:
 			go("start")
 	else:
 		go("start")
+	if opt.has("skip"):                                                      # for a film: so many seconds of the match have already gone by
+		var p := pages[now] as Page
+		while p.live == null:
+			await get_tree().process_frame
+		p.set_process(false)
+		for k in int(float(opt.skip) * 30):
+			p.live.step(1 / 30.0)
+			var st: Dictionary = p.live.core.state()
+			if st.film:
+				p.live.core.film_over()
+			p.live.look(st)
+			p.view.st = st
+			p._news()
+			if p.break_:
+				p.arc_tapped()
+		p.view.far = 0
+		p.view._snap = true
+		p.goal.visible = false
+		p.said = {}
+		p.fresh()
+		p.talk._until = 0
+		p.talk._wait.clear()
+		p.set_process(true)
 	if opt.has("do"):
 		await get_tree().process_frame
 		for step: String in opt["do"].split("+"):
@@ -203,6 +228,10 @@ func _ready() -> void:
 			await get_tree().process_frame
 		var until := float(opt["at"])
 		p.set_process(false)
+		if not opt.has("show"):                                              # no row of men before the kick-off
+			for k in 2:
+				p.live.step(1 / 30.0)
+			p.live.core.end_show()
 		var t := 0.0
 		var sign_: String = opt.get("until", "")
 		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible)):
@@ -226,7 +255,7 @@ func _ready() -> void:
 			p.view.show_match(1 / 30.0)
 			p.live.look(p.view.st)
 			p._news()
-		p.view.far = 0
+		p.view.far = float(opt.get("far", "0"))
 		p.view.show_match(.001)
 		p.minute = int(p.live.clock)
 		p.over.queue_redraw()

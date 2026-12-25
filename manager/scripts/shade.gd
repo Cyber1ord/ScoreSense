@@ -2,7 +2,7 @@ class_name Shade
 extends SubViewport
 ## The picture for the shadows: everything on layer 2 as the brightest mast sees it, around one place on the pitch
 
-const LIGHT := Vector3(-0.3540, 0.8142, 0.4602)
+static var light := Vector3(-0.3540, 0.8142, 0.4602)
 const HIGH := 4.0 ## metres above the grass that fit into the picture. On the way of the light the higher thing always comes first, so its height is all we need to keep
 var eye := Camera3D.new()
 
@@ -28,7 +28,7 @@ func _init(size_px := 2048) -> void:
 ## looks at a square of `wide` metres around `middle`
 func aim(middle: Vector3, wide: float) -> void:
 	eye.size = wide
-	eye.look_at_from_position(middle + LIGHT * 70.0, middle, Vector3.UP)
+	eye.look_at_from_position(middle + light * 70.0, middle, Vector3.UP)
 	var b := eye.basis
 	var s := 1.0 / wide
 	var m := Projection(

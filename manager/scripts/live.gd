@@ -1,6 +1,7 @@
 class_name LiveMatch extends RefCounted
 ## Ties the 3D match to the model. The model runs a few minutes ahead and says what has to happen; the picture says who did it.
 const LEAD := 3
+static var row := true                                                       # both teams stand in a row before the kick-off
 const RATE := .27                                                            # minutes of the match in a second
 
 var c: Contest
@@ -52,7 +53,7 @@ func _begin() -> void:
 			a.append(values(s.on[j], s.energy[j]))
 			shown.append(s.on[j])
 		sides.append(a)
-	core.start(c.dice.randi() % 1000000, {"rate": RATE, "replay": true, "live": true, "share": c.share(), "sides": sides,
+	core.start(c.dice.randi() % 1000000, {"rate": RATE, "replay": true, "live": true, "show": row, "share": c.share(), "sides": sides,
 		"formations": [c.sides[0].plan.shape, c.sides[1].plan.shape], "tactics": [Array(c.sides[0].plan.v), Array(c.sides[1].plan.v)]})
 	core.hold_half(true)
 	corner_men()
@@ -164,6 +165,8 @@ func _hear(m: Dictionary) -> void:
 				news.append({"k": "penalty", "side": m.side})
 		"sound":
 			news.append({"k": "sound", "what": m.text})
+		"talk":
+			news.append({"k": "talk", "what": m.text, "side": m.side, "a": man.get(m.a), "b": man.get(m.b), "x": m.x})
 		"end":
 			over = true
 			news.append({"k": "end"})

@@ -40,7 +40,7 @@ func run() -> void:
 		while p.live == null:
 			await process_frame
 		var live: LiveMatch = p.live
-		var did := {"swaps": 0, "boards": 0, "moods": 0, "cards": 0}
+		var did := {"swaps": 0, "boards": 0, "moods": 0, "cards": 0, "goals": 0, "calls": 0}
 		var steps := 0
 		var t := Time.get_ticks_msec()
 		p.speed = 2.0
@@ -49,7 +49,13 @@ func run() -> void:
 			if steps % 1000 == 0 and opt.has("loud"):
 				print("   step %d, minute %d, %.1f s" % [steps, int(live.clock), (Time.get_ticks_msec() - t) / 1000.0])
 			p._process(.05)
-			if p.break_:
+			if p.goal.visible:                                               # the goal card: he looks at it, or taps it away
+				if dice.randf() < .01:
+					p.goal.away(dice.randf() < .5)
+				p.goal._process(.05)
+				if not p.goal.visible:
+					did.goals += 1
+			elif p.break_:
 				ok(live.c.minute >= 45, "half time after 45 minutes", live.c.minute)
 				if p.card.visible and dice.randf() < .5:
 					p.card.yes.tapped.emit()
@@ -71,13 +77,16 @@ func run() -> void:
 						ok(live.me().on[j] == q, "the new man stands there")
 			elif r < .0014:
 				did.moods += 1
-				p.set_mood(dice.randi_range(0, 3))
+				p.set_mood(dice.randf())
 			elif r < .0018:
 				did.boards += 1
 				p.show_board()
 				for k in 3:
 					await process_frame
 				p.back()
+			elif r < .0022:
+				did.calls += 1
+				p.call_out(dice.randi_range(0, 5))
 			elif r < .003:
 				p.view.near = not p.view.near
 			elif r < .0033:

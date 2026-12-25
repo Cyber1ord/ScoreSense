@@ -19,6 +19,7 @@ void vertex() {
 	two = dye[k + 1];
 	where = VERTEX.xy;
 	light = own.z * (1.05 + 0.30 * cos(x * 6.5 - now * 5.5 + own.x * 20.0) * min(1.0, x * 2.0));
+	if (roof.w > 0.5) { light *= mix(1.1, 1.9, roof_at(seat)); }
 	VERTEX = (VIEW_MATRIX * vec4(seat.x + way.x * p.x, seat.y + 0.55 + p.y, seat.z + way.y * p.x, 1.0)).xyz;
 }
 void fragment() {

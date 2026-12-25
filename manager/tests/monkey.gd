@@ -75,7 +75,7 @@ func run() -> void:
 				turns += 1
 				await process_frame
 			if page.live and not page.paused and not page.break_ and page.board == null and g.sheets.get_child_count() == 0:
-				for j in dice.randi_range(1, 300):
+				for j in 6000 if opt.has("quick") else dice.randi_range(1, 300):
 					page.live.step(1 / 30.0)
 					var st: Dictionary = page.live.core.state()
 					if st.film:

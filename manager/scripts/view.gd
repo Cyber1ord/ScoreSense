@@ -19,6 +19,7 @@ var st := {} ## the state of the match in this picture
 var near := false ## the closer camera
 var calm := false ## no flight at the end
 var far := 1.0 ## 1 under the roof, 0 at the camera's own place
+var walk := 0.0 ## how far the camera has come along the two teams, 1 = to the last man
 var lod := 0
 var _b := Vector3(0, 0.112, 0)
 var _p := Vector3(0, 18, 66)
@@ -232,6 +233,8 @@ func _shoot(dt: float) -> void:
 	var m := "tv"
 	if film:
 		m = "film"
+	elif st.view == 7:
+		m = "row"
 	elif star >= 0 and st.view >= 2:
 		m = ["", "", "corner", "party", "hero", "spot", "face"][st.view]
 	elif st.view == 1 and star >= 0:
@@ -246,13 +249,15 @@ func _shoot(dt: float) -> void:
 	var z := eye.y
 	match m:
 		"tv":
-			var n := clampf((absf(eye.x) - 24) / 16, 0, 1)
-			var at := clampf(ahead.call(0.42), -46, 46)
-			p = Vector3(at * 0.88, 23.0, 52 + z * 0.35) # from high up, so the shape of both teams can be seen
-			l = Vector3(at - signf(at) * n * 1.5, 0.2 + _b.y * 0.12, z * 0.78 - 3.6 if z > 0 else maxf(z * 0.55 - 3.6, -17))
-			wide = (11 + 16 * minf(a, 1.9)) * (1 - 0.1 * n) * (maxf(a, 1.9) / 1.9)
-			slow = 2.0
-			fast = 2.2
+			# from a place high in the main stand it turns with the ball, so near a goal it looks into it from the side.
+			# The lower fifth of the picture belongs to the buttons: the ball is kept above the middle
+			var n := clampf((absf(eye.x) - 20) / 20, 0, 1)
+			var at := clampf(ahead.call(0.34), -47, 47)
+			p = Vector3(at * 0.62, 22.0, 52 + z * 0.35)
+			l = Vector3(at - signf(at) * n * 1.2, 0.2 + _b.y * 0.12, z * 0.86 + 1.2 if z > 0 else maxf(z * 0.72 + 1.2, -20))
+			wide = (7.5 + 13.4 * minf(a, 1.9)) * (maxf(a, 1.9) / 1.9)
+			slow = 2.8
+			fast = 3.2
 		"close":
 			var at := clampf(ahead.call(0.3), -49, 49)
 			p = Vector3(at * 0.93, 9.6, z * 0.82 + 33)
@@ -275,10 +280,24 @@ func _shoot(dt: float) -> void:
 			_pd = d if _last != "party" or _snap else _pd + wrapf(d - _pd, -PI, PI) * minf(1, dt * 1.2)
 			var e := _pd + 0.42
 			p = Vector3(clampf(g.position.x + sin(e) * 6.4, -56.4, 56.4), 1.15, clampf(g.position.z + cos(e) * 6.4, -37.6, 60))
+			if absf(p.z) < 6.5 and absf(p.x) > 51.4: # not from behind the net
+				p.x = signf(p.x) * 51.4
 			l = Vector3(g.position.x, 1.56, g.position.z)
 			wide = 2.4 + 3.1 * a
 			slow = 3.2
 			fast = 4.0
+		"row": # both teams stand in a row: the camera comes down from under the roof and goes along them, face by face
+			if _last != "row":
+				walk = 0.0
+			if far < .3:
+				walk = minf(1, walk + dt / 7.4)
+			var e := walk * walk * (3 - 2 * walk) * .35 + walk * .65
+			var x := lerpf(-10.6, 10.6, e)
+			p = Vector3(x, 1.62, 13.9)
+			l = Vector3(x + .5 * cos(walk * PI), 1.36, 9)
+			wide = 2.1 + 1.45 * a
+			slow = 9.0
+			fast = 9.0
 		"spot": # behind a ball that lies there for a penalty or a free kick: the taker, the wall, the keeper, the goal
 			if _last != "spot" or _snap:
 				_spot = Vector3(_b.x, 0, _b.z)
@@ -355,7 +374,7 @@ func _shoot(dt: float) -> void:
 			fast = 6.0
 	ball.scale = Vector3.ONE * (1.5 if m == "tv" else 1.25 if m == "corner" or m == "close" else 1.0)
 	var f := minf(66, rad_to_deg(atan(wide / a / 2 / p.distance_to(l)) * 2))
-	var hard := ["party", "hero", "face", "spot", "corner", "man", "film"]
+	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row"]
 	if _snap or (_last != "" and _last != m and (m in hard or _last in hard)):
 		_p = p
 		_t = l
@@ -379,7 +398,7 @@ func _shoot(dt: float) -> void:
 		p = Vector3(lerpf(47, p.x, e), lerpf(27, p.y, e) - sin(e * PI) * 5, lerpf(30, p.z, e))
 		l = Vector3(lerpf(-24, l.x, e), lerpf(12, l.y, e), lerpf(-30, l.z, e))
 		f = lerpf(44, f, e)
-	stadium.out_of_focus(1.0 if m == "hero" or m == "face" else 0.35 if m == "party" else 0.0)
+	stadium.out_of_focus(1.0 if m == "hero" or m == "face" else 0.35 if m == "party" else 0.55 * (1 - far) if m == "row" else 0.0)
 	cam.look_at_from_position(p, l)
 	cam.fov = f
 	stadium.seen_from(p)

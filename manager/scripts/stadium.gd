@@ -53,7 +53,7 @@ func build(clubs: Array) -> void:
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	var sky := Sky.new()
-	sky.sky_material = Crew.look("night")
+	sky.sky_material = Crew.look("night", {"clouds": load("res://ground/clouds.png")})
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	env.environment.sky = sky
 	env.environment.background_mode = Environment.BG_SKY
@@ -75,13 +75,14 @@ func build(clubs: Array) -> void:
 	_ring("walls", Crew.look("ring", {"has_pic": 0.0}))
 	_ring("seats", Crew.look("ring", {"pic": load("res://ground/seatrow.png"), "tint": Color(c0[0]), "tinted": 1.0}))
 	_mesh("roof", Crew.look("ring", {"pic": load("res://ground/beams.png")}))
-	_mesh("rooms", Crew.look("ring", {"pic": load("res://ground/rooms.png")}))
-	_mesh("lamps", Crew.look("ring", {"pic": load("res://ground/lampface.png"), "hazy": 0.0}))
-	_boards = Crew.look("ring")
+	var sunny := Light.now == "day"
+	_mesh("rooms", Crew.look("ring", {"pic": load("res://ground/rooms.png"), "own_light": .8}))
+	_mesh("lamps", Crew.look("ring", {"pic": load("res://ground/lampface.png"), "hazy": 0.0, "own_light": 1.0, "tint": Color(.12, .13, .15) if sunny else Color.WHITE, "tinted": 1.0 if sunny else 0.0}))
+	_boards = Crew.look("ring", {"own_light": 1.0})
 	_ring("boards", _boards)
-	var banners := Crew.look("ring")
+	var banners := Crew.look("ring", {"own_light": 1.0})
 	_ring("banners", banners)
-	var screen := Crew.look("ring")
+	var screen := Crew.look("ring", {"own_light": 1.0})
 	_mesh("screens", screen)
 	var words := Words.new()
 	words.clubs = clubs
@@ -116,6 +117,7 @@ func build(clubs: Array) -> void:
 	h.multimesh = _halo
 	h.material_override = Crew.look("halo")
 	h.custom_aabb = AABB(Vector3(-120, -10, -120), Vector3(240, 80, 240))
+	h.visible = not sunny                                                    # the floodlights are off
 	add_child(h)
 
 	for side in [1, -1]:

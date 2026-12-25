@@ -1,0 +1,592 @@
+# What the two people at the microphone say. One line is one thing to say; | cuts it where a name goes in.
+# [when] level voice      level: 0 calm, 1 awake, 2 excited, 3 shouting      voice: a = he follows the ball, b = he explains
+# {n} the man, {m} the other man, {c} the club, {o} the other club. {sa} It's two-one. {sb} It's two-one to. {sc} lead two-one. {se} It ends two-one. {k} That's his fifth of the season.
+# Every other word is recorded once.
+
+[hello] 0 a
+Hello, and welcome.
+Good to have you with us.
+Hello again, everybody.
+Welcome to the match.
+[hello_day] 0 a
+Good afternoon, everybody.
+Good afternoon, and welcome.
+[hello_night] 0 a
+Good evening, everybody.
+Good evening, and welcome.
+[teams] 0 a
+{c} | against | {o}
+Today it's | {c} | against | {o}
+{c} | are at home to | {o}
+{c} | play | {o}
+[top] 0 a
+Two of the best sides in the league.
+You won't find a bigger match than this one today.
+[low] 0 a
+Both of them need the points badly.
+Neither of them can afford to lose this one.
+[close] 0 a
+They are next to each other in the table.
+There's very little between them in the table.
+[ready] 0 b
+I've been looking forward to this one all week.
+Both managers have picked strong sides, I think.
+The first goal will be so important today.
+I think the midfield will decide this one.
+The home side will want a quick start.
+Look at the pitch. Perfect for good football.
+It should be a good game, this.
+Whoever keeps his head today will win it.
+
+[kickoff] 1 a
+And we're off.
+Here we go, then.
+The referee blows, and we're under way.
+We're under way.
+Off we go.
+[second] 1 a
+We're back under way.
+The second half has started.
+Forty-five minutes to go.
+Here we go again.
+[again] 0 a
+We go again.
+Back to the middle, and on we go.
+And they start again.
+
+[name] 0 a
+{n}
+[has] 0 a
+{n} | on the ball.
+{n} | has it.
+{n} | looks up.
+{n} | has time here.
+{n} | brings it forward.
+{n} | keeps it moving.
+{n} | again.
+{n} | with time to look.
+Here's | {n}
+Now it's | {n}
+On to | {n}
+It's | {n}
+Finds | {n}
+Into | {n}
+[right] 0 a
+{n} | on the right.
+{n} | out on the right.
+{n} | down the right-hand side.
+Out to the right, and | {n}
+[left] 0 a
+{n} | on the left.
+{n} | out on the left.
+{n} | down the left-hand side.
+Out to the left, and | {n}
+[space] 1 a
+{n} | with room to run.
+{n} | has space in front of him.
+{n} | drives forward.
+{n} | carries it on.
+{n} | in a good position.
+{n} | runs at them.
+[edge] 1 a
+{n} | just outside the box.
+{n} | near the edge of the area.
+{n} | looks for a way through.
+This is a good position.
+[box] 2 a
+{n} | inside the box!
+{n} | in the area!
+There's a chance here!
+He's in the box!
+[through] 2 a
+He's in behind!
+{n} | is through!
+He's got away from them!
+Great ball! | {n}
+This is a big chance!
+One against one!
+[ball] 1 a
+Looking for | {n}
+A ball over the top for | {n}
+Played through for | {n}
+Into the space, for | {n}
+[keeper] 0 a
+Back to the goalkeeper.
+The keeper has it.
+All the way back to the keeper.
+The keeper has plenty of time.
+[nice] 0 a
+Nice football.
+Lovely passing.
+This is a good move.
+They're moving it well.
+One touch, and another.
+That's neat.
+[patient] 0 a
+Patient from | {c}
+{c} | are keeping the ball well.
+No hurry from | {c}
+{c} | wait for the opening.
+[wave] 1 a
+{c} | keep coming.
+{c} | are pushing them back.
+It's all | {c} | at the moment.
+
+[cut] 0 a
+Cut out by | {n}
+{n} | reads it.
+{n} | steps in.
+{n} | gets there first.
+And it's given away.
+That's a loose pass.
+A poor pass from | {m}
+{m} | gives it away.
+[won] 0 a
+{n} | wins it back.
+Good tackle by | {n}
+{n} | takes it off him.
+Strong from | {n}
+{n} | gets a foot in.
+[slide] 1 a
+What a tackle from | {n}
+{n} | slides in, and wins it.
+Beautifully timed.
+[past] 1 a
+{n} | goes past him.
+He beats his man.
+Too quick for him.
+{n} | gets away from | {m}
+Lovely feet.
+[clear] 0 a
+Cleared.
+Cleared by | {n}
+{n} | gets rid of it.
+Away it goes.
+And that's cleared.
+[head] 0 a
+Headed away.
+Headed clear by | {n}
+{n} | gets his head to it.
+{n} | wins it in the air.
+[punt] 0 a
+Sent long by the keeper.
+A long one, down the middle.
+The keeper kicks it long.
+
+[cross] 2 a
+Here's the cross!
+He swings it in!
+Into the middle!
+In it goes!
+{n} | with the cross!
+He puts it in the box!
+[shoots] 2 a
+Shoots!
+He shoots!
+{n}
+He goes for goal!
+He hits it!
+He has a go!
+[far] 2 a
+From distance!
+From a long way out!
+He tries it from there!
+[header] 2 a
+The header!
+With his head!
+{n} | gets up!
+
+[save] 2 a
+Saved!
+Good save!
+Saved by | {n}
+{n} | gets a hand to it!
+It's a fine save!
+And it's kept out!
+[great] 3 a
+What a save!
+What a save by | {n}
+Brilliant save!
+How did he keep that out?
+[held] 1 a
+Straight at the keeper.
+And the keeper has it.
+{n} | holds it.
+Safe in the end.
+Comfortable for | {n}
+[over_save] 2 a
+Tipped over the bar!
+He touches it over!
+[wide] 2 a
+Wide!
+Just wide!
+Past the post!
+He's put it wide.
+That's gone wide.
+Not far away!
+[over] 2 a
+Over the bar!
+Too high!
+Over the top.
+He's put it over.
+[post] 3 a
+Off the post!
+It hits the woodwork!
+Oh, so close! It's off the frame of the goal!
+[block] 1 a
+Blocked!
+Blocked by | {n}
+{n} | gets in the way.
+He throws himself in front of it!
+[saved_b] 0 b
+He had to be sharp there.
+That was heading for the corner.
+The striker will think he should have scored.
+Good hands. He made that look easy.
+He reads the game so well, that keeper.
+You need a goalkeeper like that.
+[missed_b] 0 b
+He has to hit the target from there.
+He leaned back too far.
+Not a bad effort, that.
+He was in too much of a hurry.
+A yard the other way, and that's a goal.
+He'll want that one back.
+There was a better pass on, to his left.
+He did well to get the shot away.
+[post_b] 1 b
+The keeper was beaten there.
+That close. You can't get closer than that.
+The whole ground thought that was in.
+
+[goal] 3 a
+A goal for | {c}
+It's in!
+It's a goal!
+He scores!
+He's scored!
+It's in the net!
+There it is!
+[scorer] 3 a
+{n}
+{n} | scores!
+It's | {n}
+{n} | has done it!
+{n} | finds the net!
+[goal_head] 3 a
+What a header!
+A wonderful header!
+He gets up, and heads it in!
+[goal_far] 3 a
+What a strike!
+What a goal that is!
+From all that way out!
+[goal_spot] 3 a
+He scores from the spot!
+He makes no mistake from the spot!
+[goal_free] 3 a
+Straight in from the free kick!
+What a free kick!
+[lead] 2 a
+{c} | take the lead!
+{c} | have the lead!
+{c} | are in front!
+[level] 2 a
+{c} | are level!
+We're level again!
+{c} | are right back in it!
+[more] 2 a
+{c} | have another!
+Another one for | {c}
+{c} | are running away with it!
+[back] 2 a
+{c} | pull one back!
+There's hope again for | {c}
+[count] 1 a
+{k}
+[two] 2 a
+That's his second of the match!
+His second goal today!
+[three] 3 a
+That's three! He has a hat-trick!
+[four] 3 a
+Four! He has scored four of them!
+[late] 2 a
+And so late in the game!
+With hardly any time left!
+[goal_b] 1 b
+That's a lovely goal. Quick passing, and a calm finish.
+The keeper had no chance with that.
+You can't leave a striker that much room.
+The defenders won't want to see that again.
+One chance, one goal. That's what good strikers do.
+He never looked like missing.
+He picked his spot, and that was that.
+That goal had been coming.
+You could see it coming. They were all over the place at the back.
+[pass_b] 1 b
+The pass before it was just as good.
+But look at the pass. That made the goal.
+Great work from the man who gave it to him.
+[head_b] 1 b
+Nobody picked him up. A free header.
+He got up above everybody.
+The ball in was perfect, and he only had to meet it.
+[far_b] 1 b
+Keepers don't save those.
+He hit that so cleanly.
+He saw the space, and he didn't think twice.
+[spot_b] 1 b
+He kept his nerve there.
+Right in the corner. The keeper had no chance.
+[free_b] 1 b
+Up, over the wall, and down again. Wonderful.
+The keeper didn't even move.
+[own_b] 1 b
+It counts, and that's all that matters.
+
+[offside] 0 a
+Offside.
+The flag is up.
+He's offside.
+Offside against | {n}
+{n} | went too soon.
+[offside_b] 0 b
+Half a second earlier with the pass, and he's through.
+Good line from the defenders.
+[foul] 0 a
+Foul by | {n}
+That's a foul.
+And the referee gives a free kick.
+Free kick to | {c}
+He's caught him there.
+{m} | goes down.
+[foul_b] 0 b
+He got there late.
+He had to stop him somehow.
+That one hurt, I think.
+[yellow] 1 a
+Yellow card for | {n}
+{n} | is booked.
+And that's a yellow card.
+{n} | goes into the book.
+[yellow_b] 0 b
+He can't complain about that.
+He has to be careful from now on.
+The referee had to do that.
+[red] 3 a
+Red card!
+He's off! It's a red card!
+[red_name] 2 a
+{n} | is sent off!
+{n} | has to go!
+[ten] 1 a
+{c} | are down to ten men.
+{c} | must play on with ten men.
+[red_b] 1 b
+That changes everything.
+He's let his team down there.
+Now they have to run twice as much.
+[corner] 0 a
+Corner.
+Corner to | {c}
+That's a corner.
+It's gone behind, for a corner.
+[corner_man] 0 a
+{n} | will take it.
+{n} | goes over to take it.
+{n} | with the corner.
+[corner_b] 0 b
+They've got some big men in the middle.
+They need to pick up their men here.
+[throw] 0 a
+Throw-in.
+Throw to | {c}
+It's out of play.
+Out for a throw.
+[goalkick] 0 a
+Goal kick.
+It's gone out for a goal kick.
+
+[penalty] 3 a
+Penalty!
+It's a penalty!
+He points to the spot!
+[penalty_to] 2 a
+A penalty for | {c}
+[penalty_b] 1 b
+No doubt about it for me.
+He never got near the ball.
+You can't do that in the box.
+[spot] 1 a
+{n} | will take it.
+{n} | puts the ball down.
+It's up to | {n} | now.
+[runup] 1 a
+Here he comes.
+He's ready.
+[pen_saved] 3 a
+Saved! He's saved the penalty!
+The keeper saves it!
+[pen_missed] 3 a
+He's missed! He's missed the penalty!
+He's put it wide!
+[free] 1 a
+This is close enough to shoot.
+{n} | stands over it.
+{n} | fancies this.
+The wall is ready.
+[free_far] 0 a
+A free kick to | {c}
+{n} | with the free kick.
+
+[change] 0 a
+A change for | {c}
+Here comes a change.
+[on] 0 a
+{n} | comes on for | {m}
+On comes | {n}
+{m} | goes off, and | {n} | comes on.
+[change_b] 0 b
+That makes sense. He looked tired.
+Fresh legs. They need them.
+Let's see what he can do.
+[hurt] 1 a
+{n} | is down.
+{n} | is hurt.
+[hurt_b] 0 b
+That doesn't look good.
+I hope it's not serious.
+
+[ten_gone] 0 a
+Ten minutes gone.
+Ten minutes on the clock.
+[half_hour] 0 a
+Half an hour gone.
+We've played half an hour.
+[near_half] 0 a
+Five minutes to half-time.
+Not long now until half-time.
+[hour] 0 a
+An hour gone.
+Half an hour to go.
+[twenty] 0 a
+Twenty minutes to go.
+[ten_left] 1 a
+Ten minutes left.
+Ten minutes to go now.
+[five_left] 1 a
+Five minutes left.
+The last five minutes now.
+[added] 1 a
+We're into added time.
+Any second now, it could be over.
+[score] 0 a
+{sa}
+[score_to] 0 a
+{sb} | {c}
+{c} | {sc}
+[final] 1 a
+{se}
+[noscore] 0 a
+Still no goals.
+No goals so far.
+[half] 1 a
+Half-time.
+That's half-time.
+And there's the whistle for half-time.
+[half_b] 0 b
+There's more to come from both of them.
+It's been a good half to watch.
+A quiet half, that. They need to do more.
+One side has done all the work, and it shows.
+The next goal decides it, I think.
+[full] 2 a
+Full time!
+It's all over!
+And that's the final whistle!
+[win] 1 a
+{c} | have won it.
+{c} | take all three points.
+A win for | {c}
+[bigwin] 2 a
+A big win for | {c}
+What a day for | {c}
+[draw] 0 a
+A draw in the end.
+A point each.
+[end_b] 0 b
+They deserved that today.
+A good game, that. I enjoyed it.
+That was hard work, but a win is a win.
+They will not forget this one for a while.
+[draw_b] 0 b
+A fair result, I think.
+Both of them will feel they could have won it.
+
+[order1] 0 a
+They're going long now.
+Long balls up to the front.
+[order2] 0 a
+They're keeping the ball now.
+Now they make them run.
+[order3] 0 a
+They're pressing much higher now.
+Now they go after the ball.
+[order4] 0 a
+They're looking for the wings now.
+[order5] 0 a
+They're shooting whenever they see the goal.
+[forward] 0 a
+The manager wants more men forward.
+More men forward now for | {c}
+[deep] 0 a
+They're dropping deeper.
+{c} | are sitting back now.
+
+[home_ball] 0 b
+The home side have had most of the ball.
+It's been nearly all the home side so far.
+[away_ball] 0 b
+The visitors have had most of the ball.
+The visitors look so comfortable on the ball.
+[home_shots] 0 b
+The home side have had the better chances.
+The home side only need to put one of these away.
+[away_shots] 0 b
+The visitors have had the better chances.
+The visitors look dangerous every time they come forward.
+[even] 0 b
+There's not much in this game.
+Neither of them wants to make a mistake.
+The midfield is very busy today.
+The defenders are well on top so far.
+[tired] 0 b
+Some of them look tired now.
+You can see the heavy legs.
+He's done a lot of running today.
+[need_home] 0 b
+The home side need a goal, and they know it.
+[need_away] 0 b
+The visitors need a goal, and they know it.
+[quiet] 0 b
+They need to move the ball quicker.
+A bit more pace, and they'd be through there.
+Somebody has to take a risk.
+Good shape at the back. Hard to get through that.
+It's all about the last pass now.
+He has a good look at it before he plays it. I like that.
+[crowd] 1 a
+Listen to that crowd!
+The whole ground is up!
+[young] 0 b
+He's still a teenager, you know.
+So young, and so calm on the ball.
+[old] 0 b
+He's not getting any younger, but he still has it.
+All those years in the game. It shows.
+[star] 0 b
+He's been the best man on the pitch.
+He's having a very good game.
+[poor] 0 b
+He's not having his best day.

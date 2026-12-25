@@ -162,8 +162,9 @@ func _title() -> String:
 func arc() -> Array:
 	if g.c == null or g.c.sacked or not g.c.match_today().is_empty():
 		return g.day_button()
-	if g.c.plan_day(g.c.w.day)[0] in ["Rest", "Recovery"] and g.c.plan_day(g.c.w.day)[1] in ["Rest", "Travel", "Recovery"]:
-		return g.day_button()
+	var s: Array = g.c.plan_day(g.c.w.day)
+	if s.is_empty() or s[0] in ["Rest", "Recovery"] and s[1] in ["Rest", "Travel", "Recovery"]:
+		return g.day_button()                                                # nothing to train, or the match has been played
 	return ["Train", "then it is %s" % Day.WEEK[Day.week(g.c.w.day + 1)]]
 
 
