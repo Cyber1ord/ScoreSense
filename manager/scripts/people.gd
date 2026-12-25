@@ -28,8 +28,20 @@ static func _v3(b: PackedByteArray) -> PackedVector3Array:
 ## One part of a man as a mesh that follows the skeleton
 static func mesh(name: String) -> ArrayMesh:
 	if not _meshes.has(name):
-		_meshes[name] = load(DIR + name + ".res")
+		_meshes[name] = _plain(load(DIR + name + ".res"))
 	return _meshes[name]
+
+
+## without the shapes for faces and hands. The engine mixes them in several rounds, and on some phones a round begins
+## before the one before it is ready: then points of the face hang down to the chest
+static func _plain(m: ArrayMesh) -> ArrayMesh:
+	if m.get_blend_shape_count() == 0:
+		return m
+	var o := ArrayMesh.new()
+	for i in m.get_surface_count():
+		o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(i))
+	o.custom_aabb = m.custom_aabb
+	return o
 
 
 ## The same from the raw numbers: only for make_people.gd

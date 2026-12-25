@@ -96,11 +96,14 @@ func build(head: int, kit: Dictionary, opt := {}) -> Man:
 
 
 func feel(what: String, much: float) -> void:
-	face.set_blend_shape_value(People.LOOKS.find(what), much)
+	if face.mesh.get_blend_shape_count():
+		face.set_blend_shape_value(People.LOOKS.find(what), much)
 
 
 ## the hands: -1 wide open, 0 hanging loose, 1 closed
 func hold(much: float) -> void:
+	if arms.mesh.get_blend_shape_count() == 0:
+		return
 	arms.set_blend_shape_value(0, maxf(much, 0.0))
 	arms.set_blend_shape_value(1, maxf(-much, 0.0))
 
@@ -115,7 +118,7 @@ func detail(px: float) -> void:
 		for k in 4:
 			near[k].visible = c
 			simple[k].visible = not c
-		if not c:
+		if not c and face.mesh.get_blend_shape_count():
 			for i in People.LOOKS.size():
 				face.set_blend_shape_value(i, 0.0)
 
