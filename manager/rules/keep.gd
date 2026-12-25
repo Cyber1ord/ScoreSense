@@ -1,0 +1,224 @@
+class_name Keep
+## Writes the whole game into one file and reads it again.
+const VERSION := 1
+const WHOLE := ["id", "born", "nation", "pos", "cm", "num", "club", "hurt", "banned", "yellows", "until", "wage", "bonus", "apps", "goals", "helps", "played"]
+const BROKEN := ["top", "energy", "mood", "form", "marks"]
+const WORDS := ["name", "what", "looks"]
+
+
+static func save(path: String, c: Career) -> bool:
+	var w := c.w
+	var index := {}
+	var whole := PackedInt64Array()
+	var broken := PackedFloat32Array()
+	var words := PackedStringArray()
+	var also := []
+	var old := []
+	var sale := PackedByteArray()
+	var n := w.men.size()
+	whole.resize(n * WHOLE.size())
+	broken.resize(n * (BROKEN.size() + 9))
+	words.resize(n * 3)
+	var a := 0
+	var b := 0
+	for i in n:
+		var p := w.men[i]
+		index[p] = i
+		whole[a] = p.id
+		whole[a + 1] = p.born
+		whole[a + 2] = p.nation
+		whole[a + 3] = p.pos
+		whole[a + 4] = p.cm
+		whole[a + 5] = p.num
+		whole[a + 6] = p.club
+		whole[a + 7] = p.hurt
+		whole[a + 8] = p.banned
+		whole[a + 9] = p.yellows
+		whole[a + 10] = p.until
+		whole[a + 11] = p.wage
+		whole[a + 12] = p.bonus
+		whole[a + 13] = p.apps
+		whole[a + 14] = p.goals
+		whole[a + 15] = p.helps
+		whole[a + 16] = p.played
+		a += 17
+		broken[b] = p.top
+		broken[b + 1] = p.energy
+		broken[b + 2] = p.mood
+		broken[b + 3] = p.form
+		broken[b + 4] = p.marks
+		for k in 9:
+			broken[b + 5 + k] = p.s[k]
+		b += 14
+		words[i * 3] = p.name
+		words[i * 3 + 1] = p.what
+		words[i * 3 + 2] = p.looks
+		also.append(p.also)
+		old.append(p.old)
+		sale.append(1 if p.sale else 0)
+	var clubs := []
+	for x in w.clubs:
+		clubs.append([x.id, x.name, x.short, x.code, x.league, x.seats, x.ground, x.home_kit, x.away_kit, x.fame, x.fans, x.cash, x.power, x.level, x.due, x.row, x.last, x.titles, x.plan.shape, x.plan.v, x.plan.known, x.plan.xi.map(func(p): return index.get(p, -1)), x.plan.bench.map(func(p): return index.get(p, -1))])
+	var leagues := []
+	for l in w.leagues:
+		leagues.append([l.code, l.name, l.land, l.level, l.start, l.end, l.up, l.down, l.rich, l.clubs, l.games, l.next, l.over, l.years])
+	var man := func(p): return index.get(p, -1)
+	var data := {"v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man),
+		"job": {"trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown,
+			"extra": c.extra.map(func(x): return [index.get(x[0], -1), x[1]]), "bids": c.bids.map(func(x): return [index.get(x.man, -1), x.club, x.fee, x.until, x.asked]), "desk": c.desk.map(func(m): return [m.kind, index.get(m.man, -1), m.title, m.text, m.day, m.until, m.data, m.seen]), "slip_day": c.slip.get("day", 0)}}
+	# first beside the old one, then in its place: if the phone dies in between, the old one is still there
+	var f := FileAccess.open_compressed(path + ".new", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return false
+	f.store_var(data)
+	f.close()
+	var d := DirAccess.open(path.get_base_dir())
+	if FileAccess.file_exists(path):
+		d.remove(path)
+	return d.rename(path + ".new", path) == OK
+
+
+static func read(path: String) -> Career:
+	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return null
+	var d = f.get_var()
+	f.close()
+	if not d is Dictionary or d.get("v", 0) != VERSION:
+		return null
+	var w := World.new()
+	w.day = d.day
+	w.first_day = d.first
+	w.me = d.me
+	w.ids = d.ids
+	w.news = d.news
+	w.nations = d.nations
+	w.names = d.names
+	w.dice.state = d.dice
+	for x: Array in d.leagues:
+		var l := League.new()
+		l.i = w.leagues.size()
+		l.code = x[0]
+		l.name = x[1]
+		l.land = x[2]
+		l.level = x[3]
+		l.start = x[4]
+		l.end = x[5]
+		l.up = x[6]
+		l.down = x[7]
+		l.rich = x[8]
+		l.clubs = x[9]
+		l.games.assign(x[10])
+		l.next = x[11]
+		l.over = x[12]
+		l.years = x[13]
+		w.leagues.append(l)
+	for x: Array in d.clubs:
+		var k := Club.new()
+		k.i = w.clubs.size()
+		k.id = x[0]
+		k.name = x[1]
+		k.short = x[2]
+		k.code = x[3]
+		k.league = x[4]
+		k.seats = x[5]
+		k.ground = x[6]
+		k.home_kit = x[7]
+		k.away_kit = x[8]
+		k.fame = x[9]
+		k.fans = x[10]
+		k.cash = x[11]
+		k.power = x[12]
+		k.level = x[13]
+		k.due = x[14]
+		k.row = x[15]
+		k.last = x[16]
+		k.titles = x[17]
+		k.plan.shape = x[18]
+		k.plan.v = x[19]
+		k.plan.known = x[20]
+		w.clubs.append(k)
+	var whole: PackedInt64Array = d.whole
+	var broken: PackedFloat32Array = d.broken
+	var words: PackedStringArray = d.words
+	var a := 0
+	var b := 0
+	for i in words.size() / 3:
+		var p := Footballer.new()
+		p.id = whole[a]
+		p.born = whole[a + 1]
+		p.nation = whole[a + 2]
+		p.pos = whole[a + 3]
+		p.cm = whole[a + 4]
+		p.num = whole[a + 5]
+		p.club = whole[a + 6]
+		p.hurt = whole[a + 7]
+		p.banned = whole[a + 8]
+		p.yellows = whole[a + 9]
+		p.until = whole[a + 10]
+		p.wage = whole[a + 11]
+		p.bonus = whole[a + 12]
+		p.apps = whole[a + 13]
+		p.goals = whole[a + 14]
+		p.helps = whole[a + 15]
+		p.played = whole[a + 16]
+		a += 17
+		p.top = broken[b]
+		p.energy = broken[b + 1]
+		p.mood = broken[b + 2]
+		p.form = broken[b + 3]
+		p.marks = broken[b + 4]
+		p.s = broken.slice(b + 5, b + 14)
+		b += 14
+		p.name = words[i * 3]
+		p.what = words[i * 3 + 1]
+		p.looks = words[i * 3 + 2]
+		p.also = d.also[i]
+		p.old = d.old[i]
+		p.sale = d.sale[i] == 1
+		p.settle()
+		w.men.append(p)
+		if p.club >= 0:
+			w.clubs[p.club].men.append(p)
+		elif p.club == -1:
+			w.free.append(p)
+	var man := func(i: int): return w.men[i] if i >= 0 else null
+	for i in w.clubs.size():
+		w.clubs[i].plan.xi.assign(d.clubs[i][21].map(man))
+		w.clubs[i].plan.bench.assign(d.clubs[i][22].map(man))
+	for i: int in d.moved:
+		if i >= 0:
+			w.moved[w.men[i]] = true
+	w.sort_places()
+	var c := Career.new()
+	c.w = w
+	c.club = w.clubs[w.me]
+	var j: Dictionary = d.job
+	c.trust = j.trust
+	c.packs = j.packs
+	c.running = j.running
+	c.week = j.week
+	c.energies = j.energies
+	c.house = j.house
+	c.works = j.works
+	c.books = j.books
+	c.sponsor = j.sponsor
+	c.aims = j.aims
+	c.talks = j.talks
+	c.boys = j.boys
+	c.sacked = j.sacked
+	c.seasons = j.seasons
+	c.piece = j.piece
+	c.grown = j.grown
+	for x: Array in j.extra:
+		if x[0] >= 0:
+			c.extra.append([w.men[x[0]], x[1]])
+	for x: Array in j.bids:
+		if x[0] >= 0:
+			c.bids.append({"man": w.men[x[0]], "club": x[1], "fee": x[2], "until": x[3], "asked": x[4]})
+	for x: Array in j.desk:
+		c.desk.append({"kind": x[0], "man": man.call(x[1]), "title": x[2], "text": x[3], "day": x[4], "until": x[5], "data": x[6], "seen": x[7]})
+	if j.slip_day:
+		c.slip = {"day": j.slip_day}
+	w.contract_over.connect(c._gone)
+	return c

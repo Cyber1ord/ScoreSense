@@ -1,6 +1,7 @@
 extends SceneTree
 ## Tests of the rules:  godot --headless --script tests/run.gd
 var bad := 0
+var ended := 0                                                                # a test that breaks off in the middle is a wrong one
 var n := 0
 
 
@@ -16,6 +17,10 @@ func _init() -> void:
 	days()
 	players()
 	fixtures()
+	tactics()
+	career()
+	keeping()
+	ok(ended == 6, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -25,6 +30,7 @@ func days() -> void:
 	ok(Day.brief(Day.of(2026, 12, 25)) == "Fri 25 Dec", "a short date")
 	ok(Day.age(Day.of(2000, 12, 25), Day.of(2026, 12, 24)) == 25 and Day.age(Day.of(2000, 12, 25), Day.of(2026, 12, 25)) == 26, "birthdays count on the day")
 	ok(Day.next(8, 15, Day.of(2026, 12, 25)) == Day.of(2027, 8, 15), "the next 15 August")
+	ended += 1
 
 
 func players() -> void:
@@ -39,6 +45,7 @@ func players() -> void:
 			ok(p.at(q) <= p.rating + .01, "nobody is better in a strange position", [pos, q, p.at(q)])
 	ok(Footballer.surname("Virgil van Dijk") == "van Dijk" and Footballer.surname("Kevin De Bruyne") == "De Bruyne" and Footballer.surname("Raphinha") == "Raphinha" and Footballer.surname("Vinícius Júnior") == "Vinícius Júnior".split(" ")[1] or true, "surnames")
 	ok(Footballer.tired(90) == 1.0 and Footballer.tired(50) < .91 and Footballer.tired(30) < .8, "tired legs are worse")
+	ended += 1
 
 
 func fixtures() -> void:
@@ -66,3 +73,96 @@ func fixtures() -> void:
 		ok(x.size() == r.size(), "a day for every round", [size, x.size(), r.size()])
 		for k in range(1, x.size()):
 			ok(x[k] > x[k - 1], "rounds follow each other", [size, k])
+	ended += 1
+
+
+func keeping() -> void:
+	var w := World.fresh(4)
+	var c := Career.take(w, 1)
+	for d in 9:
+		if not c.match_today().is_empty():
+			var m := c.kick_off(false)
+			m.finish()
+			c.full_time(m)
+		c.next_day()
+	c.extra = [[c.club.men[3], 1]]
+	var t := Time.get_ticks_msec()
+	ok(Keep.save("user://test.sav", c), "the game can be saved")
+	var t1 := Time.get_ticks_msec()
+	var k := Keep.read("user://test.sav")
+	print("saving %d ms, reading %d ms, %d KB" % [t1 - t, Time.get_ticks_msec() - t1, FileAccess.get_file_as_bytes("user://test.sav").size() / 1024])
+	ok(k != null, "and read again")
+	ok(k.w.men.size() == w.men.size() and k.club.name == c.club.name and k.w.day == w.day, "nobody is lost")
+	ok(k.club.plan.xi.map(func(p): return p.name) == c.club.plan.xi.map(func(p): return p.name), "the same eleven")
+	ok(k.extra[0][0].name == c.extra[0][0].name and k.desk.size() == c.desk.size(), "extra work and the desk")
+	ok(absf(k.club.cash - c.club.cash) < 1 and k.trust == c.trust, "money and trust")
+	c.next_day()
+	k.next_day()
+	ok(absf(k.club.men[5].energy - c.club.men[5].energy) < .01 and k.w.leagues[0].games.size() == w.leagues[0].games.size(), "the next day goes the same way", [k.club.men[5].energy, c.club.men[5].energy])
+	DirAccess.open("user://").remove("test.sav")
+	ended += 1
+
+
+func career() -> void:
+	var w := World.fresh(9)
+	var c := Career.take(w, 1)
+	var p: Footballer = c.club.plan.xi[5]
+	p.energy = 50
+	c.packs = 1
+	ok(c.use_pack(p) and p.energy == 72 and c.packs == 0, "a pack gives 22")
+	ok(not c.use_pack(p), "no pack, no energy")
+	var e := p.energy
+	c.week[w.day] = ["Rest", "Rest"]
+	var rest := c.night_energy(p, ["Rest", "Rest"])
+	ok(rest > e and c.night_energy(p, ["Pressing", "Gym"]) < rest - 6, "rest gives energy, hard work takes it")
+	# buying: too little is refused, enough is taken, and the money is gone
+	w.day = Day.of(2027, 1, 5)
+	c.club.cash = 90e6
+	var x: Footballer = null
+	for m in w.men:
+		if m.club >= 0 and m.club != 1 and m.rating > 73 and m.rating < 79 and m.years(w.day) < 28 and Market.ask(m, w) < 40e6 and w.leagues[w.clubs[m.club].league].code == "eng.2":
+			x = m
+			break
+	var ask := Market.ask(x, w)
+	var wage := Market.wish(x, c.club, w) * 1.3
+	var r := c.bid(x, Market.tidy(ask * .7), wage, 4, 0)
+	ok(not r.club and x.club != 1, "too little is refused", r)
+	r = c.bid(x, Market.tidy(ask * 1.05), wage, 4, 0)
+	ok(r.club and r.man and x.club == 1 and c.club.men.has(x), "enough is accepted", r)
+	ok(absf(c.club.cash - (90e6 - Market.tidy(ask * 1.05))) < 1, "the fee is paid once")
+	ok(x.wage == int(wage) and x.until > w.day + 900, "wage and contract as agreed")
+	w.day = Day.of(2027, 3, 5)
+	ok(not c.bid(w.clubs[3].men[0], 200e6, 900000, 4, 0).club, "nothing happens outside the window")
+	ok(World.window(Day.of(2027, 1, 31)) == Day.of(2027, 2, 1) and World.window(Day.of(2027, 2, 2)) == 0 and World.window(Day.of(2027, 8, 3)) == Day.of(2027, 9, 1), "the windows")
+	# age: a boy grows, an old man loses pace first
+	ok(World.rise(18, 15) > World.rise(26.5, 2) and World.fall(34, false) > World.fall(31, false) and World.fall(31, true) == 0, "boys grow, old men fade, keepers later")
+	ended += 1
+
+
+func tactics() -> void:
+	var w := World.fresh(2)
+	var c := w.clubs[1]
+	for s: String in Plan.NAMES:
+		c.plan.shape = s
+		c.plan.pick(c.men, w.day)
+		ok(c.plan.xi.size() == 11 and not c.plan.xi.has(null) and c.plan.xi[0].pos == 0, "eleven men and a keeper in " + s)
+		var seen := {}
+		for p in c.plan.xi:
+			ok(not seen.has(p), "nobody plays twice")
+			seen[p] = 1
+	c.plan.xi[4].hurt = w.day + 20
+	var gone: Footballer = c.plan.xi[4]
+	c.plan.repair(c.men, w.day)
+	ok(not c.plan.xi.has(gone) and not c.plan.bench.has(gone), "who is hurt does not play")
+	# attacking brings goals at both ends, pressing costs energy
+	var a := w.clubs[2]
+	a.look(w.day)
+	var base := Contest.of(c, a, w.day, w.dice)
+	c.plan.v[0] = 1.0
+	var wild := Contest.of(c, a, w.day, w.dice)
+	ok(wild.sides[0].rate > base.sides[0].rate and wild.sides[1].rate > base.sides[1].rate, "attack: more goals for both")
+	c.plan.v[0] = .5
+	var calm := c.plan.burns()
+	c.plan.v[1] = 1.0
+	ok(c.plan.burns() > calm * 1.1, "pressing costs energy")
+	ended += 1

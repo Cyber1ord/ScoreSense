@@ -3,19 +3,25 @@ config_version=5
 
 [application]
 config/name="ProofPick Manager"
-run/main_scene="res://tools/bench.tscn"
+run/main_scene="res://game.tscn"
 config/icon="res://ui/icon.png"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.055, 0.102, 0.18, 1)
 boot_splash/show_image=false
 
 [display]
-window/size/viewport_width=1700
-window/size/viewport_height=784
+window/size/viewport_width=850
+window/size/viewport_height=392
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 window/energy_saving/keep_screen_on=true
+
+[input_devices]
+pointing/emulate_mouse_from_touch=true
+
+[gui]
+theme/default_font_multichannel_signed_distance_field=false
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

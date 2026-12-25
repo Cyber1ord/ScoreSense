@@ -402,7 +402,7 @@ func full_time(c: Contest) -> Dictionary:
 			goals.append([e.minute, e.by.last() if e.by else "", e.help.last() if e.help else "", e.side])
 	var best := c.best()
 	slip.merge({"home": c.sides[0].club, "away": c.sides[1].club, "score": [c.sides[0].goals, c.sides[1].goals], "points": points, "rows": rows, "sum": sum, "packs": more, "trust": [roundi(was), roundi(trust)], "mood": "Up" if up > 1 else "Down" if up < -1 else "Same", "goals": goals, "best": best,
-		"men": me.marks.keys().map(func(p): return [p, me.marks[p], p.energy]), "stats": c.sides.map(func(s): return [s.goals, s.shots, s.on_goal, roundi(100.0 * s.ball / maxf(1, c.minute)), s.corners, s.offsides, s.fouls, s.yellow.size(), s.red]), "day": w.day, "ground": c.sides[0].club.ground})
+		"men": me.marks.keys().map(func(p): return [p, me.marks[p], p.energy]), "stats": [c.numbers(0), c.numbers(1)], "day": w.day, "ground": c.sides[0].club.ground})
 	slip.men.sort_custom(func(a, b): return a[1] > b[1])
 	var plays_again := next_match()
 	if not plays_again.is_empty():
@@ -698,7 +698,7 @@ func set_aims() -> void:
 	at = roundi(at * .6 + now * .4)
 	var ahead: bool = order[0] == club and club.fame - order[1].fame > 2.0
 	var goal := 1 if ahead else 2 if at <= 2 and n < 16 else 4 if at <= 4 else 6 if at <= 6 else 8 if at <= 9 and n >= 16 else roundi(n / 2.0) if at <= n / 2.0 + 1 else n - maxi(1, l.down) if l.down > 0 else n - 2
-	var text := "Win the league" if goal == 1 else "Go up to the league above" if l.up > 0 and at <= l.up + 1 else "Stay in this league" if goal >= n - 4 and l.down > 0 else "A place in the top %d" % goal
+	var text := "Win the league" if goal == 1 else "Go up to the league above" if l.up > 0 and at <= l.up + 1 else "Stay in this league" if goal >= n - 4 and l.down > 0 else "Not among the last two" if goal >= n - 3 else "A place in the top %d" % goal
 	if l.up > 0 and at <= l.up + 1:
 		goal = l.up
 	aims = [{"kind": "place", "value": goal, "text": text}, {"kind": "boys", "value": 2, "text": "Two boys under 21 in the team"}, {"kind": "money", "value": 0, "text": "No debts at the end of June"}]

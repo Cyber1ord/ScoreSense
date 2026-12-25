@@ -74,6 +74,20 @@ static func lines(c: CanvasItem, s: String, x: float, y: float, wide: float, siz
 	return at - y
 
 
+## one line in several colours: [[words, colour, font], …]. align 0: from x to the right, 2: ends at x
+static func parts(c: CanvasItem, list: Array, x: float, y: float, size: float, align := 0) -> void:
+	var w := PackedFloat32Array()
+	var sum := 0.0
+	for q: Array in list:
+		w.append(width(q[0], size, q[2] if q.size() > 2 else null))
+		sum += w[-1]
+	if align == 2:
+		x -= sum
+	for k in list.size():
+		put(c, list[k][0], x, y, size, list[k][1], list[k][2] if list[k].size() > 2 else null)
+		x += w[k]
+
+
 static func far(a: Color, b: Color) -> float:
 	var m := (a.r + b.r) / 2
 	return sqrt((2 + m) * pow(a.r - b.r, 2) + 4 * pow(a.g - b.g, 2) + (3 - m) * pow(a.b - b.b, 2))
@@ -124,8 +138,13 @@ static func pill(c: CanvasItem, r: Rect2, color: Color) -> void:
 	box(c, r, color, r.size.y * .5)
 
 
+static var _icons := {}                                                       # a drawing only remembers a number: the picture itself must stay alive
+
+
 static func icon(name: String) -> Texture2D:
-	return load("res://ui/icons/%s.svg" % name)
+	if not _icons.has(name):
+		_icons[name] = load("res://ui/icons/%s.svg" % name)
+	return _icons[name]
 
 
 static func money(x: float) -> String:
@@ -134,3 +153,25 @@ static func money(x: float) -> String:
 
 static func nation(w: World, p: Footballer) -> String:
 	return w.nations[p.nation]
+
+
+const _ODD := "àáâãäåāăąçćčďđèéêëēėęěğìíîïīįıķłñńňòóôõöøōőŕřśšşșťţțùúûüūůűųýÿźżžßæœðþ"
+const _EVEN := ["a", "a", "a", "a", "a", "a", "a", "a", "a", "c", "c", "c", "d", "d", "e", "e", "e", "e", "e", "e", "e", "e", "g", "i", "i", "i", "i", "i", "i", "i", "k", "l", "n", "n", "n", "o", "o", "o", "o", "o", "o", "o", "o", "r", "r", "s", "s", "s", "s", "t", "t", "t", "u", "u", "u", "u", "u", "u", "u", "u", "y", "y", "z", "z", "z", "ss", "ae", "oe", "d", "th"]
+static var _plain := {}
+
+
+## small letters without signs: Ødegaard is found with odegaard
+static func plain(s: String) -> String:
+	if _plain.has(s):
+		return _plain[s]
+	var t := s.to_lower()
+	for i in t.length():
+		if t.unicode_at(i) > 127:
+			var out := ""
+			for ch in t:
+				var k := _ODD.find(ch)
+				out += _EVEN[k] if k >= 0 else ch
+			t = out
+			break
+	_plain[s] = t
+	return t

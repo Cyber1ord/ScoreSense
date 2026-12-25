@@ -224,3 +224,13 @@ func t(i: int) -> float:
 ## energy a man of 27 with ordinary stamina leaves on the pitch in 90 minutes
 func burns() -> float:
 	return 29.0 * (1.0 + t(1) * .19 + t(2) * .09 + t(0) * .04)
+
+
+## the same four numbers with what the sliders do to them: attack, midfield, defence, energy used. For the tactics page; one point here is one point of rating.
+func shown() -> PackedFloat32Array:
+	var n := numbers()
+	n[0] += (.17 * t(0) + .05 * t(2) + .085 * t(1) + .03 * t(4)) / .0285
+	n[1] += (2.6 * t(1) - 2.0 * t(2) + 1.6 * t(4)) / 1.25
+	n[2] -= (.15 * t(0) + .05 * t(2) - .02 * t(1) + .045 * t(4)) / .0205
+	n[3] = burns()
+	return n

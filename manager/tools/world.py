@@ -181,6 +181,12 @@ if __name__ == '__main__':
         for p in glob.glob(f'{W}p_{l}_*.json'):
             i = p.split('_')[-1][:-5]; d = J(p); n = max([v[0] for v in d.values()] or [1])
             for k, v in d.items(): old[k].append((i, l, n, *v))
+    # two men with the same name: facts.txt means the one at the stronger club, and a keeper is a keeper
+    meant = {}
+    for l, li, i, c, S, *_ in wait:
+        for p in J(f'{W}r_{l}_{i}.json').get('athletes', []):
+            n = plain(p['displayName']); f = FACT['players'].get(n)
+            if f and (f[1][0] == 'GK') == (((p.get('position') or {}).get('abbreviation') or 'M') == 'G') and S > meant.get(n, (0, 0))[0]: meant[n] = (S, p['id'])
     for l, li, i, c, S, base, country, played in wait:
         squad = []
         for p in J(f'{W}r_{l}_{i}.json').get('athletes', []):
@@ -197,7 +203,7 @@ if __name__ == '__main__':
             q = pos[p['id']]; first = q.most_common(1)[0][0] if q else guess(line, num, cm, r)
             if (first == 'GK') != (line == 'G'): first = guess(line, num, cm, r)
             also = [x for x, _ in q.most_common(3)[1:] if x != 'GK' and first != 'GK']
-            o, top = rating(S, line, age, seen, r); fn, ln = (p.get('firstName') or '').strip(), (p.get('lastName') or '').strip(); f = FACT['players'].get(plain(p['displayName']))
+            o, top = rating(S, line, age, seen, r); fn, ln = (p.get('firstName') or '').strip(), (p.get('lastName') or '').strip(); f = FACT['players'].get(plain(p['displayName'])) if meant.get(plain(p['displayName']), (0, 0))[1] == p['id'] else None
             if f and abs(f[0] - o) < 20: found.add(plain(p['displayName'])); d = f[0] - o; o = f[0]; top = max(o, min(95, top + d * .6)); also = f[1][1:] or [x for x in also if x != f[1][0]]; first = f[1][0]
             if fn and ln and ' ' not in fn: names[nat][0][fn] += 1
             if ln: names[nat][1][ln] += 1

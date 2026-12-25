@@ -1,0 +1,45 @@
+class_name Page extends Control
+## What all pages have in common. The shell (Game) shows one at a time.
+var g: Game
+var title := ""
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## comes to the front; what = anything the page before wants to say
+func open(_what = null) -> void:
+	pass
+
+
+## something has changed
+func fresh() -> void:
+	queue_redraw()
+
+
+## what the big button in the corner says: [first line, second line]
+func arc() -> Array:
+	return g.day_button()
+
+
+func arc_tapped() -> void:
+	g.day_tapped()
+
+
+## how dark the picture behind is: [left, middle, right]
+func veil() -> Array:
+	return [.93, .93, .93]
+
+
+func add(c: Control) -> Control:
+	add_child(c)
+	return c
+
+
+func high() -> float:
+	return size.y if size.y > 0 else 392.0
+
+
+func wide() -> float:
+	return size.x if size.x > 0 else 850.0

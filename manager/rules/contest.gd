@@ -290,6 +290,35 @@ func credit(e: Dictionary, by: Footballer, help: Footballer) -> void:
 			e.paid.append(k)
 
 
+## the 3D match shows another man with a card than the model had in mind: the picture is right
+func card_for(e: Dictionary, by: Footballer) -> void:
+	var me := sides[e.side]
+	var had: Footballer = e.by
+	if by == null or by == had or not me.marks.has(by):
+		return
+	if e.kind == CARD:
+		if me.yellow.has(by) or not me.yellow.has(had):
+			return
+		me.yellow.erase(had)
+		me.yellow[by] = minute
+		me.marks[had] += .25
+		me.marks[by] -= .25
+		e.by = by
+	elif e.kind == RED:
+		var j := me.on.find(by)
+		if j < 0 or e.place < 0 or me.on[e.place] != null:                   # he has been changed meanwhile, or the place is taken
+			return
+		me.on[e.place] = had
+		me.on[j] = null
+		if j < 11 and e.place < 11:
+			me.energy[e.place] = had.energy
+		me.marks[had] += 1.6
+		me.marks[by] -= 1.6
+		e.by = by
+		e.place = j
+		stale = true
+
+
 func corner(i: int) -> void:
 	sides[i].corners += 1
 	tell(CORNER, i)
@@ -304,7 +333,7 @@ func foul(i: int) -> void:
 	if who == null:
 		return
 	if me.yellow.has(who) and dice.randf() < .42 or dice.randf() < .022:
-		tell(RED, i, who)
+		tell(RED, i, who).place = me.on.find(who)
 		off(i, who)
 	elif not me.yellow.has(who):
 		me.yellow[who] = minute
@@ -394,7 +423,9 @@ func hurt(i: int, j: int, p: Footballer) -> void:
 			swap(i, j, q)
 			return
 	if not me.auto:
-		return                                                               # the manager decides; until then he limps
+		me.energy[j] = minf(me.energy[j], 24)                                # the manager decides; until then he limps
+		stale = true
+		return
 	me.on[j] = null
 	stale = true
 
@@ -441,6 +472,12 @@ func manage(i: int) -> void:
 			var place: int = me.plan.places()[j][0]
 			if q and q.at(place) * q.fresh() > me.on[j].at(place) * Footballer.tired(me.energy[j]) - 3.5:
 				swap(i, j, q)
+
+
+## the numbers of a side as the sheet shows them: goals, shots, on goal, ball, corners, offsides, fouls, yellow, red
+func numbers(i: int) -> Array:
+	var s := sides[i]
+	return [s.goals, s.shots, s.on_goal, roundi(100.0 * s.ball / maxf(1, minute)) if i == 0 else 100 - roundi(100.0 * sides[0].ball / maxf(1, minute)), s.corners, s.offsides, s.fouls, s.yellow.size(), s.red]
 
 
 func over() -> bool:

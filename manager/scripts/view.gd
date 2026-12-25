@@ -98,10 +98,29 @@ func add_man(c: Dictionary, i: int) -> void:
 	var who: Dictionary = c.men[i]
 	var k: Dictionary = (c.keeper if i == 0 else c.kit).duplicate()
 	k["number"] = int(who.number)
-	var m := Man.new().build(int(who.head), k, {"boot": Color(who.get("boot", "#ffffff"))})
+	_put(_man(who, k))
+
+
+func _man(who: Dictionary, k: Dictionary) -> Man:
+	var opt := who.duplicate()
+	opt["boot"] = Color(who.get("boot", "#ffffff"))
+	var m := Man.new().build(int(who.head), k, opt)
 	var tall := float(who.get("tall", 1.0))
 	m.size = Vector3(tall * float(who.get("broad", 1.0)), tall, tall * float(who.get("broad", 1.0)))
-	_put(m)
+	return m
+
+
+## somebody else plays as number i from now on
+func redress(i: int, who: Dictionary, kit: Dictionary) -> void:
+	var k := kit.duplicate()
+	k["number"] = int(who.number)
+	var old := men[i]
+	var m := _man(who, k)
+	add_child(m)
+	m.transform = old.transform
+	men[i] = m
+	old.queue_free()
+	core.bind(men, men.map(func(x): return x.bones))
 
 
 func start(c: MatchCore) -> void:

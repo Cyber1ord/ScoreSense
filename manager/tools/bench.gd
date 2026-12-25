@@ -26,6 +26,7 @@ var shown := 0.0
 
 func _ready() -> void:
 	var ui := CanvasLayer.new()
+	ui.scale = Vector2(.5, .5)
 	add_child(ui)
 	var f: Font = load("res://ui/Archivo-Semi.ttf")
 	for l: Label in [label, table]:

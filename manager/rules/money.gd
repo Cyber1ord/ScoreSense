@@ -58,6 +58,13 @@ static func text(x: float, short_ := true) -> String:
 	return sign_ + "€" + Money.dots(roundi(a))
 
 
+## for narrow columns: €46m, €150k, €900
+static func brief(x: float) -> String:
+	if absf(x) >= 999500 or absf(x) < 1000:
+		return Money.text(x)
+	return "%s€%dk" % ["−" if x < 0 else "", roundi(absf(x) / 1000)]
+
+
 static func dots(n: int) -> String:
 	var s := str(absi(n))
 	var out := ""
