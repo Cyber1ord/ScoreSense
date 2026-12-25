@@ -47,7 +47,7 @@ void fragment() {
 		mat3 out_of_view = mat3(INV_VIEW_MATRIX);
 		vec3 n = out_of_view * nv, soft_n = normalize(out_of_view * mix(n0, nv, 0.55)), v = out_of_view * VIEW;
 		vec3 a = c.rgb * mix(mix(tone, hair, hairy * clamp((c.a - 0.251) / 0.749, 0.0, 1.0)), vec3(1.0), max(eye, mouth));
-		a = mix(a, a * vec3(1.05, 0.98, 0.92), mouth);
+		a = mix(a, a * vec3(1.03, 0.99, 0.96), mouth);
 		vec3 bleed = mix(vec3(0.34, 0.12, 0.06), vec3(0.02), max(eye, mouth));
 		float sun = sun_at(at, out_of_view * n0, 0.014, FRAGCOORD.xy);
 		vec3 lit = pow(vec3(sun), mix(vec3(0.55, 0.9, 1.0), vec3(1.0), max(eye, mouth)));
@@ -63,7 +63,7 @@ void fragment() {
 		// into the mouth the light falls from the front, through the opening: it reaches the teeth, hardly the tongue, and not the throat
 		float upper = abs(length(UV - vec2(0.0097, 0.8130)) - 0.1190), lower = abs(length(UV - vec2(0.1443, 0.8130)) - 0.1290);
 		float front = step(0.72, UV.y) * step(UV.y, 0.905) * max(step(0.075, UV.x) * (1.0 - smoothstep(0.012, 0.022, upper)), step(UV.x, 0.062) * (1.0 - smoothstep(0.012, 0.022, lower)));
-		light = mix(light, vec3(1.02, 0.98, 0.93) * (0.40 + 0.60 * max(dot(n, v), 0.0)) * mix(0.16, 0.92, front), mouth);
+		light = mix(light, vec3(1.02, 0.98, 0.93) * (0.40 + 0.60 * max(dot(n, v), 0.0)) * mix(0.17, 1.38, front), mouth);
 		vec3 col = a * light;
 		float gloss = mix((0.25 + r.b * 1.1) * (0.55 + sweat), 1.0, eye) * mix(1.0, 0.9, mouth), tight = mix(mix(18.0, 34.0, r.b), 420.0, eye);
 		vec3 spark = C1 * sun * shine(n, v, F1, tight) + (C2 * shine(n, v, F2, tight) + C3 * shine(n, v, F3, tight) + C4 * shine(n, v, F4, tight)) * hid;
