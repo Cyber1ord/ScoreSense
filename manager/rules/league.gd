@@ -55,6 +55,16 @@ func of(c: int, all := false) -> Array[PackedInt32Array]:
 	return out
 
 
+## when a match begins. Only the day is in the list; the hour is always the same for the same match
+static func hour(g: PackedInt32Array) -> String:
+	var k := absi(hash([g[0], g[1], g[2]]))
+	match Day.week(g[0]):
+		5: return ["12:30", "15:00", "15:00", "15:00", "17:30"][k % 5]
+		6: return ["14:00", "14:00", "16:30"][k % 3]
+		4: return "20:00"
+	return ["19:30", "19:45", "20:00"][k % 3]
+
+
 func sort() -> void:
 	games.sort_custom(func(a: PackedInt32Array, b: PackedInt32Array) -> bool: return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
 	next = 0

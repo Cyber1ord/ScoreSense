@@ -19,6 +19,8 @@ var _suits := [] ## six kits
 var _cloth: Array[ShaderMaterial] = []
 var _shown := {}
 var _faces := PackedFloat32Array()
+var _rows := PackedFloat32Array() ## the picture as numbers, for the men in the menus
+var only_cloth := false ## kits without a man, for a picture of them
 
 static var _pics := {}
 static var _shaders := {}
@@ -194,12 +196,12 @@ func sort_men() -> void:
 	for m in men:
 		var k := "" if not m.visible or m.px <= 0 else "far" if m.px < SMALL else "mid" if m.px < LARGE else "full"
 		m.close = k == "mid" or k == "full"
-		m.head.visible = m.close
+		m.head.visible = m.close and not only_cloth
 		m.small.visible = k == "far"
 		if m.tufts:
-			m.tufts.visible = m.close
+			m.tufts.visible = m.close and not only_cloth
 		if m.hair:
-			m.hair.visible = m.close and m.px > 330
+			m.hair.visible = m.close and m.px > 330 and not only_cloth
 		if k != "":
 			l[k].append(m.i)
 			if k == "far":
@@ -210,37 +212,50 @@ func sort_men() -> void:
 		_shown[k] = l[k]
 		for p: String in {"full": ["kit", "skin", "boots"], "mid": ["kit_mid", "skin_mid", "boots_mid"], "far": ["far"], "cast": ["cast"]}[k]:
 			var o: MultiMeshInstance3D = parts[p]
-			o.visible = not l[k].is_empty()
+			o.visible = not l[k].is_empty() and (not only_cloth or p.begins_with("kit"))
 			for i in l[k].size():
 				o.multimesh.set_instance_custom_data(i, Color(l[k][i], 0, 0, 0))
 			o.multimesh.visible_instance_count = l[k].size()
 
 
-## one man in a menu: the picture is worked out here. h = the hips, q = 22 turns (x, y, z, w) from joint to joint
-func pose(m: Man, h: Vector3, q: Array[Quaternion], dt := 0.0) -> void:
-	var b := People.bones()
+## one man in a menu: where his joints are is worked out here. h = the hips, q = 22 turns from joint to joint. send_ = false: more men follow, send() comes after the last one
+func pose(m: Man, h: Vector3, q: Array[Quaternion], dt := 0.0, send_ := true) -> void:
+	if _rows.is_empty():
+		_rows.resize(WIDE * ROWS * 4)
+	var up := People.parents()
+	var bind := People.places()
 	var g: Array[Transform3D] = []
 	g.resize(22)
 	var stand := Transform3D(Basis(Vector3.UP, m.yaw).scaled_local(Vector3(m.size.x, m.size.y, m.size.x)), m.position)
-	var row := PackedFloat32Array()
-	row.resize(WIDE * 4)
+	var o := m.i * WIDE * 4
 	for k in 22:
-		var p := int(b.parents[k])
-		var at := Vector3(b.bind[k][0], b.bind[k][1], b.bind[k][2])
-		g[k] = Transform3D(Basis(q[k]), h) if p < 0 else g[p] * Transform3D(Basis(q[k]), at - Vector3(b.bind[p][0], b.bind[p][1], b.bind[p][2]))
-		var t := stand * g[k] * Transform3D(Basis(), -at)
-		for r in 3:
-			row[k * 12 + r * 4] = t.basis.x[r]
-			row[k * 12 + r * 4 + 1] = t.basis.y[r]
-			row[k * 12 + r * 4 + 2] = t.basis.z[r]
-			row[k * 12 + r * 4 + 3] = t.origin[r]
+		var p := up[k]
+		g[k] = Transform3D(Basis(q[k]), h) if p < 0 else g[p] * Transform3D(Basis(q[k]), bind[k] - bind[p])
+		var t := stand * g[k]
+		var x := t.basis.x
+		var y := t.basis.y
+		var z := t.basis.z
+		var at := t * -bind[k]
+		var e := o + k * 12
+		_rows[e] = x.x
+		_rows[e + 1] = y.x
+		_rows[e + 2] = z.x
+		_rows[e + 3] = at.x
+		_rows[e + 4] = x.y
+		_rows[e + 5] = y.y
+		_rows[e + 6] = z.y
+		_rows[e + 7] = at.y
+		_rows[e + 8] = x.z
+		_rows[e + 9] = y.z
+		_rows[e + 10] = z.z
+		_rows[e + 11] = at.z
 	for k in 12:
-		row[264 + k] = m.face[k]
-	m.set_meta("clock", fmod(m.get_meta("clock", 0.0) + dt, 600.0))
-	row[279] = m.get_meta("clock")
-	var all := _image.get_data()
-	var bytes := row.to_byte_array()
-	var from := m.i * WIDE * 16
-	for k in bytes.size():
-		all[from + k] = bytes[k]
-	show_sheet(all)
+		_rows[o + 264 + k] = m.face[k]
+	m.clock = fmod(m.clock + dt, 600.0)
+	_rows[o + 279] = m.clock
+	if send_:
+		send()
+
+
+func send() -> void:
+	show_sheet(_rows.to_byte_array())

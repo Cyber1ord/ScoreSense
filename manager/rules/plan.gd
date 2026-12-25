@@ -233,6 +233,27 @@ func t(i: int) -> float:
 	return (v[i] - .5) * 2.0
 
 
+## the five sliders in two or three words
+func style() -> String:
+	if v[1] > .62 and v[4] > .52:
+		return "High press"
+	if v[0] < .44 and v[2] > .54:
+		return "Counter-attack"
+	if v[0] > .66:
+		return "All attack"
+	if v[0] < .36:
+		return "Sits deep"
+	if v[2] < .41:
+		return "Keeps the ball"
+	if v[3] > .61:
+		return "Down the wings"
+	if v[3] < .39:
+		return "Through the middle"
+	if v[2] > .61:
+		return "Quick and direct"
+	return "Balanced"
+
+
 ## energy a man of 27 with ordinary stamina leaves on the pitch in 90 minutes
 func burns() -> float:
 	return 29.0 * (1.0 + t(1) * .19 + t(2) * .09 + t(0) * .04)

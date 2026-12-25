@@ -92,4 +92,11 @@ static func of(p: Footballer, w: World) -> Dictionary:
 
 ## a club's kit as the shaders want it. list: see tools/world.py, dressed()
 static func kit(k: Array) -> Dictionary:
-	return {"shirt": Color(k[0]), "sleeve": Color(k[1]), "shorts": Color(k[2]), "socks": Color(k[3]), "trim": Color(k[4]), "second": Color(k[5]), "ink": Color(k[6]), "low": Color(k[7]), "edge": Color(k[8]) if k[8] else Color.WHITE, "edged": k[8] != "", "look": int(k[9]), "weave": int(k[10])}
+	return {"shirt": cloth(k[0]), "sleeve": cloth(k[1]), "shorts": cloth(k[2]), "socks": cloth(k[3]), "trim": cloth(k[4]), "second": cloth(k[5]), "ink": Color(k[6]), "low": Color(k[7]), "edge": Color(k[8]) if k[8] else Color.WHITE, "edged": k[8] != "", "look": int(k[9]), "weave": int(k[10])}
+
+
+## no cloth is as black as a hole: some light always comes back, or there are no folds
+static func cloth(c: String) -> Color:
+	var x := Color(c)
+	var much := maxf(x.r, maxf(x.g, x.b))
+	return x if much >= .145 else x.lerp(Color(.150, .156, .170), 1.0 - much / .145)

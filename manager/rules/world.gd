@@ -88,6 +88,7 @@ static func fresh(seed_: int, file := "res://data/world.json") -> World:
 		p.bonus = int(Market.tidy(p.wage * .06))
 		p.energy = w.dice.randf_range(72, 97)
 		p.mood = clampf(w.dice.randfn(68, 9), 35, 95)
+		p.form = clampf(w.dice.randfn(.08, .55), -1.3, 1.3)
 		c.men.append(p)
 		w.men.append(p)
 	for x: Array in d.fixtures:
@@ -120,12 +121,12 @@ func sort_places() -> void:
 func settle_club(c: Club, first := false) -> void:
 	var l := leagues[c.league]
 	c.plan.shape = ["4-3-3", "4-2-3-1", "4-2-3-1", "4-3-3", "4-4-2", "3-5-2", "4-2-3-1", "3-4-3", "5-3-2"][absi(hash(c.id)) % 9]
-	c.plan.known = {c.plan.shape: 90.0}
+	c.plan.known = {c.plan.shape: 78.0 + absi(hash(c.id + 5)) % 17}
 	c.plan.v = PackedFloat32Array([.5, .5, .5, .5, .5])
 	var style := RandomNumberGenerator.new()
 	style.seed = hash(c.id) + 7
 	for k in 5:
-		c.plan.v[k] = clampf(.5 + style.randfn(0, .10) + ((c.fame - mean(l)) * .008 if k in [0, 1, 4] else 0.0), .25, .8)
+		c.plan.v[k] = clampf(.5 + style.randfn(0, [.10, .12, .15, .15, .10][k]) + ((c.fame - mean(l)) * .008 if k in [0, 1, 4] else 0.0), .25, .8)
 	c.look(day)
 	if first:
 		c.fans = c.seats * clampf(.84 + (c.fame - mean(l)) * .018, .4, 1.25)

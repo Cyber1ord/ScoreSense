@@ -10,6 +10,7 @@ var speed := Vector2.ZERO
 var size := Vector2.ONE ## how broad and how tall
 var px := 1000.0 ## how tall he stands in the picture
 var close := true ## near enough for a living face
+var clock := 0.0 ## for the cloth in the wind
 var suit := 0
 var who := {}
 var face := PackedFloat32Array() ## ten expressions, then closed and open hands

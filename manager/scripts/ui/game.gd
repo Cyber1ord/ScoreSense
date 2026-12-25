@@ -6,7 +6,8 @@ const SAVE := "user://career.sav"
 var c: Career
 var pages := {}
 var now := ""
-var back := TextureRect.new()
+var back := Ground.new()
+var studio := Studio.new()
 var shade := Veil.new()
 var stage := Control.new()
 var rail := RailBar.new()
@@ -47,7 +48,7 @@ class RailBar extends Control:
 			if on:
 				Look.box(self, Rect2(-4, y + 7, 8, h - 14), Skinned.main, 3)
 			draw_texture_rect(Look.icon(RAIL[i]), Rect2(size.x * .5 - 10.5, y + h * .5 - 18, 21, 21), false, ink)
-			Look.put(self, RAIL[i].capitalize(), size.x * .5, y + h * .5 + 11, 10.5, ink, Look.semi() if on else Look.slim(), 1)
+			Look.put(self, {"office": "Home", "tactics": "Line-up"}.get(RAIL[i], RAIL[i].capitalize()), size.x * .5, y + h * .5 + 11, 10.5, ink, Look.semi() if on else Look.slim(), 1)
 			if RAIL[i] == "office" and g.c and g.c.desk.any(func(m): return not m.seen):
 				draw_circle(Vector2(size.x * .5 + 12, y + h * .5 - 16), 3.2, Look.LAMP, true, -1, true)
 	func _gui_input(e: InputEvent) -> void:
@@ -62,6 +63,8 @@ class Strip extends Control:
 		if g.c == null:
 			return
 		var y := size.y * .5
+		if g.now == "office":
+			draw_rect(Rect2(0, 0, size.x + 60, size.y), Color(.047, .086, .153, .66))
 		draw_line(Vector2(0, size.y), Vector2(size.x, size.y), Look.LINE, 1.5)
 		draw_texture_rect(Look.icon("kit"), Rect2(14, y - 11, 22, 22), false, Color(g.c.club.home_kit[0]))
 		draw_texture_rect(Look.icon("kit_edge"), Rect2(14, y - 11, 22, 22), false, Color.WHITE)
@@ -95,7 +98,7 @@ class Arc extends Control:
 		draw_circle(o, R + 3, Color(0.933, 0.945, 0.918, .9), true, -1, true)
 		draw_circle(o, R, Skinned.main.darkened(.18) if _down or g.busy else Skinned.main, true, -1, true)
 		var two: bool = words[1] != ""
-		Look.put(self, words[0], o.x - 13, o.y - (34 if two else 24), 19 if Look.width(words[0], 19, Look.head()) < 88 else 16, Skinned.ink, Look.head(), 2)
+		Look.put(self, words[0], o.x - 13, o.y - (34 if two else 24), 19 if Look.width(words[0], 19, Look.head()) < 95 else 16, Skinned.ink, Look.head(), 2)
 		if two:
 			Look.put(self, words[1], o.x - 13, o.y - 16.5, 11, Color(Skinned.ink, .92), Look.text_font(), 2, 92)
 	func _has_point(p: Vector2) -> bool:
@@ -145,9 +148,12 @@ func _ready() -> void:
 		opt[k[0]] = k[1] if k.size() > 1 else "1"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Figure.calm_light()
-	back.texture = load("res://ui/ground.webp")
-	back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(studio)
+	studio.taken.connect(func():                                             # new pictures are there: whoever waits for them draws again
+		if now != "":
+			pages[now].propagate_call("queue_redraw")
+		sheets.propagate_call("queue_redraw"))
 	for x: Control in [back, shade, stage, rail, strip, arc, sheets, toast]:
 		add_child(x)
 		x.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -288,6 +294,9 @@ func begin(w: World, club: int) -> void:
 
 func _dress() -> void:
 	Skinned.wear(c.club)
+	Ground.dress(c.club)
+	Studio.world = c.w
+	Studio.forget()
 	for k: String in pages.keys():                                           # pages of the club before are thrown away
 		if k != "start":
 			pages[k].queue_free()
@@ -314,11 +323,12 @@ func go(name: String, what = null) -> void:
 	for k: String in pages:
 		pages[k].visible = k == name
 	now = name
-	var plain := name in ["start", "after", "match"]
+	var plain := name in ["start", "before", "after", "match"]
 	rail.visible = not plain
 	strip.visible = not plain
 	back.visible = name != "match"
 	shade.visible = name != "match"
+	back.soft = p.soft()
 	shade.v = p.veil()
 	shade.queue_redraw()
 	p.open(what)
@@ -359,7 +369,7 @@ func day_button() -> Array:
 		return ["New club", "The board has let you go"]
 	var m := c.match_today()
 	if not m.is_empty():
-		return ["Kick-off", "%s %s" % [other(m).short, "at home" if m[1] == c.club.i else "away"]]
+		return ["To the match", "%s %s" % [other(m).short, "at home" if m[1] == c.club.i else "away"]]
 	return ["Next day", Day.brief(c.w.day + 1)]
 
 
@@ -369,7 +379,7 @@ func day_tapped() -> void:
 		return
 	if not c.match_today().is_empty():
 		c.club.plan.repair(c.club.men, c.w.day)
-		sheet(MatchChoice.new())
+		go("before")
 		return
 	next_day()
 

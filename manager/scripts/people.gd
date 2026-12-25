@@ -56,6 +56,39 @@ static func bones() -> Dictionary:
 	return _bones
 
 
+## the 22 joints: whose child each one is, where it lies in the figure as it was made
+static var _parents := PackedInt32Array()
+static var _places := PackedVector3Array()
+
+
+static func parents() -> PackedInt32Array:
+	if _parents.is_empty():
+		for x in bones().parents:
+			_parents.append(int(x))
+		for x: Array in bones().bind:
+			_places.append(Vector3(x[0], x[1], x[2]))
+	return _parents
+
+
+static func places() -> PackedVector3Array:
+	parents()
+	return _places
+
+
+## a man held still in the middle of a movement (data/poses.json): sprint, shot, header … Gives the hips; the 22 turns go into q
+static var _poses := {}
+
+
+static func still(q: Array[Quaternion], name: String) -> Vector3:
+	if _poses.is_empty():
+		_poses = JSON.parse_string(FileAccess.get_file_as_string("res://data/poses.json"))
+	var a: Array = _poses[name]
+	q.resize(22)
+	for k in 22:
+		q[k] = Quaternion(a[3 + k * 4], a[4 + k * 4], a[5 + k * 4], a[6 + k * 4]).normalized()
+	return Vector3(a[0], a[1], a[2])
+
+
 ## a calm movement for the men in the menus (data/idle.bin): stand, wait, breathe, look, stretch, clap, cheer, cross
 static var _idle := {}
 

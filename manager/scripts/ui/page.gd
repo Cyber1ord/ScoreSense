@@ -32,6 +32,11 @@ func veil() -> Array:
 	return [.93, .93, .93]
 
 
+## is the picture behind far out of focus?
+func soft() -> bool:
+	return false
+
+
 func add(c: Control) -> Control:
 	add_child(c)
 	return c

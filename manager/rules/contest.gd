@@ -34,6 +34,8 @@ class Eleven:
 	var auto := true                                                         # the computer makes the changes
 	var rate := 0.0                                                          # goals to expect in 90 minutes, as things are now
 	var expect := 0.0                                                        # at kick-off
+	var spirit := 0.0                                                        # what the manager's words have done: goals, as a power of e
+	var legs := 1.0                                                          # and how much more they run
 
 
 var sides: Array[Eleven] = []
@@ -114,6 +116,7 @@ func weigh() -> void:
 		var delta := .62 * (a[0] - (.72 * b[2] + .28 * b[3])) + .38 * (a[1] - b[1])
 		var x := tactic(i)
 		var base := (HOME if i == 0 else AWAY) if not neutral else (HOME + AWAY) * .5
+		x += me.spirit - it.spirit * .6
 		me.rate = clampf(base * exp(STEP * delta + x), .08, 7.5)
 
 
@@ -457,7 +460,7 @@ func swap(i: int, j: int, p: Footballer) -> bool:
 
 func tire(i: int) -> void:
 	var me := sides[i]
-	var burn := me.plan.burns() / 93.0
+	var burn := me.plan.burns() * me.legs / 93.0
 	var slots := me.plan.places()
 	for j in 11:
 		var p := me.on[j]

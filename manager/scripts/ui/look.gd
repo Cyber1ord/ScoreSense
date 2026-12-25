@@ -151,6 +151,168 @@ static func money(x: float) -> String:
 	return Money.text(x)
 
 
+# ---------------------------------------------------------------- cards, pictures, small signs
+const CARD := Color(.106, .169, .271, .88)
+const EDGE := Color(0.933, 0.945, 0.918, .26)
+const TONE := [Color("#e5b826"), Color("#3f8fe0"), Color("#3fa653"), Color("#e8453c")] ## keeper, defence, midfield, attack
+const ALL := 15 ## which corners are round: 1 top left, 2 top right, 4 bottom right, 8 bottom left
+
+
+## the outline of a box with round corners
+static func rounded(r: Rect2, radius := 6.0, corners := ALL) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	radius = minf(radius, minf(r.size.x, r.size.y) * .5)
+	for k in 4:
+		var c := Vector2(r.end.x if k in [1, 2] else r.position.x, r.end.y if k > 1 else r.position.y)
+		if corners & (1 << k) == 0 or radius <= 0:
+			out.append(c)
+			continue
+		var m := c + Vector2(-1 if k in [1, 2] else 1, -1 if k > 1 else 1) * radius
+		for j in 7:
+			out.append(m + Vector2.from_angle(PI + PI * .5 * (k + j / 6.0)) * radius)
+	return out
+
+
+## a box that goes from one colour to another, from top to bottom or from left to right
+static func fade(c: CanvasItem, r: Rect2, a: Color, b: Color, radius := 0.0, sideways := false, corners := ALL) -> void:
+	if r.size.x <= 0 or r.size.y <= 0:
+		return
+	var p := rounded(r, radius, corners)
+	var ink := PackedColorArray()
+	for q in p:
+		ink.append(a.lerp(b, (q.x - r.position.x) / r.size.x if sideways else (q.y - r.position.y) / r.size.y))
+	c.draw_polygon(p, ink)
+
+
+## a picture in a box with round corners. from: the part of the picture that is shown, 0 to 1
+static func picture(c: CanvasItem, t: Texture2D, r: Rect2, radius := 0.0, from := Rect2(0, 0, 1, 1), tint := Color.WHITE, corners := ALL) -> void:
+	if t == null:
+		return
+	var p := rounded(r, radius, corners)
+	var uv := PackedVector2Array()
+	for q in p:
+		uv.append(from.position + (q - r.position) / r.size * from.size)
+	c.draw_colored_polygon(p, tint, uv, t)
+
+
+## the part of a picture that fills a box of this shape. at: where its middle lies; near: 1 = as much as possible, 2 = half of that
+static func crop(t: Texture2D, box: Vector2, at := Vector2(.5, .5), near := 1.0) -> Rect2:
+	var s := t.get_size()
+	var k := minf(s.x / box.x, s.y / box.y) / near
+	var z := box * k / s
+	return Rect2((at - z * .5).clamp(Vector2.ZERO, Vector2.ONE - z), z)
+
+
+static var _dark: GradientTexture2D
+
+
+## a dark breath behind words, so that they can be read on any picture
+static func breath(c: CanvasItem, r: Rect2, much := .6) -> void:
+	if _dark == null:
+		_dark = GradientTexture2D.new()
+		_dark.fill = GradientTexture2D.FILL_RADIAL
+		_dark.fill_from = Vector2(.5, .5)
+		_dark.fill_to = Vector2(1, .5)
+		_dark.width = 128
+		_dark.height = 128
+		_dark.gradient = Gradient.new()
+		_dark.gradient.offsets = PackedFloat32Array([0, .3, .6, .82, 1])
+		_dark.gradient.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, .84), Color(1, 1, 1, .42), Color(1, 1, 1, .12), Color(1, 1, 1, 0)])
+	c.draw_texture_rect(_dark, r, false, Color(.030, .055, .102, much))
+
+
+## 1st, 2nd, 3rd, 4th
+static func nth(n: int) -> String:
+	var k := n % 100
+	return str(n) + ("th" if k > 10 and k < 14 else ["th", "st", "nd", "rd", "th", "th", "th", "th", "th", "th"][n % 10])
+
+
+const _COUNT := ["Nobody", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven"]
+
+
+static func count(n: int) -> String:
+	return _COUNT[n] if n < _COUNT.size() else str(n)
+
+
+static func ring(c: CanvasItem, r: Rect2, color := EDGE, radius := 6.0, thick := 1.2) -> void:
+	box(c, r, Color(0, 0, 0, 0), radius, color, thick)
+
+
+## the colour of a man's line: keeper, defence, midfield, attack
+static func tone(pos: int) -> Color:
+	return TONE[0 if pos == 0 else 1 if pos <= 3 else 2 if pos <= 6 else 3]
+
+
+## his rating on the colour of his line
+static func rate(c: CanvasItem, r: Rect2, value: float, pos: int, size := 12.0, radius := 4.0, corners := ALL) -> void:
+	c.draw_colored_polygon(rounded(r, radius, corners), tone(pos))
+	put(c, str(roundi(value)), r.get_center().x, r.get_center().y, size, Color("#221800") if pos == 0 else Color.WHITE, head(), 1)
+
+
+## up to five stars from x to the right; half ones too. Gives the width
+static func stars(c: CanvasItem, x: float, y: float, n: float, size := 11.0, align := 0) -> float:
+	var step := size * 1.08
+	var w := step * 5 - size * .08
+	x -= w * .5 if align == 1 else w if align == 2 else 0.0
+	var t := icon("star")
+	var z := t.get_size()
+	for k in 5:
+		var r := Rect2(x + k * step, y - size * .5, size, size)
+		var much := clampf(n - k, 0, 1)
+		if much < 1:
+			c.draw_texture_rect(t, r, false, Color(CHALK, .2))
+		if much > 0:
+			much = 1.0 if much > .99 else .5
+			c.draw_texture_rect_region(t, Rect2(r.position, Vector2(size * much, size)), Rect2(0, 0, z.x * much, z.y), LAMP)
+	return w
+
+
+static func club_stars(level: float) -> float:
+	return clampf(roundf((level - 61) / 5.0 * 2) / 2, .5, 5)
+
+
+static func man_stars(rating: float) -> float:
+	return clampf(roundf((rating - 60) / 6.0 * 2) / 2, .5, 5)
+
+
+## how he is in form: up green, level yellow, down red
+static func form(c: CanvasItem, at: Vector2, f: float, size := 9.0, pale := 1.0) -> void:
+	var k := 0 if f > .75 else 1 if f > .25 else 2 if f > -.25 else 3 if f > -.75 else 4
+	c.draw_set_transform(at, PI * .25 * k)
+	c.draw_texture_rect(icon("arrow"), Rect2(-size * .5, -size * .5, size, size), false, Color([FIT, Color("#a8d84a"), LAMP, Color("#ff9a3e"), FLARE][k], pale))
+	c.draw_set_transform(Vector2.ZERO)
+
+
+static var _flags := {}
+
+
+static func flag(c: CanvasItem, land: String, x: float, y: float, w := 16.0) -> void:
+	if _flags.is_empty():
+		_flags = JSON.parse_string(FileAccess.get_file_as_string("res://data/flags.json"))
+		_flags.sheet = load("res://ui/flags.webp")
+	var k: int = _flags.at.get(land, -1)
+	if k < 0:
+		return
+	var z := Vector2(_flags.w, _flags.h)
+	var n := int(_flags.cols)
+	@warning_ignore("integer_division")
+	var from := Rect2(Vector2(k % n, k / n) * z + Vector2(.5, .5), z - Vector2.ONE)
+	var r := Rect2(x, y - w * .375, w, w * .75)
+	var s: Vector2 = _flags.sheet.get_size()
+	picture(c, _flags.sheet, r, w * .1, Rect2(from.position / s, from.size / s))
+
+
+## a man's face on a card. While the photograph is not there yet: the shape of a head
+static func face(c: CanvasItem, r: Rect2, p: Footballer, back := Color(.47, .55, .67, .35), radius := 4.0, corners := ALL) -> void:
+	if back.a > 0:
+		fade(c, r, back, Color(back.darkened(.55), back.a * 1.4), radius, false, corners)
+	var t := Studio.face(p)
+	if t:
+		picture(c, t, r, radius, Rect2(0, 0, 1, 1), Color.WHITE, corners)
+	else:
+		picture(c, icon("head"), r.grow(-r.size.x * .1), 0, Rect2(0, 0, 1, 1), Color(CHALK, .12))
+
+
 static func nation(w: World, p: Footballer) -> String:
 	return w.nations[p.nation]
 

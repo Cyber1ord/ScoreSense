@@ -74,7 +74,7 @@ func join(c: int) -> void:
 	club.plan.pick(club.men, w.day)
 	club.level = Plan.one(club.plan.numbers(club.plan.xi, false))
 	var l := league()
-	club.cash = Market.tidy(Market.budget(club, l) * .55)
+	club.cash = Career.purse(w, club)
 	var x := clampi(roundi((club.fame - 52) / 9.0), 1, 5)
 	house = {"training": x, "medical": maxi(1, x - 1), "school": x, "scouts": maxi(1, x - 1)}
 	trust = 70.0
@@ -335,6 +335,34 @@ func use_pack(p: Footballer) -> bool:
 
 
 # ---------------------------------------------------------------- the match
+## what he can say to the team before a match: [title, what he says, what it does]
+const WORDS := [
+	["Stay calm", "“Keep the ball, keep your place, save your legs.”", "They run a little less and end with more energy."],
+	["You are better than them", "“Go out and show it.”", ""],
+	["Give everything", "“Run until you drop.”", "A stronger team today. It costs more energy."]]
+var spoke := -1
+var spoke_on := 0
+
+
+## his words change the team a little. Favourites like to hear that they are; outsiders do not believe it
+func speak(k: int) -> void:
+	spoke = k
+	spoke_on = w.day
+
+
+func _words(s: Contest.Eleven, win: float) -> void:
+	if spoke < 0 or spoke_on != w.day:
+		return
+	match spoke:
+		0:
+			s.legs = .93
+		1:
+			s.spirit = .055 if win > .44 else .015 if win > .32 else -.035
+		2:
+			s.spirit = .045
+			s.legs = 1.09
+
+
 ## the two teams and the model for today's match
 func kick_off(watched: bool) -> Contest:
 	var g := match_today()
@@ -344,7 +372,11 @@ func kick_off(watched: bool) -> Contest:
 	w.prepare(other, club)
 	club.plan.repair(club.men, w.day)
 	var c := Contest.of(h, a, w.day, w.dice)
-	c.sides[0 if h == club else 1].auto = not watched
+	var me := c.sides[0 if h == club else 1]
+	me.auto = not watched
+	var o := Contest.odds(c.sides[0].rate, c.sides[1].rate)
+	_words(me, o[0] if h == club else o[2])
+	c.stale = true
 	return c
 
 
@@ -721,19 +753,31 @@ func _gone(p: Footballer) -> void:
 
 # ---------------------------------------------------------------- the board
 func set_aims() -> void:
-	var l := league()
-	var order: Array = Array(l.clubs).map(func(c): return w.clubs[c])
+	var h := Career.hope(w, club)
+	aims = [{"kind": "place", "value": h[0], "text": h[1]}, {"kind": "boys", "value": 2, "text": "Two boys under 21 in the team"}, {"kind": "money", "value": 0, "text": "No debts at the end of June"}]
+
+
+## what the board of a club wants from its manager: [place, in words]
+static func hope(world: World, c: Club) -> Array:
+	var l := world.leagues[c.league]
+	var order: Array = Array(l.clubs).map(func(k): return world.clubs[k])
 	order.sort_custom(func(a: Club, b: Club): return a.fame > b.fame)
-	var at := order.find(club) + 1
+	var at := order.find(c) + 1
 	var n := order.size()
-	var now := l.place(w, club.i) if club.row[0] >= 8 else at
+	var now := l.place(world, c.i) if c.row[0] >= 8 else at
 	at = roundi(at * .6 + now * .4)
-	var ahead: bool = order[0] == club and club.fame - order[1].fame > 2.0
-	var goal := 1 if ahead else 2 if at <= 2 and n < 16 else 4 if at <= 4 else 6 if at <= 6 else 8 if at <= 9 and n >= 16 else roundi(n / 2.0) if at <= n / 2.0 + 1 else n - maxi(1, l.down) if l.down > 0 else n - 2
-	var text := "Win the league" if goal == 1 else "Go up to the league above" if l.up > 0 and at <= l.up + 1 else "Stay in this league" if goal >= n - 4 and l.down > 0 else "Not among the last two" if goal >= n - 3 else "A place in the top %d" % goal
+	var ahead: bool = order[0] == c and c.fame - order[1].fame > 2.0
+	var two: bool = n >= 16 and at <= 2 and order.find(c) < 3 and order[0].fame - c.fame < 1.6 and c.fame - order[3].fame > 2.4  # they and one more are above the rest
+	var goal := 1 if ahead else 2 if at <= 2 and n < 16 or two else 4 if at <= 4 else 6 if at <= 6 else 8 if at <= 9 and n >= 16 else roundi(n / 2.0) if at <= n / 2.0 + 1 else n - maxi(1, l.down) if l.down > 0 else n - 2
+	var text := "Win the league" if goal == 1 else "First or second place" if goal == 2 else "Go up to the league above" if l.up > 0 and at <= l.up + 1 else "Stay in this league" if goal >= n - 4 and l.down > 0 else "Not among the last two" if goal >= n - 3 else "A place in the top %d" % goal
 	if l.up > 0 and at <= l.up + 1:
 		goal = l.up
-	aims = [{"kind": "place", "value": goal, "text": text}, {"kind": "boys", "value": 2, "text": "Two boys under 21 in the team"}, {"kind": "money", "value": 0, "text": "No debts at the end of June"}]
+	return [goal, text]
+
+
+## what a new manager gets to spend
+static func purse(world: World, c: Club) -> float:
+	return Market.tidy(Market.budget(c, world.leagues[c.league]) * .55)
 
 
 ## how things stand with an aim: [done so far, wanted, good?]
