@@ -227,6 +227,13 @@ static func breath(c: CanvasItem, r: Rect2, much := .6) -> void:
 	c.draw_texture_rect(_dark, r, false, Color(.030, .055, .102, much))
 
 
+## a soft spot of light
+static func glow(c: CanvasItem, r: Rect2, color: Color) -> void:
+	if _dark == null:
+		breath(c, Rect2(-9, -9, 1, 1), 0)
+	c.draw_texture_rect(_dark, r, false, color)
+
+
 ## 1st, 2nd, 3rd, 4th
 static func nth(n: int) -> String:
 	var k := n % 100
@@ -317,6 +324,13 @@ static func face(c: CanvasItem, r: Rect2, p: Footballer, back := Color(.47, .55,
 		picture(c, t, r, radius, Rect2(0, 0, 1, 1), Color.WHITE, corners)
 	else:
 		picture(c, icon("head"), r.grow(-r.size.x * .1), 0, Rect2(0, 0, 1, 1), Color(CHALK, .12))
+
+
+## his whole name, or "C. Kostoulas" where there is no room for it
+static func called(p: Footballer, wide: float, size: float, f: Font = null) -> String:
+	if width(p.name, size, f) <= wide or not p.name.contains(" "):
+		return p.name
+	return "%s. %s" % [p.name.left(1), p.last()]
 
 
 static func nation(w: World, p: Footballer) -> String:

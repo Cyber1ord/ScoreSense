@@ -12,7 +12,8 @@ var pos := 0.0:
 	set(v):
 		pos = v
 		queue_redraw()
-var tail := 0.0                                                              # empty space after the last one
+var head := 0.0                                                              # empty space before the first one
+var tail := 0.0                                                              # and after the last one
 var _v := 0.0
 var _from := 0.0
 var _at := Vector2.ZERO
@@ -62,9 +63,9 @@ func width_of(i: int) -> float:
 
 
 func left_of(i: int) -> float:
-	var x := 0.0
+	var x := head
 	if widths.is_empty():
-		x = i * (wide + gap)
+		x += i * (wide + gap)
 		if big > 0:
 			x += big * ((grown(chosen) if chosen >= 0 and chosen < i else 0.0) + (grown(_was) if _was >= 0 and _was < i and _was != chosen else 0.0))
 		return x
@@ -90,8 +91,8 @@ func show_card(i: int, at_once := false) -> void:
 	var a := left_of(i)
 	var b := a + width_of(i) + (0.0 if widths.is_empty() else 24.0)
 	var to := pos
-	if a < pos + 4:
-		to = a - (0.0 if widths.is_empty() else 24.0)
+	if a < pos + 4 + head:
+		to = a - head - (0.0 if widths.is_empty() else 24.0)
 	elif b > pos + size.x - tail:
 		to = b - size.x + tail
 	to = clampf(to, 0, most())

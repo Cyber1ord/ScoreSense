@@ -4,17 +4,21 @@ class_name Career extends RefCounted
 const WORK := {
 	"Rest": [1.3, "r", []], "Recovery": [1.7, "r", []], "Travel": [.2, "r", []],
 	"Set pieces": [-1.6, "l", [0, .35, .1, 0, .1, .25, .8, .8, 0]],
-	"Shape": [-1.2, "l", [0, 0, .5, 0, .8, 0, 0, .7, .1]],
-	"Gym": [-3.8, "l", [.6, 0, 0, 0, 0, 1.3, .2, .7, .8]],
-	"Passing": [-2.8, "m", [0, 0, 1.3, .8, 0, 0, 0, .8, .1]],
-	"Finishing": [-3.2, "m", [.2, 1.3, 0, .5, 0, 0, .7, .9, .1]],
-	"Pressing": [-5.4, "h", [.5, 0, .1, 0, .9, .3, 0, .6, 1.2]]}
-const SESSIONS := ["Rest", "Recovery", "Shape", "Set pieces", "Passing", "Finishing", "Gym", "Pressing"]
+	"Team shape": [-1.2, "l", [0, 0, .5, 0, .8, 0, 0, .7, .1]],
+	"Attack": [-3.2, "m", [0, 1.35, .5, .25, 0, 0, .35, .9, 0]],
+	"Defence": [-3.4, "m", [0, 0, .15, 0, 1.4, .35, .5, .9, .2]],
+	"Speed": [-4.6, "h", [1.35, 0, 0, .25, 0, 0, 0, .5, 1.0]],
+	"Strength": [-3.8, "l", [.15, 0, 0, 0, 0, 1.35, .8, .7, .5]],
+	"Technique": [-2.8, "m", [0, .15, .95, 1.25, 0, 0, 0, .8, 0]]}
+const SESSIONS := ["Attack", "Defence", "Speed", "Strength", "Technique", "Team shape", "Set pieces", "Recovery", "Rest"]
+const WERE := {"Finishing": "Attack", "Pressing": "Speed", "Gym": "Strength", "Passing": "Technique", "Shape": "Team shape"}  # their names in older games
+const BASE := .25                                                            # what a day of an ordinary life teaches, and how much more a session does
+const DRILL := 1.8
 const HOUSES := {
 	"training": ["Training ground", "Players grow 6% faster", 2.3e6, 4],
 	"medical": ["Medical centre", "Energy comes back 8% faster", 1.9e6, 3],
 	"school": ["Academy", "Better boys every summer", 2.0e6, 4],
-	"scouts": ["Scouts", "See what a player could reach", .85e6, 2]}
+	"scouts": ["Scouts", "Better eyes. More scouts at level 4 and 7", .85e6, 2]}
 const PACK := 22.0
 
 var w: World
@@ -40,6 +44,8 @@ var piece := 40.0                                                            # h
 var bids := []                                                               # offers for his men: {man, club, fee, until, asked}
 var grown := {}                                                              # man's id: rating at the start of the month
 var told := {}                                                               # man's id: how often his contract was brought up
+var scouts: Array[Dictionary] = []                                           # {name, task, until, found, seen}: the men who look for players
+var known := {}                                                              # man's id: a scout has seen him, on that day
 
 
 static func take(world: World, c: int) -> Career:
@@ -87,6 +93,9 @@ func join(c: int) -> void:
 	extra.clear()
 	energies.clear()
 	sacked = false
+	scouts.clear()
+	known.clear()
+	hire()
 	if not w.contract_over.is_connected(_gone):
 		w.contract_over.connect(_gone)
 	var y := Day.year(w.day) + (1 if Day.parts(w.day)[1] >= 7 else 0)
@@ -118,7 +127,7 @@ func say(kind: String, man: Footballer, title: String, text: String, until := 0,
 
 
 func morning() -> void:
-	desk = desk.filter(func(m): return m.until >= w.day and (m.man == null or m.man.club == club.i or m.kind in ["news", "gone"]))
+	desk = desk.filter(func(m): return m.until >= w.day and (m.man == null or m.man.club == club.i or m.kind in ["news", "gone", "scout"]))
 	bids = bids.filter(func(b): return b.until >= w.day and b.man.club == club.i)
 	var g := next_match()
 	var soon := not g.is_empty() and g[0] - w.day <= 3
@@ -207,16 +216,16 @@ func suggest(d: int) -> Array:
 	if before == 1:
 		return ["Recovery", "Rest"]
 	if after == 1:
-		return ["Shape", "Travel" if away else "Set pieces"]
+		return ["Team shape", "Travel" if away else "Set pieces"]
 	if before == 2:
-		return ["Recovery", "Passing"] if after > 3 else ["Rest", "Rest"]
+		return ["Recovery", "Technique"] if after > 3 else ["Rest", "Rest"]
 	if after == 2:
-		return ["Passing", "Rest"]
+		return ["Technique", "Rest"]
 	if after == 3:
-		return ["Pressing", "Shape"]
+		return ["Speed", "Team shape"]
 	if after == 4:
-		return ["Pressing", "Finishing"]
-	return [["Gym", "Passing"], ["Pressing", "Finishing"], ["Passing", "Shape"], ["Gym", "Finishing"], ["Pressing", "Set pieces"], ["Rest", "Rest"], ["Rest", "Rest"]][d % 7] if after > 8 else ["Gym", "Passing"]
+		return ["Defence", "Attack"]
+	return [["Strength", "Technique"], ["Speed", "Attack"], ["Defence", "Team shape"], ["Strength", "Attack"], ["Speed", "Set pieces"], ["Rest", "Rest"], ["Rest", "Rest"]][d % 7] if after > 8 else ["Strength", "Technique"]
 
 
 func plan_day(d: int) -> Array:
@@ -280,6 +289,19 @@ func gain(p: Footballer) -> float:
 	return World.rise(p.years(w.day), maxf(0, p.top - p.rating)) * (.66 + .42 * share) * (1.0 + .06 * (house.training - 2))
 
 
+## what one session is worth for a man: points of rating, if he is fit
+func lesson(p: Footballer, session: String) -> float:
+	var teach: Array = WORK[session][2]
+	if teach.is_empty() or p.hurt > w.day:
+		return 0.0
+	var x := 0.0
+	var weigh: Array = Footballer.WEIGH[p.pos]
+	for i in 8:
+		if (i == Footballer.KEEP) == (p.pos == 0 and i == Footballer.KEEP):
+			x += weigh[i] * teach[i]
+	return x * gain(p) / 365.25 * (DRILL if p.pos else DRILL * .72)
+
+
 ## a night: the men get their energy back, learn what they trained, and get older
 func night(played: bool) -> void:
 	var s: Array = [] if played else plan_day(w.day)
@@ -296,11 +318,11 @@ func night(played: bool) -> void:
 		var f := World.fall(a, p.pos == 0) * t
 		if g > 0 or f > 0:
 			for i in 9:
-				var x := g * .45
+				var x := g * BASE
 				for k: String in s:
 					var teach: Array = WORK[k][2]
 					if not teach.is_empty() and (i == Footballer.KEEP) == (p.pos == 0 and i == Footballer.KEEP):
-						x += g * teach[i] * (1.25 if p.pos else .9)
+						x += g * teach[i] * (DRILL if p.pos else DRILL * .72)
 				p.s[i] = clampf(p.s[i] + x - f * World.FADE_BY[i], 8, 98)
 			if a > 28:
 				p.top = maxf(p.rating, p.top - 1.2 * t)
@@ -310,14 +332,14 @@ func night(played: bool) -> void:
 				p.s[k[1]] = clampf(p.s[k[1]] + .011 * (1.0 + .06 * house.training) * room * (1.3 if a < 24 else 1.0 if a < 29 else .55), 8, 98)
 		p.settle()
 		p.top = maxf(p.top, p.rating)
-		if not s.is_empty() and p.hurt <= w.day and w.dice.randf() < (.0004 if "Pressing" in s else .00022) * (1.0 + maxf(0, 62 - p.energy) * .05):
+		if not s.is_empty() and p.hurt <= w.day and w.dice.randf() < (.0004 if "Speed" in s else .00022) * (1.0 + maxf(0, 62 - p.energy) * .05):
 			Harm.happens(p, w.day, w.dice, .04 * house.medical)
 			say("hurt", p, "%s is hurt" % p.last(), "%s in training. Back on %s" % [p.what.capitalize() if false else p.what.left(1).to_upper() + p.what.substr(1), Day.date(p.hurt)], p.hurt)
 	var known: Dictionary = club.plan.known
 	for k: String in known:
 		known[k] = maxf(known[k] - .05, 0.0)
 	for x: String in s:
-		if x == "Shape":
+		if x == "Team shape":
 			known[club.plan.shape] = minf(100, known.get(club.plan.shape, 20.0) + 3.2)
 		elif x == "Set pieces":
 			piece = minf(100, piece + 3.0)
@@ -594,13 +616,129 @@ func done_building() -> void:
 				say("built", null, "The new stand is open", "%s seats now" % Money.dots(club.seats), w.day + 6)
 			else:
 				house[x.what] += 1
+				hire()
 				say("built", null, "%s: level %d" % [HOUSES[x.what][0], house[x.what]], HOUSES[x.what][1], w.day + 6)
+
+
+# ---------------------------------------------------------------- scouts
+const LOOK_AGES := [["Any age", 99], ["Under 19", 18], ["Under 22", 21], ["Under 26", 25], ["Under 30", 29]]
+const LOOK_PRICES := [["What I have", -1.0], ["No fee", 0.0], ["Up to €1m", 1e6], ["Up to €5m", 5e6], ["Up to €15m", 15e6], ["Up to €30m", 30e6], ["Up to €60m", 60e6]]
+
+
+## one scout, two from level 4 of the department, three from level 7
+func hire() -> void:
+	var n := 1 + int(house.scouts >= 4) + int(house.scouts >= 7)
+	while scouts.size() < n:
+		scouts.append({"name": w.invent(w.nation_of(club)), "task": {"plays": _weakest(), "age": 3, "price": 0, "land": league().land}, "until": 0, "found": [], "seen": true})
+
+
+## where a new man would help most: [position, who plays there, what the four best clubs of the league have there], the worst gap first
+func gaps() -> Array:
+	var best: Array[Club] = []
+	for i in league().clubs:
+		if i != club.i:
+			best.append(w.clubs[i])
+	best.sort_custom(func(a, b): return a.level > b.level)
+	best = best.slice(0, 4)
+	var out := []
+	for i in 11:
+		var p := club.plan.xi[i] if i < club.plan.xi.size() else null
+		if p == null:
+			continue
+		var pos: int = club.plan.places()[i][0]
+		var sum := 0.0
+		for c: Club in best:
+			var top := 0.0
+			for q in c.men:
+				top = maxf(top, q.at(pos))
+			sum += top
+		var there := sum / maxi(1, best.size())
+		if out.any(func(x): return x[0] == pos and x[3] >= there - p.at(pos)):
+			continue                                                         # two centre backs: only the weaker one counts
+		out = out.filter(func(x): return x[0] != pos)
+		out.append([pos, p, there, there - p.at(pos) + maxf(0, p.years(w.day) - 30) * .8])
+	out.sort_custom(func(a, b): return a[3] > b[3])
+	return out
+
+
+## the position where the team is weakest
+func _weakest() -> int:
+	var g := gaps().filter(func(x): return x[0] != 0)
+	return 3 if g.is_empty() else g[0][0]
+
+
+## so many days on the road
+func scout_days(land: String) -> int:
+	var d := 3 if land == league().land else 7 if land == "" else 5
+	return maxi(2, d - int(house.scouts >= 5) - int(house.scouts >= 8))
+
+
+func scout_cost(land: String) -> float:
+	return maxf(200, Market.tidy(40000.0 * pow(league().rich, .8) * (1.0 if land == league().land else 2.2 if land == "" else 1.6)))
+
+
+func send_scout(k: int) -> bool:
+	var s := scouts[k]
+	var cost := scout_cost(s.task.land)
+	if s.until > w.day or club.cash < cost:
+		return false
+	book("Upkeep", -cost)
+	s.until = w.day + scout_days(s.task.land)
+	s.found = []
+	s.seen = true
+	return true
+
+
+## every morning: who has come back, and with whom in his notebook?
+func scouts_home() -> void:
+	for s in scouts:
+		if s.until == 0 or s.until > w.day:
+			continue
+		s.until = 0
+		s.found = _search(s.task)
+		s.seen = false
+		for p: Footballer in s.found:
+			known[p.id] = w.day
+		var n: int = s.found.size()
+		var what: String = Footballer.PLACE[s.task.plays].to_lower()
+		if n == 0:
+			say("scout", null, "%s is back" % s.name, "No %s like that for this price. Look wider" % what, w.day + 5)
+		else:
+			say("scout", s.found[0], "%s is back" % s.name, "He has found %s" % many(s.task.plays, n), w.day + 5)
+
+
+## 3 left backs
+static func many(pos: int, n: int) -> String:
+	var a := ["goalkeeper", "right back", "centre back", "left back", "holding midfielder", "midfielder", "playmaker", "right winger", "left winger", "striker"]
+	return "%d %s%s" % [n, a[pos], "" if n == 1 else "s"]
+
+
+func _search(task: Dictionary) -> Array:
+	var limit: float = LOOK_PRICES[task.price][1]
+	if limit < 0:
+		limit = club.cash
+	var oldest: int = LOOK_AGES[task.age][1]
+	var some := []
+	for p: Footballer in w.by_place[task.plays]:
+		if p.club == club.i or p.club < -1 or p.age(w.day) > oldest or p.rating < club.level - 11 or w.moved.has(p):
+			continue
+		if task.land != "" and (p.club < 0 or w.leagues[w.clubs[p.club].league].land != task.land):
+			continue
+		var x := Market.ask(p, w) if p.club >= 0 else 0.0
+		if x > limit or Market.he_says(p, club, Market.wish(p, club, w) * 1.08, 3, 0, w) < -.15:
+			continue
+		var good := p.rating * .55 + p.top * .45 - maxf(0, p.years(w.day) - 29) * .8
+		some.append([good + w.dice.randfn(0, 2.6 - .2 * house.scouts), p])
+	some.sort_custom(func(a, b): return a[0] > b[0])
+	var out := some.slice(0, 5 + house.scouts / 4).map(func(x): return x[1])
+	out.sort_custom(func(a, b): return a.top > b.top)
+	return out
 
 
 # ---------------------------------------------------------------- transfers
 ## what the scouts think he can become: the truth, blurred by how good they are
 func could_reach(p: Footballer) -> Vector2i:
-	if p.club == club.i:
+	if p.club == club.i or known.has(p.id):
 		return Vector2i(roundi(p.top), roundi(p.top))
 	var blur := maxf(0, 7.5 - house.scouts * 1.1)
 	var off := (float(hash(p.id) % 1000) / 1000.0 - .5) * blur
@@ -868,4 +1006,5 @@ func next_day() -> void:
 	club.level = Plan.one(club.plan.numbers(club.plan.xi, false)) if club.plan.xi.size() == 11 else club.level
 	club.fame = lerpf(club.fame, club.level, .0006)
 	club.plan.repair(club.men, w.day)
+	scouts_home()
 	morning()

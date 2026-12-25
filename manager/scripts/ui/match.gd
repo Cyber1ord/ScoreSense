@@ -171,7 +171,7 @@ class Calls extends Control:
 			Look.box(self, r, Look.CHALK if full else Color(.12, .19, .31, .95) if down == k else Color(.063, .11, .192, .88), 6, Look.CHALK if full else Color(Look.CHALK, .30), 1.2)
 			var ink := Look.INK if full else Look.CHALK
 			draw_texture_rect(Look.icon(SIGNS[k + 1]), Rect2(r.get_center().x - 11, r.position.y + 7, 22, 22), false, ink)
-			Look.put(self, Plan.ORDERS[k + 1], r.get_center().x, r.end.y - 13, minf(9.8, 9.8 * (r.size.x - 9) / Look.width("Shoot on sight", 9.8, Look.semi())), ink, Look.semi(), 1)
+			Look.put(self, Plan.ORDERS[k + 1], r.get_center().x, r.end.y - 13, minf(9.8, 9.8 * (r.size.x - 12) / Look.width("Shoot on sight", 9.8, Look.semi())), ink, Look.semi(), 1)
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 			accept_event()

@@ -51,7 +51,7 @@ func _draw() -> void:
 	var first := maxi(0, int(pos / high))
 	for i in range(first, mini(count, first + int(size.y / high) + 2)):
 		var r := Rect2(0, i * high - pos, size.x, high)
-		if i == chosen:
+		if i == chosen and lines:
 			draw_rect(r, Color(0.933, 0.945, 0.918, 0.12))
 		if lines and i > 0:
 			draw_line(Vector2(0, r.position.y), Vector2(size.x, r.position.y), Look.THIN, 1.0)

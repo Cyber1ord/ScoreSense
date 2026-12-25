@@ -123,11 +123,11 @@ func _say_tiles() -> void:
 	var day := c.w.day
 	var xi := c.club.plan.xi
 	var tired := xi.filter(func(p): return p and p.energy < 68)
-	var out := c.club.men.filter(func(p): return not p.can_play(day) and p.rating > c.club.level - 6)
+	var gone := c.club.men.filter(func(p): return not p.can_play(day) and p.rating > c.club.level - 6)
 	if not tired.is_empty():
 		tiles[0].say("%s is tired" % tired[0].last() if tired.size() == 1 else "%s men are tired" % Look.count(tired.size()), Look.LAMP)
-	elif not out.is_empty():
-		tiles[0].say("%s is out" % out[0].last() if out.size() == 1 else "%s men are out" % Look.count(out.size()), Look.LAMP)
+	elif not gone.is_empty():
+		tiles[0].say("%s is out" % gone[0].last() if gone.size() == 1 else "%s men are out" % Look.count(gone.size()), Look.LAMP)
 	else:
 		tiles[0].say("Energy %d, all fit" % roundi(c.eleven_energy()), Look.FIT)
 	var places := PackedVector2Array(c.club.plan.places().map(func(q): return Vector2(q[1], q[2])))
@@ -136,7 +136,14 @@ func _say_tiles() -> void:
 	little.show_men(xi, places, [c.club.home_kit, Kits.keeper(c.club.home_kit, c.club.away_kit, 0)], c.w)
 	var s: Array = c.plan_day(day)
 	tiles[1].say("Match day" if s.is_empty() else "Today: %s" % s[0].to_lower())
-	tiles[2].say("Look for a new man")
+	var home := c.scouts.filter(func(s): return not s.seen)
+	var out := c.scouts.filter(func(s): return s.until > day)
+	if not home.is_empty():
+		tiles[2].say("%s found" % Career.many(home[0].task.plays, home[0].found.size()), Look.FIT)
+	elif not out.is_empty():
+		tiles[2].say("%s is back in %d day%s" % ["Scout", out[0].until - day, "" if out[0].until - day == 1 else "s"])
+	else:
+		tiles[2].say("Send a scout")
 	if not c.works.is_empty():
 		var q: Dictionary = c.works[0]
 		tiles[3].say("%s ready in %d day%s" % ["Stand" if q.what == "stadium" else Career.HOUSES[q.what][0], q.until - day, "" if q.until - day == 1 else "s"])
@@ -157,12 +164,10 @@ func _training(t: Tile, r: Rect2) -> void:
 	Look.fade(t, r, Color("#5a9b47"), Color("#1f4c25"), 7)
 	Look.breath(t, Rect2(r.size.x * .18, r.size.y * .72, r.size.x * .7, 34), .55)
 	var s: Array = g.c.plan_day(g.c.w.day)
-	var man := star
-	for p in g.c.club.plan.xi:
-		if p and p.pos == (Footballer.ST if s.is_empty() or s[0] == "Finishing" else Footballer.AM):
-			man = p
+	var what: String = s[0] if not s.is_empty() else "Attack"
+	var man := SessionCard.model(g.c, what)
 	if man:
-		var pic := Studio.act(man, {"Finishing": "back", "Passing": "pass", "Pressing": "crouch", "Gym": "head", "Set pieces": "shot"}.get(s[0] if not s.is_empty() else "", "run"))
+		var pic := Studio.act(man, SessionCard.LOOKS[what][2])
 		var h := r.size.y * 1.13
 		Look.picture(t, pic, Rect2(r.size.x * .54 - h * .4, -r.size.y * .17, h * .8, h))
 
@@ -181,9 +186,12 @@ func _scouts(t: Tile, r: Rect2) -> void:
 var _looked := [-1, []]
 
 
-## two men he could buy
+## whom the scouts have found, or two men he could buy
 func _found() -> Array:
 	var c := g.c
+	for s in c.scouts:
+		if s.found.size() > 1:
+			return s.found.filter(func(p): return p.club != c.club.i)
 	if _looked[0] != c.w.day:
 		var some := []
 		for p in c.w.men:

@@ -145,7 +145,7 @@ func career() -> void:
 	var e := p.energy
 	c.week[w.day] = ["Rest", "Rest"]
 	var rest := c.night_energy(p, ["Rest", "Rest"])
-	ok(rest > e and c.night_energy(p, ["Pressing", "Gym"]) < rest - 6, "rest gives energy, hard work takes it")
+	ok(rest > e and c.night_energy(p, ["Speed", "Strength"]) < rest - 6, "rest gives energy, hard work takes it")
 	# buying: too little is refused, enough is taken, and the money is gone
 	w.day = Day.of(2027, 1, 5)
 	c.club.cash = 90e6

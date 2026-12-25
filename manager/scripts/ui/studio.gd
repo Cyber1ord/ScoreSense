@@ -143,7 +143,12 @@ func _shoot() -> void:
 			"act":
 				m.yaw = q[5]
 				m.feel("effort", .45)
-				hips = People.still(turns, q[4])
+				if "@" in q[4]:                                              # out of a calm movement: "stretch@2.1", at so many seconds
+					m.feel("effort", 0.0)
+					m.feel("happy", .2)
+					hips = People.idle(turns, q[4].get_slice("@", 0), float(q[4].get_slice("@", 1)))
+				else:
+					hips = People.still(turns, q[4])
 		crew.pose(m, hips, turns, 0.0, i == some.size() - 1)
 	for i in range(some.size(), crew.men.size()):
 		crew.men[i].visible = false

@@ -42,7 +42,7 @@ class RailBar extends Control:
 		draw_line(Vector2(size.x, 0), Vector2(size.x, size.y), Look.LINE, 1.5)
 		var h := (size.y - 8) / 7.0
 		for i in 7:
-			var on: bool = RAIL[i] == g.now
+			var on: bool = RAIL[i] == g.now or g.now == "bid" and RAIL[i] == "transfers"
 			var y := 4 + h * i
 			var ink := Color.WHITE if on else Look.HAZE
 			if on:
@@ -175,6 +175,8 @@ func _ready() -> void:
 		for k in w.clubs:
 			if k.short == opt.club or k.name == opt.club:
 				begin(w, k.i)
+		if opt.has("scout"):                                                 # a picture with a scout on the road
+			c.send_scout(0)
 		for d in int(opt.get("days", "0")):
 			if not c.match_today().is_empty():
 				var m := c.kick_off(false)
@@ -468,6 +470,8 @@ func _notification(what: int) -> void:
 			open_[-1].queue_free()
 		elif now == "match":
 			pages[now].back()
+		elif now == "bid":
+			go("transfers", pages[now].who)
 		elif now != "office" and c != null and now != "start":
 			go("office")
 		else:
