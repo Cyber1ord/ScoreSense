@@ -185,6 +185,8 @@ func _ready() -> void:
 				m.finish()
 				c.full_time(m)
 			c.next_day()
+		if opt.has("look"):
+			load("res://scripts/ui/match.gd").look_ = int(opt.look)
 		go(opt.get("page", "office"), opt.get("arg"))
 	elif Keep.there(SAVE) and not opt.has("start"):
 		if load_game():
@@ -206,7 +208,7 @@ func _ready() -> void:
 			p.live.look(st)
 			p.view.st = st
 			p._news()
-			if p.break_:
+			while p.break_:
 				p.arc_tapped()
 		p.view.far = 0
 		p.view._snap = true
@@ -234,7 +236,7 @@ func _ready() -> void:
 			p.live.core.end_show()
 		var t := 0.0
 		var sign_: String = opt.get("until", "")
-		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible)):
+		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "half" and p.break_ or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible)):
 			p.live.step(1 / 30.0)
 			var st: Dictionary = p.live.core.state()
 			if st.film:
@@ -244,8 +246,10 @@ func _ready() -> void:
 			if st.snap:
 				p.view._snap = true
 			p._news()
-			if p.break_ and not opt.has("half"):
+			while p.break_ and not opt.has("half"):
 				p.arc_tapped()
+			if p.goal.visible and sign_ != "goal":
+				p.goal.away(false)
 			if int(p.live.clock) != p.minute:
 				p.minute = int(p.live.clock)
 				p._legs()
@@ -255,6 +259,13 @@ func _ready() -> void:
 			p.view.show_match(1 / 30.0)
 			p.live.look(p.view.st)
 			p._news()
+		if int(p.view.st.get("view", 0)) in [2, 3, 4, 5, 6, 8]:
+			p.scene = 1.0
+			p._step_aside()
+		if opt.has("room"):                                                  # the dressing room
+			p.show_half()
+			p.half_.came = 2
+			p.view.visible = false
 		p.view.far = float(opt.get("far", "0"))
 		p.view.show_match(.001)
 		p.minute = int(p.live.clock)
@@ -524,6 +535,7 @@ func keep_settings() -> void:
 	var f := ConfigFile.new()
 	f.set_value("match", "sound", MatchSound.on)
 	f.set_value("match", "talk", Talk.on)
+	f.set_value("match", "look", load("res://scripts/ui/match.gd").look_)
 	f.set_value("match", "quality", Quality.level)
 	f.set_value("match", "build", _build())
 	f.save("user://settings.cfg")
@@ -534,6 +546,7 @@ func read_settings() -> void:
 	if f.load("user://settings.cfg") == OK:
 		MatchSound.on = bool(f.get_value("match", "sound", true))
 		Talk.on = bool(f.get_value("match", "talk", true))
+		load("res://scripts/ui/match.gd").look_ = clampi(int(f.get_value("match", "look", 0)), 0, 2)
 		Quality.level = int(f.get_value("match", "quality", 0)) if f.get_value("match", "build", "") == _build() else 0  # a new version tries the best picture again
 
 

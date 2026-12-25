@@ -362,6 +362,7 @@ const WORDS := [
 	["Stay calm", "“Keep the ball, keep your place, save your legs.”", "They run a little less and end with more energy."],
 	["You are better than them", "“Go out and show it.”", ""],
 	["Give everything", "“Run until you drop.”", "A stronger team today. It costs more energy."]]
+const HALF := [["Save your legs", "They nod and sit down"], ["Well done, go on like this", "They look at each other and smile"], ["That is not enough", "It is very quiet in here. Then they stand up"]]  # his words at half time
 var spoke := -1
 var spoke_on := 0
 
@@ -383,6 +384,30 @@ func _words(s: Contest.Eleven, win: float) -> void:
 		2:
 			s.spirit = .045
 			s.legs = 1.09
+
+
+## what his words at half time do. d: goals ahead
+static func half_effect(k: int, d: int) -> String:
+	match k:
+		0: return "They run less and keep more energy for the end."
+		1: return "You are ahead: it makes them believe." if d > 0 else "All level: it helps a little." if d == 0 else "You are behind: they will not believe it."
+	return "You are behind and they know it: a stronger second half, tired legs." if d < 0 else "It wakes them up. It costs energy." if d == 0 else "You are ahead: they do not understand you."
+
+
+func half_words(k: int, m: Contest, side: int) -> String:
+	var s := m.sides[side]
+	var d := s.goals - m.sides[1 - side].goals
+	match k:
+		0:
+			s.legs *= .90
+			s.spirit -= .015
+		1:
+			s.spirit += .05 if d > 0 else .02 if d == 0 else -.035
+		2:
+			s.spirit += .07 if d < 0 else .045 if d == 0 else -.03
+			s.legs *= 1.07 if d <= 0 else 1.0
+	m.stale = true
+	return HALF[k][1]
 
 
 ## the two teams and the model for today's match
@@ -486,8 +511,9 @@ func full_time(c: Contest) -> Dictionary:
 			goals.append([e.minute, e.by.last() if e.by else "", e.help.last() if e.help else "", e.side, e.how])
 	var best := c.best()
 	slip.merge({"home": c.sides[0].club, "away": c.sides[1].club, "score": [c.sides[0].goals, c.sides[1].goals], "points": points, "rows": rows, "sum": sum, "packs": more, "trust": [roundi(was), roundi(trust)], "mood": "Up" if up > 1 else "Down" if up < -1 else "Same", "goals": goals, "best": best,
-		"men": me.marks.keys().map(func(p): return [p, me.marks[p], p.energy]), "stats": [c.numbers(0), c.numbers(1)], "day": w.day, "ground": c.sides[0].club.ground})
-	slip.men.sort_custom(func(a, b): return a[1] > b[1])
+		"men": me.marks.keys().map(func(p): return [p, me.marks[p], p.energy]), "theirs": it.marks.keys().map(func(p): return [p, it.marks[p], p.energy]), "stats": [c.numbers(0), c.numbers(1)], "day": w.day, "ground": c.sides[0].club.ground})
+	for k: String in ["men", "theirs"]:
+		slip[k].sort_custom(func(a, b): return a[1] > b[1])
 	var plays_again := next_match()
 	if not plays_again.is_empty():
 		var who := w.clubs[plays_again[2] if plays_again[1] == club.i else plays_again[1]]

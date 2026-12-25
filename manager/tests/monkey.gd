@@ -80,6 +80,8 @@ func run() -> void:
 					var st: Dictionary = page.live.core.state()
 					if st.film:
 						page.live.core.film_over()
+					if st.view == 7 and dice.randf() < .01:                   # the teams have stood in a row long enough
+						page.live.core.end_show()
 					page.live.look(st)
 					page.view.st = st
 					page._news()

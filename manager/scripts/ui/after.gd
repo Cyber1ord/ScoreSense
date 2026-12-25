@@ -5,6 +5,8 @@ var paper := Paper.new()
 var best := Figure.new()
 var front := Control.new()
 var back := Tap.new("", "bare")
+var whose: Array[Tap] = []                                                   # whose marks: his own men's or the others'
+var theirs := false
 var seen := -1
 var came := 0.0                                                              # seconds since this look began: things come in one after the other
 
@@ -55,6 +57,14 @@ func _ready() -> void:
 	add(front)
 	add(paper)
 	add(back)
+	for k in 2:
+		var t := add(Tap.new("", "line", 11.8)) as Tap
+		t.pad = 11
+		t.tapped.connect(func():
+			theirs = k == 1
+			came = 0
+			fresh())
+		whose.append(t)
 	back.sign_ = "back"
 	back.tapped.connect(func():
 		step_ = maxi(0, step_ - 1)
@@ -74,6 +84,7 @@ func open(_what = null) -> void:
 	step_ = 0
 	came = 0
 	seen = -1
+	theirs = false
 
 
 func _mine() -> int:
@@ -103,6 +114,18 @@ func fresh() -> void:
 		best.turn_to = -.22
 	best.at(w - 318, 14, 250, h - 14)
 	best.frame = Vector2(2.12 - (h - 14) / 200.0 * 1.06, 2.12)
+	var x := w - 14
+	for k in [1, 0]:
+		var t := whose[k]
+		t.visible = step_ == 1 and not s.is_empty() and s.has("theirs")
+		if t.visible:
+			var c: Club = [s.home, s.away][_mine() if k == 0 else 1 - _mine()]
+			t.text = c.short
+			t.kind = "full" if theirs == (k == 1) else "line"
+			x -= t.wide()
+			t.at(x, 13, t.wide(), 28)
+			t.queue_redraw()
+			x -= 6
 	back.visible = step_ > 0
 	back.at(16, 12, 40, 30)
 	front.queue_redraw()
@@ -151,63 +174,11 @@ func _result(s: Dictionary) -> void:
 	var h := high()
 	var mid := (w - 282) * .5
 	Look.fade(front, Rect2(-60, h - 150, w + 120, 151), Color(Look.NIGHT, 0), Color(Look.NIGHT, .9))
-	var mine := _mine()
-	var d: int = (s.score[0] - s.score[1]) * (1 if mine == 0 else -1)
+	var d: int = (s.score[0] - s.score[1]) * (1 if _mine() == 0 else -1)
 	Look.put(front, "Full time, %s%s" % [s.ground, ", %s people" % Money.dots(s.crowd) if s.has("crowd") else ""], mid, 27, 12.4, Look.CHALK, Look.semi(), 1)
-	var box := Rect2(mid - 262, 46, 524, 92)
-	Look.box(front, box, Color(.035, .067, .122, .82), 8)
-	var clubs: Array = [s.home, s.away]
-	for k in 2:
-		var c: Club = clubs[k]
-		var pic := Studio.kit(c, k == 1 and Kits.away(s.home, s.away) != c.home_kit)
-		var x := box.position.x + 8 if k == 0 else box.end.x - 96
-		if pic:
-			Look.picture(front, pic, Rect2(x, box.position.y - 6, 88, 98))
-		var z := 19.0
-		while Look.width(c.short, z, Look.head()) > 88 and z > 12:
-			z -= .5
-		Look.put(front, c.short, box.position.x + 100 if k == 0 else box.end.x - 100, box.get_center().y, z, Look.CHALK, Look.head(), 0 if k == 0 else 2)
-	var e := _in(.1)
-	Look.put(front, "%d – %d" % s.score, mid, box.get_center().y + 1, 58 + 20 * (1 - e), Color(Look.CHALK, e), Look.heavy(), 1)
-	var word := "You have won" if d > 0 else "A draw" if d == 0 else "You have lost"
-	Look.put(front, word, mid, box.end.y + 24, 21, Look.FIT if d > 0 else Look.CHALK if d == 0 else Look.FLARE, Look.head(), 1)
-	# who has scored, under his club
-	for side in 2:
-		var by := {}
-		for q: Array in s.goals:
-			if q[3] == side:
-				by.get_or_add(q[1], []).append("%d'%s" % [q[0], " pen" if q.size() > 4 and q[4] == Contest.PENALTY else ""])
-		var y := box.end.y + 26
-		for who: String in by:
-			var t := _in(.35 + .1 * (y - box.end.y) / 20)
-			var line := "%s  %s" % [who, ", ".join(by[who])]
-			Look.put(front, line, box.position.x + 14 if side == 0 else box.end.x - 14, y, 12.4, Color(Look.CHALK, t), Look.semi(), 0 if side == 0 else 2, 190)
-			y += 19
-	# the numbers side by side
-	var n: Array = s.stats
-	var what := [[3, "Ball"], [1, "Shots"], [2, "On goal"], [4, "Corners"], [6, "Fouls"]]
-	var y := maxf(box.end.y + 62, h - 44 - what.size() * 25)
-	var col := [Color(s.home.home_kit[0]), Color((Kits.away(s.home, s.away) as Array)[0])]
-	for k in 2:
-		if col[k].get_luminance() < .10:
-			col[k] = col[k].lightened(.35)
-	for k in what.size():
-		var a := float(n[0][what[k][0]])
-		var b := float(n[1][what[k][0]])
-		var t := _in(.45 + k * .07)
-		var full := 168.0
-		var most := maxf(1, a + b)
-		Look.put(front, what[k][1], mid, y, 11.8, Color(Look.HAZE, t), null, 1)
-		for j in 2:
-			var v := a if j == 0 else b
-			var side := -1.0 if j == 0 else 1.0
-			Look.put(front, "%d%s" % [int(v), "%" if k == 0 else ""], mid + side * 44, y, 14.5, Color(Look.CHALK, t), Look.head(), 2 if j == 0 else 0)
-			var x := mid + side * 80
-			Look.pill(front, Rect2(x - full if j == 0 else x, y - 3, full, 6), Color(Look.CHALK, .14))
-			var l := maxf(6, full * v / most * t) if v > 0 else 0.0
-			if l > 0:
-				Look.pill(front, Rect2(x - l if j == 0 else x, y - 3, l, 6), col[j])
-		y += 25
+	var low := Result.board(front, s, mid, 46, 524, _in(.1))
+	Look.put(front, "You have won" if d > 0 else "A draw" if d == 0 else "You have lost", mid, 162, 21, Look.FIT if d > 0 else Look.CHALK if d == 0 else Look.FLARE, Look.head(), 1)
+	Result.numbers(front, s, mid, maxf(maxf(200, low + 14), h - 169), came - .45)
 	# the best man of the match
 	if s.best[0]:
 		var p: Footballer = s.best[0]
@@ -225,19 +196,19 @@ func _result(s: Dictionary) -> void:
 
 
 func _players(s: Dictionary) -> void:
-	var men: Array = s.men
-	Look.put(front, "Your players", 60, 27, 19, Look.CHALK, Look.head())
+	var men: Array = s.theirs if theirs and s.has("theirs") else s.men
+	var at_ := 60 + Look.put(front, "Their players" if theirs else "Your players", 60, 27, 19, Look.CHALK, Look.head())
 	var sum := 0.0
 	for q: Array in men:
 		sum += q[1]
-	Look.put(front, "All together %.1f" % (sum / maxi(1, men.size())), 182, 28, 12, Look.HAZE)
+	Look.put(front, "All together %.1f" % (sum / maxi(1, men.size())), at_ + 12, 28, 12, Look.HAZE)
 	var w := size.x - 28
 	var many := 8 if men.size() <= 14 else 9
 	var wide_ := w / many
 	var tall := (high() - 72) / 2.0
 	var goals := {}
 	for q: Array in s.goals:
-		if q[3] == _mine():
+		if q[3] == (1 - _mine() if theirs else _mine()):
 			goals[q[1]] = goals.get(q[1], 0) + 1
 	for k in mini(men.size(), many * 2 - 2):
 		var p: Footballer = men[k][0]

@@ -57,9 +57,20 @@ func run() -> void:
 					did.goals += 1
 			elif p.break_:
 				ok(live.c.minute >= 45, "half time after 45 minutes", live.c.minute)
-				if p.card.visible and dice.randf() < .5:
-					p.card.yes.tapped.emit()
+				if dice.randf() < .97:                                       # they walk off for a while
+					continue
 				p.arc_tapped()
+				if p.half_:
+					for k in 2:
+						p._process(.05)
+					if dice.randf() < .7:                                    # he tells them something
+						var e := InputEventMouseButton.new()
+						e.button_index = MOUSE_BUTTON_LEFT
+						e.pressed = true
+						e.position = p.half_.spot(dice.randi() % 3).get_center()
+						p.half_._gui_input(e)
+						ok(p.half_.said_ >= 0, "his words at half time")
+					p.arc_tapped()
 				ok(not p.break_, "the second half begins")
 			elif p.card.visible and dice.randf() < .02:
 				did.cards += 1

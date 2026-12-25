@@ -53,7 +53,7 @@ func _begin() -> void:
 			a.append(values(s.on[j], s.energy[j]))
 			shown.append(s.on[j])
 		sides.append(a)
-	core.start(c.dice.randi() % 1000000, {"rate": RATE, "replay": true, "live": true, "show": row, "share": c.share(), "sides": sides,
+	core.start(c.dice.randi() % 1000000, {"rate": RATE, "replay": true, "live": true, "show": row, "mine": mine, "share": c.share(), "sides": sides,
 		"formations": [c.sides[0].plan.shape, c.sides[1].plan.shape], "tactics": [Array(c.sides[0].plan.v), Array(c.sides[1].plan.v)]})
 	core.hold_half(true)
 	corner_men()

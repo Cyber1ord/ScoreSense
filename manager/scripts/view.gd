@@ -194,7 +194,7 @@ func _feel(dt: float) -> void:
 	var glad := -1
 	if party:
 		glad = 0 if star < 11 else 1
-	elif st.done and st.score.x != st.score.y:
+	elif st.done and st.score.x != st.score.y:                               # after the last whistle
 		glad = 0 if st.score.x > st.score.y else 1
 	var w := 1.0 - exp(-dt * 7)
 	for n in 23:
@@ -242,6 +242,8 @@ func _shoot(dt: float) -> void:
 		m = "film"
 	elif st.view == 7:
 		m = "row"
+	elif st.view == 8 and star >= 0:
+		m = "off"
 	elif star >= 0 and st.view >= 2:
 		m = ["", "", "corner", "party", "hero", "spot", "face"][st.view]
 	elif st.view == 1 and star >= 0:
@@ -305,6 +307,20 @@ func _shoot(dt: float) -> void:
 			wide = 2.1 + 1.45 * a
 			slow = 9.0
 			fast = 9.0
+		"off": # they walk off the pitch: two side by side, or one alone. The camera goes back before them
+			var g := men[star].position
+			var with := int(st.get("pal", -1))
+			if with >= 0:
+				g = (g + men[with].position) * 0.5
+				p = Vector3(g.x + 1.15, 1.42, g.z + 3.9)
+				l = Vector3(g.x + 0.02, 1.02, g.z)
+				wide = 1.5 + 1.2 * a
+			else:
+				p = Vector3(g.x - 0.9, 1.5, g.z + 2.7)
+				l = Vector3(g.x + 0.16, 1.24, g.z)
+				wide = 0.9 + 0.85 * a
+			slow = 14.0
+			fast = 14.0
 		"spot": # behind a ball that lies there for a penalty or a free kick: the taker, the wall, the keeper, the goal
 			if _last != "spot" or _snap:
 				_spot = Vector3(_b.x, 0, _b.z)
@@ -381,7 +397,7 @@ func _shoot(dt: float) -> void:
 			fast = 6.0
 	ball.scale = Vector3.ONE * (1.5 if m == "tv" else 1.25 if m == "corner" or m == "close" else 1.0)
 	var f := minf(66, rad_to_deg(atan(wide / a / 2 / p.distance_to(l)) * 2))
-	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row"]
+	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row", "off"]
 	if _snap or (_last != "" and _last != m and (m in hard or _last in hard)):
 		_p = p
 		_t = l
@@ -397,7 +413,7 @@ func _shoot(dt: float) -> void:
 	l = _t
 	f = _f
 	# the flight over the whole ground: before the first whistle and after the last
-	if st.done:
+	if st.done and st.view != 8 and (_rest > 0 or st.get("left", false)):
 		_rest += dt
 	far = minf(1, far + dt / UP) if _rest > WAIT and not calm else maxf(0, far - dt / DOWN)
 	if far > 0:
@@ -405,7 +421,7 @@ func _shoot(dt: float) -> void:
 		p = Vector3(lerpf(47, p.x, e), lerpf(27, p.y, e) - sin(e * PI) * 5, lerpf(30, p.z, e))
 		l = Vector3(lerpf(-24, l.x, e), lerpf(12, l.y, e), lerpf(-30, l.z, e))
 		f = lerpf(44, f, e)
-	stadium.out_of_focus(1.0 if m == "hero" or m == "face" else 0.35 if m == "party" else 0.55 * (1 - far) if m == "row" else 0.0)
+	stadium.out_of_focus(1.0 if m == "hero" or m == "face" else 0.35 if m == "party" else 0.55 * (1 - far) if m == "row" else 0.5 if m == "off" else 0.0)
 	cam.look_at_from_position(p, l)
 	cam.fov = f
 	stadium.seen_from(p)

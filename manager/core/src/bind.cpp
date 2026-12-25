@@ -166,6 +166,7 @@ public:
 		m->live_list = bool(d.get("live", false));
 		m->wantReplay = bool(d.get("replay", false));
 		m->wantShow = bool(d.get("show", false));
+		m->mine = int(d.get("mine", 0));
 		m->setup(name(0), name(1));
 		for (int s = 0; s < 2; s++) {
 			if (t.size() > s) tactic_(m->tactic[s], t[s]);
@@ -272,12 +273,14 @@ public:
 		d["snap"] = m->snap;
 		m->snap = false;
 		d["star"] = index(m->star);
+		d["pal"] = m->pal ? index(m->pal) : -1;
 		d["owner"] = m->B.p ? index(m->B.p) : -1;
 		d["own"] = m->own;
 		d["play"] = m->playing;
 		d["why"] = m->playing ? 0 : m->what;
 		d["done"] = m->done;
 		d["pause"] = m->ht;
+		d["left"] = m->gone;
 		d["card"] = m->cardup;
 		d["film"] = m->rp;
 		d["attack"] = m->A(0);

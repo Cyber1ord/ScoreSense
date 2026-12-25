@@ -116,7 +116,7 @@ constexpr int NUM[11] = {1, 2, 5, 6, 3, 4, 8, 10, 7, 9, 11};
 
 enum BallState : uint8_t { DEAD, FREE, FEET, GLIDE, HAND };
 enum Why : uint8_t { W_NONE, W_PASS, W_CLEAR, W_LONG, W_NOD, W_CROSS, W_SHOT, W_BLOCK, W_TACKLE, W_THROW };
-enum View : uint8_t { V_TV, V_NEAR, V_CORNER, V_PARTY, V_HERO, V_SPOT, V_FACE, V_ROW };
+enum View : uint8_t { V_TV, V_NEAR, V_CORNER, V_PARTY, V_HERO, V_SPOT, V_FACE, V_ROW, V_OFF };
 enum CallKind : uint8_t { C_THROWIN, C_GOALKICK, C_FOUL, C_OFFSIDE, C_CORNER, C_GOAL };
 
 struct Man;
@@ -230,7 +230,8 @@ public:
 	double clock = 0, time = 0, bx = 0, bz = 0, push[2] = {0, 0}, lean = 0, shotT = 0, since = 0, lostT = 0, flagT = 0, slideT = 0, pathT = 0, rate = .32, share = .5, fade = 0;
 	bool lostSet = false, playing = false, done = false, snap = true, stale = false, busyShot = false, running = false, ht = false, rp = false, live_list = false;
 	View view = V_TV;
-	Man *star = nullptr, *press = nullptr, *cover = nullptr, *go_[2] = {nullptr, nullptr}, *starter[2] = {nullptr, nullptr};
+	Man *star = nullptr, *pal = nullptr, *hero[2] = {nullptr, nullptr}, *press = nullptr, *cover = nullptr, *go_[2] = {nullptr, nullptr}, *starter[2] = {nullptr, nullptr};
+	int mine = 0; // the side the person manages: the camera follows his men off the pitch
 	int cornerMan[2] = {-1, -1}; // who takes the corners: his number in the squad
 	int cardup = 0; // 0 none, CARD, RED
 	int what = 0; // why the play stopped last: 1 + CallKind, 0 while it runs
@@ -937,7 +938,7 @@ private:
 					const double l = j.T - time;
 					v = l > .05 ? cl((d / l) * 1.08, 0, 8) : 6;
 				}
-				go(p, j.x, j.z, v, !std::isnan(j.face) ? j.face : d < 2 && !j.fast ? eye(p) : NAN, timed || M.arms == A_WALL || showing ? 2 : 1);
+				go(p, j.x, j.z, v, !std::isnan(j.face) ? j.face : d < 2 && !j.fast ? eye(p) : NAN, timed || M.arms == A_WALL || showing || view == V_OFF ? 2 : 1);
 				continue;
 			}
 			if (p == B.p && B.st != FREE) {
@@ -3372,6 +3373,7 @@ private:
 		Man *help = c.p->from && c.p->from->s == c.s && c.p->from != c.p ? c.p->from : nullptr;
 		note(c.e, c.p, help);
 		sound("goal");
+		hero[c.s] = c.p;
 		co_yield .55;
 		co_await party(c.p, c.s);
 		if (wantReplay) {
@@ -3593,6 +3595,112 @@ private:
 		co_yield std::function<bool()>([this] { return !showing; });
 		co_return true;
 	}
+	// he walks already when the picture comes: from x, z to a place beside the pitch
+	void stroll(Man *q, double x, double z, double tx, double tz, double v) {
+		const double yaw = std::atan2(tx - x, tz - z);
+		Mover &M = q->M;
+		place(q, x, z, yaw);
+		q->still = false;
+		M.vx = std::sin(yaw) * v;
+		M.vz = std::cos(yaw) * v;
+		M.want(M.vx, M.vz, yaw);
+		M.seek(true);
+		std::fill(std::begin(M.or_), std::end(M.or_), 0.f);
+		std::fill(std::begin(M.ov), std::end(M.ov), 0.f);
+		std::fill(std::begin(M.oh), std::end(M.oh), 0.f);
+		Job j;
+		j.x = tx;
+		j.z = tz;
+		j.v = v;
+		j.face = yaw;
+		q->job = j;
+		M.look = Look{Look::NONE, nullptr, nullptr, nullptr, nullptr, 0, 0, false};
+	}
+	// half time and the end: they walk off towards the main stand. First two side by side, from in front; then one of the others, alone with his thoughts
+	Go leave(bool last) {
+		const int d = sc[0] - sc[1], w = last && d ? (d > 0 ? 0 : 1) : mine;
+		const bool glad = last && d != 0;
+		auto stop_ = [this, last] { return !last && !holdHalf; };
+		co_await cut([=, this] {
+			auto one = [&](int s, Man *no) {
+				Man *best = nullptr;
+				double c = -1;
+				for (Man *q : men[s]) {
+					if (!q->i || q == no) continue;
+					const double x = (q == hero[s] ? 3 : q->role == ST || q->role == S2 || q->role == AM || q->role == WG ? .8 : .3) + rnd();
+					if (x > c) {
+						c = x;
+						best = q;
+					}
+				}
+				return best;
+			};
+			B.st = DEAD;
+			B.p = B.to = nullptr;
+			B.x = -14;
+			B.z = -16;
+			B.y = R;
+			B.vx = B.vy = B.vz = 0;
+			Man *a = one(w, nullptr), *b = one(w, a), *c = one(1 - w, nullptr);
+			const double x0 = rn(-6, 6), side = x0 > 0 ? -1 : 1, v = 1.24;
+			stroll(a, x0 - .30, 13, x0 - .30, 45, v);
+			stroll(b, x0 + .30, 13.02, x0 + .30, 45, v);
+			b->M.f = a->M.f; // they keep step
+			b->M.mir = a->M.mir;
+			b->M.clip = a->M.clip;
+			stroll(c, x0 + side * 9.5, 12.5, x0 + side * 8.5, 45, 1.08);
+			if (glad) {
+				a->M.arms = A_ROUND;
+				b->M.arms = A_WAIST;
+			}
+			a->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &b->M, 0, 1.62, false};
+			b->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &a->M, 0, 1.62, false};
+			c->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &c->M, 2.2, .3, false};
+			std::vector<std::pair<double, double>> at;
+			auto rest = all();
+			rest.push_back(ref);
+			for (Man *q : rest) {
+				if (q == a || q == b || q == c || q->off) continue;
+				double x = 0, z = 0;
+				for (int t = 0; t < 30; t++) { // nobody in front of the three, nobody inside another
+					x = rn(-17, 17);
+					z = rn(-6, 10.6);
+					bool ok = std::fabs(x - x0) > (z > 9 ? 1.5 : .9);
+					for (auto &e : at) ok = ok && H(e.first - x, e.second - z) > 1.3;
+					if (ok) break;
+				}
+				at.push_back({x, z});
+				if (glad && q->s == w && rnd() < .45) { // some of the winners stay and thank the people
+					const double yaw = rnd() < .5 ? rn(-.5, .5) + PI : sgn(x) * rn(1.2, 1.9);
+					place(q, x, z, yaw);
+					stay(q, x, z, yaw);
+					q->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &q->M, 8, 5, false};
+					run(joy(q));
+				} else {
+					stroll(q, x, z, x * .8, 45, rn(1.0, 1.32));
+					if (last && d && q->s == 1 - w) q->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &q->M, 2.2, .3, false};
+				}
+			}
+			star = a;
+			pal = b;
+			view = V_OFF;
+			alone_ = c;
+		});
+		co_yield until(stop_, 2.4);
+		if (star && pal) { // now they look where they go
+			star->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &star->M, 9, 2.2, false};
+			pal->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &pal->M, 9, glad ? 3.2 : 1.6, false};
+		}
+		co_yield until(stop_, 2.9);
+		if (!stop_() && alone_) {
+			star = alone_;
+			pal = nullptr;
+			snap = true;
+			co_yield until(stop_, 4.4);
+		}
+		pal = nullptr;
+		co_return true;
+	}
 	Go story() {
 		if (wantShow) {
 			co_await parade();
@@ -3614,13 +3722,8 @@ private:
 				running = false;
 				ht = true;
 				cap("Half time", -1);
-				co_yield 1.2;
-				if (Man *b = closest(filter(men[sc[1] > sc[0] ? 1 : 0], [](Man *q) { return q->i != 0; }), bx * .5, 6)) { // one of them on his way off the pitch
-					star = b;
-					view = V_NEAR;
-					snap = true;
-				}
-				co_yield .4;
+				co_yield until([=, this] { return !holdHalf; }, 1.5);
+				if (holdHalf) co_await leave(false);
 				if (holdHalf) co_yield std::function<bool()>([this] { return !holdHalf; });
 				co_await cut([this] {
 					half = 2;
@@ -3639,6 +3742,12 @@ private:
 					for (Man *p : men[w]) run(joy(p));
 				done = true;
 				out.push_back({"end"});
+				co_yield 3.0;
+				co_await leave(true);
+				view = V_TV;
+				star = nullptr;
+				lookAt = std::pair{0., 0.};
+				snap = gone = true;
 				co_return true;
 			}
 			if (c) {
@@ -3662,6 +3771,8 @@ private:
 	}
 
 public:
+	Man *alone_ = nullptr; // who walks off alone
+	bool gone = false; // the match is over and the men have walked off
 	bool wantReplay = false, holdHalf = false, wantShow = false, showing = false;
 };
 
