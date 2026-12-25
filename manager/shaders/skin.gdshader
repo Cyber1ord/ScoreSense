@@ -47,8 +47,7 @@ void fragment() {
 		mat3 out_of_view = mat3(INV_VIEW_MATRIX);
 		vec3 n = out_of_view * nv, soft_n = normalize(out_of_view * mix(n0, nv, 0.55)), v = out_of_view * VIEW;
 		vec3 a = c.rgb * mix(mix(tone, hair, hairy * clamp((c.a - 0.251) / 0.749, 0.0, 1.0)), vec3(1.0), max(eye, mouth));
-		float tooth = smoothstep(0.12, 0.34, min(c.g, c.b));
-		a = mix(a, mix(a * vec3(1.15, 0.85, 0.85), vec3(0.62, 0.57, 0.49) * (0.75 + 0.5 * tooth), tooth), mouth);
+		a = mix(a, a * vec3(1.05, 0.98, 0.92), mouth);
 		vec3 bleed = mix(vec3(0.34, 0.12, 0.06), vec3(0.02), max(eye, mouth));
 		float sun = sun_at(at, out_of_view * n0, 0.014, FRAGCOORD.xy);
 		vec3 lit = pow(vec3(sun), mix(vec3(0.55, 0.9, 1.0), vec3(1.0), max(eye, mouth)));
@@ -56,8 +55,15 @@ void fragment() {
 		vec3 light = C1 * 0.86 * lit * vec3(under(soft_n, F1, bleed).r, under(n, F1, bleed).gb) * mix(1.0, open, 0.30);
 		light += (C2 * under(n, F2, bleed) + C3 * under(n, F3, bleed) + C4 * under(n, F4, bleed)) * hid * 0.95;
 		light += vec3(0.40, 0.385, 0.365) * under(soft_n, normalize(v + vec3(0.0, 0.25, 0.0)), bleed) * mix(1.0, open, 0.55);
+		// light from below comes back from shirt and grass: without it the lower side of the upper lip is a black line
+		float lips = hairy * (1.0 - smoothstep(0.055, 0.085, abs(UV.x - 0.5))) * (1.0 - smoothstep(0.012, 0.030, abs(UV.y - 0.404)));
+		light += vec3(0.46, 0.36, 0.32) * lips * max(0.15 - soft_n.y, 0.0);
 		vec3 dark = mix(vec3(mix(open * open, open, 0.5)), vec3(open), vec3(0.95, 0.70, 0.60)); // light that has been from skin to skin is red
 		light += sky_light(n) * 0.9 * dark;
+		// into the mouth the light falls from the front, through the opening: it reaches the teeth, hardly the tongue, and not the throat
+		float upper = abs(length(UV - vec2(0.0097, 0.8130)) - 0.1190), lower = abs(length(UV - vec2(0.1443, 0.8130)) - 0.1290);
+		float front = step(0.72, UV.y) * step(UV.y, 0.905) * max(step(0.075, UV.x) * (1.0 - smoothstep(0.012, 0.022, upper)), step(UV.x, 0.062) * (1.0 - smoothstep(0.012, 0.022, lower)));
+		light = mix(light, vec3(1.02, 0.98, 0.93) * (0.40 + 0.60 * max(dot(n, v), 0.0)) * mix(0.16, 0.92, front), mouth);
 		vec3 col = a * light;
 		float gloss = mix((0.25 + r.b * 1.1) * (0.55 + sweat), 1.0, eye) * mix(1.0, 0.9, mouth), tight = mix(mix(18.0, 34.0, r.b), 420.0, eye);
 		vec3 spark = C1 * sun * shine(n, v, F1, tight) + (C2 * shine(n, v, F2, tight) + C3 * shine(n, v, F3, tight) + C4 * shine(n, v, F4, tight)) * hid;

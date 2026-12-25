@@ -33,8 +33,8 @@ void fragment() {
 	vec4 fine = texture(blots, p * 0.121 + 0.4), wide = texture(blots, p * 0.0173);
 	vec3 b = texture(blades, p * 0.93).rgb * 0.62 + texture(blades, vec2(p.y, -p.x) * 0.37 + 0.31).rgb * 0.38;
 	vec3 e = normalize(at - CAMERA_POSITION_WORLD);
-	float mown = band(p.x / 10.5 + 0.25 + (fine.g - 0.5) * 0.07) * (0.035 - 0.16 * e.z) + band(p.y / 11.33 + 0.75 + (fine.r - 0.5) * 0.07) * (0.022 + 0.12 * e.x);
-	vec3 g = mix(vec3(0.021, 0.066, 0.011), vec3(0.040, 0.092, 0.016), clamp(wide.r * 1.5 - 0.25 + (fine.r - 0.5) * 0.7, 0.0, 1.0));
+	float mown = band(p.x / 10.5 + 0.25 + (fine.g - 0.5) * 0.022) * (0.025 - 0.095 * e.z) + band(p.y / 11.33 + 0.75 + (fine.r - 0.5) * 0.022) * (0.016 + 0.08 * e.x);
+	vec3 g = mix(vec3(0.031, 0.080, 0.014), vec3(0.052, 0.107, 0.020), clamp(wide.r * 1.5 - 0.25 + (fine.r - 0.5) * 0.7, 0.0, 1.0));
 	g *= (1.0 + mown) * (0.86 + 0.28 * wide.g) * (0.90 + 0.20 * fine.b);
 	float worn = max(max(1.0 - length((q - vec2(50.2, 0.0)) * vec2(0.26, 0.15)), 0.68 - length(p) * 0.30), 0.42 - abs(q.y - 35.1) * 0.8);
 	worn = smoothstep(0.42, 1.05, worn + (fine.g - 0.5) * 0.9 + (fine.b - 0.5) * 0.5) * 0.55;

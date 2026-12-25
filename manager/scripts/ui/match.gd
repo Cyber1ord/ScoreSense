@@ -3,6 +3,7 @@ extends Page
 const MOODS := [["Hold it", [.2, .35, .35, -1.0, .35]], ["Balanced", []], ["Attack", [.76, .62, .6, -1.0, .6]], ["All out", [1.0, .85, .8, -1.0, .75]]]
 var live: LiveMatch
 var view: MatchView
+var noise: MatchSound
 var over := Over.new()
 var card := Card.new()
 var board: Page                                                              # the tactics page as it is during a match
@@ -207,9 +208,10 @@ func open(_what = null) -> void:
 	g.add_child(view)
 	g.move_child(view, 0)
 	view.build(clubs, 1536)
-	var v := get_viewport()
-	v.msaa_3d = Viewport.MSAA_2X
+	Quality.apply(view)
 	view.start(l.core)
+	noise = MatchSound.new()
+	add_child(noise)
 	Engine.max_fps = 30
 	live = l
 	loading = ""
@@ -238,6 +240,9 @@ func _clear() -> void:
 	if view:
 		view.queue_free()
 	view = null
+	if noise:
+		noise.queue_free()
+	noise = null
 	live = null
 	board = null
 	for x in get_children():
@@ -368,6 +373,8 @@ func finish() -> void:
 	live.c.sides[live.mine].plan.v = own
 	c.club.plan.shape = shape
 	c.full_time(live.c)
+	Quality.rest(get_viewport())
+	g.keep_settings()
 	_clear()
 	Engine.max_fps = 60
 	Figure.calm_light()
@@ -379,7 +386,11 @@ func _process(dt: float) -> void:
 	if live == null or view == null:
 		return
 	var stop := paused or board != null or g.sheets.get_child_count() > 0
+	noise.hush(stop)
+	var b: Vector3 = view.st.get("ball", Vector3.ZERO)
+	noise.breathe(dt, smoothstep(18, 47, absf(b.x)), int(view.st.get("own", 0)) == 0)
 	if not stop:
+		Quality.watch(dt, view)
 		var d := minf(dt, .05) * speed
 		if not break_:
 			live.step(d)
@@ -404,12 +415,16 @@ func caption(side: int, title_: String, text: String, seconds := 4.0) -> void:
 func _news() -> void:
 	for q in live.news:
 		match q.k:
+			"sound":
+				if q.what != "goal":
+					noise.hear(q.what, int(view.st.get("own", 0)) == 0)
 			"goal":
 				var s := "%d'" % q.minute
 				if q.help:
 					s += ", pass by %s" % q.help.last()
 				caption(q.side, "Goal! %s" % q.man.last(), s, 7.5)
 				view.stadium.cheer(1.0, q.side)
+				noise.hear("goal", q.side == 0)
 				view.stadium.write("%d - %d" % [live.score.x, live.score.y], "%d'" % int(live.clock))
 			"card":
 				caption(q.side, "Yellow card", "%s, %s" % [q.man.last(), clubs[q.side].short])

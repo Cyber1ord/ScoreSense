@@ -22,7 +22,7 @@ void vertex() {
 	vec2 box = pose > 2.5 ? vec2(1.0) : vec2(0.70, 0.73), way = normalize(vec2(VIEW_MATRIX[0][0], VIEW_MATRIX[2][0]));
 	float big = 0.95 + 0.12 * fract(c * 3.3), ax = VERTEX.x * box.x, h = VERTEX.y * box.y;
 	seat.xz += way * (ax * 1.12 * big + sin(beat * 0.7) * 0.02);
-	seat.y += 0.70 + h * 1.68 * big + up * abs(sin(beat * 2.9)) * 0.26;
+	seat.y += 0.70 + (side > 1.5 ? 0.55 : 0.0) + h * 1.68 * big + up * abs(sin(beat * 2.9)) * 0.26; // the stewards stand: their vests show above the boards
 	where = vec2((own.x + 0.5 + ax) / 16.0, 1.0 - (11.0 - pose + h) / 12.0);
 	light = 1.35 * (own.w - side) / 0.9 * (0.74 + 0.28 * fract(c * 5.9)) * (1.0 + up * 0.12);
 	wear = dye[int(own.z + 0.5)] * light;

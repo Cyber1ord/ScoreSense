@@ -209,6 +209,14 @@ if __name__ == '__main__':
             if ln: names[nat][1][ln] += 1
             squad.append([int(p['id']), p['displayName'], (dt.date.fromisoformat(born) - dt.date(1970, 1, 1)).days, nix[nat], PI[first], [PI[x] for x in also], round(o, 1), round(top, 1), int(num) if num.isdigit() else 0, cm, int(app), int(g), int(s)] + [FACT['looks'][x] for x in [plain(p['displayName'])] if x in FACT['looks'] and o > 74])
         keep = sorted(squad, key=lambda x: -(x[6] + max(0, x[7] - x[6]) * .35)); gk = [x for x in keep if x[4] == 0][:3]; rest = [x for x in keep if x[4]][:29]; players += [[c] + x for x in gk + rest]
+    # nobody plays for two clubs: a man who has moved still stands in the old club's list. He belongs where he plays more of the matches; when that is about equal, where the season began later
+    begun = [dt.date(2026, *map(int, str(x[4]).split('-')[-2:])) for x in leagues]; where_ = collections.defaultdict(list)
+    for q in players: where_[q[1]].append(q)
+    for v in where_.values():
+        if len(v) > 1:
+            v.sort(key=lambda q: -(q[11] / max(16, clubs[q[0]][-1][0]) + (begun[clubs[q[0]][4]] - dt.date(2026, 7, 1)).days * .003 + (clubs[q[0]][5] - 60) * .001))
+            for q in v[1:]: q[1] = None
+    twice = sum(q[1] is None for q in players); players = [q for q in players if q[1] is not None]; print('stood in two squads:', twice)
     print('known men not found:', sorted(set(FACT['players']) - found))
     # Nigeria: real clubs, invented men with Nigerian names
     ni = nix['Nigeria']; fn, ln = ([k for k, _ in names['Nigeria'][j].most_common()] for j in (0, 1)); r = random.Random(1960); used = set(); pid = -1

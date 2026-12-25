@@ -20,7 +20,11 @@ func _init() -> void:
 	tactics()
 	career()
 	keeping()
-	ok(ended == 6, "every test came to its end", ended)
+	scripts()
+	shirts()
+	names()
+	live()
+	ok(ended == 10, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -140,6 +144,14 @@ func career() -> void:
 
 
 func tactics() -> void:
+	var some := World.fresh(4).clubs[3]
+	some.plan.pick(some.men, Day.of(2026, 12, 25))
+	some.plan.v.fill(.5)
+	var q := some.plan.numbers()
+	var z := some.plan.shown()
+	ok(absf(q[0] - z[0]) < .01 and absf(q[1] - z[1]) < .01 and absf(q[2] - z[2]) < .01, "sliders in the middle change nothing", [q, z])
+	some.plan.v[0] = 1.0
+	ok(some.plan.shown()[0] > z[0] + 3 and some.plan.shown()[2] < z[2] - 3, "all out: more attack, less defence")
 	var w := World.fresh(2)
 	var c := w.clubs[1]
 	for s: String in Plan.NAMES:
@@ -165,4 +177,86 @@ func tactics() -> void:
 	var calm := c.plan.burns()
 	c.plan.v[1] = 1.0
 	ok(c.plan.burns() > calm * 1.1, "pressing costs energy")
+	ended += 1
+
+
+## every script can be read; the pages are only loaded when somebody opens them, so a slip in one of them would show late
+func scripts() -> void:
+	for d in ["scripts", "scripts/ui", "rules", "tools", "tests"]:
+		for f in DirAccess.get_files_at("res://" + d):
+			if f.ends_with(".gd"):
+				var s := load("res://%s/%s" % [d, f]) as GDScript
+				ok(s != null and s.can_instantiate(), "a script that can be read", f)
+	ended += 1
+
+
+## no match in which both sides look alike
+func shirts() -> void:
+	var w := World.fresh(1)
+	for l in w.leagues:
+		for i in l.clubs:
+			for j in l.clubs:
+				if i != j:
+					var a := w.clubs[i]
+					var b := w.clubs[j]
+					var k := Kits.away(a, b)
+					ok(Look.far(Color(a.home_kit[0]), Color(k[0])) > .55, "shirts that differ", [a.name, a.home_kit[0], b.name, k[0]])
+	ended += 1
+
+
+## what facts.txt says about a man goes to him alone, not to another one of the same name
+func names() -> void:
+	var w := World.fresh(1)
+	var seen := {}
+	var ids := {}
+	for p in w.men:
+		ok(not ids.has(p.id), "nobody plays for two clubs", p.name)
+		ids[p.id] = true
+		if p.rating >= 78:
+			var k := "%s %d" % [p.name, roundi(p.rating)]
+			ok(not seen.has(k), "a well-known name only once", k)
+			seen[k] = true
+	ended += 1
+
+
+## two whole matches in 3D without a picture: the goals of the model fall, the changes arrive, the sums agree
+func live() -> void:
+	ok(MatchCore.load_moves(FileAccess.get_file_as_bytes("res://data/motion.bin")), "the movements")
+	var w := World.fresh(2)
+	for n in 2:
+		var a := w.clubs[n]
+		var b := w.clubs[n + 9]
+		for x: Club in [a, b]:
+			x.plan.pick(x.men, w.day)
+		var c := Contest.of(a, b, w.day, w.dice)
+		c.sides[0].auto = false
+		var l := LiveMatch.of(c, 0)
+		var t := 0.0
+		var goals := 0
+		var came: Footballer = null
+		var arrived := false
+		while not l.over and t < 1500:
+			l.step(1 / 30.0)
+			t += 1 / 30.0
+			var st := l.core.state()
+			if st.film:
+				l.core.film_over()
+			l.look(st)
+			for q in l.news:
+				if q.k == "goal":
+					goals += 1
+				elif q.k == "in" and q["in"] == came:
+					arrived = true
+				elif q.k == "half":
+					came = l.me().bench[1]
+					ok(l.swap(9, came), "a change at half time")
+					l.arrange("4-4-2", l.me().on.duplicate())
+					l.sliders()
+					l.second_half()
+			l.news.clear()
+		ok(l.over, "the match comes to its end", t)
+		ok(l.score == Vector2i(c.sides[0].goals, c.sides[1].goals) and goals == l.score.x + l.score.y, "the picture shows the goals of the model", [l.score, goals])
+		ok(arrived, "the man from the bench is on the pitch")
+		ok(t > 330 and t < 900, "a match lasts between six and fifteen minutes", t)
+		ok(l.numbers()[0][0] == l.score.x and l.numbers()[0][3] + l.numbers()[1][3] == 100, "the numbers agree", l.numbers())
 	ended += 1

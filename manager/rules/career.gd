@@ -129,6 +129,7 @@ func morning() -> void:
 	for p in club.men:
 		if p.hurt == w.day:
 			p.what = ""
+			desk = desk.filter(func(m): return not (m.kind == "hurt" and m.man == p))
 			say("back", p, "%s can play again" % p.last(), "He is back in training", w.day + 2)
 		if Day.age(p.born, w.day) != Day.age(p.born, w.day - 1):
 			var a := Day.age(p.born, w.day)

@@ -78,7 +78,7 @@ func fresh() -> void:
 	list.at(72, 64, 516 - 8, h - 64)
 	list.fill(men.size(), true)
 	list.chosen = men.find(who)
-	man.at(566, 44, 152, h - 44)
+	man.at(566, h - 348, 152, 348)
 	man.frame = Vector2(.33, 1.99)
 	renew.at(w - 150, h - 44, 66)
 	sell.at(w - 78, h - 44, 66)

@@ -17,6 +17,7 @@ var toast := Toast.new()
 var opt := {}
 var busy := false
 var days_since_save := 0
+var _told_hold := false
 
 
 class Veil extends Control:
@@ -35,7 +36,7 @@ class Veil extends Control:
 class RailBar extends Control:
 	var g: Game
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(.031, .059, .11, .82))
+		draw_rect(Rect2(-60, 0, size.x + 60, size.y), Color(.031, .059, .11, .82))
 		draw_line(Vector2(size.x, 0), Vector2(size.x, size.y), Look.LINE, 1.5)
 		var h := (size.y - 8) / 7.0
 		for i in 7:
@@ -85,6 +86,8 @@ class Arc extends Control:
 	var g: Game
 	var words := ["", ""]
 	var _down := false
+	var _held := 0.0
+	var _ran := false                                                        # the days have run on under the finger
 	const R := 116.0
 	func _draw() -> void:
 		var o := size
@@ -101,11 +104,22 @@ class Arc extends Control:
 			accept_event()
 			if e.pressed:
 				_down = true
+				_held = 0
+				_ran = false
 			elif _down:
 				_down = false
-				if _has_point(e.position) and not g.busy:
+				if _has_point(e.position) and not g.busy and not _ran:
 					g.pages[g.now].arc_tapped()
 			queue_redraw()
+	func _process(dt: float) -> void:                                        # held down: day after day, until something needs him
+		if not _down or g.busy or g.c == null or g.sheets.get_child_count() > 0 or words[0] != "Next day":
+			return
+		_held += dt
+		if _held > .5:
+			_ran = true
+			if not g.quiet_day():
+				_down = false
+				queue_redraw()
 
 
 class Toast extends Control:
@@ -146,6 +160,7 @@ func _ready() -> void:
 	Engine.max_fps = 60
 	get_tree().set_auto_accept_quit(false)
 	get_tree().quit_on_go_back = false
+	read_settings()
 	if opt.has("club"):
 		var w := World.fresh(int(opt.get("seed", "3")))
 		for k in w.clubs:
@@ -370,9 +385,29 @@ func next_day() -> void:
 	days_since_save += 1
 	if days_since_save >= 5:
 		save_game()
+	if not _told_hold and c.match_today().is_empty() and (c.next_match().is_empty() or c.next_match()[0] - c.w.day > 1):
+		_told_hold = true
+		say("Hold the button down and the days run on by themselves")
 	if c.sacked:
 		say("The board has let you go")
 	fresh()
+
+
+## one day of several in a row. False = here he has to look himself
+func quiet_day() -> bool:
+	if not c.match_today().is_empty() or c.sacked:
+		return false
+	var before := c.desk.duplicate()
+	c.next_day()
+	days_since_save += 1
+	fresh()
+	if c.sacked or not c.match_today().is_empty():
+		return false
+	for m in c.desk:
+		if not before.has(m) and m.kind in ["offer", "contract", "mood", "hurt", "board", "season", "money", "boys", "title"]:
+			say(m.title)
+			return false
+	return true
 
 
 func quick_result() -> void:
@@ -410,12 +445,36 @@ func _notification(what: int) -> void:
 			save_game()
 			get_tree().quit()
 	elif what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
+		if now == "match" and pages[now].live and not pages[now].live.over:
+			pages[now].paused = true
+			fresh_arc()
 		save_game()
 		if what == NOTIFICATION_WM_CLOSE_REQUEST:
 			get_tree().quit()
 
 
 # ---------------------------------------------------------------- saving
+func keep_settings() -> void:
+	if opt.has("club"):
+		return
+	var f := ConfigFile.new()
+	f.set_value("match", "sound", MatchSound.on)
+	f.set_value("match", "quality", Quality.level)
+	f.set_value("match", "build", _build())
+	f.save("user://settings.cfg")
+
+
+func read_settings() -> void:
+	var f := ConfigFile.new()
+	if f.load("user://settings.cfg") == OK:
+		MatchSound.on = bool(f.get_value("match", "sound", true))
+		Quality.level = int(f.get_value("match", "quality", 0)) if f.get_value("match", "build", "") == _build() else 0  # a new version tries the best picture again
+
+
+func _build() -> String:
+	return FileAccess.get_file_as_string("res://data/build.txt").strip_edges() if FileAccess.file_exists("res://data/build.txt") else ""
+
+
 func save_game() -> void:
 	days_since_save = 0
 	if c == null or opt.has("club") or now == "match":

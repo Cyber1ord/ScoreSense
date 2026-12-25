@@ -75,7 +75,13 @@ def neck(h, kit):
     def edge(p, i):
         q, w = np.unique(np.round(p, 4), axis=0, return_inverse=True); w = w.ravel(); e = np.sort(np.concatenate([w[i][:, [0, 1]], w[i][:, [1, 2]], w[i][:, [2, 0]]]), 1); e = e[e[:, 0] != e[:, 1]]; E, c = np.unique(e, axis=0, return_counts=True); s = np.zeros(len(q), bool); s[E[c == 1].ravel()] = True; return s[w]
     top = np.where(edge(P, I[K[I[:, 0]] == 1]) & (K == 1) & (P[:, 1] > 1.38) & (abs(P[:, 0]) < .12))[0]; ang = lambda p: np.arctan2(p[:, 2] - .004, p[:, 0]); ra = ang(P[top]); p = h['p']; low = np.where(edge(p, h['i'][np.isin(h['k'][h['i'][:, 0]], (6,))]) & (h['k'] == 6) & (p[:, 1] < 1.6) & (abs(p[:, 0]) < .13))[0]
-    a = ang(p[low]); r = top[np.abs(np.angle(np.exp(1j * (a[:, None] - ra[None])))).argmin(1)]; s = np.sin(a); p[low] = np.stack([.112 * np.cos(a), P[r, 1] - .052, .004 + np.where(s > 0, .084, .090) * s], 1); h['b'] = h['b'].astype(int); h['b'][low] = kit['b'][r]; h['w'][low] = kit['w'][r]; h['d'][low] = 0; return h
+    # the collar's edge all around: how high and how wide. What of the neck is lower than that must be narrower, otherwise it comes through the cloth in teeth
+    mid = np.array([P[top][:, 0].mean(), P[top][:, 2].mean()]); at = lambda q: np.arctan2(q[:, 2] - mid[1], q[:, 0] - mid[0]); ta = at(P[top]); tr = np.hypot(P[top][:, 0] - mid[0], P[top][:, 2] - mid[1])
+    def edge_at(q): w = np.exp(-(np.abs(np.angle(np.exp(1j * (at(q)[:, None] - ta[None])))) / .12) ** 2) + 1e-9; w /= w.sum(1, keepdims=True); return w @ P[top][:, 1], w @ tr
+    skin_ = np.where((h['k'] == 6) & (p[:, 1] < 1.56) & (abs(p[:, 0]) < .2))[0]; y, rad = edge_at(p[skin_]); r0 = np.hypot(p[skin_, 0] - mid[0], p[skin_, 2] - mid[1]); f = np.where(r0 > rad * .978, 1 + (rad * .978 / np.maximum(r0, 1e-6) - 1) * st(0, 1, (y + .016 - p[skin_, 1]) / .016), 1)
+    p[skin_, 0] = mid[0] + (p[skin_, 0] - mid[0]) * f; p[skin_, 2] = mid[1] + (p[skin_, 2] - mid[1]) * f
+    a = ang(p[low]); r = top[np.abs(np.angle(np.exp(1j * (a[:, None] - ra[None])))).argmin(1)]; y, rad = edge_at(p[low]); a = at(p[low]); p[low] = np.stack([mid[0] + rad * .972 * np.cos(a), np.minimum(y - .022, p[low][:, 1]), mid[1] + rad * .972 * np.sin(a)], 1)
+    h['b'] = h['b'].astype(int); h['b'][low] = kit['b'][r]; h['w'][low] = kit['w'][r]; h['d'][low] = 0; return h
 
 
 SHELLS = 9
@@ -121,6 +127,7 @@ if __name__ == '__main__':
         s = {**m, 'p': m['p'] + q[:, 1], 'n': norm(n0 + skin['dn'][1])} if n == 'skin' else m                            # the shade between the fingers is measured on the open hand
         m['c'] = np.c_[sky(s, [x for x in parts if x is not m]), m['k'] / 10., np.zeros((len(m['p']), 1)), np.ones(len(m['p']))]; write(n, m)
     for j in ([int(x) for x in sys.argv[1].split(',')] if len(sys.argv) > 1 else range(24)):
-        h = neck(L(f'head{j:02d}'), base); h['n'][h['k'] != 7] = smooth(h['p'], h['i'][h['k'][h['i'][:, 0]] != 7])[h['k'] != 7]; t7 = h['k'] == 7; h['n'][t7] = norm(h['p'][t7] - np.array([0, 1.665, -.005])); ao = sky({**h, 'i': h['i'][h['k'][h['i'][:, 0]] != 7]}, [kit]); q = h['d'].reshape(len(h['p']), -1, 3); live = h['i'][h['k'][h['i'][:, 0]] != 7]
+        h = neck(L(f'head{j:02d}'), base); h['n'][h['k'] != 7] = smooth(h['p'], h['i'][h['k'][h['i'][:, 0]] != 7])[h['k'] != 7]; t7 = h['k'] == 7; h['n'][t7] = norm(h['p'][t7] - np.array([0, 1.665, -.005])); q = h['d'].reshape(len(h['p']), -1, 3); shut = {**h, 'i': h['i'][h['k'][h['i'][:, 0]] != 7]}; ao = sky(shut, [kit]); lip = (h['k'] == 6) & (np.linalg.norm(q[:, 0], axis=1) > .002) & (abs(h['p'][:, 0]) < .036) & (h['p'][:, 2] > .085); ao = np.where(lip, np.maximum(ao, .9 * sky({**shut, 'p': h['p'] + q[:, 0]}, [kit])), ao)  # the lips are pressed together in the photograph: what lies between them is measured on the laughing mouth
+        live = h['i'][h['k'][h['i'][:, 0]] != 7]
         h['dn'] = np.stack([np.where((h['k'] == 7)[:, None], 0, smooth(h['p'] + q[:, s], live) - h['n']) for s in range(q.shape[1])]); h['c'] = np.c_[ao, h['k'] / 10., np.zeros((len(ao), 1)), np.ones(len(ao))]; o = np.argsort(h['k'][h['i'][:, 0]] == 7, kind='stable'); h['i'] = h['i'][o]; write(f'head{j:02d}', h, {'tufts': int((h['k'][h['i'][:, 0]] == 7).sum())}); f = hair(h, j)
         if f: f['d'] = np.zeros((len(f['p']), 0)); write(f'hair{j:02d}', f, {'layers': SHELLS})

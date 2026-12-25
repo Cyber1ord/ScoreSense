@@ -12,6 +12,7 @@ var joy := Vector2.ZERO
 var clock := 0.0
 var crowd: Array[MultiMeshInstance3D] = []
 var nets := []
+var lawn: MeshInstance3D
 var hits := [null, null]
 var patches: MultiMesh
 var _boards: ShaderMaterial
@@ -62,6 +63,7 @@ func build(clubs: Array) -> void:
 	grass.mesh = plane
 	grass.material_override = Man.look("grass", {"blades": load("res://ground/grass.webp"), "blots": load("res://ground/clouds.png")})
 	add_child(grass)
+	lawn = grass
 
 	_mesh("walls", Man.look("ring", {"has_pic": 0.0}))
 	_mesh("seats", Man.look("ring", {"pic": load("res://ground/seatrow.png"), "tint": Color(c0[0]), "tinted": 1.0}))

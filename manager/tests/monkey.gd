@@ -1,6 +1,6 @@
 extends SceneTree
 ## Presses anywhere, thousands of times, like a child with the phone. Wrong are the errors that the engine prints while it does.
-## godot --headless --path . -s res://tests/monkey.gd -- presses=2000 seed=1 [club=Barnet]
+## godot --headless --path . -s res://tests/monkey.gd -- presses=2000 seed=1 [team=Barnet]
 var g: Game
 var dice := RandomNumberGenerator.new()
 var opt := {"presses": "1500", "seed": "1"}
@@ -42,9 +42,9 @@ func run() -> void:
 	while g.now == "" or g.pages[g.now].get("w") == null:
 		await process_frame
 	var w: World = g.pages.start.w
-	if opt.has("club"):
+	if opt.has("team"):
 		for c in w.clubs:
-			if c.short == opt.club:
+			if c.short == opt.team:
 				g.begin(w, c.i)
 				g.go("office")
 	var n := int(opt.presses)

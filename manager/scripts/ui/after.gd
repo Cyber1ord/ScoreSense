@@ -34,7 +34,7 @@ class Paper extends Control:
 		for k in rows.size():
 			if k:
 				draw_line(Vector2(20, y - 13.5), Vector2(272, y - 13.5), Color(Look.INK, .16), 1)
-			Look.put(self, rows[k][0], 20, y, 12.5, Look.INK, null, 0, 158)
+			Look.put(self, rows[k][0], 20, y, 12.5, Look.INK, null, 0, 172)
 			Look.put(self, ("+ " if rows[k][1] >= 0 else "− ") + Money.text(absf(rows[k][1]), false), 272, y, 12.5, Look.INK, Look.semi(), 2)
 			y += 27
 		draw_line(Vector2(20, y - 12), Vector2(272, y - 12), Look.INK, 2)

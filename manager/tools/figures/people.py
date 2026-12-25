@@ -9,8 +9,8 @@ OUT = '/tmp/gd/people/'
 HEADS = [l.split() for l in open('/tmp/gd/want.txt') if l.strip()]
 two = lambda n, w: {n + 'Left': w, n + 'Right': w}
 MIX = {                                                                              # tried out on a sheet of faces in the light of the match (tools/faces.gd), not one by one
-    'laugh': {'HB_07_MouthSmile': 1.0, 'AU_06_CheekRaiser': 1.0, 'AK_25_JawOpen': .42, 'AK_03_BrowInnerUp': .2, 'AK_04_BrowOuterUpLeft': .3, 'AK_05_BrowOuterUpRight': .3},
-    'smile': {'AA_VI_12_I': .8, 'AU_12_LipCornerPuller': .7, 'AU_06_CheekRaiser': 1.0},
+    'laugh': {'HB_07_MouthSmile': .85, 'AU_12_LipCornerPuller': .5, 'AU_06_CheekRaiser': 1.0, 'AK_25_JawOpen': .40, 'AK_03_BrowInnerUp': .2, 'AK_04_BrowOuterUpLeft': .3, 'AK_05_BrowOuterUpRight': .3},
+    'smile': {'AU_12_LipCornerPuller': .9, 'HB_07_MouthSmile': .5, 'AU_06_CheekRaiser': 1.0, 'AU_10_UpperLipRaiser': .25},
     'sad': {'AU_15_LipCornerDepressor': .8, 'AU_01_InnerBrowRaiser': .8, 'AU_17_ChinRaiser': .4, 'AU_41_LidDroop': .35, 'AU_24_LipPressor': .3},
     'shut': {'AK_09_EyeBlinkLeft': 1., 'AK_10_EyeBlinkRight': 1.},
     'breathe': {'AU_25_LipsPart': .55, 'AU_26_JawDrop': .45, 'AK_32_MouthFunnel': .10},
