@@ -135,6 +135,15 @@ func at(p: int) -> float:
 	return _at[p]
 
 
+## a dead ball: 0 a penalty, 1 a free kick at the goal, 2 a corner. Shooting or passing, and something of his own that never changes
+func dead_ball(kind: int) -> float:
+	var own := (hash([id, kind]) % 1000) / 1000.0 * 2.0 - 1.0
+	match kind:
+		0: return .78 * s[SHOOT] + .22 * s[PASS] + own * 6
+		1: return .44 * s[SHOOT] + .42 * s[PASS] + .14 * s[DRIB] + own * 7
+	return .78 * s[PASS] + .22 * s[DRIB] + own * 4
+
+
 ## how much of it is there today: tired legs, form and mood
 func fresh() -> float:
 	return tired(energy) * (1.0 + form * .012 + (mood - 65) * .0004)

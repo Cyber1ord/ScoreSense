@@ -1,10 +1,11 @@
 class_name Contest extends RefCounted
 ## One match, minute by minute. The same model plays the quick results and tells the 3D match what happens.
 enum {GOAL = 1, SAVE = 2, WIDE = 4, CORNER = 8, OFFSIDE = 16, CARD = 32, RED = 64, HURT = 128, SWAP = 256}
+enum {OPEN, PENALTY, FREE}                                                    # "how" of a goal, a save or a miss
 const HOME := 1.47                                                           # goals of two equal teams, at home and away
 const AWAY := 1.20
 const STEP := .046                                                           # one point more: so much more goals (as a power of e)
-const SHOTS := 12.0
+const SHOTS := 11.4
 const TAKES := [.004, .11, .14, .11, .18, .44, .68, .80, .80, 1.08]          # who shoots, by position
 const GIVES := [.02, .42, .10, .42, .42, .85, 1.10, 1.0, 1.0, .50]           # who gives the last pass
 const RUNS := [.24, 1.06, .86, 1.06, 1.02, 1.10, 1.0, 1.08, 1.08, .95]       # how much a position costs
@@ -196,7 +197,7 @@ func someone(s: Eleven, weights: Array, skill: int, not_him: Footballer = null) 
 
 
 func tell(kind: int, side: int, by: Footballer = null, help: Footballer = null) -> Dictionary:
-	var e := {"minute": mini(minute, 90), "kind": kind, "side": side, "by": by, "help": help, "n": events.size()}
+	var e := {"minute": mini(minute, 90), "kind": kind, "side": side, "by": by, "help": help, "n": events.size(), "how": OPEN}
 	events.append(e)
 	return e
 
@@ -218,7 +219,7 @@ func play() -> Array[Dictionary]:
 		if me.goals < it.goals and minute > 60:
 			chance *= 1.08                                                   # behind: everybody forward
 		if dice.randf() < chance:
-			shot(i, .106 * pow(x, .38))
+			shot(i, .095 * pow(x, .38))
 		if dice.randf() < 1.75 / 93.0 * (1 + .3 * it.plan.t(4)):
 			me.offsides += 1
 			tell(OFFSIDE, i, someone(me, TAKES, 0))
@@ -284,7 +285,7 @@ func credit(e: Dictionary, by: Footballer, help: Footballer) -> void:
 	e.by = by
 	e.help = help
 	e.paid = []
-	for k: Array in [[by, 1.05], [help, .62]]:
+	for k: Array in [[by, .72 if e.how == PENALTY else 1.05], [help, .62]]:
 		if k[0] and m.has(k[0]):
 			m[k[0]] += k[1]
 			e.paid.append(k)
@@ -327,6 +328,12 @@ func corner(i: int) -> void:
 func foul(i: int) -> void:
 	var me := sides[i]
 	me.fouls += 1
+	var x := sides[1 - i].rate / 1.335                                       # who attacks more is fouled more often near the goal
+	var where := dice.randf()
+	if where < .0125 * x:
+		penalty(1 - i)
+	elif where < (.0125 + .040) * x:
+		free_kick(1 - i)
 	if dice.randf() > .175:
 		return
 	var who := someone(me, [.12, 1, 1.05, 1, 1.35, 1, .7, .65, .65, .75], 5)
@@ -339,6 +346,61 @@ func foul(i: int) -> void:
 		me.yellow[who] = minute
 		me.marks[who] -= .25
 		tell(CARD, i, who)
+
+
+## eleven metres. Three out of four go in; a good man scores more often, a good keeper holds more
+static func from_the_spot(who: Footballer, keeper: Footballer) -> float:
+	return clampf(.775 + (still(who, 0) - (keeper.at(0) if keeper else 40.0)) * .0048, .5, .93)
+
+
+## what he can do with a dead ball now: tired legs count only half
+static func still(who: Footballer, kind: int) -> float:
+	return who.dead_ball(kind) * (1.0 + who.fresh()) * .5
+
+
+func penalty(i: int) -> void:
+	var me := sides[i]
+	var it := sides[1 - i]
+	var who := me.plan.taker(0, me.on)
+	if who == null:
+		return
+	var keeper := it.on[0]
+	me.shots += 1
+	if dice.randf() < from_the_spot(who, keeper):
+		me.on_goal += 1
+		var e := tell(GOAL, i, who)
+		e.how = PENALTY
+		score(e)
+		return
+	me.marks[who] -= .55
+	if dice.randf() < .68 and keeper:
+		me.on_goal += 1
+		it.marks[keeper] += .75
+		tell(SAVE, i, who).how = PENALTY
+	else:
+		tell(WIDE, i, who).how = PENALTY
+
+
+## from twenty to twenty-eight metres, over the wall
+func free_kick(i: int) -> void:
+	var me := sides[i]
+	var it := sides[1 - i]
+	var who := me.plan.taker(1, me.on)
+	if who == null:
+		return
+	var keeper := it.on[0]
+	me.shots += 1
+	if dice.randf() < clampf(.076 * exp((still(who, 1) - (keeper.at(0) if keeper else 40.0)) * .032), .012, .24):
+		me.on_goal += 1
+		var e := tell(GOAL, i, who)
+		e.how = FREE
+		score(e)
+	elif dice.randf() < .40 and keeper:
+		me.on_goal += 1
+		it.marks[keeper] += .14
+		tell(SAVE, i, who).how = FREE
+	else:
+		tell(WIDE, i, who).how = FREE
 
 
 func off(i: int, who: Footballer) -> void:

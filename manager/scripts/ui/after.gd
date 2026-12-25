@@ -96,7 +96,9 @@ func _draw() -> void:
 		Look.put(self, "%d'" % q[0], 24, y, 12.5, Look.HAZE)
 		var mine: bool = (s.home if q[3] == 0 else s.away) == g.c.club
 		Look.put(self, q[1], 60, y, 12.5, Look.CHALK if mine else Look.HAZE, Look.semi(), 0, 92)
-		if q[2]:
+		if q.size() > 4 and q[4]:
+			Look.put(self, "penalty" if q[4] == Contest.PENALTY else "free kick", 156, y, 12.5, Look.HAZE, null, 0, 112)
+		elif q[2]:
 			Look.put(self, "pass by %s" % q[2], 156, y, 12.5, Look.HAZE, null, 0, 112)
 		y += step
 	if goals.is_empty():

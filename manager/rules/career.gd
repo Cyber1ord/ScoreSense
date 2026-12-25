@@ -429,7 +429,7 @@ func full_time(c: Contest) -> Dictionary:
 	var goals := []
 	for e in c.events:
 		if e.kind == Contest.GOAL:
-			goals.append([e.minute, e.by.last() if e.by else "", e.help.last() if e.help else "", e.side])
+			goals.append([e.minute, e.by.last() if e.by else "", e.help.last() if e.help else "", e.side, e.how])
 	var best := c.best()
 	slip.merge({"home": c.sides[0].club, "away": c.sides[1].club, "score": [c.sides[0].goals, c.sides[1].goals], "points": points, "rows": rows, "sum": sum, "packs": more, "trust": [roundi(was), roundi(trust)], "mood": "Up" if up > 1 else "Down" if up < -1 else "Same", "goals": goals, "best": best,
 		"men": me.marks.keys().map(func(p): return [p, me.marks[p], p.energy]), "stats": [c.numbers(0), c.numbers(1)], "day": w.day, "ground": c.sides[0].club.ground})

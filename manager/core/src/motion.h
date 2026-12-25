@@ -112,7 +112,8 @@ struct Moves {
 	std::vector<int16_t> clip;
 	std::vector<int32_t> bs;
 	float off[NB * 3] = {}, bind[NB][3] = {}, mean[NF] = {}, w[NF] = {};
-	std::vector<const Clip *> kick, dive, slide, head;
+	std::vector<const Clip *> kick, dive, slide, head; // dive = every save of the keeper: ball = where he meets it (from his hips), v = metres to his left, s = how high, T = 1 if he stays on his feet
+	const Clip *rise[2] = {nullptr, nullptr}, *hop = nullptr; // up from the grass, with empty hands and with the ball
 	std::vector<std::vector<const Clip *>> run; // for every way of running the double steps from a jog to a sprint
 
 	const Clip *find(const char *name) const {
@@ -190,6 +191,8 @@ struct Moves {
 			if (list[i].k == "kick") kick.push_back(&list[i]);
 			if (list[i].k == "dive") dive.push_back(&list[i]);
 			if (list[i].k == "slide") slide.push_back(&list[i]);
+			if (list[i].k == "rise") rise[list[i].n == "rise_ball"] = &list[i];
+			if (list[i].k == "hop") hop = &list[i];
 			if (list[i].k == "head") head.push_back(&list[i]);
 			if (list[i].k == "run") {
 				const size_t w_ = size_t(list[i].n[4] - '0');
@@ -536,7 +539,7 @@ inline std::array<double, 3> carry(const Moves &D, const Clip &e, int a, int b, 
 	return {x, z, y + turn};
 }
 
-enum Arms : uint8_t { A_NONE, A_OUT, A_UP, A_ONE, A_CARD, A_HOLD, A_GUARD, A_OVER, A_THROW, A_CATCH, A_BACK, A_BOWL };
+enum Arms : uint8_t { A_NONE, A_OUT, A_UP, A_ONE, A_CARD, A_HOLD, A_SET, A_OVER, A_THROW, A_CATCH, A_BACK, A_BOWL, A_WALL, A_SPOT, A_SHOULDER };
 struct ArmPose {
 	bool on[2];
 	double d[2][2][3];
@@ -548,12 +551,15 @@ inline const ArmPose ARM[] = {
 	{{false, true}, {{{0, 0, 0}, {0, 0, 0}}, {{-.3, 1, .2}, {-.05, 1, .15}}}},
 	{{false, true}, {{{0, 0, 0}, {0, 0, 0}}, {{-.35, .9, .35}, {-.05, 1, .25}}}},
 	{{true, true}, {{{.42, -.9, .35}, {-.42, .10, 1}}, {{-.42, -.9, .35}, {.42, .10, 1}}}},
-	{{true, true}, {{{.8, -.75, .45}, {.35, -.05, 1}}, {{-.8, -.75, .45}, {-.35, -.05, 1}}}},
+	{{true, true}, {{{.46, -.88, -.02}, {.22, -.36, .9}}, {{-.46, -.88, -.02}, {-.22, -.36, .9}}}}, // the keeper waits for the shot
 	{{true, true}, {{{.42, .9, .12}, {-.42, .35, -.85}}, {{-.42, .9, .12}, {.42, .35, -.85}}}},
 	{{true, true}, {{{.3, .62, .72}, {-.12, .25, .96}}, {{-.3, .62, .72}, {.12, .25, .96}}}},
 	{{true, true}, {{{.4, -.1, .9}, {-.35, .15, .93}}, {{-.4, -.1, .9}, {.35, .15, .93}}}},
 	{{true, true}, {{{.6, -.2, .8}, {.2, .1, .98}}, {{-.8, .35, -.5}, {-.35, .85, -.4}}}},
-	{{true, true}, {{{.7, -.7, .1}, {.3, -.5, .8}}, {{-.3, .75, .6}, {.02, .45, .9}}}}};
+	{{true, true}, {{{.7, -.7, .1}, {.3, -.5, .8}}, {{-.3, .75, .6}, {.02, .45, .9}}}},
+	{{true, true}, {{{.26, -.95, .12}, {-.42, -.78, .46}}, {{-.26, -.95, .12}, {.42, -.78, .46}}}}, // in the wall, hands in front of him
+	{{false, true}, {{{0, 0, 0}, {0, 0, 0}}, {{-.25, -.25, .94}, {-.08, -.34, .94}}}}, // the referee points to the spot
+	{{true, true}, {{{.97, .10, -.05}, {.96, .12, -.22}}, {{-.97, .10, -.05}, {-.96, .12, -.22}}}}}; // arm in arm in the middle circle
 
 struct Mover;
 // what a man looks at: the ball, another man, or a place in front of somebody
@@ -600,6 +606,7 @@ struct Mover {
 	Arms arms = A_NONE, armw = A_NONE;
 	float armn[16] = {};
 	bool low = false;
+	double ready = 0, set = 0, sway = 0; // how much he waits for a shot, knees bent: wished, and how it is now
 	struct Lock {
 		bool on = false;
 		double x = 0, z = 0, ox = 0, oz = 0, tx = 0, ty = 0, tz = 0, gy = 0, flat = 0;
@@ -1054,6 +1061,55 @@ struct Mover {
 			}
 		}
 	}
+	// hip, knee, ankle and toe of a leg as they are now, seen from the man: turns in W, places in P
+	void chain(int st, float *W, float *P) const {
+		float v3[3];
+		std::memcpy(W, q, 16);
+		double X = h[0], Y = h[1], Z = h[2];
+		int o = 0;
+		for (int b = st; b < st + 4; b++) {
+			qv(v3, W + o, D->off[b * 3], D->off[b * 3 + 1], D->off[b * 3 + 2]);
+			X += v3[0];
+			Y += v3[1];
+			Z += v3[2];
+			P[(b - st) * 3] = float(X);
+			P[(b - st) * 3 + 1] = float(Y);
+			P[(b - st) * 3 + 2] = float(Z);
+			qm(W + o + 4, W + o, q + b * 4);
+			o += 4;
+		}
+	}
+	// the keeper waits for the shot: knees and hips bent, feet apart, his weight goes from one leg to the other. The feet stay where they are
+	void crouch(double dt) {
+		set += ((act ? 0 : ready) - set) * (1 - std::exp(-dt * (act ? 18 : 5)));
+		sway += dt * 3.6;
+		if (set < .01) return;
+		float W[20], P[15], foot_[2][4], ankle[2][3];
+		for (int sd = 0; sd < 2; sd++) {
+			chain(14 + sd * 4, W, P);
+			std::memcpy(foot_[sd], W + 12, 16);
+			std::memcpy(ankle[sd], P + 6, 12);
+		}
+		const double b = std::sin(sway) * set;
+		h[0] += float(b * .028);
+		h[1] -= float(set * .115 + std::fabs(b) * .012);
+		h[2] -= float(set * .045);
+		auto lean_ = [&](int j, double deg) {
+			const double a = deg * PI / 360 * set;
+			const float x_[4] = {float(std::cos(a)), float(std::sin(a)), 0, 0};
+			float t_[4];
+			qm(t_, x_, q + j * 4);
+			std::memcpy(q + j * 4, t_, 16);
+		};
+		lean_(0, 13);
+		for (int j = 1; j < 4; j++) lean_(j, 5);
+		for (int sd = 0; sd < 2; sd++) {
+			const int st = 14 + sd * 4;
+			chain(st, W, P);
+			std::memcpy(W + 12, foot_[sd], 16);
+			reach(W, P, st, double(ankle[sd][0]) + (sd ? -.07 : .07) * set, ankle[sd][1], ankle[sd][2], .25);
+		}
+	}
 	void shape(double dt) {
 		if (run)
 			D->stride(style, rv, ph, q, h);
@@ -1080,6 +1136,7 @@ struct Mover {
 			h[k] = float(double(h[k]) + double(oh[k]));
 		}
 		bend(dt);
+		crouch(dt);
 		head(dt);
 		wave(dt);
 		if (tch && (tch->t += dt) > tch->d) tch.reset();
@@ -1110,7 +1167,7 @@ struct Mover {
 	}
 	// arms: out like an aeroplane, up, card, hold the ball, over the head for a throw-in, throw. They swing from one to the next
 	void wave(double dt) {
-		armk += ((arms ? 1 : 0) - armk) * (1 - std::exp(-dt * (arms ? 9 : 6)));
+		armk += ((arms ? 1 : 0) - armk) * (1 - std::exp(-dt * (arms ? 9 : act ? 16 : 6)));
 		if (arms) armw = arms;
 		if (armk < .01 || !armw) return;
 		const ArmPose &A = ARM[armw];
@@ -1259,20 +1316,8 @@ struct Mover {
 			const int st = 14 + sd * 4, bit = sd ? 2 : 1;
 			const bool on = hold && (cn & bit);
 			Lock &L = lk[sd];
-			std::memcpy(W, q, 16);
-			double X = h[0], Y = h[1], Z = h[2];
-			int o = 0;
-			for (int b = st; b < st + 4; b++) {
-				qv(v3, W + o, D->off[b * 3], D->off[b * 3 + 1], D->off[b * 3 + 2]);
-				X += v3[0];
-				Y += v3[1];
-				Z += v3[2];
-				P[(b - st) * 3] = float(X);
-				P[(b - st) * 3 + 1] = float(Y);
-				P[(b - st) * 3 + 2] = float(Z);
-				qm(W + o + 4, W + o, q + b * 4);
-				o += 4;
-			}
+			chain(st, W, P);
+			double X = P[9], Y = P[10], Z = P[11];
 			// a leaning man still puts his foot flat on the grass
 			L.flat += ((on ? 1 : 0) - L.flat) * (1 - std::exp(-dt * 22));
 			const bool tilt = L.flat > .02 && std::fabs(pitch) + std::fabs(roll) > .01;
@@ -1331,7 +1376,7 @@ struct Mover {
 			reach(W, P, st, P[6] + dx, P[7] + dy, P[8] + dz); // bend hip and knee so the ankle moves by that much
 		}
 	}
-	void reach(const float *W, const float *P, int st, double tx, double ty, double tz) {
+	void reach(const float *W, const float *P, int st, double tx, double ty, double tz, double front = 0) { // front: a nearly straight knee bends forward
 		const double hx = P[0], hy = P[1], hz = P[2], kx = P[3], ky = P[4], kz = P[5], ax_ = P[6], ay_ = P[7], az_ = P[8];
 		auto len = [](double a, double b, double c) { return std::sqrt(a * a + b * b + c * c); };
 		const double l1 = len(kx - hx, ky - hy, kz - hz), l2 = len(ax_ - kx, ay_ - ky, az_ - kz), mx = (l1 + l2) * .9985;
@@ -1345,7 +1390,7 @@ struct Mover {
 		const double d0 = len(ax_ - hx, ay_ - hy, az_ - hz);
 		auto ang = [](double a, double b, double c) { return std::acos(std::max(-1.0, std::min(1.0, (a * a + b * b - c * c) / (2 * a * b)))); };
 		const double u[3] = {kx - hx, ky - hy, kz - hz}, v[3] = {ax_ - kx, ay_ - ky, az_ - kz};
-		double nn[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]}, ln = len(nn[0], nn[1], nn[2]);
+		double nn[3] = {u[1] * v[2] - u[2] * v[1] + front * l1 * l2, u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]}, ln = len(nn[0], nn[1], nn[2]);
 		if (ln < 1e-5) {
 			nn[0] = 1;
 			nn[1] = nn[2] = 0;

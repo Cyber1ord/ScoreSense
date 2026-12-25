@@ -55,8 +55,15 @@ func _begin() -> void:
 	core.start(c.dice.randi() % 1000000, {"rate": RATE, "replay": true, "live": true, "share": c.share(), "sides": sides,
 		"formations": [c.sides[0].plan.shape, c.sides[1].plan.shape], "tactics": [Array(c.sides[0].plan.v), Array(c.sides[1].plan.v)]})
 	core.hold_half(true)
+	corner_men()
 	_mind = c.sides[1 - mine].plan.v.duplicate()
 	_ahead()
+
+
+## who takes the corners of each side
+func corner_men() -> void:
+	for i in 2:
+		core.set_corner_man(i, number.get(c.sides[i].plan.taker(2, c.sides[i].on), -1))
 
 
 ## what a man brings into the 3D match, beside the others on this pitch. Tired legs are slower.
@@ -109,11 +116,13 @@ func _tell() -> void:
 		var at: float = e.minute - c.dice.randf()
 		match e.kind:
 			Contest.GOAL, Contest.RED, Contest.CARD:
-				core.add_event(e.kind, e.side, at, e.n)
+				core.add_event(e.kind, e.side, at, e.n, e.how, number.get(e.by, -1) if e.how else -1)
+				if e.how:
+					_last = at + 1.5
 			Contest.SAVE, Contest.WIDE, Contest.OFFSIDE:
-				if at - _last >= 1.1:                                        # the picture has about five minutes for ninety: not everything finds room
-					_last = at
-					core.add_event(e.kind, e.side, at, e.n)
+				if at - _last >= 1.1 or e.how == Contest.PENALTY:            # the picture has about five minutes for ninety: not everything finds room
+					_last = at + (1.5 if e.how else 0.0)
+					core.add_event(e.kind, e.side, at, e.n, e.how, number.get(e.by, -1) if e.how else -1)
 			Contest.CORNER:
 				if at - _last < 1.1 or c.dice.randf() < .4:
 					core.add_event(e.kind, e.side, at + .4, e.n)
@@ -138,16 +147,21 @@ func _hear(m: Dictionary) -> void:
 				if by:
 					c.credit(e, by, help if help != by else null)
 				e.minute = clampi(ceili(m.minute), 1, 90)
-				news.append({"k": "goal", "side": e.side, "man": e.by, "help": e.help, "minute": e.minute})
+				news.append({"k": "goal", "side": e.side, "man": e.by, "help": e.help, "minute": e.minute, "how": e.how})
 			elif m.kind == Contest.CARD or m.kind == Contest.RED:
 				c.card_for(e, by)
 				e.minute = clampi(ceili(m.minute), 1, 90)
 				news.append({"k": "card" if m.kind == Contest.CARD else "red", "side": e.side, "man": e.by, "second": c.sides[e.side].yellow.has(e.by), "minute": e.minute})
+			elif e.how == Contest.PENALTY:
+				e.minute = clampi(ceili(m.minute), 1, 90)
+				news.append({"k": "missed", "side": e.side, "man": e.by, "saved": m.kind == Contest.SAVE})
 			elif m.kind == Contest.SAVE and by:
 				news.append({"k": "save", "side": e.side, "man": by})
 		"cap":
 			if m.text == "Half time":
 				news.append({"k": "half"})
+			elif m.text == "Penalty":
+				news.append({"k": "penalty", "side": m.side})
 		"sound":
 			news.append({"k": "sound", "what": m.text})
 		"end":
@@ -164,6 +178,7 @@ func _who_is_on() -> void:
 		if p and p != shown[i]:
 			news.append({"k": "in", "i": i, "in": p, "out": shown[i]})
 			shown[i] = p
+			corner_men()
 
 
 # ---------------------------------------------------------------- what the manager does

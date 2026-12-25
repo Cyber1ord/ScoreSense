@@ -31,6 +31,8 @@ var _clock := 0.0
 var _pd := 0.0
 var _turn := 0.0
 var _side := 0.0
+var _spot := Vector3.ZERO ## a penalty or a free kick: where the ball lies, and which goal it is
+var _to := 1.0
 var _goal := 0.0
 var _film := {}
 var _mood := [] ## for every man: shout, smile, sad, effort
@@ -198,6 +200,8 @@ func _feel(dt: float) -> void:
 		if side >= 0 and glad == side:
 			var b := clampf((0.62 if party else 0.2) + 0.38 * wave, 0.0, 1.0)  # a laugh comes and goes, the smile stays: together they make one face, never two on top of each other
 			want = [b, 0.95 - b, 0.0, 0.0, 0.0]
+		elif st.view >= 5 and n == star:
+			want = [0.0, 0.0, 0.10, 0.30, 0.30 + 0.12 * wave]
 		elif (side >= 0 and glad >= 0) or (st.view == 1 and n == star):
 			want = [0.0, 0.0, 0.95, 0.15, 0.0]
 		else:
@@ -229,7 +233,7 @@ func _shoot(dt: float) -> void:
 	if film:
 		m = "film"
 	elif star >= 0 and st.view >= 2:
-		m = ["", "", "corner", "party", "hero"][st.view]
+		m = ["", "", "corner", "party", "hero", "spot", "face"][st.view]
 	elif st.view == 1 and star >= 0:
 		m = "man"
 	elif near:
@@ -275,11 +279,34 @@ func _shoot(dt: float) -> void:
 			wide = 2.4 + 3.1 * a
 			slow = 3.2
 			fast = 4.0
-		"hero": # a cut to his face while he cheers, on a side where nobody stands in the way
+		"spot": # behind a ball that lies there for a penalty or a free kick: the taker, the wall, the keeper, the goal
+			if _last != "spot" or _snap:
+				_spot = Vector3(_b.x, 0, _b.z)
+				_to = st.attack * (1 if st.own == 0 else -1)
+			var way := Vector3(_to * 52.5, 0, 0) - _spot
+			var far_ := way.length()
+			way /= maxf(1, far_)
+			var aside := Vector3(-way.z, 0, way.x) * (-signf(_spot.z) if absf(_spot.z) > 2 else 1.0)
+			var back := 9.0 if far_ < 13 else 11.0
+			var high := 3.2 if far_ < 13 else 4.2
+			p = _spot - way * back + aside * (2.0 if far_ < 13 else 1.7) + Vector3(0, high, 0)
+			# the ball a fifth above the lower edge, the bar a fifth below the upper one
+			var low := atan(high / back)
+			var bar := atan((high - 2.44) / (back + far_))
+			var tall := (low - bar) / 0.6
+			var mid := low - tall * 0.3
+			var on := _spot + way * far_ * 0.8 + (Vector3(_b.x, 0, _b.z) - _spot).limit_length(12) * 0.12 - p
+			on.y = 0
+			on = on.normalized()
+			l = p + (on * cos(mid) + Vector3.DOWN * sin(mid)) * 20
+			wide = 40 * a * tan(tall / 2)
+			slow = 3.0
+			fast = 4.0
+		"hero", "face": # a cut to his face while he cheers, or before a penalty, on a side where nobody stands in the way
 			var g := men[star]
 			var h := core.joint(star, 5, Vector3(0, 0.08, 0.02))
 			var far_ := 2.5
-			if _last != "hero":
+			if _last != m:
 				_turn = g.yaw
 			var free := func(k: float) -> bool:
 				var dx := sin(_turn + k)
@@ -293,13 +320,13 @@ func _shoot(dt: float) -> void:
 					if along > 0 and along < far_ + 0.6 and absf(px * dz - pz * dx) < 0.5:
 						return false
 				return true
-			if _last != "hero" or not free.call(_goal):
+			if _last != m or not free.call(_goal):
 				_goal = 0.35
 				for k in [0.35, 0.0, 0.7, -0.35, 1.1, -0.7, -1.1]:
 					if free.call(k):
 						_goal = k
 						break
-			_side = _goal if _last != "hero" else _side + (_goal - _side) * (1 - exp(-dt * 3))
+			_side = _goal if _last != m else _side + (_goal - _side) * (1 - exp(-dt * 3))
 			var e := _turn + _side + sin(_clock * 0.5) * 0.07
 			p = Vector3(h.x + sin(e) * far_, h.y - 0.06, h.z + cos(e) * far_)
 			l = Vector3(h.x, h.y - 0.17, h.z)
@@ -328,7 +355,7 @@ func _shoot(dt: float) -> void:
 			fast = 6.0
 	ball.scale = Vector3.ONE * (1.5 if m == "tv" else 1.25 if m == "corner" or m == "close" else 1.0)
 	var f := minf(66, rad_to_deg(atan(wide / a / 2 / p.distance_to(l)) * 2))
-	var hard := ["party", "hero", "corner", "man", "film"]
+	var hard := ["party", "hero", "face", "spot", "corner", "man", "film"]
 	if _snap or (_last != "" and _last != m and (m in hard or _last in hard)):
 		_p = p
 		_t = l
@@ -352,12 +379,12 @@ func _shoot(dt: float) -> void:
 		p = Vector3(lerpf(47, p.x, e), lerpf(27, p.y, e) - sin(e * PI) * 5, lerpf(30, p.z, e))
 		l = Vector3(lerpf(-24, l.x, e), lerpf(12, l.y, e), lerpf(-30, l.z, e))
 		f = lerpf(44, f, e)
-	stadium.out_of_focus(1.0 if m == "hero" else 0.35 if m == "party" else 0.0)
+	stadium.out_of_focus(1.0 if m == "hero" or m == "face" else 0.35 if m == "party" else 0.0)
 	cam.look_at_from_position(p, l)
 	cam.fov = f
 	stadium.seen_from(p)
 	var half := p.distance_to(l) * tan(deg_to_rad(f) / 2) * a
-	var r := clampf(half * 1.2 + 3, 3.4 if m == "hero" else 9.0, 30)
+	var r := clampf(half * 1.2 + 3, 3.4 if m == "hero" or m == "face" else 9.0, 30)
 	var step := 2 * r / shade.size.x
 	shade.aim(Vector3(snappedf(l.x, step), 0.9, snappedf(l.z - (2 if m == "tv" else 0), step)), 2 * r)
 	# how tall everybody stands in the picture. Who is not in it is not drawn; if his shadow could be, the simplest figure is enough

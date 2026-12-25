@@ -125,7 +125,7 @@ protected:
 	static void _bind_methods() {
 		ClassDB::bind_static_method("MatchCore", D_METHOD("load_moves", "bytes"), &MatchCore::load_moves);
 		ClassDB::bind_method(D_METHOD("start", "seed", "setup"), &MatchCore::start);
-		ClassDB::bind_method(D_METHOD("add_event", "kind", "side", "minute", "id"), &MatchCore::add_event);
+		ClassDB::bind_method(D_METHOD("add_event", "kind", "side", "minute", "id", "how", "who"), &MatchCore::add_event, DEFVAL(0), DEFVAL(-1));
 		ClassDB::bind_method(D_METHOD("open_events"), &MatchCore::open_events);
 		ClassDB::bind_method(D_METHOD("step", "dt"), &MatchCore::step);
 		ClassDB::bind_method(D_METHOD("build", "index", "broad", "tall"), &MatchCore::build);
@@ -141,6 +141,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("head", "index"), &MatchCore::head);
 		ClassDB::bind_method(D_METHOD("messages"), &MatchCore::messages);
 		ClassDB::bind_method(D_METHOD("set_tactic", "side", "values"), &MatchCore::set_tactic);
+		ClassDB::bind_method(D_METHOD("set_corner_man", "side", "id"), &MatchCore::set_corner_man);
 		ClassDB::bind_method(D_METHOD("set_formation", "side", "name"), &MatchCore::set_formation);
 		ClassDB::bind_method(D_METHOD("change", "side", "slot", "man"), &MatchCore::change);
 		ClassDB::bind_method(D_METHOD("set_values", "side", "slot", "man"), &MatchCore::set_values);
@@ -169,7 +170,7 @@ public:
 			for (int i = 0; i < 11 && i < a.size(); i++) dress(*m->P[s][i], a[i]);
 		}
 	}
-	void add_event(int kind, int side, double minute, int id) { m->addEvent(pm::Kind(kind), side, minute, id); }
+	void add_event(int kind, int side, double minute, int id, int how, int who) { m->addEvent(pm::Kind(kind), side, minute, id, how, who); }
 	int open_events() const {
 		int n = 0;
 		for (auto &e : m->ev) n += !e->done;
@@ -320,6 +321,7 @@ public:
 				d["by"] = x.e->by;
 				d["help"] = x.e->help;
 				d["minute"] = x.e->m;
+				d["how"] = x.e->how;
 			}
 			a.push_back(d);
 		}
@@ -327,6 +329,7 @@ public:
 		return a;
 	}
 	void set_tactic(int s, const Array &v) { tactic_(m->tactic[s], v); }
+	void set_corner_man(int s, int id) { m->cornerMan[s] = id; }
 	void set_formation(int s, const String &f) {
 		const std::string n = f.utf8().get_data();
 		m->formation[s] = n;

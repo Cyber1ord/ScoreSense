@@ -3,6 +3,7 @@ import struct
 from jumps import *
 from goes import GO, go, tidy, face
 import hand
+from saves import SAVES, held
 OUT = '/home/claude/sports-prediction-app/manager/data/motion.bin'
 IDLE = [('m_idle_breathe_01', 0, None), ('m_idle_neutral_01', 0, 9), ('m_idle_look_around_01', 0, None), ('m_idle_neutral_03', 0, 8), ('m_idle_neutral_05', 0, 8), ('m_idle_waiting_01', 0, 9), ('m_idle_breathe_02', 0, 6), ('m_idle_look_around_03', 0, 6)]
 MOOD = (('m_cheer_03', 0, None), ('m_cheer_04', 0, None), ('m_cheer_05', 0, None), ('m_cheer_02', 4, 10), ('m_claphands_01', 0, 4), ('m_idle_angry_01', 2, 7), ('m_gestic_talk_angry_01', 2, 7), ('m_idle_neutral_02', 0, 8), ('m_idle_stretch_arms_01', 0, None), ('m_wave_01', 0, None))
@@ -24,7 +25,11 @@ def build():
         p = hand.kick0(n); add('kick_' + n, 'kick', p, v=float(np.hypot(*p['root'][max(0, p['hit'] - 8):p['hit'], :2].T).mean()), T=2., s=0.)
     for n, p in (('header', header('143_06', 21, 22)), ('header_run', header('127_26', 19, 24)), ('header_leap', header('49_05', 19, 20)), ('header_far', header('127_21', 20, 24)), ('header_low', nod())): add(n, 'head', p, T=0., s=p['up'])
     for n, a, z in (('127_23', .35, 2.6), ('127_24', .35, 2.5), ('128_10', .5, 3.0)): add('fall_' + n, 'fall', piece(*get(n), a, z))
-    P, Q = hand.dive(); add('dive', 'dive', piece(P, Q, 0, None, win=31, root=lambda y, x: (np.zeros(len(y)), x)))
+    for n in ('dive_near', 'dive_low', 'dive_low_far', 'dive_mid', 'dive_mid_far', 'dive_high', 'dive_high_far', 'catch', 'catch_high', 'scoop', 'tip', 'hop'):
+        w = SAVES[n](); P, Q = w.make(); p = piece(P, Q, 0, None, win=31, root=lambda y, x: (np.zeros(len(y)), x)); h = int(round(w.hit * FPS)); b = held(P, Q, h); kind = 'hop' if n == 'hop' else 'dive'
+        add(n, kind, p, hit=h, ball=[b[0] - P[h, 0], b[2] - P[h, 2]], s=b[1], dir=0., v=b[0], T=float(n in ('catch', 'catch_high', 'scoop', 'tip', 'hop')))
+    for n in ('rise', 'rise_ball'):
+        P, Q = SAVES[n]().make(); add(n, 'rise', piece(P, Q, 0, None, win=31, root=lambda y, x: (np.zeros(len(y)), x)))
     P, Q = hand.slide(); p = piece(P, Q, 0, None, win=15, root=lambda y, x: (np.zeros(len(y)), x)); X = fk(P, Q); h = 10; add('slide', 'slide', p, hit=h, ball=[float(X[h, 21, 0] - P[h, 0]), float(X[h, 21, 2] - P[h, 2] + .14)], dir=0.)
     for n, a, z in MOOD:
         P, Q = tidy(*get(n), n); add(n, 'mood', piece(P, Q, a, min(z or 1e9, len(P) / 30)))

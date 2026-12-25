@@ -108,5 +108,13 @@ def small():
     t = np.arange(int(.5 * SR)) / SR; net = colour(R.normal(0, 1, len(t)), 1200, 5200) * np.exp(-t / .09) * (1 - np.exp(-t / .012)); write('net', fade(net, .002, .2), .4)
 
 
+def post():
+    """the ball hits the frame of the goal: a hollow tube rings"""
+    t = np.arange(int(.9 * SR)) / SR; x = sum(a * np.sin(2 * np.pi * f * t + k) * np.exp(-t / d) for k, (f, a, d) in enumerate(((392, 1, .20), (1046, .62, .15), (1985, .30, .10), (3120, .14, .06), (212, .8, .05))))
+    n = colour(np.random.default_rng(3).normal(0, 1, len(t)), 500, 3200) * np.exp(-t / .005); write('post', place(fade(x + .5 * n / n.std() * .2, .0005, .3), .2, long_=.9), .8)
+
+
 if __name__ == '__main__':
-    os.makedirs(sys.argv[1], exist_ok=True); crowd(); calls(); claps(); small()
+    os.makedirs(sys.argv[1], exist_ok=True)
+    if len(sys.argv) > 2: [globals()[k]() for k in sys.argv[2:]]          # only these
+    else: crowd(); calls(); claps(); small(); post()

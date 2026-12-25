@@ -432,12 +432,20 @@ func _news() -> void:
 					noise.hear(q.what, int(view.st.get("own", 0)) == 0)
 			"goal":
 				var s := "%d'" % q.minute
-				if q.help:
+				if q.how:
+					s += ", from the penalty spot" if q.how == Contest.PENALTY else ", straight from the free kick"
+				elif q.help:
 					s += ", pass by %s" % q.help.last()
 				caption(q.side, "Goal! %s" % q.man.last(), s, 7.5)
 				view.stadium.cheer(1.0, q.side)
 				noise.hear("goal", q.side == 0)
 				view.stadium.write("%d - %d" % [live.score.x, live.score.y], "%d'" % int(live.clock))
+			"penalty":
+				caption(q.side, "Penalty!", "for %s" % clubs[q.side].short, 5.0)
+				noise.hear("ooh", q.side == 0)
+			"missed":
+				caption(1 - q.side if q.saved else q.side, "Penalty saved" if q.saved else "Penalty missed", "%s, %s" % [q.man.last(), clubs[q.side].short], 5.0)
+				view.stadium.cheer(.8, 1 - q.side)
 			"card":
 				caption(q.side, "Yellow card", "%s, %s" % [q.man.last(), clubs[q.side].short])
 			"red":

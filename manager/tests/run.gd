@@ -24,7 +24,8 @@ func _init() -> void:
 	shirts()
 	names()
 	live()
-	ok(ended == 10, "every test came to its end", ended)
+	dead_balls()
+	ok(ended == 11, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -242,6 +243,81 @@ func names() -> void:
 			var k := "%s %d" % [p.name, roundi(p.rating)]
 			ok(not seen.has(k), "a well-known name only once", k)
 			seen[k] = true
+	ended += 1
+
+
+## penalties and free kicks: how often, how they end, who takes them
+func dead_balls() -> void:
+	var w := World.fresh(4)
+	var n := 0
+	var got := {Contest.PENALTY: [0, 0], Contest.FREE: [0, 0]}
+	for k in 700:
+		var a: Club = w.clubs[k % 90]
+		var b: Club = w.clubs[(k * 7 + 3) % 90]
+		if a == b:
+			continue
+		for x: Club in [a, b]:
+			if x.plan.xi.is_empty():
+				x.plan.pick(x.men, w.day)
+		var c := Contest.of(a, b, w.day, w.dice)
+		c.finish()
+		n += 1
+		for e in c.events:
+			if e.how:
+				got[e.how][0] += 1
+				got[e.how][1] += int(e.kind == Contest.GOAL)
+				ok(e.help == null and e.by != null and e.by.pos != 0, "one man takes it")
+	var p: Array = got[Contest.PENALTY]
+	var f: Array = got[Contest.FREE]
+	ok(p[0] / float(n) > .2 and p[0] / float(n) < .42, "about three penalties in ten matches", p[0] / float(n))
+	ok(p[1] / float(p[0]) > .66 and p[1] / float(p[0]) < .86, "three of four penalties go in", p[1] / float(p[0]))
+	ok(f[0] / float(n) > .7 and f[0] / float(n) < 1.3 and f[1] / float(f[0]) > .03 and f[1] / float(f[0]) < .12, "free kicks", f)
+	var c := w.clubs[0]
+	c.plan.pick(c.men, w.day)
+	var best := c.plan.taker(0)
+	for q in c.plan.xi:
+		ok(q.pos == 0 or q.dead_ball(0) <= best.dead_ball(0), "the best man takes the penalty")
+	c.plan.takes[0] = c.plan.xi[2]
+	ok(c.plan.taker(0) == c.plan.xi[2], "or the man of his choice")
+	c.plan.takes[0] = c.plan.bench[1]
+	ok(c.plan.taker(0) == best, "but only if he plays")
+	# the picture shows them with the right man
+	ok(MatchCore.load_moves(FileAccess.get_file_as_bytes("res://data/motion.bin")), "the movements")
+	for k in 3:
+		var a := w.clubs[k * 3]
+		var b := w.clubs[k * 3 + 1]
+		for x: Club in [a, b]:
+			x.plan.pick(x.men, w.day)
+			x.plan.takes = [null, null, null]
+		var m := Contest.of(a, b, w.day, w.dice)
+		var l := LiveMatch.of(m, 0)
+		var asked := []
+		var seen := 0
+		var t := 0.0
+		while not l.over and t < 1700:
+			if asked.size() < 4 and l.clock > 4 + asked.size() * 18:
+				var e0 := m.events.size()
+				if asked.size() % 2:
+					m.free_kick(k % 2)
+				else:
+					m.penalty(asked.size() / 2)
+				asked.append(m.events[e0])
+			l.step(1 / 30.0)
+			t += 1 / 30.0
+			var st := l.core.state()
+			if st.film:
+				l.core.film_over()
+			l.look(st)
+			for q in l.news:
+				if q.k == "half":
+					l.second_half()
+				elif q.k == "missed" or q.k == "goal" and q.how == Contest.PENALTY:
+					seen += 1
+			l.news.clear()
+		ok(l.over, "a match full of penalties comes to its end", t)
+		ok(l.score == Vector2i(m.sides[0].goals, m.sides[1].goals), "and the score is right", l.score)
+		var pens := m.events.filter(func(e): return e.how == Contest.PENALTY).size()
+		ok(seen == pens, "every penalty is seen", [seen, pens])
 	ended += 1
 
 

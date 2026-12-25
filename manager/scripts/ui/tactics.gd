@@ -8,6 +8,7 @@ var chips: Array[Tap] = []
 var sliders: Array[Slide] = []
 var best := Tap.new("Best eleven")
 var undo := Tap.new("Undo", "bare", 11.5)
+var dead := Tap.new("Set pieces")
 var live: LiveMatch                                                          # during a match: the men on the pitch and the bench instead of the plan for the next one
 var now_: Plan
 signal used
@@ -360,6 +361,11 @@ func _ready() -> void:
 			changed())
 		sliders.append(s)
 	add(best)
+	add(dead)
+	dead.tapped.connect(func(): g.sheet(TakersSheet.new().about(plan(), func():
+		if live:
+			live.corner_men()
+		changed())))
 	add(undo)
 	add(above)
 	above.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -381,6 +387,7 @@ func open(_what = null) -> void:
 		now_.shape = m.plan.shape
 		now_.v = m.plan.v.duplicate()
 		now_.known = m.plan.known
+		now_.takes = m.plan.takes
 		now_.xi.assign(m.on)
 		now_.bench.assign(m.bench)
 	else:
@@ -509,6 +516,7 @@ func fresh() -> void:
 		sliders[k].put_value(p.v[k])
 	best.at(w - 100, 247, 92, 28)
 	best.visible = live == null
+	dead.at(552, h - 56, 92, 30)
 	super()
 
 

@@ -58,7 +58,7 @@ static func save(path: String, c: Career) -> bool:
 		sale.append(1 if p.sale else 0)
 	var clubs := []
 	for x in w.clubs:
-		clubs.append([x.id, x.name, x.short, x.code, x.league, x.seats, x.ground, x.home_kit, x.away_kit, x.fame, x.fans, x.cash, x.power, x.level, x.due, x.row, x.last, x.titles, x.plan.shape, x.plan.v, x.plan.known, x.plan.xi.map(func(p): return index.get(p, -1)), x.plan.bench.map(func(p): return index.get(p, -1))])
+		clubs.append([x.id, x.name, x.short, x.code, x.league, x.seats, x.ground, x.home_kit, x.away_kit, x.fame, x.fans, x.cash, x.power, x.level, x.due, x.row, x.last, x.titles, x.plan.shape, x.plan.v, x.plan.known, x.plan.xi.map(func(p): return index.get(p, -1)), x.plan.bench.map(func(p): return index.get(p, -1)), x.plan.takes.map(func(p): return index.get(p, -1))])
 	var leagues := []
 	for l in w.leagues:
 		leagues.append([l.code, l.name, l.land, l.level, l.start, l.end, l.up, l.down, l.rich, l.clubs, l.games, l.next, l.over, l.years])
@@ -199,6 +199,8 @@ static func _read(path: String) -> Career:
 	for i in w.clubs.size():
 		w.clubs[i].plan.xi.assign(d.clubs[i][21].map(man))
 		w.clubs[i].plan.bench.assign(d.clubs[i][22].map(man))
+		if d.clubs[i].size() > 23:
+			w.clubs[i].plan.takes = d.clubs[i][23].map(man)
 	for i: int in d.moved:
 		if i >= 0:
 			w.moved[w.men[i]] = true
