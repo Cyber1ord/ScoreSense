@@ -160,6 +160,9 @@ struct Ball {
 	Man *p = nullptr, *to = nullptr, *by = nullptr;
 	std::optional<std::pair<double, double>> aim;
 	Why why = W_NONE;
+	int side = 0; // the foot that touches it next: 0 left, 1 right
+	double next = 0, dir = 0, v = 0; // when, and the way he runs with it until then. next = 0: no plan
+	bool told = false;
 	int net = 0; // in which goal it lies: 1, -1, 0 = in none
 	struct {
 		double a[2], v[2], b[2], w[2], t, d;
@@ -892,7 +895,11 @@ private:
 			}
 			if (p == B.p && B.st != FREE) {
 				if (play && !p->busy) onBall(p);
-				const Ctl C = p->C ? *p->C : Ctl{M.yaw, 0};
+				Ctl C = p->C ? *p->C : Ctl{M.yaw, 0};
+				if (B.st == FEET && B.next > 0 && M.run) { // with the ball he changes his way only when he touches it
+					C.d = B.dir;
+					C.v = std::min(C.v + .8, B.v);
+				}
 				wish(p, std::sin(C.d) * C.v, std::cos(C.d) * C.v, C.v > .6 ? C.d : NAN, C.sharp ? 2.5 : 2);
 				continue;
 			}
@@ -1177,46 +1184,62 @@ private:
 	}
 
 	// ================================================================ kicks
-	// choose the recorded kick that needs the least turning, and bring boot and ball together
-	std::pair<double, double> strike(Man *p, double yaw, double tw, int end, double gain, std::function<void()> hit) {
+	// choose the kick that fits his legs, his speed and the way the ball shall go, and bring boot and ball together. tw = when he would like to hit it; he takes
+	// the step that comes next. kind: 0 a pass, 1 a hard one. Gives where and when the ball is met
+	struct Hit {
+		double x = 0, z = 0, t = 0;
+	};
+	Hit strike(Man *p, double yaw, double tw, int end, double gain, std::function<void()> hit, int kind = 0, double most = .5) {
 		Mover &M = p->M;
-		const int n = int(std::floor(tw * 30 + .5));
-		bool has = false;
+		float Q[NF];
+		M.feetNow(Q);
+		const double sp = H(M.vx, M.vz);
+		const int n1 = std::max(4, int(std::floor(most * 30 + .5)));
+		double bk = 1e9, bt = 0;
 		const Clip *be = nullptr;
 		int bm = 0, bf = 0;
-		double bt = 0, bk = 0, bs = 1;
-		for (const Clip *e : DB.kick)
+		for (const Clip *e : DB.kick) {
+			const double own_ = (e->T == 2 ? .10 + .12 * sp : e->T == kind ? 0 : .45) + std::fabs(e->v - sp) * .16 + rnd() * .12;
 			for (int mir = 0; mir < 2; mir++) {
-				const int f = e->hit - n;
-				if (f < 0) continue;
-				const double g = mir ? -1 : 1;
-				const auto c = carry(DB, *e, f, e->hit, mir, 0);
-				const double t = wrap(yaw - g * e->dir - M.yaw - c[2]), k = std::fabs(t) + ((mir != 0) != p->left ? .3 : 0) + rnd() * .3;
-				if (!has || k < bk) {
-					has = true;
-					be = e;
-					bm = mir;
-					bf = f;
-					bt = t;
-					bk = k;
-					bs = g;
+				const double g = mir ? -1 : 1, foot_ = own_ + ((mir != 0) != p->left ? .34 : 0);
+				if (foot_ >= bk) continue;
+				for (int n = 3; n <= std::min(n1, e->hit); n++) {
+					const int f = e->hit - n;
+					double turn = 0;
+					for (int i = f; i < e->hit; i++) turn += DB.r[(e->a + i) * 3 + 2] * g / FPS;
+					const double t = wrap(yaw - g * e->dir - M.yaw - turn), late_ = n / 30.0 - tw;
+					double c = foot_ + std::fabs(t) * (.75 + .1 * sp) + (late_ > 0 ? late_ * 1.5 : -late_ * 2.6) + std::max(0.0, std::fabs(t) / (n / 30.0) - 3) * .12;
+					if (c >= bk) continue;
+					const float *F = &DB.F[size_t((mir ? DB.n : 0) + e->a + f) * NF];
+					double d = 0;
+					for (int k = 0; k < 12; k++) d += (double(Q[k]) - F[k]) * (double(Q[k]) - F[k]);
+					c += std::sqrt(d) * .15;
+					if (c < bk) {
+						bk = c;
+						be = e;
+						bm = mir;
+						bf = f;
+						bt = t;
+					}
 				}
 			}
+		}
+		const double bs = bm ? -1 : 1, T = (be->hit - bf) / 30.0;
 		const auto c = carry(DB, *be, bf, be->hit, bm, bt);
 		const double cs = std::cos(M.yaw), sn = std::sin(M.yaw), y = M.yaw + c[2];
 		const int j = (be->a + bf) * 3;
-		const double ux = DB.r[j] * bs, uz = DB.r[j + 1], q = (1 - std::exp(-9 * tw)) / 9, rx = M.x + c[0] * cs + c[1] * sn + (M.vx - (ux * cs + uz * sn)) * q, rz = M.z - c[0] * sn + c[1] * cs + (M.vz - (-ux * sn + uz * cs)) * q, qx = be->ball[0] * bs, qz = be->ball[1];
+		const double ux = DB.r[j] * bs, uz = DB.r[j + 1], q = (1 - std::exp(-9 * T)) / 9, rx = M.x + c[0] * cs + c[1] * sn + (M.vx - (ux * cs + uz * sn)) * q, rz = M.z - c[0] * sn + c[1] * cs + (M.vz - (-ux * sn + uz * cs)) * q, qx = be->ball[0] * bs, qz = be->ball[1];
 		Play o;
 		o.mir = bm;
 		o.from = bf;
 		o.wd = bt;
-		o.wt = tw;
+		o.wt = T;
 		o.hit = be->hit;
 		o.hitf = std::move(hit);
 		o.to = end ? std::min(be->l, be->hit + end) : be->l;
-		o.gain = gain;
+		o.gain = be->T == 2 ? gain : 1;
 		M.play(*be, o);
-		return {rx + qx * std::cos(y) + qz * std::sin(y), rz - qx * std::sin(y) + qz * std::cos(y)};
+		return {rx + qx * std::cos(y) + qz * std::sin(y), rz - qx * std::sin(y) + qz * std::cos(y), T};
 	}
 	// he turns towards where it shall go, swings, and the ball is off. fly(): what the ball does then. False if somebody took it off him first
 	Go kick(Man *p, double X, double Z, double tw, int end, double gain, std::function<void()> fly) {
@@ -1225,7 +1248,7 @@ private:
 		p->busy = true;
 		double yaw = std::atan2(X - B.x, Z - B.z);
 		const double e = time + .6;
-		while (std::fabs(wrap(yaw - M.yaw)) > 1.25 && time < e) {
+		while (std::fabs(wrap(yaw - M.yaw)) > 1.0 && time < e) {
 			p->C = Ctl{M.yaw + cl(wrap(yaw - M.yaw), -1.3, 1.3), 1.9, 0, true};
 			co_yield 0.0;
 			if (!mine()) {
@@ -1252,9 +1275,10 @@ private:
 			off(p);
 			fly();
 			sound(gain < 1 ? "kick" : "shot");
-		});
-		S->x = at.first;
-		S->z = at.second;
+		}, gain < 1 ? 0 : 1);
+		S->x = at.x;
+		S->z = at.z;
+		tw = at.t;
 		const double d0 = H(S->x - B.x, S->z - B.z), d = d0 ? d0 : 1, w = std::min(2.5, (d / tw) * .6);
 		B.g = {{B.x, B.z}, {B.vx, B.vz}, {S->x, S->z}, {((S->x - B.x) / d) * w, ((S->z - B.z) / d) * w}, 0, tw};
 		B.st = GLIDE;
@@ -1264,6 +1288,7 @@ private:
 		if (S->hit < 2 && B.p == p && B.st == GLIDE) {
 			B.st = FEET;
 			B.tt = 0;
+			B.next = 0;
 		}
 		co_return S->hit == 2;
 	}
@@ -1271,6 +1296,7 @@ private:
 		for (int s = 0; s < 2; s++)
 			for (Man *q : men[s]) q->ready = false;
 		B.st = FREE;
+		B.next = 0;
 		B.p = nullptr;
 		B.by = p;
 		B.byT = time;
@@ -1303,7 +1329,7 @@ private:
 		const bool hot = dist(closest(men[1 - s], p->M.x, p->M.z), p->M.x, p->M.z) < 2;
 		if (q->run) q->run->t = std::max(q->run->t, time + x.t + .6);
 		if (B.st == HAND) co_return co_await bowl(p, x);
-		co_return co_await kick(p, x.X, x.Z, far ? .33 : .25, far ? 0 : 9, far ? 1 : .6, [this, p, q, x, s, hot] {
+		co_return co_await kick(p, x.X, x.Z, far ? .3 : .22, far ? 0 : 12, far ? 1 : .6, [this, p, q, x, s, hot] {
 			const double t = x.t, D = H(x.X - B.x, x.Z - B.z), ed = edge(s), er = (hot ? .05 : .026) * (1 - ed * (ed > 0 ? .6 : 1.2)) * (x.high ? 1.3 : 1) * (1 - .45 * p->pass);
 			const Mover &M = q->M;
 			double X = x.X, Z = x.Z;
@@ -1805,10 +1831,10 @@ private:
 			B.vy = rn(0, 1.2);
 			B.why = W_TACKLE;
 			p->out = time + rn(.35, .7);
-		});
+		}, 0, .3);
 		if (M.act) {
-			M.act->wx += cl(X - at.first, -.4, .4);
-			M.act->wz += cl(Z - at.second, -.4, .4);
+			M.act->wx += cl(X - at.x, -.4, .4);
+			M.act->wz += cl(Z - at.z, -.4, .4);
 		}
 		co_return true;
 	}
@@ -1892,7 +1918,29 @@ private:
 		const double k = 1 - std::exp(-dt * 2.1);
 		bx += (B.x - bx) * k;
 		bz += (B.z - bz) * k;
-		if (B.st == FEET && p) { // small touches with the foot that is free
+		if (B.st == FEET && p && p->M.run && !p->M.act && p->i) { // running with it: every touch comes from the foot that swings forward
+			Mover &M = p->M;
+			if (B.next <= 0) push_on(p, true);
+			B.x += B.vx * dt;
+			B.z += B.vz * dt;
+			const double f = std::exp(-SLOW * dt);
+			B.vx *= f;
+			B.vz *= f;
+			B.y += (R - B.y) * std::min(1.0, dt * 12);
+			const double l = B.next - time;
+			if (!B.told && l < .12) { // his foot goes there
+				B.told = true;
+				const double g = (1 - std::exp(-SLOW * l)) / SLOW;
+				M.touch(B.x + B.vx * g, R, B.z + B.vz * g, .26, std::max(.03, l), B.side);
+			}
+			if (l <= 0) push_on(p, false);
+			const double rx = B.x - M.x, rz = B.z - M.z;
+			if (H(rx, rz) > 3.4) {
+				off(p);
+				stale = true;
+			}
+		} else if (B.st == FEET && p) { // small touches with the foot that is free
+			B.next = 0;
 			Mover &M = p->M;
 			const double sp = H(M.vx, M.vz), h = sp > .5 ? std::atan2(M.vx, M.vz) : M.yaw, hx = std::sin(h), hz = std::cos(h);
 			B.x += B.vx * dt;
@@ -1968,6 +2016,53 @@ private:
 				touch();
 		}
 	}
+	// he runs with the ball. Now his foot is at it: where shall it be when a foot can reach it again? In a crowd he takes it along with every step,
+	// on open grass he plays it ahead and runs after it
+	static constexpr double SLOW = 1.25;
+	void push_on(Man *p, bool first) {
+		Mover &M = p->M;
+		const Ctl C = p->C ? *p->C : Ctl{M.yaw, 3, 3, false};
+		const double sp = H(M.vx, M.vz), e = dist(closest(men[1 - p->s], M.x, M.z), M.x, M.z), turn = std::fabs(wrap(C.d - std::atan2(M.vx, M.vz)));
+		int n = sp < 3.7 || e < 2.6 || turn > .45 ? 1 : sp < 5.4 || e < 5 ? 2 : e > 9 && C.v > 5.5 ? 4 : 3; // steps until the next touch
+		double l;
+		if (first) {
+			const double a = M.until(0), b = M.until(1);
+			B.side = a < b ? 0 : 1;
+			if (std::min(a, b) < .11) B.side = 1 - B.side;
+			l = M.until(B.side);
+			if (l < .11) l += .3;
+		} else {
+			l = M.after(n * .5);
+			if (n % 2) B.side = 1 - B.side;
+		}
+		B.dir = C.d;
+		B.v = C.v;
+		// where he will be then: his way with the new wish
+		const double gx = M.gx, gz = M.gz;
+		double wx = std::sin(C.d) * C.v - M.vx, wz = std::cos(C.d) * C.v - M.vz;
+		const double w = H(wx, wz), m = C.sharp ? 2.5 : 2;
+		if (w > m) {
+			wx *= m / w;
+			wz *= m / w;
+		}
+		M.gx = M.vx + wx;
+		M.gz = M.vz + wz;
+		const auto q = M.path(l);
+		M.gx = gx;
+		M.gz = gz;
+		const double v = H(q[1], q[4]), hx = v > .5 ? q[1] / v : std::sin(M.yaw), hz = v > .5 ? q[4] / v : std::cos(M.yaw), far = .45 + .03 * v, aside = B.side ? -.09 : .09;
+		const double X = q[0] + (M.x - M.sx) * .3 + hx * far + hz * aside, Z = q[3] + (M.z - M.sz) * .3 + hz * far - hx * aside, g = SLOW / (1 - std::exp(-SLOW * l));
+		B.vx = (X - B.x) * g;
+		B.vz = (Z - B.z) * g;
+		const double u = H(B.vx, B.vz), top = sp + 5;
+		if (u > top) {
+			B.vx *= top / u;
+			B.vz *= top / u;
+		}
+		B.next = time + l;
+		B.told = false;
+		B.tt = 0;
+	}
 	// who gets a foot, a chest or a hand to it?
 	void touch() {
 		if (B.y > 1.5) return;
@@ -2026,6 +2121,7 @@ private:
 		if (!p->ready && p->i) p->M.touch(B.x, B.y, B.z, .3, .08);
 		p->ready = false;
 		B.pre = 0;
+		B.next = 0;
 		B.p = p;
 		B.to = nullptr;
 		B.aim.reset();
@@ -2140,11 +2236,11 @@ private:
 		std::fill(std::begin(M.ov), std::end(M.ov), 0.f);
 		std::fill(std::begin(M.oh), std::end(M.oh), 0.f);
 		M.rate = 1;
+		M.run = false;
+		M.pitch = M.roll = M.twist = M.since = 0;
+		M.lastdt = -1;
 		M.tch.reset();
-		for (auto &l : M.lk) {
-			l.on = false;
-			l.ox = l.oz = l.tx = l.ty = l.tz = 0;
-		}
+		for (auto &l : M.lk) l = Mover::Lock{};
 		M.start(K("m_idle_neutral_01").a + std::floor(rn(0, 200)), 0);
 		p->job.reset();
 		p->run.reset();

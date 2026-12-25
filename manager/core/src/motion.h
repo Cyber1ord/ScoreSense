@@ -96,9 +96,10 @@ inline void expq(float *q, double x, double y, double z) {
 }
 
 struct Clip {
-	std::string n, k; // name and kind: go, kick, dive, slide, fall, air, mood
+	std::string n, k; // name and kind: run, go, kick, head, dive, slide, fall, mood
 	int a = 0, l = 0, hit = -1, foot = 0;
 	double dir = 0, ball[2] = {0, 0};
+	double v = 0, T = 0, s = 0; // run: speed, seconds of a double step, metres a foot stands. kick: speed, 0 pass 1 drive 2 from standing. head: speed, 0, how high the ball is
 	int end() const { return a + l; }
 };
 
@@ -111,7 +112,8 @@ struct Moves {
 	std::vector<int16_t> clip;
 	std::vector<int32_t> bs;
 	float off[NB * 3] = {}, bind[NB][3] = {}, mean[NF] = {}, w[NF] = {};
-	std::vector<const Clip *> kick, dive, slide;
+	std::vector<const Clip *> kick, dive, slide, head;
+	std::vector<std::vector<const Clip *>> run; // for every way of running the double steps from a jog to a sprint
 
 	const Clip *find(const char *name) const {
 		for (const Clip &c : list)
@@ -123,7 +125,7 @@ struct Moves {
 		const uint8_t *p = d;
 		auto i32 = [&] { int32_t v; std::memcpy(&v, p, 4); p += 4; return v; };
 		auto f32 = [&] { float v; std::memcpy(&v, p, 4); p += 4; return v; };
-		if (len < 12 || i32() != 0x314d4d50) return false; // "PMM1"
+		if (len < 12 || i32() != 0x324d4d50) return false; // "PMM2"
 		n = i32();
 		const int nc = i32();
 		for (auto &b : bind)
@@ -141,12 +143,15 @@ struct Moves {
 			c.a = i32();
 			c.l = i32();
 			c.hit = i32();
-			double v[3];
-			std::memcpy(v, p, 24);
-			p += 24;
+			double v[6];
+			std::memcpy(v, p, 48);
+			p += 48;
 			c.dir = v[0];
 			c.ball[0] = v[1];
 			c.ball[1] = v[2];
+			c.v = v[3];
+			c.T = v[4];
+			c.s = v[5];
 			list.push_back(c);
 		}
 		constexpr int W = 67;
@@ -185,6 +190,12 @@ struct Moves {
 			if (list[i].k == "kick") kick.push_back(&list[i]);
 			if (list[i].k == "dive") dive.push_back(&list[i]);
 			if (list[i].k == "slide") slide.push_back(&list[i]);
+			if (list[i].k == "head") head.push_back(&list[i]);
+			if (list[i].k == "run") {
+				const size_t w_ = size_t(list[i].n[4] - '0');
+				if (run.size() <= w_) run.resize(w_ + 1);
+				run[w_].push_back(&list[i]);
+			}
 		}
 		features();
 		for (Clip &e : list)
@@ -277,6 +288,26 @@ private:
 						k++;
 					}
 				}
+			}
+		}
+		for (const Clip &e : list) {
+			const bool ring = e.k == "run";
+			if (!ring && e.k != "kick" && e.k != "head") continue;
+			for (int i = e.a; i < e.end(); i++) {
+				const size_t o = size_t(i) * NF;
+				const int p = ring ? e.a + (i - e.a + e.l - 1) % e.l : std::max(e.a, i - 1), t = ring ? e.a + (i - e.a + 1) % e.l : std::min(e.end() - 1, i + 1);
+				const double d = ring ? e.l / e.T / 2 : double(FPS) / (t - p);
+				for (int k = 0; k < 6; k++) {
+					F[o + k] = f[i * 6 + k];
+					F[o + 6 + k] = float((double(f[t * 6 + k]) - double(f[p * 6 + k])) * d);
+				}
+				for (int s = 0; s < 2; s++) {
+					F[o + 6 + s * 3] = float(double(F[o + 6 + s * 3]) + r[i * 3] + double(r[i * 3 + 2]) * f[i * 6 + s * 3 + 2]);
+					F[o + 8 + s * 3] = float(double(F[o + 8 + s * 3]) + r[i * 3 + 1] - double(r[i * 3 + 2]) * f[i * 6 + s * 3]);
+				}
+				F[o + 12] = float(r[i * 3]);
+				F[o + 13] = float((double(h[t * 3 + 1]) - double(h[p * 3 + 1])) * d);
+				F[o + 14] = float(r[i * 3 + 1]);
 			}
 		}
 		// the mirrored half: left and right change places
@@ -389,6 +420,72 @@ public:
 		return {best, cost};
 	}
 
+	// one picture of a run: which man's way of running, how fast, how far through the double step (0 to 1; at 0 the left foot is under him)
+	void stride(int style, double v, double ph, float *Q, float *H) const {
+		const auto &S = run[style];
+		size_t i = 0;
+		while (i + 2 < S.size() && v > S[i + 1]->v) i++;
+		const double u = cl((v - S[i]->v) / (S[i + 1]->v - S[i]->v), 0, 1);
+		const int n_ = S[i]->l;
+		double t = (ph - std::floor(ph)) * n_;
+		int k = int(t);
+		const double w_ = t - k;
+		k %= n_;
+		const int k1 = (k + 1) % n_;
+		const size_t at[4] = {size_t(S[i]->a + k), size_t(S[i]->a + k1), size_t(S[i + 1]->a + k), size_t(S[i + 1]->a + k1)};
+		const double g[4] = {(1 - u) * (1 - w_), (1 - u) * w_, u * (1 - w_), u * w_};
+		for (int b = 0; b < NB; b++) {
+			double o[4] = {0, 0, 0, 0};
+			const float *A = &q[at[0] * 88 + b * 4];
+			for (int j = 0; j < 4; j++) {
+				const float *B = &q[at[j] * 88 + b * 4];
+				const double m = qdot(A, B) < 0 ? -g[j] : g[j];
+				for (int c = 0; c < 4; c++) o[c] += B[c] * m;
+			}
+			for (int c = 0; c < 4; c++) Q[b * 4 + c] = float(o[c]);
+			qn(Q + b * 4);
+		}
+		for (int c = 0; c < 3; c++) {
+			double o = 0;
+			for (int j = 0; j < 4; j++) o += h[at[j] * 3 + c] * g[j];
+			H[c] = float(o);
+		}
+	}
+	// the clock of a run: seconds of a double step, and how long a foot stands
+	std::pair<double, double> clock(int style, double v) const {
+		const auto &S = run[style];
+		const Clip &a = *S[0];
+		double T, s;
+		if (v < a.v) {
+			T = a.T * (1 + .25 * (a.v - v));
+			s = a.s * std::sqrt(std::max(.2, v / a.v));
+		} else {
+			size_t i = 0;
+			while (i + 2 < S.size() && v > S[i + 1]->v) i++;
+			const double u = cl((v - S[i]->v) / (S[i + 1]->v - S[i]->v), 0, 1);
+			T = S[i]->T * (1 - u) + S[i + 1]->T * u;
+			s = S[i]->s * (1 - u) + S[i + 1]->s * u;
+		}
+		return {T, std::min(s / std::max(v, .8), T / 2 - .05)};
+	}
+	static constexpr double DOWN = -.06, LEAVE = .165; // the left foot comes down and leaves at these points of a double step, the right one half a double step later
+	double pace(int style, double v, double ph) const { // double steps a second, slower or faster while a foot stands
+		const auto [T, tc] = clock(style, v);
+		constexpr double C = LEAVE - DOWN, w_ = .03;
+		double x = (ph - DOWN) * 2;
+		x = (x - std::floor(x)) / 2;
+		const double on = C / tc, off_ = (.5 - C) / (T / 2 - tc);
+		auto st = [](double a, double b, double y) {
+			const double u = cl((y - a) / (b - a), 0, 1);
+			return u * u * (3 - 2 * u);
+		};
+		return off_ + (on - off_) * st(0, w_, x) * (1 - st(C - w_ / 2, C + w_ / 2, x));
+	}
+	static int stands(double ph) { // 1 = the left foot is on the ground, 2 = the right one
+		auto in = [](double x) { return x - std::floor(x) <= LEAVE - DOWN; };
+		return (in(ph - DOWN) ? 1 : 0) | (in(ph + .5 - DOWN) ? 2 : 0);
+	}
+
 	// one recorded moment (also between two pictures, also mirrored)
 	void pose(double f, int mir, int z, float *Q, float *H) const {
 		int i = int(std::floor(f));
@@ -487,6 +584,11 @@ struct Act {
 struct Mover {
 	const Moves *D = nullptr;
 	Dice *dice = nullptr;
+	bool run = false; // he runs: his steps are made to measure, not taken from a recording
+	int style = 0;
+	float lean[4] = {1, 0, 0, 0};
+	double ph = 0, rv = 3, since = 0, quick = 1, pitch = 0, roll = 0, twist = 0, lastdt = -1; // where he is in his double step, the speed it shows, how long already
+	float foot[6] = {}, was[6] = {}; // where his feet are and where they were a picture ago, in the stadium
 	double x = 0, z = 0, yaw = 0, sx = 0, sz = 0, syaw = 0, vx = 0, vz = 0, ax = 0, az = 0, sw = 0, gx = 0, gz = 0, gyaw = 0, f = 0, t = 0, rate = 1, agile = .24;
 	int mir = 0;
 	const Clip *clip = nullptr;
@@ -499,7 +601,7 @@ struct Mover {
 	bool low = false;
 	struct Lock {
 		bool on = false;
-		double x = 0, z = 0, ox = 0, oz = 0, tx = 0, ty = 0, tz = 0;
+		double x = 0, z = 0, ox = 0, oz = 0, tx = 0, ty = 0, tz = 0, gy = 0, flat = 0;
 	} lk[2];
 	struct Soft {
 		const Clip *e;
@@ -517,6 +619,8 @@ struct Mover {
 		D = &d;
 		dice = &r;
 		t = r() * .2;
+		style = int(r() * double(d.run.size()));
+		quick = .97 + .06 * r();
 		start(d.find("m_idle_neutral_01")->a + std::floor(r() * 200), 0);
 	}
 	int end() const { return clip->end(); }
@@ -542,8 +646,8 @@ struct Mover {
 		std::array<double, 8> r;
 		px(gx, sx, vx, ax, &r[0]);
 		px(gz, sz, vz, az, &r[3]);
-		const double yy = damp(.24) / 2, d = wrap(syaw - gyaw), j = sw + d * yy, ey = neg(yy * dt);
-		r[6] = gyaw + ey * (d + j * dt);
+		const double goal = run ? syaw : gyaw, yy = damp(.24) / 2, d = wrap(syaw - goal), j = sw + d * yy, ey = neg(yy * dt);
+		r[6] = goal + ey * (d + j * dt);
 		r[7] = ey * (sw - j * yy * dt);
 		return r;
 	}
@@ -562,41 +666,41 @@ struct Mover {
 			qn(o);
 		}
 	}
-	void vel(double f_, int m, int z_, float *o) const {
-		float Qs[88], Qt[88], H1[3], q4[4];
-		const double a = std::max(double(clip->a), std::min(f_, z_ - 1.01));
-		D->pose(a, m, z_, Qs, H1);
-		D->pose(a + .99, m, z_, Qt, H1);
-		for (int b = 0; b < NB; b++) {
-			qc(q4, Qs + b * 4, Qt + b * 4);
-			if (q4[0] < 0)
-				for (float &v : q4) v = -v;
-			logq(o + b * 3, q4);
-			for (int k = 0; k < 3; k++) o[b * 3 + k] *= FPS;
+	// what he would do without the fading rest of the last change: now, or a little later
+	void source(double ahead, float *Q, float *H) const {
+		if (run) {
+			D->stride(style, rv, ph + D->pace(style, rv, ph) * quick * ahead, Q, H);
+			return;
 		}
+		base(std::min(f + ahead * FPS, end() - 1.0), mir, end(), Q, H);
 	}
-	// change to another recorded moment without a jump: carry the difference over and let it fade
-	void go(double f_, int m) {
-		float V[66], U[66], h0[6], Qa[88], Qb[88], Qs[88], Ha[3], Hb[3], q4[4], r4[4];
-		const int z_ = end();
-		base(f, mir, z_, Qa, Ha);
-		for (int k = 0; k < 3; k++) h0[k] = Ha[k];
-		D->pose(std::min(f + .99, z_ - 1.0), mir, z_, Qs, Hb);
-		for (int k = 0; k < 3; k++) h0[3 + k] = float((double(Hb[k]) - double(h0[k])) * FPS);
-		vel(f, mir, z_, V);
-		start(f_, m);
-		soft.reset();
-		const int y = end();
-		D->pose(f_, m, y, Qb, Ha);
-		const double hx = Ha[0], hy = Ha[1], hz = Ha[2];
-		D->pose(std::min(f_ + .99, y - 1.0), m, y, Qs, Hb);
-		vel(f_, m, y, U);
-		oh[0] = float(double(oh[0]) + (double(h0[0]) - hx));
-		oh[1] = float(double(oh[1]) + (double(h0[1]) - hy));
-		oh[2] = float(double(oh[2]) + (double(h0[2]) - hz));
-		oh[3] = float(double(oh[3]) + (double(h0[3]) - (double(Hb[0]) - hx) * FPS));
-		oh[4] = float(double(oh[4]) + (double(h0[4]) - (double(Hb[1]) - hy) * FPS));
-		oh[5] = float(double(oh[5]) + (double(h0[5]) - (double(Hb[2]) - hz) * FPS));
+	// change to another movement without a jump: carry the difference over and let it fade
+	template <class C>
+	void change(C to) {
+		constexpr double e = 1.0 / FPS;
+		float Qa[88], Qb[88], Qs[88], Ha[3], Hb[3], Hs[3], V[66], hv[3], q4[4], r4[4];
+		auto speed = [&](const float *A, const float *B, float *o) {
+			for (int b = 0; b < NB; b++) {
+				qc(q4, A + b * 4, B + b * 4);
+				if (q4[0] < 0)
+					for (float &v : q4) v = -v;
+				logq(o + b * 3, q4);
+				for (int k = 0; k < 3; k++) o[b * 3 + k] *= FPS;
+			}
+		};
+		source(0, Qa, Ha);
+		source(e, Qs, Hs);
+		speed(Qa, Qs, V);
+		for (int k = 0; k < 3; k++) hv[k] = float((double(Hs[k]) - double(Ha[k])) * FPS);
+		to();
+		float U[66];
+		source(0, Qb, Hb);
+		source(e, Qs, Hs);
+		speed(Qb, Qs, U);
+		for (int k = 0; k < 3; k++) {
+			oh[k] = float(double(oh[k]) + double(Ha[k]) - double(Hb[k]));
+			oh[3 + k] = float(double(oh[3 + k]) + double(hv[k]) - (double(Hs[k]) - double(Hb[k])) * FPS);
+		}
 		for (int b = 0; b < NB; b++) {
 			const int o = b * 3;
 			expq(q4, or_[o], or_[o + 1], or_[o + 2]);
@@ -605,6 +709,52 @@ struct Mover {
 			logq(or_ + o, q4);
 			for (int k = 0; k < 3; k++) ov[o + k] = float(double(ov[o + k]) + (double(V[o + k]) - double(U[o + k])));
 		}
+	}
+	void go(double f_, int m) {
+		change([&] {
+			run = false;
+			start(f_, m);
+			soft.reset();
+		});
+		since = 0;
+	}
+	// he breaks into a run: on the foot that suits his legs now
+	void sprint() {
+		float Q[NF];
+		feetNow(Q);
+		const double sp = std::hypot(vx, vz);
+		const auto &S = D->run[style];
+		const Clip *e = S[0];
+		for (const Clip *c : S)
+			if (std::fabs(c->v - sp) < std::fabs(e->v - sp)) e = c;
+		int best = 0;
+		double c = 1e9;
+		for (int i = 0; i < e->l; i++) {
+			const float *f_ = &D->F[size_t(e->a + i) * NF];
+			double x_ = 0;
+			for (int k = 0; k < 12; k++) {
+				const double d = double(Q[k]) - double(f_[k]);
+				x_ += d * d;
+			}
+			if (x_ < c) {
+				c = x_;
+				best = i;
+			}
+		}
+		change([&] {
+			run = true;
+			soft.reset();
+			rv = sp;
+			ph = double(best) / e->l;
+			rate = 1;
+		});
+		since = 0;
+		syaw = yaw;
+	}
+	int stands() const { // which feet are on the ground: 1 left, 2 right, seen from him
+		if (run) return Moves::stands(ph);
+		const int c = D->con[int(std::min(std::floor(f), double(end() - 1)))];
+		return mir ? ((c & 1) << 1) | ((c >> 1) & 1) | (c & 252) : c;
 	}
 	void feetNow(float *Q) const {
 		for (int k = 0; k < 15; k++) Q[k] = 0;
@@ -627,8 +777,18 @@ struct Mover {
 			Q[sd * 3 + 2] = float(Z);
 		}
 		const double c = std::cos(yaw), s = std::sin(yaw);
-		Q[6] = Q[9] = Q[12] = float(vx * c - vz * s);
-		Q[8] = Q[11] = Q[14] = float(vx * s + vz * c);
+		Q[12] = float(vx * c - vz * s);
+		Q[14] = float(vx * s + vz * c);
+		for (int sd = 0; sd < 2; sd++) { // how fast his feet go: from the last two pictures
+			double u[3] = {vx, 0, vz};
+			if (lastdt > 0)
+				for (int k = 0; k < 3; k++) u[k] = double(foot[sd * 3 + k]) - was[sd * 3 + k];
+			if (lastdt > 0)
+				for (double &k : u) k = cl(k / lastdt, -16, 16);
+			Q[6 + sd * 3] = float(u[0] * c - u[2] * s);
+			Q[7 + sd * 3] = float(u[1]);
+			Q[8 + sd * 3] = float(u[0] * s + u[2] * c);
+		}
 		for (int k = 0; k < 15; k++) Q[k] = float((double(Q[k]) - double(D->mean[k])) * double(D->w[k]));
 	}
 	void seek(bool force) {
@@ -636,8 +796,8 @@ struct Mover {
 		const int n = D->n, i = int(std::min(std::floor(f), double(end() - 1))) + (mir ? n : 0);
 		double cost = 1e9;
 		int cur = -1;
-		if (!force && clip->k == "go" && f < end() - HB && D->ok[i % n] && (low || !(D->con[i % n] & 8))) cur = i;
-		if (clip->k == "go")
+		if (!force && !run && clip->k == "go" && f < end() - HB && D->ok[i % n] && (low || !(D->con[i % n] & 8))) cur = i;
+		if (!run && clip->k == "go")
 			for (int k = 0; k < 15; k++) Q[k] = D->F[size_t(i) * NF + k];
 		else
 			feetNow(Q);
@@ -697,9 +857,54 @@ struct Mover {
 		sz = z;
 		syaw = yaw;
 		sw = 0;
-		seek(true);
+		if (std::hypot(vx, vz) > 2.7)
+			sprint();
+		else
+			seek(true);
+	}
+	// walk or run? Walking, starting, stopping and turning come from the recordings, the run is made of measured steps
+	void gait() {
+		const double sp = std::hypot(vx, vz), dir = std::atan2(vx, vz), off = std::fabs(wrap(dir - yaw)), face = std::fabs(wrap(gyaw - dir));
+		if (run) {
+			if (since > .2 && (sp < 2.2 || off > 1.2 || (face > 1.7 && sp < 3.4))) seek(true);
+		} else if (since > .15 && sp > 2.7 && off < .75 && std::hypot(gx, gz) > 2.4 && (face < 1.2 || sp > 4.2))
+			sprint();
+	}
+	void running(double dt) {
+		const auto p = path(dt);
+		sx = p[0];
+		vx = p[1];
+		ax = p[2];
+		sz = p[3];
+		vz = p[4];
+		az = p[5];
+		const double sp = std::hypot(vx, vz), dir = std::atan2(vx, vz), v2 = std::max(1.0, sp * sp);
+		// the hips point where he runs, a little towards what he watches, and turn as quickly as his way bends
+		const double turn = cl((vz * ax - vx * az) / v2, -5, 5), lim = cl(.42 - sp * .045, .05, .32), goal = dir + cl(wrap(gyaw - dir), -lim, lim);
+		yaw += turn * dt + wrap(goal - yaw) * (1 - std::exp(-dt * 8));
+		syaw = yaw;
+		sw = turn;
+		x += vx * dt;
+		z += vz * dt;
+		const double ex = sx - x, ez = sz - z, l = std::hypot(ex, ez);
+		if (l > 1e-6) {
+			const double m = std::min(l * (1 - neg(damp(.14) * dt)), .5 * sp * dt);
+			x += ex / l * m;
+			z += ez / l * m;
+		}
+		rv += (sp - rv) * (1 - std::exp(-dt * 10));
+		ph += D->pace(style, rv, ph) * quick * dt;
+		if (ph > 1) ph -= std::floor(ph);
+		rate = 1;
 	}
 	void step(double dt) {
+		since += dt;
+		if (!act) gait();
+		if (run) {
+			running(dt);
+			shape(dt);
+			return;
+		}
 		const int i = int(std::min(std::floor(f), double(end() - 1)));
 		const double sg = mir ? -1 : 1, n = rate * dt;
 		const std::vector<float> &r = D->r;
@@ -785,8 +990,46 @@ struct Mover {
 		}
 		shape(dt);
 	}
+	// he leans: into a bend, forward when he speeds up, back when he brakes. And his chest turns to what he watches
+	void bend(double dt) {
+		const double c = std::cos(yaw), s = std::sin(yaw), ux = ax * c - az * s, uz = ax * s + az * c, sp = std::hypot(vx, vz);
+		double P = 0, S = 0, tw = 0;
+		if (!act) {
+			const double k = run ? 1 : .45 * cl((sp - 1) / 1.5, 0, 1);
+			P = cl(std::atan(uz / 9.81) * .8, -.27, .34) * k;
+			S = cl(std::atan(ux / 9.81) * .95, -.42, .42) * k;
+			if (run) tw = cl(wrap(gyaw - yaw), -.8, .8) * .6 * cl(1.35 - sp * .1, .35, 1);
+		}
+		const double e = 1 - std::exp(-dt * 9);
+		pitch += (P - pitch) * e;
+		roll += (S - roll) * e;
+		twist += (tw - twist) * (1 - std::exp(-dt * 5));
+		const double a = pitch / 2, b = -roll / 2, ca = std::cos(a), sa = std::sin(a), cb = std::cos(b), sb = std::sin(b);
+		lean[0] = float(cb * ca);
+		lean[1] = float(cb * sa);
+		lean[2] = float(sb * sa);
+		lean[3] = float(sb * ca);
+		if (std::fabs(pitch) + std::fabs(roll) > .003) { // the whole man, about the point on the ground under him
+			float t[4], v[3];
+			qm(t, lean, q);
+			std::memcpy(q, t, 16);
+			qv(v, lean, h[0], h[1], h[2]);
+			std::memcpy(h, v, 12);
+		}
+		if (std::fabs(twist) > .005) {
+			const float y[4] = {float(std::cos(twist / 6)), 0, float(std::sin(twist / 6)), 0};
+			for (int b_ = 1; b_ < 4; b_++) {
+				float t[4];
+				qm(t, y, q + b_ * 4);
+				std::memcpy(q + b_ * 4, t, 16);
+			}
+		}
+	}
 	void shape(double dt) {
-		base(f, mir, end(), q, h);
+		if (run)
+			D->stride(style, rv, ph, q, h);
+		else
+			base(f, mir, end(), q, h);
 		const double y = damp(.11) / 2, e = neg(y * dt);
 		float q4[4], r4[4];
 		for (int b = 0; b < NB; b++) {
@@ -807,10 +1050,18 @@ struct Mover {
 			oh[3 + k] = float(e * (double(oh[3 + k]) - j * y * dt));
 			h[k] = float(double(h[k]) + double(oh[k]));
 		}
+		bend(dt);
 		head(dt);
 		wave(dt);
 		if (tch && (tch->t += dt) > tch->d) tch.reset();
-		plant(dt, !act || act->e->k == "kick");
+		plant(dt, !act || act->e->k == "kick" || act->e->k == "head");
+		std::memcpy(was, foot, sizeof was);
+		const auto l = joint(16), r = joint(20);
+		for (int k = 0; k < 3; k++) {
+			foot[k] = float(l[k]);
+			foot[3 + k] = float(r[k]);
+		}
+		lastdt = lastdt < 0 ? 0 : dt;
 	}
 	static void aim(const Moves &D, int b, const double *d, float *o) {
 		double r[3], l = 0, m = 0;
@@ -872,14 +1123,14 @@ struct Mover {
 			const double dx = lx - x, dz = lz - z, d = std::hypot(dx, dz);
 			if (d > .6) {
 				const double y = wrap(std::atan2(dx, dz) - yaw);
-				if (std::fabs(y) < 2.3) ty = std::max(-1.05, std::min(1.05, y));
+				if (std::fabs(y) < 2.3) ty = std::max(-1.05, std::min(1.05, y - twist));
 				tp = std::max(look.up ? -.62 : -.35, std::min(.45, std::atan2(1.6 - ly, d) - .08));
 			}
 		}
 		const double k = 1 - std::exp(-dt * 5);
 		lyaw += (ty - lyaw) * k;
 		lpit += (tp - lpit) * k;
-		if (std::fabs(lyaw) + std::fabs(lpit) < .01) return;
+		if (std::fabs(lyaw) + std::fabs(lpit) + std::fabs(roll) < .01) return;
 		// turn neck and head in the player's own frame
 		float W[24], q4[4], r4[4], T[8];
 		std::memcpy(W, q, 16);
@@ -897,7 +1148,12 @@ struct Mover {
 			r4[1] = float(std::sin(g) * cc);
 			r4[2] = 0;
 			r4[3] = float(-std::sin(g) * ss);
-			qm(T, q4, r4);
+			qm(T + 4, q4, r4);
+			const double up = roll * .62 * e[2] / 2; // the head stays upright when he leans into a bend
+			q4[0] = float(std::cos(up));
+			q4[1] = q4[2] = 0;
+			q4[3] = float(std::sin(up));
+			qm(T, q4, T + 4);
 			qm(T + 4, T, W + b * 4);
 			std::memcpy(W + b * 4, T + 4, 16);
 			qc(q + b * 4, W + p * 4, W + b * 4);
@@ -929,14 +1185,34 @@ struct Mover {
 		const double c = std::cos(yaw), s = std::sin(yaw);
 		return {x + X * c + Z * s, Y, z - X * s + Z * c};
 	}
+	// how long until his double step has gone on by this much
+	double after(double much) const {
+		double x_ = 0, t_ = 0;
+		while (x_ < much && t_ < 2.5) {
+			const double p_ = D->pace(style, rv, ph + x_) * quick;
+			if (x_ + p_ * .01 >= much) return t_ + (much - x_) / p_;
+			x_ += p_ * .01;
+			t_ += .01;
+		}
+		return t_;
+	}
+	static constexpr double REACH = .36; // at this point of his double step the right foot is low in front of him: there it meets a ball. The left one half a double step later
+	double until(int side) const { // seconds until this foot is there: 0 left, 1 right
+		const double a = REACH + (side ? 0 : .5) - ph;
+		return after(a - std::floor(a));
+	}
 	// a foot goes to the ball: x, y, z in the stadium, there after `at` seconds and back again after d. The foot that is low and near does it
-	void touch(double X, double Y, double Z, double d, double at) {
-		const int i = int(std::min(std::floor(f), double(end() - 1))), cn = D->con[i];
+	void touch(double X, double Y, double Z, double d, double at, int side = -1) {
+		if (side >= 0) {
+			tch = Touch{X, Y, Z, 0, d, at, side};
+			return;
+		}
+		const int cn = stands();
 		int best = -1;
 		double k = .72;
 		for (int sd = 0; sd < 2; sd++) {
 			const auto j = joint(17 + sd * 4);
-			const int bit = (mir ? 1 - sd : sd) ? 2 : 1;
+			const int bit = sd ? 2 : 1;
 			const double e = std::hypot(j[0] + vx * at - X, j[2] + vz * at - Z) + j[1] * .7 + (cn & bit ? .12 : 0);
 			if (e < k) {
 				k = e;
@@ -947,11 +1223,11 @@ struct Mover {
 	}
 	// a standing foot stays where it stands
 	void plant(double dt, bool hold) {
-		const int i = int(std::min(std::floor(f), double(end() - 1))), cn = D->con[i];
+		const int cn = stands();
 		const double c = std::cos(yaw), s = std::sin(yaw);
 		float W[20], P[15], v3[3];
 		for (int sd = 0; sd < 2; sd++) {
-			const int st = 14 + sd * 4, bit = (mir ? 1 - sd : sd) ? 2 : 1;
+			const int st = 14 + sd * 4, bit = sd ? 2 : 1;
 			const bool on = hold && (cn & bit);
 			Lock &L = lk[sd];
 			std::memcpy(W, q, 16);
@@ -967,6 +1243,22 @@ struct Mover {
 				P[(b - st) * 3 + 2] = float(Z);
 				qm(W + o + 4, W + o, q + b * 4);
 				o += 4;
+			}
+			// a leaning man still puts his foot flat on the grass
+			L.flat += ((on ? 1 : 0) - L.flat) * (1 - std::exp(-dt * 22));
+			const bool tilt = L.flat > .02 && std::fabs(pitch) + std::fabs(roll) > .01;
+			if (tilt) {
+				float t[4], u[4] = {lean[0], float(-lean[1] * L.flat), float(-lean[2] * L.flat), float(-lean[3] * L.flat)};
+				qn(u);
+				qm(t, u, W + 12); // the foot
+				std::memcpy(W + 12, t, 16);
+				qv(v3, W + 12, D->off[(st + 3) * 3], D->off[(st + 3) * 3 + 1], D->off[(st + 3) * 3 + 2]);
+				for (int k = 0; k < 3; k++) P[9 + k] = P[6 + k] + v3[k];
+				X = P[9];
+				Y = P[10];
+				Z = P[11];
+				qc(q + (st + 2) * 4, W + 8, W + 12);
+				qn(q + (st + 2) * 4);
 			}
 			const double wx = x + X * c + Z * s, wz = z - X * s + Z * c; // toe on the ground, in the stadium
 			if (on) {
@@ -1002,8 +1294,11 @@ struct Mover {
 			L.tx += (ax_ - L.tx) * e;
 			L.ty += (ay_ - L.ty) * e;
 			L.tz += (az_ - L.tz) * e;
-			const double gx_ = L.ox + L.tx, gz_ = L.oz + L.tz, up = L.ty, dx = gx_ * c - gz_ * s, dz = gx_ * s + gz_ * c, lo = double(P[10]) + up - rest, dy = (lo < 0 ? -lo : 0) + up;
-			if (std::fabs(dx) + std::fabs(dz) + dy < .002) continue;
+			// the standing foot touches the grass, the other one stays above it
+			const double gap = rest - double(P[10]), low_ = run && on && w < .05 ? cl(gap, -.16, .2) : std::max(0.0, gap);
+			L.gy += (low_ - L.gy) * (1 - std::exp(-dt * 40));
+			const double gx_ = L.ox + L.tx, gz_ = L.oz + L.tz, up = L.ty + (run ? L.gy : 0), dx = gx_ * c - gz_ * s, dz = gx_ * s + gz_ * c, lo = double(P[10]) + up - rest, dy = (lo < 0 ? -lo : 0) + up;
+			if (std::fabs(dx) + std::fabs(dz) + std::fabs(dy) < .002) continue;
 			reach(W, P, st, P[6] + dx, P[7] + dy, P[8] + dz); // bend hip and knee so the ankle moves by that much
 		}
 	}
