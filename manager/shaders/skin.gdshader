@@ -2,10 +2,9 @@
 shader_type spatial;
 render_mode unshaded, cull_back;
 #include "light.gdshaderinc"
+#include "crew.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable; // slope in red and green, gloss in blue
-uniform vec3 tone = vec3(1.0);
-uniform vec3 hair = vec3(1.0); // makes the painted hair lighter or darker
 uniform float hairy = 0.0; // 1 on a head: there the fourth channel says how much is hair
 uniform float sweat = 0.35;
 uniform float depth = 1.0;
@@ -17,11 +16,18 @@ const vec3 F4 = vec3(0.513, 0.530, -0.676);
 varying float part;
 varying float open; // how much sky this point sees
 varying vec3 at;
+varying flat vec3 tone; // his skin against the photograph
+varying flat vec3 hair; // makes the painted hair lighter or darker
 
 void vertex() {
 	part = COLOR.g * 10.0;
 	open = part > 7.5 && part < 8.5 ? 0.62 : 0.18 + 0.82 * COLOR.r; // inside the mouth: measured with the mouth shut, so set by hand
-	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	int row = row_of(INSTANCE_CUSTOM.x);
+	tone = texelFetch(wear, ivec2(hairy > 0.5 ? 3 : 0, row), 0).rgb;
+	hair = texelFetch(wear, ivec2(2, row), 0).rgb;
+	express(row, VERTEX_ID, VERTEX, NORMAL);
+	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
+	at = VERTEX;
 }
 
 vec3 under(vec3 n, vec3 l, vec3 bleed) { return clamp((dot(n, l) + bleed) / ((1.0 + bleed) * (1.0 + bleed)), 0.0, 1.0); }

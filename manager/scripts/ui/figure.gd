@@ -2,7 +2,9 @@ class_name Figure extends TextureRect
 ## A player in full, standing in a menu: he breathes, blinks and looks around.
 var port := SubViewport.new()
 var cam := Camera3D.new()
+var crew: Crew
 var man: Man
+var turns: Array[Quaternion] = []
 var who: Footballer
 var clip := "stand"
 var smile := .3
@@ -43,20 +45,21 @@ static func calm_light() -> void:
 
 
 func wear(p: Footballer, w: World, kit: Array, shown := true) -> void:
-	if man:
-		man.queue_free()
+	if crew:
+		crew.queue_free()
+		crew = null
 		man = null
 	who = p
 	visible = p != null
 	if p == null:
 		return
-	var l := Looks.of(p, w)
-	var k := Looks.kit(kit)
-	k["number"] = p.num
-	k["shown"] = 1.0 if shown else 0.0
-	man = Man.new().build(l.head, k, l)
-	man.bones.scale = Vector3(l.tall * l.broad, l.tall, l.tall * l.broad)
-	port.add_child(man)
+	var l := Looks.of(p, w).duplicate()
+	l["number"] = p.num if shown else -1
+	crew = Crew.new()
+	crew.dress([Looks.kit(kit)])
+	port.add_child(crew)
+	man = crew.add(l, 0)
+	crew.sort_men()
 	own = float(hash(p.id) % 97) / 10.0
 	_pose(0)
 
@@ -76,12 +79,11 @@ func _process(dt: float) -> void:
 func _pose(dt: float) -> void:
 	t += dt
 	turn = lerp_angle(turn, turn_to, 1 - exp(-dt * 3.4))
-	man.rotation.y = turn
-	People.idle(man.bones, clip, t + own)
-	man.detail(1000)
+	man.yaw = turn
 	man.feel("happy", smile)
 	man.feel("raise", .12)
 	man.feel("shut", 1.0 if fmod(t * .27 + own, 1.0) > .966 else .04)
+	crew.pose(man, People.idle(turns, clip, t + own), turns, dt)
 	var h := frame.y - frame.x
 	var far := 5.2
 	cam.fov = rad_to_deg(2 * atan(h * .5 / far))

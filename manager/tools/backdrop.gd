@@ -20,8 +20,7 @@ func _ready() -> void:
 	core.start(7, {"rate": 0.32})
 	view.start(core)
 	view.show_match(0.0)
-	for m in view.men:
-		m.visible = false
+	view.crew.visible = false
 	view.ball.visible = false
 	view.ring.visible = false
 	view.stadium.write("", "")

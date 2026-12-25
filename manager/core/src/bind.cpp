@@ -1,9 +1,7 @@
 // The door between the engine and the match: the engine asks for a step, gets the men into their places and hears what happened.
 #include "match.h"
 #include <gdextension_interface.h>
-#include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
-#include <godot_cpp/classes/skeleton3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/defs.hpp>
 #include <godot_cpp/godot.hpp>
@@ -22,8 +20,16 @@ class MatchCore : public RefCounted {
 		return m;
 	}
 	std::unique_ptr<pm::Match> m;
-	std::vector<Node3D *> body;
-	std::vector<Skeleton3D *> bones;
+	// the picture that says where every joint of every man is: a row for a man, three points for a joint (how it turns and shifts whatever hangs on it),
+	// then three points for face and hands, then how fast he runs. The shader bends the bodies with it
+	static constexpr int WIDE = 72, ROWS = 32;
+	std::vector<float> rows = std::vector<float>(size_t(WIDE * ROWS * 4));
+	struct Body {
+		double x = 0, z = 0, yaw = 0;
+		float broad = 1, tall = 1;
+		bool shown = false;
+	};
+	std::array<Body, ROWS> body;
 	double left = 0;
 	// the last seconds, for a replay: 30 pictures a second, 94 numbers a man and 4 for the ball
 	static constexpr int PER = 94, KEEP = 300;
@@ -70,10 +76,49 @@ class MatchCore : public RefCounted {
 		film.push_back(std::move(f));
 		if (int(film.size()) > KEEP) film.erase(film.begin());
 	}
-	static void put(Node3D *n, Skeleton3D *s, double x, double z, double yaw, const float *h, const float *q) {
-		n->set_transform(Transform3D(Basis(Vector3(0, 1, 0), real_t(yaw)), Vector3(real_t(x), 0, real_t(z))));
-		s->set_bone_pose_position(0, Vector3(h[0], h[1], h[2]));
-		for (int b = 0; b < pm::NB; b++) s->set_bone_pose_rotation(b, Quaternion(q[b * 4 + 1], q[b * 4 + 2], q[b * 4 + 3], q[b * 4]));
+	void put(size_t i, double x, double z, double yaw, const float *h, const float *q, double dt) {
+		Body &o = body[i];
+		float *R = &rows[i * WIDE * 4];
+		if (dt > 1e-4) {
+			const float vx = float((x - o.x) / dt), vz = float((z - o.z) / dt), k = o.shown && vx * vx + vz * vz < 150 ? float(1 - std::exp(-dt * 9)) : 0;
+			R[69 * 4] += (vx - R[69 * 4]) * k;
+			R[69 * 4 + 2] += (vz - R[69 * 4 + 2]) * k;
+			R[69 * 4 + 3] = float(std::fmod(double(R[69 * 4 + 3]) + dt, 600));
+		}
+		o.x = x;
+		o.z = z;
+		o.yaw = yaw;
+		o.shown = true;
+		const pm::Moves &D = moves();
+		float W[88], P[66], v[3];
+		std::memcpy(W, q, 16);
+		std::memcpy(P, h, 12);
+		for (int b = 1; b < pm::NB; b++) {
+			const int p = pm::PAR[b];
+			pm::qv(v, W + p * 4, D.off[b * 3], D.off[b * 3 + 1], D.off[b * 3 + 2]);
+			for (int k = 0; k < 3; k++) P[b * 3 + k] = P[p * 3 + k] + v[k];
+			pm::qm(W + b * 4, W + p * 4, q + b * 4);
+		}
+		const float c = float(std::cos(yaw)), s = float(std::sin(yaw));
+		for (int b = 0; b < pm::NB; b++) {
+			pm::qn(W + b * 4);
+			const float w = W[b * 4], a = W[b * 4 + 1], e = W[b * 4 + 2], g = W[b * 4 + 3];
+			float m[3][4] = {{1 - 2 * (e * e + g * g), 2 * (a * e - g * w), 2 * (a * g + e * w), 0},
+				{2 * (a * e + g * w), 1 - 2 * (a * a + g * g), 2 * (e * g - a * w), 0},
+				{2 * (a * g - e * w), 2 * (e * g + a * w), 1 - 2 * (a * a + e * e), 0}};
+			for (int k = 0; k < 3; k++) {
+				m[k][3] = P[b * 3 + k] - (m[k][0] * D.bind[b][0] + m[k][1] * D.bind[b][1] + m[k][2] * D.bind[b][2]);
+				for (int j = 0; j < 4; j++) m[k][j] *= k == 1 ? o.tall : o.broad;
+			}
+			float *t = R + b * 12;
+			for (int j = 0; j < 4; j++) {
+				t[j] = c * m[0][j] + s * m[2][j];
+				t[4 + j] = m[1][j];
+				t[8 + j] = -s * m[0][j] + c * m[2][j];
+			}
+			t[3] += float(x);
+			t[11] += float(z);
+		}
 	}
 
 protected:
@@ -83,9 +128,12 @@ protected:
 		ClassDB::bind_method(D_METHOD("add_event", "kind", "side", "minute", "id"), &MatchCore::add_event);
 		ClassDB::bind_method(D_METHOD("open_events"), &MatchCore::open_events);
 		ClassDB::bind_method(D_METHOD("step", "dt"), &MatchCore::step);
-		ClassDB::bind_method(D_METHOD("bind", "bodies", "skeletons"), &MatchCore::bind);
-		ClassDB::bind_method(D_METHOD("place"), &MatchCore::place);
-		ClassDB::bind_method(D_METHOD("place_film", "at"), &MatchCore::place_film);
+		ClassDB::bind_method(D_METHOD("build", "index", "broad", "tall"), &MatchCore::build);
+		ClassDB::bind_method(D_METHOD("place", "dt"), &MatchCore::place);
+		ClassDB::bind_method(D_METHOD("place_film", "at", "dt"), &MatchCore::place_film);
+		ClassDB::bind_method(D_METHOD("spots"), &MatchCore::spots);
+		ClassDB::bind_method(D_METHOD("sheet", "faces"), &MatchCore::sheet);
+		ClassDB::bind_method(D_METHOD("joint", "man", "joint", "beside"), &MatchCore::joint);
 		ClassDB::bind_method(D_METHOD("film_span"), &MatchCore::film_span);
 		ClassDB::bind_method(D_METHOD("film_over"), &MatchCore::film_over);
 		ClassDB::bind_method(D_METHOD("state"), &MatchCore::state);
@@ -136,29 +184,54 @@ public:
 			if (++beat % 2 == 0) record();
 		}
 	}
-	void bind(const Array &b, const Array &s) {
-		body.clear();
-		bones.clear();
-		for (int i = 0; i < b.size(); i++) {
-			body.push_back(Object::cast_to<Node3D>(b[i]));
-			bones.push_back(Object::cast_to<Skeleton3D>(s[i]));
+	// how broad and tall a man is
+	void build(int i, double broad, double tall) {
+		body[size_t(i)].broad = float(broad);
+		body[size_t(i)].tall = float(tall);
+	}
+	void place(double dt) {
+		for (size_t i = 0; i < m->G_all.size() && i < ROWS; i++) {
+			const pm::Man *p = m->G_all[i];
+			if (p->off)
+				body[i].shown = false;
+			else
+				put(i, p->M.x, p->M.z, p->M.yaw, p->M.h, p->M.q, dt);
 		}
 	}
-	void place() {
-		for (size_t i = 0; i < body.size() && i < m->G_all.size(); i++) {
-			const pm::Man *p = m->G_all[i];
-			body[i]->set_visible(!p->off);
-			if (!p->off) put(body[i], bones[i], p->M.x, p->M.z, p->M.yaw, p->M.h, p->M.q);
+	// for every man: x, z, the way he faces, 1 if he is on the pitch
+	PackedFloat32Array spots() const {
+		PackedFloat32Array a;
+		a.resize(int64_t(m->G_all.size()) * 4);
+		float *o = a.ptrw();
+		for (size_t i = 0; i < m->G_all.size() && i < ROWS; i++) {
+			*o++ = float(body[i].x);
+			*o++ = float(body[i].z);
+			*o++ = float(body[i].yaw);
+			*o++ = body[i].shown;
 		}
+		return a;
+	}
+	// the whole picture. faces = twelve numbers a man: ten for the face, two for the hands
+	PackedByteArray sheet(const PackedFloat32Array &faces) {
+		for (int i = 0; i < ROWS && (i + 1) * 12 <= faces.size(); i++) std::memcpy(&rows[size_t((i * WIDE + 66) * 4)], faces.ptr() + i * 12, 48);
+		PackedByteArray a;
+		a.resize(int64_t(rows.size() * 4));
+		std::memcpy(a.ptrw(), rows.data(), rows.size() * 4);
+		return a;
+	}
+	// where a joint is, or a place beside it that moves with it
+	Vector3 joint(int i, int b, const Vector3 &q) const {
+		const float *t = &rows[size_t((i * WIDE + b * 3) * 4)], *o = moves().bind[b], x = o[0] + float(q.x), y = o[1] + float(q.y), z = o[2] + float(q.z);
+		return Vector3(t[0] * x + t[1] * y + t[2] * z + t[3], t[4] * x + t[5] * y + t[6] * z + t[7], t[8] * x + t[9] * y + t[10] * z + t[11]);
 	}
 	// the film of the last seconds. at = seconds of the match
-	Vector3 place_film(double at) {
+	Vector3 place_film(double at, double dt) {
 		if (film.empty()) return Vector3();
 		size_t k = 0;
 		while (k + 1 < film.size() && film[k + 1].back() <= at) k++;
 		const auto &a = film[k], &b = film[std::min(k + 1, film.size() - 1)];
 		const float ta = a.back(), tb = b.back(), u = tb > ta ? std::clamp(float((at - ta) / (tb - ta)), 0.f, 1.f) : 0;
-		for (size_t i = 0; i < body.size() && i < m->G_all.size(); i++) {
+		for (size_t i = 0; i < ROWS && i < m->G_all.size(); i++) {
 			if (m->G_all[i]->off) continue;
 			const float *x = &a[i * PER], *y = &b[i * PER];
 			float v[PER];
@@ -170,7 +243,7 @@ public:
 				for (int c = 0; c < 4; c++) v[j + c] = x[j + c] * (1 - u) + y[j + c] * s;
 				pm::qn(v + j);
 			}
-			put(body[i], bones[i], v[0], v[1], v[2], v + 3, v + 6);
+			put(i, v[0], v[1], v[2], v + 3, v + 6, dt);
 		}
 		const float *p = &a[a.size() - 4], *q = &b[b.size() - 4];
 		return Vector3(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u);

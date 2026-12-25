@@ -67,8 +67,6 @@ func run() -> void:
 		core.step(1 / 60.0)
 		view.show_match(1 / 60.0)
 		e += 1 / 60.0
-	for m in view.men:
-		m._was = m.position
 	for i in 5:
 		view.show_match(0.0001)
 		await RenderingServer.frame_post_draw

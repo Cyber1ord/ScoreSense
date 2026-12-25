@@ -46,7 +46,7 @@ func build(clubs: Array) -> void:
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	var sky := Sky.new()
-	sky.sky_material = Man.look("night")
+	sky.sky_material = Crew.look("night")
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	env.environment.sky = sky
 	env.environment.background_mode = Environment.BG_SKY
@@ -61,20 +61,20 @@ func build(clubs: Array) -> void:
 	plane.size = Vector2(172, 132)
 	var grass := MeshInstance3D.new()
 	grass.mesh = plane
-	grass.material_override = Man.look("grass", {"blades": load("res://ground/grass.webp"), "blots": load("res://ground/clouds.png")})
+	grass.material_override = Crew.look("grass", {"blades": load("res://ground/grass.webp"), "blots": load("res://ground/clouds.png")})
 	add_child(grass)
 	lawn = grass
 
-	_mesh("walls", Man.look("ring", {"has_pic": 0.0}))
-	_mesh("seats", Man.look("ring", {"pic": load("res://ground/seatrow.png"), "tint": Color(c0[0]), "tinted": 1.0}))
-	_mesh("roof", Man.look("ring", {"pic": load("res://ground/beams.png")}))
-	_mesh("rooms", Man.look("ring", {"pic": load("res://ground/rooms.png")}))
-	_mesh("lamps", Man.look("ring", {"pic": load("res://ground/lampface.png"), "hazy": 0.0}))
-	_boards = Man.look("ring")
+	_mesh("walls", Crew.look("ring", {"has_pic": 0.0}))
+	_mesh("seats", Crew.look("ring", {"pic": load("res://ground/seatrow.png"), "tint": Color(c0[0]), "tinted": 1.0}))
+	_mesh("roof", Crew.look("ring", {"pic": load("res://ground/beams.png")}))
+	_mesh("rooms", Crew.look("ring", {"pic": load("res://ground/rooms.png")}))
+	_mesh("lamps", Crew.look("ring", {"pic": load("res://ground/lampface.png"), "hazy": 0.0}))
+	_boards = Crew.look("ring")
 	_mesh("boards", _boards)
-	var banners := Man.look("ring")
+	var banners := Crew.look("ring")
 	_mesh("banners", banners)
-	var screen := Man.look("ring")
+	var screen := Crew.look("ring")
 	_mesh("screens", screen)
 	var words := Words.new()
 	words.clubs = clubs
@@ -92,7 +92,7 @@ func build(clubs: Array) -> void:
 	for c in ["#15181c", "#1c2733", "#2f3a45", "#5a646c", "#8d9499", "#d4d6d4", "#4a3a2c", "#d8e62a"]:
 		dye.append(lin(Color(c)))
 	dye.append_array([lin(pale.call(c0[1])), lin(pale.call(c1[1]))])
-	var look := Man.look("crowd", {"pic": load("res://ground/crowd.webp"), "dye": dye})
+	var look := Crew.look("crowd", {"pic": load("res://ground/crowd.webp"), "dye": dye})
 	for k in 9:
 		var o := MultiMeshInstance3D.new()
 		o.multimesh = load("res://ground/crowd%d.res" % k)
@@ -102,18 +102,18 @@ func build(clubs: Array) -> void:
 		crowd.append(o)
 	var f := MultiMeshInstance3D.new()
 	f.multimesh = load("res://ground/flags.res")
-	f.material_override = Man.look("flags", {"dye": dye})
+	f.material_override = Crew.look("flags", {"dye": dye})
 	add_child(f)
 	_halo = load("res://ground/halo.res").duplicate()
 	var h := MultiMeshInstance3D.new()
 	h.multimesh = _halo
-	h.material_override = Man.look("halo")
+	h.material_override = Crew.look("halo")
 	h.custom_aabb = AABB(Vector3(-120, -10, -120), Vector3(240, 80, 240))
 	add_child(h)
 
 	for side in [1, -1]:
-		var g := _mesh("goal", Man.look("frame"), 3)
-		var n := _mesh("net", Man.look("net"))
+		var g := _mesh("goal", Crew.look("frame"), 3)
+		var n := _mesh("net", Crew.look("net"))
 		for o in [g, n]:
 			o.position.x = side * 52.5
 			o.rotation.y = 0.0 if side > 0 else PI
@@ -134,7 +134,7 @@ func build(clubs: Array) -> void:
 			for e in [[pole, "frame", 0.75], [cloth, "cornerflag", 1.32]]:
 				var o := MeshInstance3D.new()
 				o.mesh = e[0]
-				o.material_override = Man.look(e[1], {"paint": Color(c0[0]) if e[1] == "cornerflag" else Color.WHITE})
+				o.material_override = Crew.look(e[1], {"paint": Color(c0[0]) if e[1] == "cornerflag" else Color.WHITE})
 				o.position = Vector3(x, e[2], z)
 				o.layers = 3 if e[1] == "frame" else 1
 				add_child(o)
@@ -151,7 +151,7 @@ func build(clubs: Array) -> void:
 		patches.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
 	var p := MultiMeshInstance3D.new()
 	p.multimesh = patches
-	p.material_override = Man.look("patch")
+	p.material_override = Crew.look("patch")
 	p.custom_aabb = AABB(Vector3(-90, -1, -70), Vector3(180, 3, 140))
 	add_child(p)
 

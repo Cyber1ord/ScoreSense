@@ -9,7 +9,8 @@ const WAIT := 1.2 ## seconds: from under the roof to its place, back up after th
 var core: MatchCore
 var stadium := Stadium.new()
 var shade: Shade
-var men: Array[Man] = []
+var crew := Crew.new()
+var men: Array[Man] = crew.men
 var ball := MeshInstance3D.new()
 var cam := Camera3D.new()
 var ring := MeshInstance3D.new()
@@ -53,7 +54,7 @@ func build(clubs: Array, shadow := 2048) -> void:
 	s.radial_segments = 24
 	s.rings = 12
 	ball.mesh = s
-	ball.material_override = Man.look("ball", {"pic": load("res://ground/ball.png")})
+	ball.material_override = Crew.look("ball", {"pic": load("res://ground/ball.png")})
 	ball.layers = 3
 	add_child(ball)
 	var t := TorusMesh.new()
@@ -78,54 +79,29 @@ func build(clubs: Array, shadow := 2048) -> void:
 	card.material_override = cm
 	card.visible = false
 	add_child(card)
+	add_child(crew)
 	for side in 2:
 		var c: Dictionary = clubs[side]
 		_colours.append(c.get("ring", Color(c.crowd[0])))
 		for i in 11:
-			add_man(c, i)
-	var black := {"shirt": Color("#1b1c1f"), "sleeve": Color("#1b1c1f"), "shorts": Color("#1b1c1f"), "socks": Color("#1b1c1f"), "trim": Color("#d9e021"), "ink": Color("#1b1c1f"), "low": Color("#1b1c1f"), "number": 0, "weave": 9, "shown": 0.0}
-	_put(Man.new().build(22, black, {"boot": Color("#151515")}))
+			crew.add(c.men[i], side + (2 if i == 0 else 0))
+	var black := {"shirt": Color("#1b1c1f"), "sleeve": Color("#1b1c1f"), "shorts": Color("#1b1c1f"), "socks": Color("#1b1c1f"), "trim": Color("#d9e021"), "ink": Color("#1b1c1f"), "low": Color("#1b1c1f"), "weave": 9}
+	crew.dress([clubs[0].kit, clubs[1].kit, clubs[0].keeper, clubs[1].keeper, black])
+	crew.add({"head": 22, "boot": Color("#151515")}, 4)
 	for i in 23:
 		_mood.append([0.0, 0.0, 0.0, 0.0, 0.0])
 
 
-func _put(m: Man) -> void:
-	add_child(m)
-	men.append(m)
-
-
-func add_man(c: Dictionary, i: int) -> void:
-	var who: Dictionary = c.men[i]
-	var k: Dictionary = (c.keeper if i == 0 else c.kit).duplicate()
-	k["number"] = int(who.number)
-	_put(_man(who, k))
-
-
-func _man(who: Dictionary, k: Dictionary) -> Man:
-	var opt := who.duplicate()
-	opt["boot"] = Color(who.get("boot", "#ffffff"))
-	var m := Man.new().build(int(who.head), k, opt)
-	var tall := float(who.get("tall", 1.0))
-	m.size = Vector3(tall * float(who.get("broad", 1.0)), tall, tall * float(who.get("broad", 1.0)))
-	return m
-
-
 ## somebody else plays as number i from now on
-func redress(i: int, who: Dictionary, kit: Dictionary) -> void:
-	var k := kit.duplicate()
-	k["number"] = int(who.number)
-	var old := men[i]
-	var m := _man(who, k)
-	add_child(m)
-	m.transform = old.transform
-	men[i] = m
-	old.queue_free()
-	core.bind(men, men.map(func(x): return x.bones))
+func redress(i: int, who: Dictionary, keeper: bool) -> void:
+	crew.change(i, who, (0 if i < 11 else 1) + (2 if keeper else 0))
+	core.build(i, men[i].size.x, men[i].size.y)
 
 
 func start(c: MatchCore) -> void:
 	core = c
-	core.bind(men, men.map(func(m): return m.bones))
+	for m in men:
+		core.build(m.i, m.size.x, m.size.y)
 	_snap = true
 	_rest = 0
 
@@ -139,12 +115,16 @@ func show_match(dt: float) -> void:
 		_play_film(dt)
 	else:
 		_film = {}
-		core.place()
+		core.place(dt)
 		_roll(st.ball)
-	for i in 23:
-		var m := men[i]
-		m.bones.scale = m.size
-		stadium.under(i, m.position.x, m.position.z, m.visible)
+	var spots := core.spots()
+	for m in men:
+		var at := Vector3(spots[m.i * 4], 0, spots[m.i * 4 + 1])
+		m.speed = Vector2(at.x - m.position.x, at.z - m.position.z) / maxf(dt, .001)
+		m.position = at
+		m.yaw = spots[m.i * 4 + 2]
+		m.visible = spots[m.i * 4 + 3] > 0
+		stadium.under(m.i, at.x, at.z, m.visible)
 	stadium.under_ball(_b)
 	for g in 2:
 		var k := "net%d" % g
@@ -153,12 +133,14 @@ func show_match(dt: float) -> void:
 	card.visible = st.card != 0
 	if card.visible:
 		var r := men[22]
-		var h := r.bones.global_transform * r.bones.get_bone_global_pose(13).origin
+		var h := core.joint(22, 13, Vector3.ZERO)
 		(card.material_override as StandardMaterial3D).albedo_color = Color("#d8232a") if st.card == 64 else Color("#f5d21c")
 		card.position = h + Vector3(0, 0.14, 0)
-		card.rotation.y = wrapf(r.rotation.y, -PI, PI) * 0.45 # half to the man, half to the camera
+		card.rotation.y = wrapf(r.yaw, -PI, PI) * 0.45 # half to the man, half to the camera
 	_feel(dt)
 	_shoot(dt)
+	crew.sort_men()
+	crew.show_sheet(core.sheet(crew.faces()))
 	stadium.step(dt)
 
 
@@ -178,7 +160,7 @@ func _play_film(dt: float) -> void:
 		_snap = true
 	_film.t += dt * 0.52
 	var span := core.film_span()
-	_roll(core.place_film(clampf(_film.t, span.x, span.y)))
+	_roll(core.place_film(clampf(_film.t, span.x, span.y), dt))
 	if not _film.hit and absf(_b.x) > 53.7: # in the replay the net moves again when the ball gets there
 		_film.hit = true
 		stadium.dent(1 if _b.x > 0 else 0, clampf(_b.y, 0.3, 2.2), _b.z, 0.75)
@@ -283,7 +265,7 @@ func _shoot(dt: float) -> void:
 		"party": # the scorer from close to the ground, the stands and the lights behind him
 			var g := men[star]
 			var v: Vector2 = g.speed
-			var d := atan2(v.x, v.y) if v.length() > 1 else g.rotation.y
+			var d := atan2(v.x, v.y) if v.length() > 1 else g.yaw
 			_pd = d if _last != "party" or _snap else _pd + wrapf(d - _pd, -PI, PI) * minf(1, dt * 1.2)
 			var e := _pd + 0.42
 			p = Vector3(clampf(g.position.x + sin(e) * 6.4, -56.4, 56.4), 1.15, clampf(g.position.z + cos(e) * 6.4, -37.6, 60))
@@ -293,10 +275,10 @@ func _shoot(dt: float) -> void:
 			fast = 4.0
 		"hero": # a cut to his face while he cheers, on a side where nobody stands in the way
 			var g := men[star]
-			var h := g.bones.global_transform * (g.bones.get_bone_global_pose(5) * Vector3(0, 0.08, 0.02))
+			var h := core.joint(star, 5, Vector3(0, 0.08, 0.02))
 			var far_ := 2.5
 			if _last != "hero":
-				_turn = g.rotation.y
+				_turn = g.yaw
 			var free := func(k: float) -> bool:
 				var dx := sin(_turn + k)
 				var dz := cos(_turn + k)
@@ -376,10 +358,15 @@ func _shoot(dt: float) -> void:
 	var r := clampf(half * 1.2 + 3, 3.4 if m == "hero" else 9.0, 30)
 	var step := 2 * r / shade.size.x
 	shade.aim(Vector3(snappedf(l.x, step), 0.9, snappedf(l.z - (2 if m == "tv" else 0), step)), 2 * r)
-	# who is big enough in the picture for hair and a living face
+	# how tall everybody stands in the picture. Who is not in it is not drawn; if his shadow could be, the simplest figure is enough
 	var px := size.y / (2 * tan(deg_to_rad(f) / 2))
-	for i in 23:
-		men[i].detail(px * 1.8 / maxf(0.5, men[i].position.distance_to(p)))
+	var ahead_ := (l - p).normalized()
+	var beside := ahead_.cross(Vector3.UP).normalized()
+	for q in men:
+		var to := q.position + Vector3(0, 0.9, 0) - p
+		var deep := to.dot(ahead_)
+		var out := deep < -1.5 or absf(to.dot(beside)) > maxf(deep, 0) * tan(deg_to_rad(f) / 2) * a + 1.6
+		q.px = px * 1.8 / maxf(0.5, to.length()) if not out else 1.0 if Vector2(q.position.x - l.x, q.position.z - l.z).length() < r * 1.5 + 2 else 0.0
 	var man := int(st.owner)
 	var on: bool = not film and st.view == 0 and st.play and man >= 0 and man < 22 and far == 0
 	var rm := ring.material_override as StandardMaterial3D

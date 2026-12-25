@@ -98,8 +98,7 @@ func _process(dt: float) -> void:
 		for c in view.stadium.crowd:
 			c.visible = false
 	elif what == "men":
-		for m in view.men:
-			m.visible = false
+		view.crew.visible = false
 	var t1 := Time.get_ticks_usec()
 	if done:
 		return

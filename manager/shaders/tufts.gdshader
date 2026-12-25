@@ -2,11 +2,18 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 #include "light.gdshaderinc"
+#include "crew.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap, repeat_disable;
-uniform vec3 dye = vec3(0.74);
 varying float open;
 varying vec3 at;
-void vertex() { open = COLOR.r; at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+varying flat vec3 dye;
+void vertex() {
+	int row = row_of(INSTANCE_CUSTOM.x);
+	open = COLOR.r;
+	dye = texelFetch(wear, ivec2(2, row), 0).rgb * 0.74;
+	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
+	at = VERTEX;
+}
 void fragment() {
 	vec4 c = texture(colour, UV);
 	if (c.a < 0.42) { discard; }

@@ -434,7 +434,7 @@ func _news() -> void:
 					g.fresh_arc()
 			"in":
 				var side := 0 if q.i < 11 else 1
-				view.redress(q.i, _man(q["in"]), clubs[side].keeper if q["in"].pos == 0 else clubs[side].kit)
+				view.redress(q.i, _man(q["in"]), q["in"].pos == 0)
 				if q.out and not live.c.sides[side].on.has(q.out):
 					caption(side, "%s comes on" % q["in"].last(), "for %s" % q.out.last(), 3.5)
 			"hurt":

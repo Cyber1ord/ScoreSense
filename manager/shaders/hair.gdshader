@@ -2,23 +2,29 @@
 shader_type spatial;
 render_mode unshaded, cull_back;
 #include "light.gdshaderinc"
+#include "crew.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap, repeat_disable;
 uniform float long = 0.0075; // metres
-uniform float curl = 0.0; // 0 straight, 1 tight curls
 uniform float fine = 620.0; // hairs across the picture
-uniform vec3 dye = vec3(1.0);
 varying float level;
 varying float open;
 varying vec3 at;
+varying flat vec3 dye;
+varying flat float curl; // 0 straight, 1 tight curls
 
 vec2 dice(vec2 p) { vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
 
 void vertex() {
+	int row = row_of(INSTANCE_CUSTOM.x);
+	vec4 own = texelFetch(wear, ivec2(2, row), 0);
+	dye = own.rgb;
+	curl = own.a;
 	open = COLOR.r;
 	level = COLOR.b;
 	vec3 lie = normalize(NORMAL + vec3(0.0, -0.55, -0.15) * level * (1.0 - curl));
 	VERTEX += lie * long * (level - 0.04) * smoothstep(0.05, 0.75, COLOR.g);
-	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
+	at = VERTEX;
 }
 
 void fragment() {

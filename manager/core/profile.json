@@ -1,1 +1,1 @@
-{"enabled_classes": ["Node3D", "Skeleton3D", "RefCounted", "OS", "Engine", "ClassDBSingleton", "WorkerThreadPool", "FileAccess", "ResourceLoader", "Image", "TileSet", "XMLParser", "EditorPlugin", "EditorExportPlugin", "MainLoop", "Ref", "Resource"]}
+{"enabled_classes": ["RefCounted", "OS", "Engine", "ClassDBSingleton", "WorkerThreadPool", "FileAccess", "ResourceLoader", "Image", "TileSet", "XMLParser", "EditorPlugin", "EditorExportPlugin", "MainLoop", "Ref", "Resource"]}

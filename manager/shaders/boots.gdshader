@@ -1,12 +1,19 @@
 shader_type spatial;
 render_mode unshaded;
 #include "light.gdshaderinc"
+#include "crew.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform vec3 boot : source_color = vec3(1.0);
 varying float open;
 varying vec3 at;
-void vertex() { open = COLOR.r; at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+varying flat vec3 boot;
+void vertex() {
+	int row = row_of(INSTANCE_CUSTOM.x);
+	open = COLOR.r;
+	boot = texelFetch(wear, ivec2(1, row), 0).rgb;
+	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
+	at = VERTEX;
+}
 void fragment() {
 	if (FOR_SHADOW) {
 		ALBEDO = NEARNESS(at);
