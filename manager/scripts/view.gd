@@ -1,0 +1,370 @@
+class_name MatchView
+extends Node3D
+## What the viewer sees of a match: the men, the ball, the cameras, the replays. The match itself runs in MatchCore.
+
+const DOWN := 3.6
+const UP := 5.0
+const WAIT := 1.2 ## seconds: from under the roof to its place, back up after the final whistle, and the wait before that
+
+var core: MatchCore
+var stadium := Stadium.new()
+var shade: Shade
+var men: Array[Man] = []
+var ball := MeshInstance3D.new()
+var cam := Camera3D.new()
+var ring := MeshInstance3D.new()
+var card := MeshInstance3D.new()
+var st := {} ## the state of the match in this picture
+var near := false ## the closer camera
+var calm := false ## no flight at the end
+var far := 1.0 ## 1 under the roof, 0 at the camera's own place
+var lod := 0
+var _b := Vector3(0, 0.112, 0)
+var _p := Vector3(0, 18, 66)
+var _t := Vector3(0, 1, 0)
+var _f := 16.0
+var _last := ""
+var _snap := true
+var _rest := 0.0
+var _clock := 0.0
+var _pd := 0.0
+var _turn := 0.0
+var _side := 0.0
+var _goal := 0.0
+var _film := {}
+var _mood := [] ## for every man: shout, smile, sad, effort
+var _colours := []
+var _dice := RandomNumberGenerator.new()
+
+
+## clubs = two times {name, short, crowd, kit, keeper, men: [{head, number, name, tall, boot} x 11]}
+func build(clubs: Array, shadow := 2048) -> void:
+	add_child(stadium)
+	stadium.build(clubs)
+	shade = Shade.new(shadow)
+	add_child(shade)
+	cam.cull_mask = 1
+	cam.near = 0.3
+	cam.far = 330
+	add_child(cam)
+	var s := SphereMesh.new()
+	s.radius = 0.112
+	s.height = 0.224
+	s.radial_segments = 24
+	s.rings = 12
+	ball.mesh = s
+	ball.material_override = Man.look("ball", {"pic": load("res://ground/ball.png")})
+	ball.layers = 3
+	add_child(ball)
+	var t := TorusMesh.new()
+	t.inner_radius = 0.42
+	t.outer_radius = 0.50
+	t.rings = 36
+	t.ring_segments = 4
+	ring.mesh = t
+	ring.scale.y = 0.08
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = rm
+	ring.visible = false
+	add_child(ring)
+	var q := QuadMesh.new()
+	q.size = Vector2(0.085, 0.12)
+	card.mesh = q
+	var cm := StandardMaterial3D.new()
+	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	card.material_override = cm
+	card.visible = false
+	add_child(card)
+	for side in 2:
+		var c: Dictionary = clubs[side]
+		_colours.append(c.get("ring", Color(c.crowd[0])))
+		for i in 11:
+			add_man(c, i)
+	var black := {"shirt": Color("#1b1c1f"), "sleeve": Color("#1b1c1f"), "shorts": Color("#1b1c1f"), "socks": Color("#1b1c1f"), "trim": Color("#d9e021"), "ink": Color("#1b1c1f"), "low": Color("#1b1c1f"), "number": 0, "weave": 9, "shown": 0.0}
+	_put(Man.new().build(22, black, {"boot": Color("#151515")}))
+	for i in 23:
+		_mood.append([0.0, 0.0, 0.0, 0.0])
+
+
+func _put(m: Man) -> void:
+	add_child(m)
+	men.append(m)
+
+
+func add_man(c: Dictionary, i: int) -> void:
+	var who: Dictionary = c.men[i]
+	var k: Dictionary = (c.keeper if i == 0 else c.kit).duplicate()
+	k["number"] = int(who.number)
+	var m := Man.new().build(int(who.head), k, {"boot": Color(who.get("boot", "#ffffff"))})
+	var tall := float(who.get("tall", 1.0))
+	m.size = Vector3(tall * float(who.get("broad", 1.0)), tall, tall * float(who.get("broad", 1.0)))
+	_put(m)
+
+
+func start(c: MatchCore) -> void:
+	core = c
+	core.bind(men, men.map(func(m): return m.bones))
+	_snap = true
+	_rest = 0
+
+
+## called once for every picture, after the match has made its steps
+func show_match(dt: float) -> void:
+	st = core.state()
+	if st.snap:
+		_snap = true
+	if st.film:
+		_play_film(dt)
+	else:
+		_film = {}
+		core.place()
+		_roll(st.ball)
+	for i in 23:
+		var m := men[i]
+		m.bones.scale = m.size
+		stadium.under(i, m.position.x, m.position.z, m.visible)
+	stadium.under_ball(_b)
+	for g in 2:
+		var k := "net%d" % g
+		if st.has(k):
+			stadium.dent(g, st[k].x, st[k].y, st[k].z)
+	card.visible = st.card != 0
+	if card.visible:
+		var r := men[22]
+		var h := r.bones.global_transform * r.bones.get_bone_global_pose(13).origin
+		(card.material_override as StandardMaterial3D).albedo_color = Color("#d8232a") if st.card == 64 else Color("#f5d21c")
+		card.position = h + Vector3(0, 0.14, 0)
+		card.rotation.y = wrapf(r.rotation.y, -PI, PI) * 0.45 # half to the man, half to the camera
+	_feel(dt)
+	_shoot(dt)
+	stadium.step(dt)
+
+
+func _roll(p: Vector3) -> void: # it rolls as far as it moves
+	var d := Vector2(p.x - _b.x, p.z - _b.z)
+	var l := d.length()
+	if l > 1e-5 and l < 3:
+		ball.transform.basis = Basis(Vector3(d.y / l, 0, -d.x / l), minf(l / 0.112, 1.2)) * ball.transform.basis.orthonormalized()
+	_b = p
+	ball.position = p
+
+
+func _play_film(dt: float) -> void:
+	if _film.is_empty():
+		var s: Vector4 = st.shot
+		_film = {"t": s.w - 1.9, "end": s.w + 1.75, "shot": s, "cam": "behind" if _dice.randf() < 0.5 else "side", "hit": false}
+		_snap = true
+	_film.t += dt * 0.52
+	var span := core.film_span()
+	_roll(core.place_film(clampf(_film.t, span.x, span.y)))
+	if not _film.hit and absf(_b.x) > 53.7: # in the replay the net moves again when the ball gets there
+		_film.hit = true
+		stadium.dent(1 if _b.x > 0 else 0, clampf(_b.y, 0.3, 2.2), _b.z, 0.75)
+	if _film.t >= _film.end:
+		skip_film()
+
+
+func skip_film() -> void:
+	core.film_over()
+	_film = {}
+	_snap = true
+
+
+## what the faces show
+func _feel(dt: float) -> void:
+	_clock += dt
+	var star := int(st.star)
+	var party: bool = _film.is_empty() and star >= 0 and (st.view == 3 or st.view == 4)
+	var glad := -1
+	if party:
+		glad = 0 if star < 11 else 1
+	elif st.done and st.score.x != st.score.y:
+		glad = 0 if st.score.x > st.score.y else 1
+	var w := 1.0 - exp(-dt * 7)
+	for n in 23:
+		var m := men[n]
+		if not m.visible or not m.close:
+			continue
+		var own := fmod(n * 0.618, 1.0)
+		var wave := sin(_clock * (2.1 + own * 1.3) + own * 40)
+		var want := [0.0, 0.0, 0.0, 0.10]
+		var side := -1 if n == 22 else (0 if n < 11 else 1)
+		if side >= 0 and glad == side:
+			want = [(0.70 if party else 0.25) + 0.3 * wave, 0.8, 0.0, 0.0]
+		elif (side >= 0 and glad >= 0) or (st.view == 1 and n == star):
+			want = [0.0, 0.0, 1.05, 0.3]
+		else:
+			var v: Vector2 = m.speed
+			if not _film.is_empty() or v.length() > 5:
+				want = [0.20 + 0.08 * wave, 0.0, 0.0, 0.5] # out of breath
+		var f: Array = _mood[n]
+		for k in 4:
+			f[k] += (want[k] - f[k]) * w
+		m.feel("bold", clampf(f[0], 0, 1.1))
+		m.feel("happy", f[1])
+		m.feel("sad", f[2])
+		m.feel("effort", f[3])
+		m.feel("shut", 1.0 if fmod(_clock * 0.27 + own, 1.0) > 0.965 else 0.13 + 0.10 * f[1])
+
+
+## ---- cameras. Each says where it stands, where it looks and how many metres the picture shows from left to right
+func _shoot(dt: float) -> void:
+	var size := get_viewport().get_visible_rect().size
+	var a := size.x / maxf(1, size.y)
+	var film := not _film.is_empty()
+	var star := int(st.star)
+	var eye := Vector2(_b.x, _b.z)
+	if st.has("look") and not film:
+		eye = st.look
+	var ahead := func(t: float) -> float: return eye.x + (clampf(st.speed.x * t, -6, 6) if st.owner < 0 and not film and not st.has("look") else 0.0)
+	var m := "tv"
+	if film:
+		m = "film"
+	elif star >= 0 and st.view >= 2:
+		m = ["", "", "corner", "party", "hero"][st.view]
+	elif st.view == 1 and star >= 0:
+		m = "man"
+	elif near:
+		m = "close"
+	var p := Vector3.ZERO
+	var l := Vector3.ZERO
+	var wide := 10.0
+	var slow := 2.4
+	var fast := 2.6
+	var z := eye.y
+	match m:
+		"tv":
+			var n := clampf((absf(eye.x) - 24) / 16, 0, 1)
+			var at := clampf(ahead.call(0.42), -46, 46)
+			p = Vector3(at * 0.86, 17.5, 55 + z * 0.3)
+			l = Vector3(at - signf(at) * n * 1.5, 0.2 + _b.y * 0.12, z * 0.86 - 2.6 if z > 0 else maxf(z * 0.52 - 2.6, -15))
+			wide = (11 + 16 * minf(a, 1.9)) * (1 - 0.1 * n) * (maxf(a, 1.9) / 1.9)
+			slow = 2.0
+			fast = 2.2
+		"close":
+			var at := clampf(ahead.call(0.3), -49, 49)
+			p = Vector3(at * 0.93, 9.6, z * 0.82 + 33)
+			l = Vector3(at, 0.9 + _b.y * 0.15, maxf(z - 2.2, -26))
+			wide = 7 + 9.4 * minf(a, 1.9)
+		"man": # one man, for a card or an injury. The lens closes in on him and the referee when the card goes up
+			var f := men[star].position
+			if st.card == 0:
+				p = Vector3(f.x * 0.94 + 2, 3.4, f.z + 15)
+				l = Vector3(f.x, 1, f.z)
+				wide = 3.4 + 3.4 * a
+			else:
+				p = Vector3(f.x * 0.94 + 2, 2.6, f.z + 13)
+				l = Vector3(f.x + (men[22].position.x - f.x) * 0.45, 1.3, f.z)
+				wide = 1.6 + 1.9 * a
+		"party": # the scorer from close to the ground, the stands and the lights behind him
+			var g := men[star]
+			var v: Vector2 = g.speed
+			var d := atan2(v.x, v.y) if v.length() > 1 else g.rotation.y
+			_pd = d if _last != "party" or _snap else _pd + wrapf(d - _pd, -PI, PI) * minf(1, dt * 1.2)
+			var e := _pd + 0.42
+			p = Vector3(clampf(g.position.x + sin(e) * 6.4, -56.4, 56.4), 1.15, clampf(g.position.z + cos(e) * 6.4, -37.6, 60))
+			l = Vector3(g.position.x, 1.56, g.position.z)
+			wide = 2.4 + 3.1 * a
+			slow = 3.2
+			fast = 4.0
+		"hero": # a cut to his face while he cheers, on a side where nobody stands in the way
+			var g := men[star]
+			var h := g.bones.global_transform * (g.bones.get_bone_global_pose(5) * Vector3(0, 0.08, 0.02))
+			var far_ := 2.5
+			if _last != "hero":
+				_turn = g.rotation.y
+			var free := func(k: float) -> bool:
+				var dx := sin(_turn + k)
+				var dz := cos(_turn + k)
+				for n in 23:
+					if n == star or not men[n].visible:
+						continue
+					var px := men[n].position.x - h.x
+					var pz := men[n].position.z - h.z
+					var along := px * dx + pz * dz
+					if along > 0 and along < far_ + 0.6 and absf(px * dz - pz * dx) < 0.5:
+						return false
+				return true
+			if _last != "hero" or not free.call(_goal):
+				_goal = 0.35
+				for k in [0.35, 0.0, 0.7, -0.35, 1.1, -0.7, -1.1]:
+					if free.call(k):
+						_goal = k
+						break
+			_side = _goal if _last != "hero" else _side + (_goal - _side) * (1 - exp(-dt * 3))
+			var e := _turn + _side + sin(_clock * 0.5) * 0.07
+			p = Vector3(h.x + sin(e) * far_, h.y - 0.06, h.z + cos(e) * far_)
+			l = Vector3(h.x, h.y - 0.17, h.z)
+			wide = 0.45 + a
+			slow = 7.0
+			fast = 7.0
+		"corner": # low behind the flag, just inside the light boards: the taker near, the box in front of him
+			var s: float = st.attack * (1 if st.own == 0 else -1)
+			var g := signf(men[star].position.z)
+			p = Vector3(s * 56.35, 1.9, g * 38.2)
+			l = Vector3(s * 43.8, -2.8, g * 8)
+			wide = 22 + 11 * a
+		"film":
+			var s: Vector4 = _film.shot
+			var g := s.z * 52.5
+			var away := absf(g - _b.x)
+			var c := signf(s.y if s.y else 1.0)
+			if _film.cam == "behind":
+				p = Vector3(s.z * 58.1, 3.5, -c * 6.8)
+				l = Vector3(g - s.z * clampf(away * 0.75, 0, 18), 0.9 + _b.y * 0.25, clampf(_b.z * 0.8, -10, 10))
+				wide = 8 + 7 * a
+			else:
+				p = Vector3(s.z * 55.2, 5.2, -c * 15.5)
+				l = Vector3(g - s.z * clampf(away * 0.62, 0, 13), 0.7 + _b.y * 0.2, clampf(_b.z * 0.72 - c * 0.6, -7.5, 7.5))
+				wide = 7 + 6.5 * a
+			fast = 6.0
+	ball.scale = Vector3.ONE * (1.5 if m == "tv" else 1.25 if m == "corner" or m == "close" else 1.0)
+	var f := minf(66, rad_to_deg(atan(wide / a / 2 / p.distance_to(l)) * 2))
+	var hard := ["party", "hero", "corner", "man", "film"]
+	if _snap or (_last != "" and _last != m and (m in hard or _last in hard)):
+		_p = p
+		_t = l
+		_f = f
+		_snap = false
+	else:
+		var u := 1 - exp(-dt * slow)
+		_p += (p - _p) * u
+		_t += (l - _t) * (1 - exp(-dt * fast))
+		_f += (f - _f) * u
+	_last = m
+	p = _p
+	l = _t
+	f = _f
+	# the flight over the whole ground: before the first whistle and after the last
+	if st.done:
+		_rest += dt
+	far = minf(1, far + dt / UP) if _rest > WAIT and not calm else maxf(0, far - dt / DOWN)
+	if far > 0:
+		var e := 1 - far * far * (3 - 2 * far)
+		p = Vector3(lerpf(47, p.x, e), lerpf(27, p.y, e) - sin(e * PI) * 5, lerpf(30, p.z, e))
+		l = Vector3(lerpf(-24, l.x, e), lerpf(12, l.y, e), lerpf(-30, l.z, e))
+		f = lerpf(44, f, e)
+	stadium.out_of_focus(1.0 if m == "hero" else 0.35 if m == "party" else 0.0)
+	cam.look_at_from_position(p, l)
+	cam.fov = f
+	stadium.seen_from(p)
+	var half := p.distance_to(l) * tan(deg_to_rad(f) / 2) * a
+	var r := clampf(half * 1.2 + 3, 3.4 if m == "hero" else 9.0, 30)
+	var step := 2 * r / shade.size.x
+	shade.aim(Vector3(snappedf(l.x, step), 0.9, snappedf(l.z - (2 if m == "tv" else 0), step)), 2 * r)
+	# who is big enough in the picture for hair and a living face
+	var px := size.y / (2 * tan(deg_to_rad(f) / 2))
+	for i in 23:
+		men[i].detail(px * 1.8 / maxf(0.5, men[i].position.distance_to(p)))
+	var man := int(st.owner)
+	var on: bool = not film and st.view == 0 and st.play and man >= 0 and man < 22 and far == 0
+	var rm := ring.material_override as StandardMaterial3D
+	if on:
+		ring.position = Vector3(men[man].position.x, 0.02, men[man].position.z)
+		var c: Color = _colours[0 if man < 11 else 1]
+		rm.albedo_color = Color(c.r, c.g, c.b, rm.albedo_color.a)
+	rm.albedo_color.a += ((0.85 if on else 0.0) - rm.albedo_color.a) * minf(1, dt * 10)
+	ring.visible = rm.albedo_color.a > 0.03

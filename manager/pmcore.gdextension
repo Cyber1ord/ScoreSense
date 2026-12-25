@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "pmcore_init"
+compatibility_minimum = "4.5"
+reloadable = false
+
+[libraries]
+linux.x86_64 = "res://bin/libpmcore.linux.x86_64.so"
+android.arm64 = "res://bin/libpmcore.android.arm64.so"

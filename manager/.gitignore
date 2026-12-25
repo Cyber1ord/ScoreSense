@@ -1,0 +1,8 @@
+.godot/
+bin/
+core/build/
+*.os
+*.o
+.sconsign.dblite
+people/*.bin
+android/

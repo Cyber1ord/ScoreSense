@@ -1,0 +1,95 @@
+name: Build manager
+on:
+  push:
+    branches: [football-manager]
+    paths: ["manager/**", ".github/workflows/manager.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: manager, cancel-in-progress: true }
+env:
+  GODOT: "4.7.2"
+jobs:
+  android:
+    if: "!contains(github.event.head_commit.message, '[no build]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Keep the engine between builds
+        id: engine
+        uses: actions/cache@v4
+        with:
+          path: ~/engine
+          key: godot-${{ env.GODOT }}-a
+      - name: Fetch the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/engine && cd ~/engine
+          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          curl -sSfL -o g.zip $base/Godot_v$GODOT-stable_linux.x86_64.zip && unzip -q g.zip && rm g.zip && mv Godot_v$GODOT-stable_linux.x86_64 godot
+          curl -sSfL -o t.tpz $base/Godot_v$GODOT-stable_export_templates.tpz
+          unzip -q -j t.tpz templates/android_release.apk templates/android_debug.apk templates/version.txt -d templates && rm t.tpz
+      - name: Keep the bridge between builds
+        id: cpp
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-cpp
+          key: godot-cpp-4.5-${{ hashFiles('manager/core/profile.json') }}-a
+      - name: Fetch the bridge
+        if: steps.cpp.outputs.cache-hit != 'true'
+        run: git clone -q --depth 1 --branch 4.5 https://github.com/godotengine/godot-cpp ~/godot-cpp
+      - name: Build the match for the phone and for this machine
+        run: |
+          pip install -q scons
+          export ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          ndk=$(ls $ANDROID_HOME/ndk | sort -V | tail -1); echo "NDK $ndk"
+          cd manager/core
+          scons -j4 cpp=$HOME/godot-cpp platform=android arch=arm64 target=template_release ndk_version=$ndk build_profile=$PWD/profile.json 2>&1 | grep -vE "^Compiling" | tail -20
+          scons -j4 cpp=$HOME/godot-cpp platform=linux arch=x86_64 target=template_release build_profile=$PWD/profile.json 2>&1 | grep -vE "^Compiling" | tail -5
+          ls -la ../bin
+      - name: Prepare the engine
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/$GODOT.stable ~/.config/godot
+          cp ~/engine/templates/* ~/.local/share/godot/export_templates/$GODOT.stable/
+          keytool -genkeypair -keyalg RSA -alias androiddebugkey -keypass android -keystore $HOME/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12 2>/dev/null
+          cat > ~/.config/godot/editor_settings-4.7.tres <<SET
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          SET
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"0.${{ github.run_number }}\"/" manager/export_presets.cfg
+          echo "${{ github.run_number }}" > manager/data/build.txt
+          cd manager && ~/engine/godot --headless --import 2>&1 | grep -iE "error" || true
+      - name: Tests
+        run: |
+          cd manager
+          if [ -f tests/run.gd ]; then ~/engine/godot --headless --path . --script res://tests/run.gd; fi
+      - name: Make the app
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/manager/manager.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: manager
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: proofpick-manager
+        run: |
+          cd manager
+          ~/engine/godot --headless --path . --export-release "Android" $GITHUB_WORKSPACE/ProofPick-Manager.apk 2>&1 | grep -vE "Storing File|savepack|^$" | tail -30
+          ls -la $GITHUB_WORKSPACE/ProofPick-Manager.apk
+          unzip -l $GITHUB_WORKSPACE/ProofPick-Manager.apk | grep -E "\.so|motion.bin|AndroidManifest"
+          bt=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $bt/apksigner verify --print-certs $GITHUB_WORKSPACE/ProofPick-Manager.apk | head -3
+          $bt/aapt dump badging $GITHUB_WORKSPACE/ProofPick-Manager.apk | grep -E "^package|sdkVersion|native-code|label="
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: manager
+          name: ProofPick Manager
+          prerelease: true
+          files: ProofPick-Manager.apk
+          body: "The football manager game, built from the branch football-manager. ProofPick itself is under the release named latest."

@@ -1,0 +1,10 @@
+#!/usr/bin/env python
+# builds the match for the engine:  scons cpp=PATH_TO_GODOT_CPP platform=linux|android arch=arm64 target=template_release
+import os
+env = SConscript(ARGUMENTS.get('cpp', '../../../godot-cpp') + '/SConstruct', {'env': Environment(tools=['default'], PLATFORM='', ENV=os.environ)} if False else {})
+env.Append(CPPPATH=['src'])
+flags = [f for f in env['CXXFLAGS'] if not str(f).startswith('-std=')]
+env.Replace(CXXFLAGS=flags + ['-std=c++20', '-fexceptions' if False else '-fno-exceptions'])
+env.VariantDir('build/' + env['platform'] + env['arch'], 'src', duplicate=0)
+lib = env.SharedLibrary('../bin/libpmcore' + env['suffix'].replace('.template_release', '').replace('.template_debug', '') + env['SHLIBSUFFIX'], ['build/' + env['platform'] + env['arch'] + '/bind.cpp'])
+Default(lib)

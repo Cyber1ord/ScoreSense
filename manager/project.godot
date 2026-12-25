@@ -1,0 +1,64 @@
+; ProofPick Manager
+config_version=5
+
+[application]
+config/name="ProofPick Manager"
+run/main_scene="res://tools/bench.tscn"
+config/icon="res://ui/icon.png"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.055, 0.102, 0.18, 1)
+boot_splash/show_image=false
+
+[display]
+window/size/viewport_width=1700
+window/size/viewport_height=784
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+window/energy_saving/keep_screen_on=true
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+
+[shader_globals]
+shade_map={
+"type": "sampler2D",
+"value": ""
+}
+shade_from={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+around={
+"type": "sampler2D",
+"value": ""
+}
+exposure={
+"type": "float",
+"value": 1.0
+}
+haze={
+"type": "vec4",
+"value": Vector4(0.0065, 0.0159, 0.0395, 1)
+}
+haze_span={
+"type": "vec2",
+"value": Vector2(45, 290)
+}
+now={
+"type": "float",
+"value": 0.0
+}
+joy={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+soft={
+"type": "float",
+"value": 0.0
+}

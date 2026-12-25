@@ -1,0 +1,372 @@
+class_name Stadium
+extends Node3D
+## The ground on a match night: grass, goals with nets that move, the stands full of people, light boards, floodlights, sky.
+## Nothing here knows the match. The view says where the camera is and which side has scored.
+
+const LX := 58.7
+const LZ := 39.9
+const ROUND := 9.0
+const FLASH := 14
+
+var joy := Vector2.ZERO
+var clock := 0.0
+var crowd: Array[MultiMeshInstance3D] = []
+var nets := []
+var hits := [null, null]
+var patches: MultiMesh
+var _boards: ShaderMaterial
+var _party := 0.0
+var _scored := 0
+var _tick := 0.0
+var _halo: MultiMesh
+var _seats := []
+var _screen: Screen
+var _dice := RandomNumberGenerator.new()
+
+
+static func lin(c: Color) -> Vector3:
+	var l := c.srgb_to_linear()
+	return Vector3(l.r, l.g, l.b)
+
+
+func _mesh(res: String, m: Material, layers := 1) -> MeshInstance3D:
+	var o := MeshInstance3D.new()
+	o.mesh = load("res://ground/" + res + ".res")
+	o.material_override = m
+	o.layers = layers
+	add_child(o)
+	return o
+
+
+## clubs = two times {name, short, crowd: [main colour, second colour]}
+func build(clubs: Array) -> void:
+	var c0: Array = clubs[0].crowd
+	var c1: Array = clubs[1].crowd
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	var sky := Sky.new()
+	sky.sky_material = Man.look("night")
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env.environment.sky = sky
+	env.environment.background_mode = Environment.BG_SKY
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	env.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	add_child(env)
+	RenderingServer.global_shader_parameter_set("around", load("res://ground/around.webp"))
+	RenderingServer.global_shader_parameter_set("exposure", 1.06)
+
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(172, 132)
+	var grass := MeshInstance3D.new()
+	grass.mesh = plane
+	grass.material_override = Man.look("grass", {"blades": load("res://ground/grass.webp"), "blots": load("res://ground/clouds.png")})
+	add_child(grass)
+
+	_mesh("walls", Man.look("ring", {"has_pic": 0.0}))
+	_mesh("seats", Man.look("ring", {"pic": load("res://ground/seatrow.png"), "tint": Color(c0[0]), "tinted": 1.0}))
+	_mesh("roof", Man.look("ring", {"pic": load("res://ground/beams.png")}))
+	_mesh("rooms", Man.look("ring", {"pic": load("res://ground/rooms.png")}))
+	_mesh("lamps", Man.look("ring", {"pic": load("res://ground/lampface.png"), "hazy": 0.0}))
+	_boards = Man.look("ring")
+	_mesh("boards", _boards)
+	var banners := Man.look("ring")
+	_mesh("banners", banners)
+	var screen := Man.look("ring")
+	_mesh("screens", screen)
+	var words := Words.new()
+	words.clubs = clubs
+	add_child(words)
+	words.ready_for(_boards, banners)
+	_screen = Screen.new()
+	_screen.clubs = clubs
+	add_child(_screen)
+	screen.set_shader_parameter("pic", _screen.get_texture())
+
+	var pale := func(c) -> Color: return Color(c).lerp(Color.WHITE, 0.25)
+	var dye := PackedVector3Array()
+	for c in [c0, c1]:
+		dye.append_array([lin(Color(c[0])), lin(Color(c[1])), lin(Color(c[0])) * 0.78, lin(Color(c[0]))])
+	for c in ["#15181c", "#1c2733", "#2f3a45", "#5a646c", "#8d9499", "#d4d6d4", "#4a3a2c", "#d8e62a"]:
+		dye.append(lin(Color(c)))
+	dye.append_array([lin(pale.call(c0[1])), lin(pale.call(c1[1]))])
+	var look := Man.look("crowd", {"pic": load("res://ground/crowd.webp"), "dye": dye})
+	for k in 9:
+		var o := MultiMeshInstance3D.new()
+		o.multimesh = load("res://ground/crowd%d.res" % k)
+		o.multimesh.visible_instance_count = -1
+		o.material_override = look
+		add_child(o)
+		crowd.append(o)
+	var f := MultiMeshInstance3D.new()
+	f.multimesh = load("res://ground/flags.res")
+	f.material_override = Man.look("flags", {"dye": dye})
+	add_child(f)
+	_halo = load("res://ground/halo.res").duplicate()
+	var h := MultiMeshInstance3D.new()
+	h.multimesh = _halo
+	h.material_override = Man.look("halo")
+	h.custom_aabb = AABB(Vector3(-120, -10, -120), Vector3(240, 80, 240))
+	add_child(h)
+
+	for side in [1, -1]:
+		var g := _mesh("goal", Man.look("frame"), 3)
+		var n := _mesh("net", Man.look("net"))
+		for o in [g, n]:
+			o.position.x = side * 52.5
+			o.rotation.y = 0.0 if side > 0 else PI
+		nets.append(n)
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.022
+	pole.bottom_radius = 0.022
+	pole.height = 1.5
+	pole.radial_segments = 6
+	pole.rings = 1
+	var cloth := PlaneMesh.new()
+	cloth.size = Vector2(0.46, 0.32)
+	cloth.orientation = PlaneMesh.FACE_Z
+	cloth.center_offset = Vector3(0.23, 0, 0)
+	cloth.subdivide_width = 6
+	for x in [-52.5, 52.5]:
+		for z in [-34.0, 34.0]:
+			for e in [[pole, "frame", 0.75], [cloth, "cornerflag", 1.32]]:
+				var o := MeshInstance3D.new()
+				o.mesh = e[0]
+				o.material_override = Man.look(e[1], {"paint": Color(c0[0]) if e[1] == "cornerflag" else Color.WHITE})
+				o.position = Vector3(x, e[2], z)
+				o.layers = 3 if e[1] == "frame" else 1
+				add_child(o)
+
+	var spot := PlaneMesh.new()
+	spot.size = Vector2.ONE
+	patches = MultiMesh.new()
+	patches.transform_format = MultiMesh.TRANSFORM_3D
+	patches.use_colors = true
+	patches.mesh = spot
+	patches.instance_count = 24 + 69
+	for i in 93:
+		patches.set_instance_color(i, Color(0, 0, 0, 0.42 if i < 24 else 0.17))
+		patches.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+	var p := MultiMeshInstance3D.new()
+	p.multimesh = patches
+	p.material_override = Man.look("patch")
+	p.custom_aabb = AABB(Vector3(-90, -1, -70), Vector3(180, 3, 140))
+	add_child(p)
+
+
+const WAY := [Vector3(-0.8036, -0.5952, 1.470), Vector3(0.7214, 0.6925, 1.516), Vector3(-0.6044, 0.7967, 1.593)]
+
+
+## the soft patches under man i
+func under(i: int, x: float, z: float, on: bool) -> void:
+	var s := 1.0 if on else 0.0
+	patches.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(0.95 * s, 1, 0.95 * s)), Vector3(x, 0.012, z)))
+	for k in 3:
+		var w: Vector3 = WAY[k]
+		patches.set_instance_transform(24 + i * 3 + k, Transform3D(Basis(Vector3.UP, atan2(w.x, w.y)) * Basis().scaled(Vector3(0.5 * s, 1, w.z * 1.5 * s)), Vector3(x + w.x * w.z * 0.55, 0.01, z + w.y * w.z * 0.55)))
+
+
+func under_ball(p: Vector3) -> void:
+	var e := 0.34 + clampf(p.y, 0, 6) * 0.12
+	patches.set_instance_transform(23, Transform3D(Basis().scaled(Vector3(e, 1, e)), Vector3(p.x, 0.013, p.z)))
+
+
+## v = how glad (1 = a goal), side = whose supporters, -1 = both
+func cheer(v: float, side: int) -> void:
+	if side != 1:
+		joy.x = maxf(joy.x, v)
+	if side != 0:
+		joy.y = maxf(joy.y, v)
+	if v >= 1:
+		_party = 7
+		_scored = maxi(side, 0)
+
+
+## the ball in the net of goal g (1 = the one on the right)
+func dent(g: int, y: float, z: float, a: float) -> void:
+	hits[g] = [0.0, y, z, a]
+
+
+## a camera that stands inside a stand would see only the nearest backs: that part is left out
+func seen_from(eye: Vector3) -> void:
+	for k in 9:
+		var on := false
+		if k == 8:
+			on = eye.y > 6 or (absf(eye.x) < 48 and absf(eye.z) < 37.5) # the stewards have no legs: never from beside them
+		else:
+			var x := eye.x * (1 if k < 5 else -1) - LX
+			var z := eye.z * (-1 if k == 0 or k == 1 or k == 7 else 1) - LZ # metres behind the front walls
+			on = (x < -ROUND or z < -ROUND or Vector2(x + ROUND, z + ROUND).length() < ROUND - 0.6) if k % 2 else (x if k % 4 else z) < -0.3
+		crowd[k].visible = on
+
+
+## behind a close picture the crowd is out of focus: 0 = sharp
+func out_of_focus(deep: float) -> void:
+	RenderingServer.global_shader_parameter_set("soft", deep * 1.8)
+	RenderingServer.global_shader_parameter_set("haze_span", Vector2(45 - 38 * deep, 290 - 120 * deep))
+
+
+func write(score: String, time: String) -> void:
+	_screen.show_(score, time)
+
+
+## for a slower phone: every second seat stays empty
+func thin(on := true) -> void:
+	for o in crowd:
+		o.multimesh.visible_instance_count = int(o.multimesh.get_meta("half", -1)) if on else -1
+
+
+func step(dt: float) -> void:
+	clock += dt
+	joy = Vector2(maxf(0, joy.x - dt * 0.13), maxf(0, joy.y - dt * 0.13))
+	_party = maxf(0, _party - dt)
+	RenderingServer.global_shader_parameter_set("now", fmod(clock, 3600.0))
+	RenderingServer.global_shader_parameter_set("joy", joy)
+	_boards.set_shader_parameter("slide", Vector2(fmod(clock * 0.012, 1.0), 0.25 + 0.25 * _scored if fmod(_party, 0.9) > 0.28 else 0.0))
+	for g in 2:
+		if hits[g] == null:
+			continue
+		var h: Array = hits[g]
+		h[0] += dt
+		var a: float = h[3] * exp(-h[0] * 2.6) * (0.35 + 0.65 * cos(h[0] * 13) * exp(-h[0] * 2))
+		var n: MeshInstance3D = nets[0 if g == 1 else 1]
+		(n.material_override as ShaderMaterial).set_shader_parameter("hit", Vector4(h[1], h[2] if g == 1 else -h[2], a, 0))
+		if h[0] > 2.6:
+			hits[g] = null
+	_tick += dt
+	if _tick < 0.07:
+		return
+	_tick = 0
+	var n := _halo.instance_count
+	for i in FLASH:
+		var at := Vector3(0, -9, 0)
+		var size := 0.0
+		if maxf(joy.x, joy.y) > 0.15 and _dice.randf() < 0.5:
+			var m: MultiMesh = crowd[_dice.randi() % 8].multimesh
+			at = m.get_instance_transform(_dice.randi() % m.instance_count).origin + Vector3(0, 1.7, 0)
+			size = _dice.randf_range(0.7, 1.7)
+		_halo.set_instance_transform(n - 1 - i, Transform3D(Basis(), at))
+		_halo.set_instance_custom_data(n - 1 - i, Color(size, 0, 0, 0))
+
+
+static func on(c: Color) -> Color: ## letters that can be read on this colour
+	return Color("#10181a") if c.r * 0.3 + c.g * 0.59 + c.b * 0.11 > 0.55 else Color.WHITE
+
+
+## The words on boards and banners, painted once for the two clubs
+class Words:
+	extends SubViewport
+	var clubs: Array
+	var _to: Array
+
+	func ready_for(boards: ShaderMaterial, banners: ShaderMaterial) -> void:
+		_to = [boards, banners]
+		size = Vector2i(2048, 384)
+		disable_3d = true
+		transparent_bg = true
+		render_target_update_mode = SubViewport.UPDATE_ONCE
+		var d := Paint.new()
+		d.clubs = clubs
+		add_child(d)
+		_take()
+
+	func _take() -> void:
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		var im := get_texture().get_image()
+		im.convert(Image.FORMAT_RGBA8)
+		for e in [[0, 256, 0], [256, 128, 1]]:
+			var part := im.get_region(Rect2i(0, e[0], 2048, e[1]))
+			part.generate_mipmaps()
+			_to[e[2]].set_shader_parameter("pic", ImageTexture.create_from_image(part))
+		queue_free()
+
+
+class Paint:
+	extends Node2D
+	var clubs: Array
+	var font: Font = load("res://ui/Archivo-Bold.ttf")
+
+	func _put(s: String, c: float, y: float, most: float, colour: Color, size := 40) -> void:
+		var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var k := minf(1.0, most / w)
+		draw_set_transform(Vector2(c - w * k / 2, y + size * 0.36), 0, Vector2(k, 1))
+		draw_string(font, Vector2.ZERO, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, colour)
+		draw_set_transform(Vector2.ZERO)
+
+	func _draw() -> void:
+		var home := [Color(clubs[0].crowd[0]), Color(clubs[0].crowd[1])]
+		var away := [Color(clubs[1].crowd[0]), Color(clubs[1].crowd[1])]
+		# light boards. Four rows: the usual words, a goal of the home side, a goal of the visitors, the usual words again
+		var usual := [["ProofPick Manager", Color("#0b3f2b"), Color("#42f59a")], [clubs[0].name, home[0], Stadium.on(home[0])], [clubs[0].name + "  v  " + clubs[1].name, Color("#101a2e"), Color("#ffce54")], ["ProofPick Manager", Color("#e9f3ee"), Color("#0a3a28")]]
+		for y in [0, 192]:
+			for i in 4:
+				draw_rect(Rect2(i * 512, y, 512, 64), usual[i][1])
+				_put(usual[i][0], (i + 0.5) * 512, y + 32, 472, usual[i][2])
+		for side in 2:
+			var c: Array = [home, away][side]
+			for i in 8:
+				draw_rect(Rect2(i * 256, 64 + side * 64, 256, 64), c[i % 2])
+				_put("GOAL!", (i + 0.5) * 256, 96 + side * 64, 200, Stadium.on(c[i % 2]))
+		for y in range(0, 256, 4):
+			draw_rect(Rect2(0, y, 2048, 1), Color(0, 0, 0, 0.16))
+		# banners of the supporters
+		for half in 2:
+			var c: Array = [home, away][half]
+			var y := 256 + half * 64
+			var say: String = clubs[half].name.to_upper()
+			var short: String = clubs[half].short
+			var l := [[0, 300, 0, say], [312, 150, 1, ""], [474, 210, 1, short], [696, 330, 0, say], [1042, 130, 0, ""], [1184, 300, 1, say], [1500, 190, 0, short], [1702, 330, 0, say]]
+			for i in l.size():
+				var e: Array = l[i]
+				draw_rect(Rect2(e[0], y + 5 + i % 3, e[1], 52), c[e[2]])
+				if e[3] != "":
+					_put(e[3], e[0] + e[1] / 2.0, y + 32 + i % 3, e[1] - 24, Stadium.on(c[e[2]]), 38)
+				else:
+					for q in 5:
+						draw_rect(Rect2(e[0] + q * e[1] / 5.0, y + 5 + i % 3, e[1] / 5.0, 52), c[q % 2])
+
+
+## What the big screens say
+class Screen:
+	extends SubViewport
+	var clubs: Array
+	var _p: Board
+	var _last := ""
+
+	func _ready() -> void:
+		size = Vector2i(512, 256)
+		disable_3d = true
+		render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_p = Board.new()
+		_p.clubs = clubs
+		add_child(_p)
+		show_("0 - 0", "0'")
+
+	func show_(score: String, time: String) -> void:
+		if score + time == _last:
+			return
+		_last = score + time
+		_p.score = score
+		_p.time = time
+		_p.queue_redraw()
+		render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+class Board:
+	extends Node2D
+	var clubs: Array
+	var score := ""
+	var time := ""
+	var font: Font = load("res://ui/Archivo-Bold.ttf")
+
+	func _put(s: String, y: float, size: int, c: Color) -> void:
+		draw_string(font, Vector2(30, y + size * 0.36), s, HORIZONTAL_ALIGNMENT_CENTER, 452, size, c)
+
+	func _draw() -> void:
+		draw_rect(Rect2(0, 0, 512, 256), Color("#0c2038"))
+		draw_rect(Rect2(0, 0, 14, 256), Color(clubs[0].crowd[0]))
+		draw_rect(Rect2(498, 0, 14, 256), Color(clubs[1].crowd[0]))
+		_put(clubs[0].short + "   v   " + clubs[1].short, 48, 40, Color.WHITE)
+		_put(score, 142, 92, Color.WHITE)
+		_put(time, 220, 40, Color("#42f59a"))
