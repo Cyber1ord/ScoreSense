@@ -326,6 +326,14 @@ static func face(c: CanvasItem, r: Rect2, p: Footballer, back := Color(.47, .55,
 		picture(c, icon("head"), r.grow(-r.size.x * .1), 0, Rect2(0, 0, 1, 1), Color(CHALK, .12))
 
 
+## a small shirt in the colours of the club
+static func shirt(c: CanvasItem, club: Club, at: Vector2, size: float, away := false) -> void:
+	var kit: Array = club.away_kit if away else club.home_kit
+	var r := Rect2(at.x - size * .5, at.y - size * .5, size, size)
+	c.draw_texture_rect(icon("kit"), r, false, Color(kit[0]))
+	c.draw_texture_rect(icon("kit_edge"), r, false, Color(CHALK, .75) if Color(kit[0]).get_luminance() < .5 else Color(INK, .55))
+
+
 ## his whole name, or "C. Kostoulas" where there is no room for it
 static func called(p: Footballer, wide: float, size: float, f: Font = null) -> String:
 	if width(p.name, size, f) <= wide or not p.name.contains(" "):

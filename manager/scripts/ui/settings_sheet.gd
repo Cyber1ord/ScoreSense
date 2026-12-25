@@ -1,30 +1,25 @@
 class_name SettingsSheet extends Sheet
-## Sound, save, begin again, the speed test.
+## Sound, commentary, save, begin again, the speed test.
 var sure := false
+const STEP := 44.0
 
 
 func build() -> void:
-	centre(400, 262)
+	centre(410, 316)
 	title = "Settings"
 	add(Tap.new("Close", "bare").at(box.end.x - 74, box.position.y + 8, 60, 32)).tapped.connect(close)
 	var x := box.end.x - 138
-	var y := box.position.y + 50
-	var q := add(Tap.new("On" if MatchSound.on else "Off", "full" if MatchSound.on else "line").at(x, y, 120, 34)) as Tap
-	q.tapped.connect(func():
-		MatchSound.on = not MatchSound.on
-		q.kind = "full" if MatchSound.on else "line"
-		q.text = "On" if MatchSound.on else "Off"
-		q.queue_redraw()
-		g.keep_settings())
-	y += 46
-	add(Tap.new("Save now").at(x, y, 120, 34)).tapped.connect(func():
+	var y := box.position.y + 48
+	_switch(x, y, MatchSound.on, func(v): MatchSound.on = v)
+	_switch(x, y + STEP, Talk.on, func(v): Talk.on = v)
+	add(Tap.new("Save now").at(x, y + STEP * 2, 120, 34)).tapped.connect(func():
 		g.save_game()
 		g.say("Saved")
 		close())
-	add(Tap.new("Speed test").at(x, y + 46, 120, 34)).tapped.connect(func():
+	add(Tap.new("Speed test").at(x, y + STEP * 3, 120, 34)).tapped.connect(func():
 		g.save_game()
 		get_tree().change_scene_to_file("res://tools/bench.tscn"))
-	var n := add(Tap.new("New career").at(x, y + 92, 120, 34)) as Tap
+	var n := add(Tap.new("New career").at(x, y + STEP * 4, 120, 34)) as Tap
 	n.tapped.connect(func():
 		if not sure:
 			sure = true
@@ -36,14 +31,26 @@ func build() -> void:
 		g.go("start"))
 
 
+func _switch(x: float, y: float, now: bool, set_to: Callable) -> void:
+	var q := add(Tap.new("On" if now else "Off", "full" if now else "line").at(x, y, 120, 34)) as Tap
+	q.tapped.connect(func():
+		var v := q.text == "Off"
+		set_to.call(v)
+		q.kind = "full" if v else "line"
+		q.text = "On" if v else "Off"
+		q.queue_redraw()
+		g.keep_settings())
+
+
 func draw_inside() -> void:
 	var x := box.position.x + 18
-	var y := box.position.y + 67
-	var rows := [["Sound", "Crowd, whistle and ball during\na match."], ["Save", "The game also saves by itself after\nevery match and when you leave it."], ["Speed", "Measures how fast the 3D match runs\non this phone. Takes a minute."],
+	var y := box.position.y + 65
+	var rows := [["Sound", "Crowd, whistle and ball during\na match."], ["Commentary", "Two people talk about the match. In\nthe 2D view you can also read them."], ["Save", "The game also saves by itself after\nevery match and when you leave it."], ["Speed", "Measures how fast the 3D match runs\non this phone. Takes a minute."],
 		["Begin again", "Another club, a new world. This career\nis lost once you have taken over." if not sure else "This career is lost once you have\ntaken over another club."]]
-	for k in 4:
+	for k in rows.size():
 		var s: PackedStringArray = rows[k][1].split("\n")
-		Look.put(self, rows[k][0], x, y - 9 + k * 46, 12.5, Look.CHALK, Look.semi())
+		Look.put(self, rows[k][0], x, y - 9 + k * STEP, 12.5, Look.CHALK, Look.semi())
 		for j in s.size():
-			Look.put(self, s[j], x, y + 5 + j * 13 + k * 46, 11, Look.LAMP if sure and k == 3 else Look.HAZE)
-	Look.put(self, "Players, clubs and tables: ESPN, 25 December 2026", x, box.end.y - 16, 10.5, Color(Look.HAZE, .8))
+			Look.put(self, s[j], x, y + 5 + j * 12.5 + k * STEP, 11, Look.LAMP if sure and k == 4 else Look.HAZE)
+	Look.put(self, "Players, clubs and tables: ESPN, 25 December 2026", x, box.end.y - 29, 10, Color(Look.HAZE, .8))
+	Look.put(self, "Figures: Microsoft Rocketbox. Movements: CMU. Voices: Kokoro, Opus", x, box.end.y - 14, 10, Color(Look.HAZE, .8))

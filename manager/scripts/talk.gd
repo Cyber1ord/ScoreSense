@@ -172,7 +172,7 @@ func _speak(when: String, rank: int, s: Dictionary) -> bool:
 	wave.data = speaker.say(parts)
 	var who := b if p[2] == "b" else a
 	who.stream = wave
-	who.volume_db = 1.5 if p[2] == "a" else .5
+	who.volume_db = -80.0 if not MatchSound.on else 1.5 if p[2] == "a" else .5  # without sound the words can still be read in the 2D view
 	who.play()
 	_rank = rank
 	_until = now + wave.data.size() / 48000.0

@@ -372,6 +372,8 @@ func go(name: String, what = null) -> void:
 func fresh() -> void:
 	if now != "":
 		pages[now].fresh()
+		shade.v = pages[now].veil()
+		shade.queue_redraw()
 	fresh_arc()
 	rail.queue_redraw()
 	strip.queue_redraw()
@@ -521,6 +523,7 @@ func keep_settings() -> void:
 		return
 	var f := ConfigFile.new()
 	f.set_value("match", "sound", MatchSound.on)
+	f.set_value("match", "talk", Talk.on)
 	f.set_value("match", "quality", Quality.level)
 	f.set_value("match", "build", _build())
 	f.save("user://settings.cfg")
@@ -530,6 +533,7 @@ func read_settings() -> void:
 	var f := ConfigFile.new()
 	if f.load("user://settings.cfg") == OK:
 		MatchSound.on = bool(f.get_value("match", "sound", true))
+		Talk.on = bool(f.get_value("match", "talk", true))
 		Quality.level = int(f.get_value("match", "quality", 0)) if f.get_value("match", "build", "") == _build() else 0  # a new version tries the best picture again
 
 

@@ -12,6 +12,7 @@ var _at := Vector2.ZERO
 var _down := false
 var _moved := false
 var lines := true
+var columns := 1                                                             # more than one: cards beside each other
 var tail := 0.0                                                              # empty space after the last row, where the big button covers the list
 
 
@@ -35,11 +36,17 @@ func fill(n: int, keep := false) -> void:
 	queue_redraw()
 
 
+func rows() -> int:
+	return ceili(count / float(columns))
+
+
 func most() -> float:
-	return maxf(0, count * high + tail - size.y)
+	return maxf(0, rows() * high + tail - size.y)
 
 
 func show_row(i: int) -> void:
+	@warning_ignore("integer_division")
+	i = i / columns
 	if i * high < pos:
 		pos = i * high
 	elif (i + 1) * high > pos + size.y:
@@ -49,7 +56,12 @@ func show_row(i: int) -> void:
 
 func _draw() -> void:
 	var first := maxi(0, int(pos / high))
-	for i in range(first, mini(count, first + int(size.y / high) + 2)):
+	if columns > 1:
+		var w := (size.x - 5) / columns
+		for i in range(first * columns, mini(count, (first + int(size.y / high) + 2) * columns)):
+			@warning_ignore("integer_division")
+			draw_row.call(self, i, Rect2((i % columns) * w, (i / columns) * high - pos, w, high))
+	for i in range(first, mini(count, first + int(size.y / high) + 2)) if columns == 1 else []:
 		var r := Rect2(0, i * high - pos, size.x, high)
 		if i == chosen and lines:
 			draw_rect(r, Color(0.933, 0.945, 0.918, 0.12))
@@ -57,7 +69,7 @@ func _draw() -> void:
 			draw_line(Vector2(0, r.position.y), Vector2(size.x, r.position.y), Look.THIN, 1.0)
 		draw_row.call(self, i, r)
 	if most() > 0:
-		var h := size.y * size.y / (count * high + tail)
+		var h := size.y * size.y / (rows() * high + tail)
 		Look.pill(self, Rect2(size.x - 3, pos / most() * (size.y - h), 2.5, h), Color(0.933, 0.945, 0.918, .3 if _down or absf(_v) > 5 else .13))
 
 
@@ -73,7 +85,7 @@ func _gui_input(e: InputEvent) -> void:
 			elif _down:
 				_down = false
 				if not _moved:
-					var i := int((e.position.y + pos) / high)
+					var i := int((e.position.y + pos) / high) * columns + clampi(int(e.position.x / (size.x - 5) * columns), 0, columns - 1)
 					if i >= 0 and i < count:
 						picked.emit(i)
 				queue_redraw()

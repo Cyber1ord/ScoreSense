@@ -1142,7 +1142,7 @@ private:
 					double open = 9;
 					for (const Man *f : F) open = std::min(open, H(f->M.x + f->M.vx * t * .5 - X, f->M.z + f->M.vz * t * .5 - Z));
 					const double there = worth(s, X, Z), lose = .002 + .4 * worth(1 - s, X, Z);
-					const double val = (ok * std::sqrt(ok) * there * room(open) * (1 - .05 * turn) * (high ? (far_ ? .52 : .22) * (open < 3 ? .7 : 1) : 1) * (q == p->from ? .88 : 1) * (q->i ? 1 : .7) * (1 - bored * cl((8 - (X - B.x) * a) / 16, 0, .7)) - (1 - ok) * lose) * rn(.93, 1.07);
+					const double val = (ok * std::sqrt(ok) * there * room(open) * (1 - .05 * turn) * (high ? (far_ ? .52 : .22) * (open < 3 ? .7 : 1) : 1) * (q == p->from ? (q->run ? 1.2 : .85) : 1) * (q->i ? 1 : .7) * (1 - bored * cl((8 - (X - B.x) * a) / 16, 0, .7)) - (1 - ok) * lose) * rn(.93, 1.07);
 					o.push_back({q, X, Z, v, t, high, n, ok, val});
 				}
 			}
@@ -2455,7 +2455,7 @@ private:
 		p->C.reset();
 		p->busy = false;
 		p->got = time;
-		p->look = time + (e < 2.5 ? rn(.02, .1) : rn(.04, .26));
+		p->look = time + (rnd() < .3 ? 0 : e < 2.5 ? rn(.02, .1) : rn(.04, .26)); // now and then he plays it on at once
 		busyShot = false;
 		if (box) {
 			B.st = HAND;

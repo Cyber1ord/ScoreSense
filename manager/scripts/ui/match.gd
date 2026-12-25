@@ -30,6 +30,8 @@ var last_goal := {}
 var minute := -1
 var ended := 0.0
 var loading := ""
+var flat := Flat.new()
+var from_above := false                                                      # he looks at it from straight above
 var scene := 0.0                                                             # 1 while the picture shows a scene and not the play: the buttons leave it alone
 var opening := false                                                         # both teams stand in a row, the match has not begun
 var shown_for := 0.0
@@ -48,6 +50,9 @@ class Over extends Control:
 				_wait()
 			return
 		var l: LiveMatch = p.live
+		if p.flat.visible:
+			_flat()
+			return
 		if p.opening:
 			_row()
 			_title()
@@ -58,22 +63,29 @@ class Over extends Control:
 		if p.panels() and p.scene < 1:
 			Look.fade(self, Rect2(-60, size.y - 80, size.x + 120, 81), Color(.035, .067, .12, 0), Color(.035, .067, .12, .72 * (1 - p.scene)))
 		if p.said and p.said.left > 0:                                       # what has just happened
-			var q: Dictionary = p.said
-			var al := clampf(q.left * 3, 0, 1)
-			var wd := maxf(Look.width(q.title, 21, Look.head()), Look.width(q.text, 12.5)) + 34
-			var r := Rect2(size.x * .5 - wd * .5, size.y - lerpf(122 if p.panels() else 78, 78, p.scene), wd, 54)
-			Look.box(self, r, Color(Look.PAPER, .96 * al), 5)
-			draw_rect(Rect2(r.position.x, r.position.y + 5, 5, 44), Color(Color(p.clubs[q.side].crowd[0]), al))
-			Look.put(self, q.title, r.position.x + 17, r.position.y + 19, 21, Color(Look.INK, al), Look.head())
-			Look.put(self, q.text, r.position.x + 17, r.position.y + 40, 12.5, Color(Look.INK, .8 * al))
+			_said(p.said)
 		if film:
 			Look.box(self, Rect2(size.x * .5 - 42, 12, 84, 24), Color(.03, .055, .094, .8), 5)
 			Look.put(self, "Replay", size.x * .5, 24, 12.5, Look.CHALK, Look.semi(), 1)
 
+	func _flat() -> void:
+		if p.said and p.said.left > 0:
+			_said(p.said)
+
+	## what has just happened
+	func _said(q: Dictionary) -> void:
+		var al := clampf(q.left * 3, 0, 1)
+		var wd := maxf(Look.width(q.title, 21, Look.head()), Look.width(q.text, 12.5)) + 34
+		var r := Rect2(size.x * .5 - wd * .5, size.y - lerpf(122 if p.panels() else 78, 78, p.scene), wd, 54)
+		Look.box(self, r, Color(Look.PAPER, .96 * al), 5)
+		draw_rect(Rect2(r.position.x, r.position.y + 5, 5, 44), Color(Color(p.clubs[q.side].crowd[0]), al))
+		Look.put(self, q.title, r.position.x + 17, r.position.y + 19, 21, Color(Look.INK, al), Look.head())
+		Look.put(self, q.text, r.position.x + 17, r.position.y + 40, 12.5, Color(Look.INK, .8 * al))
+
 	## before the kick-off: the men in a row, and who they are
 	func _row() -> void:
 		var cam: Camera3D = p.view.cam
-		if p.view.far > .25:
+		if p.view.far > .25 or cam.position.is_zero_approx():
 			return
 		for i in 22:
 			var who: Footballer = p.live.shown[i]
@@ -167,9 +179,9 @@ class Over extends Control:
 
 	func _name(i: int, big: bool, not_here: Rect2) -> Rect2:
 		var who: Footballer = p.live.shown[i]
-		if who == null:
-			return Rect2()
 		var cam: Camera3D = p.view.cam
+		if who == null or cam.is_position_behind(p.view.men[i].position + Vector3.UP):
+			return Rect2()
 		var at := cam.unproject_position(p.view.men[i].position + Vector3.UP * 2.12) - global_position
 		var z := 11.6 if big else 10.4
 		var f := Look.bold() if big else Look.semi()
@@ -488,23 +500,27 @@ var dots := [Color.RED, Color.BLUE]
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	for x: Control in [over, plate, calls, lean, chart, goal]:
+	for x: Control in [flat, over, plate, calls, lean, chart, goal]:
 		x.p = self
+	flat.visible = false
+	add(flat)
 	blink.color = Color(.01, .02, .04, 0)
 	blink.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	blink.visible = false
 	add(blink)
 	add(over)
 	add(plate)
-	for t: String in ["Change a man", "Line-up", "Numbers", "2×"]:
+	for t: String in ["Change a man", "Line-up", "Numbers", "2D", "1×"]:
 		tools.append(add(Tap.new(t, "dark", 12)) as Tap)
 	tools[0].tapped.connect(func(): g.sheet(MenSheet.new().about(live, g.fresh_arc)))
 	tools[1].tapped.connect(show_board)
 	tools[2].tapped.connect(func(): g.sheet(StatsSheet.new().about(live.c.sides[0].club, live.c.sides[1].club, live.numbers())))
 	tools[3].tapped.connect(func():
-		speed = 2.0 if speed == 1.0 else 1.0
-		tools[3].kind = "full" if speed == 2.0 else "dark"
-		tools[3].queue_redraw())
+		from_above = not from_above
+		_tools())
+	tools[4].tapped.connect(func():
+		speed = 1.0 if speed == 3.0 else speed + 1
+		_tools())
 	add(calls)
 	add(lean)
 	add(chart)
@@ -611,7 +627,7 @@ func _clear() -> void:
 	break_ = false
 	mood = .5
 	speed = 1.0
-	tools[3].kind = "dark"
+	_tools()
 	asked = {}
 	said = {}
 	scored = {}
@@ -639,7 +655,7 @@ func fresh() -> void:
 	goal.position = Vector2.ZERO
 	goal.size = size
 	var x := w - 14
-	for k in [3, 2, 1, 0]:
+	for k in [4, 3, 2, 1, 0]:
 		var t := tools[k]
 		t.pad = 10
 		x -= t.wide()
@@ -647,6 +663,8 @@ func fresh() -> void:
 		t.visible = on and (k != 0 or not live.over)
 		t.queue_redraw()
 		x -= 6
+	flat.position = Vector2.ZERO
+	flat.size = size
 	calls.size = Vector2(clampf(w * .40, 320, 350), 44)
 	chart.size = Vector2(72, 44)
 	calls.position.x = 14
@@ -664,6 +682,16 @@ func fresh() -> void:
 		board.fresh()
 
 
+func _tools() -> void:
+	tools[3].text = "3D" if from_above else "2D"
+	tools[4].text = "%d×" % int(speed)
+	tools[4].kind = "full" if speed > 1 else "dark"
+	for k in [3, 4]:
+		tools[k].queue_redraw()
+	if live:
+		fresh()
+
+
 ## in a scene the buttons go down and out of the picture
 func _step_aside() -> void:
 	var h := high()
@@ -671,7 +699,7 @@ func _step_aside() -> void:
 	for c: Control in [calls, lean, chart]:
 		c.position.y = h - 54 + e * 66
 		c.visible = live != null and panels() and scene < 1
-	for k in 4:
+	for k in tools.size():
 		tools[k].position.y = 10 - e * 48
 		tools[k].visible = live != null and board == null and not goal.visible and not opening and scene < 1 and (k != 0 or not live.over)
 	over.queue_redraw()
@@ -806,8 +834,10 @@ func _process(dt: float) -> void:
 	if live == null or view == null:
 		return
 	var stop := paused or board != null or g.sheets.get_child_count() > 0 or goal.visible
+	flat.visible = from_above and not opening and board == null and not live.over
+	view.rest = flat.visible
 	noise.hush(stop and not goal.visible)
-	view.visible = not goal.visible                                          # nobody sees the pitch behind the card
+	view.visible = not goal.visible and not flat.visible                     # nobody sees the pitch behind the card
 	var b: Vector3 = view.st.get("ball", Vector3.ZERO)
 	noise.breathe(dt, smoothstep(18, 47, absf(b.x)), int(view.st.get("own", 0)) == 0, talk.loud if talk else 0.0)
 	if talk:
@@ -829,7 +859,9 @@ func _process(dt: float) -> void:
 			opening = row
 			fresh()
 			g.fresh_arc()
-		var far := 1.0 if int(view.st.get("view", 0)) in [2, 3, 4, 5, 6] or view.st.get("film", false) or live.over else 0.0
+		var far := 1.0 if not flat.visible and (int(view.st.get("view", 0)) in [2, 3, 4, 5, 6] or view.st.get("film", false)) or live.over else 0.0
+		if flat.visible and view.st.get("film", false):                      # from above there is nothing to show again
+			view.skip_film()
 		if far != scene:
 			scene = move_toward(scene, far, dt * 3.2)
 			_step_aside()

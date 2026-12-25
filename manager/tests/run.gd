@@ -307,6 +307,8 @@ func dead_balls() -> void:
 			var st := l.core.state()
 			if st.film:
 				l.core.film_over()
+			if st.view == 7 and t > 3:
+				l.core.end_show()
 			l.look(st)
 			for q in l.news:
 				if q.k == "half":
@@ -343,6 +345,8 @@ func live() -> void:
 			var st := l.core.state()
 			if st.film:
 				l.core.film_over()
+			if st.view == 7 and t > 4:                                       # both teams have stood in a row
+				l.core.end_show()
 			l.look(st)
 			for q in l.news:
 				if q.k == "goal":

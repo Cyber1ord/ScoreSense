@@ -19,6 +19,7 @@ var st := {} ## the state of the match in this picture
 var near := false ## the closer camera
 var calm := false ## no flight at the end
 var far := 1.0 ## 1 under the roof, 0 at the camera's own place
+var rest := false ## nobody looks at it: no picture for the shadows either
 var walk := 0.0 ## how far the camera has come along the two teams, 1 = to the last man
 var lod := 0
 var _b := Vector3(0, 0.112, 0)
@@ -27,6 +28,7 @@ var _t := Vector3(0, 1, 0)
 var _f := 16.0
 var _last := ""
 var _snap := true
+var _rests := false
 var _rest := 0.0
 var _clock := 0.0
 var _pd := 0.0
@@ -144,6 +146,11 @@ func show_match(dt: float) -> void:
 		(card.material_override as StandardMaterial3D).albedo_color = Color("#d8232a") if st.card == 64 else Color("#f5d21c")
 		card.position = h + Vector3(0, 0.14, 0)
 		card.rotation.y = wrapf(r.yaw, -PI, PI) * 0.45 # half to the man, half to the camera
+	if rest != _rests:
+		_rests = rest
+		shade.render_target_update_mode = SubViewport.UPDATE_DISABLED if rest else SubViewport.UPDATE_ALWAYS
+	if rest:
+		return
 	_feel(dt)
 	_shoot(dt)
 	crew.sort_men()

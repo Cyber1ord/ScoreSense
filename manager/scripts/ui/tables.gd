@@ -15,7 +15,8 @@ var men := []
 func _ready() -> void:
 	for r: Rows in [rows, right]:
 		add(r)
-	rows.high = 21
+		r.lines = false
+	rows.high = 22
 	rows.draw_row = _club
 	right.tail = 100
 	rows.picked.connect(func(i):
@@ -37,6 +38,10 @@ func _ready() -> void:
 class Tables:
 	static func label(l: League) -> String:
 		return l.land if l.level == 1 else "%s %d" % [l.land, l.level]
+
+
+func veil() -> Array:
+	return [.97, .97, .97]
 
 
 func open(_what = null) -> void:
@@ -72,12 +77,12 @@ func fresh() -> void:
 	right.at(500, 86, wide() - 500 - 8, h - 86)
 	if mode == 0:
 		games = l.games.slice(maxi(0, l.next - 60), l.next + 90)
-		right.high = 23
+		right.high = 26
 		right.draw_row = _game
 		if right.pos < 0:                                                    # the next matches in the middle
 			var first := mini(l.next, 60)
 			right.count = games.size()
-			right.pos = clampf(first * 23 - 69, 0, right.most())
+			right.pos = clampf(first * 26 - 78, 0, right.most())
 		right.fill(games.size(), true)
 	else:
 		men = []
@@ -87,7 +92,7 @@ func fresh() -> void:
 					men.append([p, k])
 		men.sort_custom(func(a, b): return a[0].goals * 100 + a[0].helps > b[0].goals * 100 + b[0].helps)
 		men = men.slice(0, 40)
-		right.high = 25
+		right.high = 46
 		right.draw_row = _scorer
 		right.pos = maxf(0, right.pos)
 		right.fill(men.size(), true)
@@ -95,17 +100,16 @@ func fresh() -> void:
 
 
 func _x() -> Array:
-	return [88, 108, 258, 286, 314, 342, 390, 426, 472]
+	return [88, 124, 262, 290, 318, 346, 392, 428, 474]
 
 
 func _draw() -> void:
+	Look.fade(self, Rect2(64, 38, wide(), high()), Color("#1a2d4c"), Color("#0e1a2e"))
 	var x := _x()
 	var l := g.c.w.leagues[league]
-	Look.put(self, l.name, x[1], 53, 14, Look.CHALK, Look.head(), 0, 130)
+	Look.put(self, l.name, 78, 53, 16, Look.CHALK, Look.head(), 0, 150)
 	for k in range(2, 9):
-		Look.put(self, ["Played", "W", "D", "L", "Goals", "+/−", "Points"][k - 2], x[k], 53, 11.5, Look.HAZE, null, 2)
-	draw_line(Vector2(68, 65), Vector2(488, 65), Look.THIN, 1)
-	draw_line(Vector2(494, 38), Vector2(494, high()), Look.LINE, 1.5)
+		Look.put(self, ["Played", "W", "D", "L", "Goals", "+/−", "Points"][k - 2], x[k], 54, 10.8, Look.HAZE, null, 2)
 	if mode == 0 and games.is_empty():
 		Look.put(self, "The season is over", 508, 100, 12.5, Look.HAZE)
 
@@ -116,36 +120,58 @@ func _club(on: CanvasItem, i: int, r: Rect2) -> void:
 	var x := _x()
 	var o := -rows.position.x
 	var y := r.get_center().y
-	var f := Look.bold() if c == g.c.club else Look.text_font()
+	var mine := c == g.c.club
+	var f := Look.bold() if mine else Look.semi()
+	var b := Rect2(4, r.position.y + 1, r.size.x - 10, r.size.y - 2)
+	Look.box(on, b, Skinned.main if mine else Color(.106, .169, .271, .72 if i % 2 == 0 else .42), 4)
+	var ink := Skinned.ink if mine else Look.CHALK
+	var pale := Color(ink, .82) if mine else Look.HAZE
 	if l.up > 0 and i < l.up or l.level == 1 and i == 0:
-		on.draw_rect(Rect2(1, r.position.y + 2, 3, r.size.y - 4), Look.FIT)
+		Look.box(on, Rect2(4, b.position.y, 4, b.size.y), Look.FIT, 2)
 	elif l.down > 0 and i >= table.size() - l.down:
-		on.draw_rect(Rect2(1, r.position.y + 2, 3, r.size.y - 4), Look.FLARE)
-	Look.put(on, str(i + 1), o + x[0], y, 12.5, Look.CHALK, f, 1)
-	Look.put(on, c.name if Look.width(c.name, 12.5, f) < 116 else c.short, o + x[1], y, 12.5, Look.CHALK, f, 0, 116)
+		Look.box(on, Rect2(4, b.position.y, 4, b.size.y), Look.FLARE, 2)
+	Look.put(on, str(i + 1), o + x[0], y, 13, ink, Look.head(), 1)
+	Look.shirt(on, c, Vector2(o + 110, y), 17)
+	Look.put(on, c.name if Look.width(c.name, 12.2, f) < 108 else c.short, o + x[1], y, 12.2, ink, f, 0, 110)
 	for k in 7:
 		var s := str(c.row[k]) if k < 4 else "%d:%d" % [c.row[4], c.row[5]] if k == 4 else ("%+d" % (c.row[4] - c.row[5])).replace("-", "−") if k == 5 else str(c.row[6])
-		Look.put(on, s, o + x[k + 2], y, 12.5, Look.CHALK if k == 6 else Look.HAZE, f if k == 6 else null, 2)
+		Look.put(on, s, o + x[k + 2], y, 14 if k == 6 else 12, ink if k == 6 else pale, Look.head() if k == 6 else null, 2)
 
 
 func _game(on: CanvasItem, i: int, r: Rect2) -> void:
 	var m: PackedInt32Array = games[i]
 	var w := g.c.w
 	var y := r.get_center().y
-	var mid := r.size.x * .5 + 26
+	var mid := r.size.x * .5 + 22
+	var mine: bool = m[1] == g.c.club.i or m[2] == g.c.club.i
+	Look.box(on, Rect2(2, r.position.y + 1.5, r.size.x - 8, r.size.y - 3), Color(Skinned.main, .85) if mine else Color(.106, .169, .271, .62), 4)
+	var ink := Skinned.ink if mine else Look.CHALK
 	if i == 0 or games[i - 1][0] != m[0] or r.position.y <= 0:
-		Look.put(on, Day.brief(m[0]).substr(4), 8, y, 11, Look.HAZE)
+		Look.put(on, Day.brief(m[0]).substr(4), 10, y, 11, Color(ink, .85) if mine else Look.HAZE)
 	for k in 2:
 		var c := w.clubs[m[1 + k]]
-		Look.put(on, c.short, mid + (-22 if k == 0 else 22), y, 12.5, Look.CHALK, Look.bold() if c == g.c.club else null, 2 if k == 0 else 0, 106)
-	Look.put(on, "%d – %d" % [m[3], m[4]] if m[3] >= 0 else "v", mid, y, 12.5, Look.CHALK if m[3] >= 0 else Look.HAZE, Look.semi(), 1)
+		var s := -1.0 if k == 0 else 1.0
+		Look.shirt(on, c, Vector2(mid + s * 34, y), 17, k == 1 and Kits.away(w.clubs[m[1]], c) != c.home_kit)
+		Look.put(on, c.short, mid + s * 48, y, 12.2, ink, Look.bold() if c == g.c.club else Look.semi(), 2 if k == 0 else 0, 88)
+	if m[3] >= 0:
+		Look.box(on, Rect2(mid - 21, y - 9, 42, 18), Look.CHALK, 3)
+		Look.put(on, "%d – %d" % [m[3], m[4]], mid, y, 12.6, Look.INK, Look.head(), 1)
+	else:
+		Look.put(on, League.hour(m), mid, y, 11, Color(ink, .85) if mine else Look.HAZE, Look.semi(), 1)
 
 
 func _scorer(on: CanvasItem, i: int, r: Rect2) -> void:
 	var p: Footballer = men[i][0]
 	var y := r.get_center().y
-	Look.put(on, str(i + 1), 16, y, 12.5, Look.HAZE, null, 1)
-	Look.put(on, p.name, 34, y, 12.5, Look.CHALK, Look.bold() if p.club == g.c.club.i else Look.semi(), 0, 128)
-	Look.put(on, g.c.w.clubs[men[i][1]].short, 168, y, 12.5, Look.HAZE, null, 0, 84)
-	Look.put(on, str(p.goals), r.size.x - 70, y, 14, Look.CHALK, Look.head(), 2)
-	Look.put(on, "%d assist%s" % [p.helps, "" if p.helps == 1 else "s"], r.size.x - 8, y, 11, Look.HAZE, null, 2)
+	var mine: bool = p.club == g.c.club.i
+	Look.box(on, Rect2(2, r.position.y + 2, r.size.x - 8, r.size.y - 4), Color(Skinned.main, .85) if mine else Color(.106, .169, .271, .72), 5)
+	var ink := Skinned.ink if mine else Look.CHALK
+	Look.put(on, str(i + 1), 18, y, 14, ink, Look.head(), 1)
+	Look.face(on, Rect2(32, r.position.y + 2, 42, 42), p, Color(.47, .55, .67, .25), 0)
+	Look.put(on, Look.called(p, 128, 12.6, Look.bold()), 82, y - 8, 12.6, ink, Look.bold(), 0, 130)
+	Look.flag(on, Look.nation(g.c.w, p), 82, y + 9, 14)
+	Look.put(on, g.c.w.clubs[men[i][1]].short, 101, y + 9, 11, Color(ink, .85) if mine else Look.HAZE, null, 0, 110)
+	Look.put(on, str(p.goals), r.size.x - 84, y - 5, 19, ink, Look.head(), 1)
+	Look.put(on, "goal" if p.goals == 1 else "goals", r.size.x - 84, y + 12, 9.8, Color(ink, .85) if mine else Look.HAZE, null, 1)
+	Look.put(on, str(p.helps), r.size.x - 36, y - 5, 16, ink, Look.head(), 1)
+	Look.put(on, "assist" if p.helps == 1 else "assists", r.size.x - 36, y + 12, 9.8, Color(ink, .85) if mine else Look.HAZE, null, 1)
