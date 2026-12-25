@@ -1,6 +1,5 @@
 class_name Career extends RefCounted
 ## The job: one club, its team, its money, its board, day after day.
-const G := Footballer
 ## what a session costs in energy and what it teaches (a share of the growth for each of the nine skills)
 const WORK := {
 	"Rest": [1.3, "r", []], "Recovery": [1.7, "r", []], "Travel": [.2, "r", []],
@@ -75,7 +74,7 @@ func join(c: int) -> void:
 	club.level = Plan.one(club.plan.numbers(club.plan.xi, false))
 	var l := league()
 	club.cash = Market.tidy(Market.budget(club, l) * .55)
-	var x := clampi(roundi((club.fame - 52) / 9.0) + 1, 1, 5)
+	var x := clampi(roundi((club.fame - 52) / 9.0), 1, 5)
 	house = {"training": x, "medical": maxi(1, x - 1), "school": x, "scouts": maxi(1, x - 1)}
 	trust = 70.0
 	packs = 1
@@ -202,7 +201,7 @@ static func back(e: float, medical: int) -> float:
 
 ## energy after a night with these sessions
 func night_energy(p: Footballer, sessions: Array) -> float:
-	var x := Career.back(p.energy, house.medical) * (1.0 + (p.s[G.STAM] - 76) * .004) * (1.0 - maxf(0, p.years(w.day) - 29) * .018)
+	var x := Career.back(p.energy, house.medical) * (1.0 + (p.s[Footballer.STAM] - 76) * .004) * (1.0 - maxf(0, p.years(w.day) - 29) * .018)
 	if p.hurt <= w.day:
 		for s: String in sessions:
 			x += WORK[s][0] * (1.0 if WORK[s][0] > 0 else (1.0 + maxf(0, p.years(w.day) - 31) * .03))
@@ -270,7 +269,7 @@ func night(played: bool) -> void:
 				var x := g * .45
 				for k: String in s:
 					var teach: Array = WORK[k][2]
-					if not teach.is_empty() and (i == G.KEEP) == (p.pos == 0 and i == G.KEEP):
+					if not teach.is_empty() and (i == Footballer.KEEP) == (p.pos == 0 and i == Footballer.KEEP):
 						x += g * teach[i] * (1.25 if p.pos else .9)
 				p.s[i] = clampf(p.s[i] + x - f * World.FADE_BY[i], 8, 98)
 			if a > 28:
@@ -382,7 +381,7 @@ func full_time(c: Contest) -> Dictionary:
 	var more := 0
 	if points == 3:
 		more = 2 if running % 3 == 0 else 1
-		packs += more
+		packs = mini(12, packs + more)                                       # nobody can hoard them
 	var up := 0.0
 	for p in club.men:
 		var plays := me.marks.has(p)
@@ -461,7 +460,7 @@ func month(m: int) -> Array:
 		if p[0] * 12 + p[1] - 1 == m:
 			all += 1
 			home += 1 if g[1] == club.i else 0
-	var x := home * club.fans * .95 * Money.price(club, l) + (Money.tv_year(l) + sponsor.year + Money.shop(club, l)) / 12.0 + all * Money.win(l) * .5
+	var x: float = home * club.fans * .95 * Money.price(club, l) + (Money.tv_year(l) + sponsor.year + Money.shop(club, l)) / 12.0 + all * Money.win(l) * .5
 	if m % 12 == 4:
 		x += Money.place(l, l.place(w, club.i))
 	return [x, club.wages() * 52 / 12.0 + Money.upkeep(club, l, levels()) / 12.0 + all * Money.win(l) * .06, false]
@@ -697,7 +696,8 @@ func set_aims() -> void:
 	var n := order.size()
 	var now := l.place(w, club.i) if club.row[0] >= 8 else at
 	at = roundi(at * .6 + now * .4)
-	var goal := 1 if at == 1 else 2 if at == 2 else 4 if at <= 4 else 6 if at <= 6 else 8 if at <= 9 and n >= 16 else roundi(n / 2.0) if at <= n / 2.0 + 1 else n - maxi(1, l.down) if l.down > 0 else n - 2
+	var ahead := order[0] == club and club.fame - (order[1] as Club).fame > 2.0
+	var goal := 1 if ahead else 2 if at <= 2 and n < 16 else 4 if at <= 4 else 6 if at <= 6 else 8 if at <= 9 and n >= 16 else roundi(n / 2.0) if at <= n / 2.0 + 1 else n - maxi(1, l.down) if l.down > 0 else n - 2
 	var text := "Win the league" if goal == 1 else "Go up to the league above" if l.up > 0 and at <= l.up + 1 else "Stay in this league" if goal >= n - 4 and l.down > 0 else "A place in the top %d" % goal
 	if l.up > 0 and at <= l.up + 1:
 		goal = l.up
@@ -746,7 +746,7 @@ func year_end() -> void:
 # ---------------------------------------------------------------- one day
 ## ends the day. A match of today has to be played first.
 func next_day() -> void:
-	var played := not slip.is_empty() and slip.get("day", 0) == w.day
+	var played: bool = not slip.is_empty() and slip.get("day", 0) == w.day
 	night(played)
 	pay_day()
 	visitors()

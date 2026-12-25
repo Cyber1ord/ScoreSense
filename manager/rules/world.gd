@@ -15,7 +15,7 @@ var news := []                                                               # [
 var ids := -1000000
 var first_day := 0
 signal contract_over(p: Footballer)
-static var SCHOOL := -1.6                                                      # how good a club's own boys may become, beside the club: found by letting the years pass (tests/years.gd)
+static var SCHOOL := 1.0                                                       # how good a club's own boys may become: found by letting the years pass (tests/years.gd)
 
 
 static func fresh(seed_: int, file := "res://data/world.json") -> World:
@@ -498,7 +498,7 @@ func boy(c: Club, quality := -1.0) -> Footballer:
 			p.pos = q
 	p.cm = roundi(dice.randfn([190, 180, 188, 179, 183, 181, 178, 177, 177, 184][p.pos], 5))
 	var q_ := quality if quality >= 0 else .5
-	var best := clampf(c.fame + SCHOOL + (q_ - .5) * 5 + dice.randfn(0, 4.8) + (dice.randf() * 8 if dice.randf() < .10 else 0.0), 45, 95)
+	var best := clampf(62.0 + (c.fame - 62.0) * .64 + SCHOOL + (q_ - .5) * 5 + dice.randfn(0, 4.8) + (dice.randf() * 8 if dice.randf() < .10 else 0.0), 45, 95)
 	p.top = best
 	p.club = c.i
 	p.shape(clampf(best - dice.randf_range(13, 22) - (2 if p.pos == 0 else 0), 38, 78))
