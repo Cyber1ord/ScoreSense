@@ -1,0 +1,108 @@
+extends SceneTree
+## Whole matches on the match page, from the kick-off to the slip with the money, with everything a manager does in between.
+## godot --headless --path . -s res://tests/evening.gd -- team=Arsenal seed=1 matches=3
+var opt := {"team": "Arsenal", "seed": "1", "matches": "3"}
+var dice := RandomNumberGenerator.new()
+var wrong := 0
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		var k := a.split("=", true, 1)
+		opt[k[0]] = k[1] if k.size() > 1 else "1"
+	dice.seed = int(opt.seed)
+	run()
+
+
+func ok(yes: bool, what: String, more = null) -> void:
+	if not yes:
+		wrong += 1
+		print("WRONG: ", what, "  ", more if more != null else "")
+
+
+func run() -> void:
+	var g: Game = (load("res://game.tscn") as PackedScene).instantiate()
+	g.opt = {"club": opt.team, "seed": opt.seed}
+	root.add_child(g)
+	for k in 4:
+		await process_frame
+	var c := g.c
+	for n in int(opt.matches):
+		while c.match_today().is_empty():
+			await g.next_day()
+			await process_frame
+		var games := c.club.row[0]
+		var plan := c.club.plan.v.duplicate()
+		var shape := c.club.plan.shape
+		var cash := c.club.cash
+		g.go("match")
+		var p = g.pages["match"]
+		while p.live == null:
+			await process_frame
+		var live: LiveMatch = p.live
+		var did := {"swaps": 0, "boards": 0, "moods": 0, "cards": 0}
+		var steps := 0
+		var t := Time.get_ticks_msec()
+		p.speed = 2.0
+		while not live.over and steps < 40000:
+			steps += 1
+			if steps % 1000 == 0 and opt.has("loud"):
+				print("   step %d, minute %d, %.1f s" % [steps, int(live.clock), (Time.get_ticks_msec() - t) / 1000.0])
+			p._process(.05)
+			if p.break_:
+				ok(live.c.minute >= 45, "half time after 45 minutes", live.c.minute)
+				if p.card.visible and dice.randf() < .5:
+					p.card.yes.tapped.emit()
+				p.arc_tapped()
+				ok(not p.break_, "the second half begins")
+			elif p.card.visible and dice.randf() < .02:
+				did.cards += 1
+				if dice.randf() < .6:
+					p.card.yes.tapped.emit()
+				else:
+					p.card.no.tapped.emit()
+			var r := dice.randf()
+			if r < .0006 and live.me().changes > 0:                          # a change of his own
+				var j := dice.randi_range(1, 10)
+				if live.me().on[j]:
+					var q := live.c.reserve(live.me(), j)
+					if q and live.swap(j, q):
+						did.swaps += 1
+						ok(live.me().on[j] == q, "the new man stands there")
+			elif r < .0014:
+				did.moods += 1
+				p.set_mood(dice.randi_range(0, 3))
+			elif r < .0018:
+				did.boards += 1
+				p.show_board()
+				for k in 3:
+					await process_frame
+				p.back()
+			elif r < .003:
+				p.view.near = not p.view.near
+			elif r < .0033:
+				p.paused = true
+				p._process(.05)
+				p.arc_tapped()
+			for s in g.sheets.get_children():
+				s.free()
+			if steps % 400 == 0:
+				await process_frame
+		var score := live.score
+		ok(live.over, "the match ends", steps)
+		ok(live.score == Vector2i(live.c.sides[0].goals, live.c.sides[1].goals), "the picture shows the score of the model", [live.score, live.c.sides[0].goals, live.c.sides[1].goals])
+		for k in 40:
+			p._process(.05)
+		p.arc_tapped()
+		for k in 5:
+			await process_frame
+		ok(g.now == "after", "the slip comes", g.now)
+		ok(c.club.row[0] == games + 1, "the match counts", [games, c.club.row[0]])
+		ok(c.club.plan.v == plan and c.club.plan.shape == shape, "his own plan is back", [plan, c.club.plan.v])
+		ok(c.club.cash != cash and Vector2i(c.slip.score[0], c.slip.score[1]) == score if c.slip.has("score") else true, "money and score on the slip")
+		ok(g.find_children("*", "SubViewport", true, false).filter(func(x): return x is MatchView).is_empty() and p.view == null, "the stadium is gone")
+		print("%s %d - %d %s, %d steps, %.1f s, %s" % [c.slip.home.short, score.x, score.y, c.slip.away.short, steps, (Time.get_ticks_msec() - t) / 1000.0, did])
+		g.pages.after.arc_tapped()
+		await process_frame
+	print("%d wrong" % wrong)
+	quit(1 if wrong else 0)
