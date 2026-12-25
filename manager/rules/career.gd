@@ -696,7 +696,7 @@ func set_aims() -> void:
 	var n := order.size()
 	var now := l.place(w, club.i) if club.row[0] >= 8 else at
 	at = roundi(at * .6 + now * .4)
-	var ahead := order[0] == club and club.fame - (order[1] as Club).fame > 2.0
+	var ahead: bool = order[0] == club and club.fame - order[1].fame > 2.0
 	var goal := 1 if ahead else 2 if at <= 2 and n < 16 else 4 if at <= 4 else 6 if at <= 6 else 8 if at <= 9 and n >= 16 else roundi(n / 2.0) if at <= n / 2.0 + 1 else n - maxi(1, l.down) if l.down > 0 else n - 2
 	var text := "Win the league" if goal == 1 else "Go up to the league above" if l.up > 0 and at <= l.up + 1 else "Stay in this league" if goal >= n - 4 and l.down > 0 else "A place in the top %d" % goal
 	if l.up > 0 and at <= l.up + 1:

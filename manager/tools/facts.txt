@@ -858,3 +858,237 @@ Leroy Sané|82|RW
 Senny Mayulu|82|CM ST AM
 Dro Fernández|79|CM AM
 Florian Wirtz|87|AM LW
+# [looks] so that a stock figure fits the man: skin 0 (palest) to 6 (darkest), hair b blond, l light brown, n brown, k black, r red; then, if special: d long curls or locks, a round and curly, s long, x shaved
+[looks]
+Gianluigi Donnarumma|1n
+Thibaut Courtois|1n
+David Raya|2k
+Alisson Becker|1n
+Mike Maignan|5k
+Jan Oblak|1l
+Joan García|2k
+Gregor Kobel|1b
+Unai Simón|2k
+Diogo Costa|2k
+Emiliano Martínez|2k
+Yassine Bounou|3k
+Mile Svilar|1n
+Ederson|2k
+Jordan Pickford|0b
+Senne Lammens|1n
+Dean Henderson|0n
+Bart Verbruggen|1b
+Manuel Neuer|0b
+Giorgi Mamardashvili|2k
+Matvei Safonov|1l
+Jonas Urbig|1b
+Robert Sánchez|3k
+David De Gea|1b
+Caoimhín Kelleher|0n
+Gabriel Magalhães|5k
+William Saliba|5k
+Virgil van Dijk|4k
+Rúben Dias|2n
+Alessandro Bastoni|1n
+Willian Pacho|5k
+Marquinhos|3k
+Dayot Upamecano|6k
+Jonathan Tah|5k
+Pau Cubarsí|2n
+Nico Schlotterbeck|1b
+Cristian Romero|2n
+Micky van de Ven|1b
+Josko Gvardiol|1n
+Marc Guéhi|5k
+Bremer|5k
+Ezri Konsa|4k
+Éder Militão|4k
+Antonio Rüdiger|5k
+Dean Huijsen|1n
+Ibrahima Konaté|5k
+Eric García|2n
+Ronald Araujo|4k
+Kim Min-Jae|1k
+Murillo|5k
+Lisandro Martínez|2n
+Matthijs de Ligt|1b
+Levi Colwill|4k
+Trevoh Chalobah|5k
+Maxence Lacroix|5k
+Chris Richards|4k
+Edmond Tapsoba|5k
+Evan Ndicka|6k
+Pierre Kalulu|5k
+Achraf Hakimi|3k
+Nuno Mendes|5k
+Jules Koundé|4kd
+Jurriën Timber|4k
+Federico Dimarco|1n
+Marc Cucurella|2nd
+Alejandro Grimaldo|2n
+Alphonso Davies|5k
+Riccardo Calafiori|1ns
+Denzel Dumfries|4k
+Trent Alexander-Arnold|3k
+Reece James|4k
+Ben White|1n
+Piero Hincapié|3k
+Nico O'Reilly|4k
+Matheus Nunes|4k
+Rayan Aït-Nouri|3k
+Myles Lewis-Skelly|5k
+Konrad Laimer|1b
+Alejandro Balde|5k
+Daniel Muñoz|4k
+Tino Livramento|4k
+Jeremie Frimpong|5k
+Malo Gusto|4k
+Destiny Udogie|5k
+Theo Hernández|3b
+Patrick Dorgu|5k
+Joe Gomez|5k
+Cristhian Mosquera|4k
+Vitinha|2n
+Pedri|2n
+Rodri|1n
+Declan Rice|1n
+Jude Bellingham|3k
+Joshua Kimmich|1b
+Bruno Fernandes|2n
+João Neves|2n
+Federico Valverde|1n
+Moisés Caicedo|5k
+Dominik Szoboszlai|1n
+Martin Ødegaard|0b
+Florian Wirtz|1l
+Jamal Musiala|4k
+Cole Palmer|2k
+Phil Foden|1n
+Rayan Cherki|3k
+Bruno Guimarães|3k
+Frenkie de Jong|1b
+Martín Zubimendi|2n
+Enzo Fernández|2n
+Ryan Gravenberch|5k
+Alexis Mac Allister|0r
+Sandro Tonali|1n
+Elliot Anderson|1n
+Hakan Calhanoglu|2k
+Hakan Çalhanoglu|2k
+Scott McTominay|1n
+Aurélien Tchouaméni|5k
+Arda Güler|2n
+Fermín López|1b
+Dani Olmo|2n
+Warren Zaïre-Emery|5k
+Eberechi Eze|5k
+Morgan Rogers|4k
+Nico Paz|1b
+Morten Hjulmand|1b
+Kevin De Bruyne|0r
+Granit Xhaka|2k
+Kai Havertz|1n
+Mikel Merino|2n
+Eduardo Camavinga|5kd
+Bernardo Silva|2n
+Youri Tielemans|4k
+Morgan Gibbs-White|3k
+Bryan Mbeumo|5k
+Casemiro|4k
+Kobbie Mainoo|5k
+Luka Modric|1ls
+Khéphren Thuram|5k
+Weston McKennie|5k
+Ismael Saibari|4k
+N'Golo Kanté|6kx
+Xavi Simons|3nd
+Ayyoub Bouaddi|3k
+Kylian Mbappé|5k
+Erling Haaland|0bs
+Harry Kane|1l
+Lamine Yamal|4k
+Ousmane Dembélé|5k
+Michael Olise|4k
+Raphinha|3k
+Khvicha Kvaratskhelia|1n
+Vinícius Júnior|5k
+Bukayo Saka|5k
+Lautaro Martínez|2k
+Julián Álvarez|2n
+Désiré Doué|5k
+Luis Díaz|4k
+Victor Osimhen|5k
+Mohamed Salah|3ka
+Alexander Isak|5k
+Kenan Yildiz|2n
+Nico Williams|5kd
+Rafael Leão|5kd
+Hugo Ekitiké|5k
+Hugo Ekitike|5k
+Serhou Guirassy|5k
+Deniz Undav|2k
+Jérémy Doku|5k
+Antoine Semenyo|5k
+Matheus Cunha|3k
+João Pedro|3k
+Viktor Gyökeres|1b
+Yan Diomande|5k
+Marcus Thuram|5k
+Omar Marmoush|3k
+Bradley Barcola|4k
+Cody Gakpo|4k
+Gabriel Martinelli|2k
+Leandro Trossard|1n
+Noni Madueke|5k
+Estêvão|4k
+Anthony Gordon|1b
+Ferran Torres|2n
+Gabriel Jesus|3k
+Karim Adeyemi|4k
+Marcus Rashford|4k
+Robert Lewandowski|1n
+Serge Gnabry|4k
+Endrick|5k
+Rodrygo|4k
+Mika Godts|1b
+Maghnes Akliouche|3k
+Iliman Ndiaye|5k
+Mohammed Kudus|5k
+Dejan Kulusevski|1l
+Dominic Solanke|4k
+Ollie Watkins|5k
+Ivan Toney|5k
+Benjamin Sesko|1n
+Rasmus Højlund|0b
+Igor Thiago|5k
+Jean-Philippe Mateta|5k
+Ismaïla Sarr|6k
+Yankuba Minteh|5k
+Danny Welbeck|5k
+Ademola Lookman|5k
+Charles De Ketelaere|0b
+Moise Kean|5k
+Donyell Malen|4k
+Romelu Lukaku|5k
+Antony|3k
+Mason Greenwood|3k
+Pierre-Emerick Aubameyang|5k
+Folarin Balogun|5k
+Alexander Sørloth|0b
+Antoine Griezmann|1b
+Nick Woltemade|0b
+Samu Aghehowa|5k
+Victor Froholdt|0b
+Lionel Messi|1n
+Cristiano Ronaldo|2k
+Sadio Mané|6k
+Kingsley Coman|5k
+Darwin Núñez|2ns
+Leroy Sané|4k
+Senny Mayulu|5k
+Christos Tzolis|2n
+Trey Nyoni|5k
+Rio Ngumoha|5k
+Rico Lewis|3k
+Vitor Reis|3k
+Lewis Koumas|3k

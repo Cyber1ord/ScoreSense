@@ -5,6 +5,8 @@ render_mode unshaded, cull_back;
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable; // slope in red and green, gloss in blue
 uniform vec3 tone = vec3(1.0);
+uniform vec3 hair = vec3(1.0); // makes the painted hair lighter or darker
+uniform float hairy = 0.0; // 1 on a head: there the fourth channel says how much is hair
 uniform float sweat = 0.35;
 uniform float depth = 1.0;
 // Television lights a face from lower than the masts stand, otherwise the eyes lie in dark holes: the same four lamps, 32 degrees high, and a soft light from where the camera is
@@ -44,7 +46,7 @@ void fragment() {
 		vec3 n0 = normalize(NORMAL), nv = normalize(n0 + TANGENT * s.x + BINORMAL * s.y);
 		mat3 out_of_view = mat3(INV_VIEW_MATRIX);
 		vec3 n = out_of_view * nv, soft_n = normalize(out_of_view * mix(n0, nv, 0.55)), v = out_of_view * VIEW;
-		vec3 a = c.rgb * mix(tone, vec3(1.0), max(eye, mouth));
+		vec3 a = c.rgb * mix(mix(tone, hair, hairy * clamp((c.a - 0.251) / 0.749, 0.0, 1.0)), vec3(1.0), max(eye, mouth));
 		float tooth = smoothstep(0.12, 0.34, min(c.g, c.b));
 		a = mix(a, mix(a * vec3(1.15, 0.85, 0.85), vec3(0.62, 0.57, 0.49) * (0.75 + 0.5 * tooth), tooth), mouth);
 		vec3 bleed = mix(vec3(0.34, 0.12, 0.06), vec3(0.02), max(eye, mouth));

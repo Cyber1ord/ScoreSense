@@ -146,3 +146,40 @@ static func pose(s: Skeleton3D, clip: String, t: float, loop := true, arms := 0.
 		if arms != 0.0 and (k == 7 or k == 11):
 			q = Quaternion(Vector3.BACK, arms if k == 7 else -arms) * q
 		s.set_bone_pose_rotation(k, q)
+
+
+## a calm movement for the men in the menus (data/idle.bin): stand, wait, breathe, look, stretch, clap, cheer, cross
+static var _idle := {}
+
+
+static func idle(s: Skeleton3D, clip: String, t: float, arms := 0.12) -> void:
+	if _idle.is_empty():
+		var b := FileAccess.get_file_as_bytes("res://data/idle.bin")
+		var n := b.decode_u32(0)
+		var d := PackedFloat32Array()
+		@warning_ignore("integer_division")
+		var k := (b.size() - 4 - n) / 2
+		d.resize(k)
+		for i in k:
+			d[i] = b.decode_half(4 + n + i * 2)
+		_idle = {"clips": JSON.parse_string(b.slice(4, 4 + n).get_string_from_utf8()).clips, "d": d}
+	var c: Array = _idle.clips[clip]
+	var d: PackedFloat32Array = _idle.d
+	var n := int(c[1])
+	# forwards and back again, so that it never jumps
+	var f := fposmod(t * 30.0, 2.0 * (n - 1))
+	if f > n - 1:
+		f = 2.0 * (n - 1) - f
+	f = minf(f, n - 1.001)
+	var i := int(f)
+	var u := f - i
+	var a := int(c[0]) + i * 91
+	var b := a + 91
+	s.set_bone_pose_position(0, Vector3(d[a], d[a + 1], d[a + 2]).lerp(Vector3(d[b], d[b + 1], d[b + 2]), u))
+	for k in 22:
+		var x := a + 3 + k * 4
+		var y := b + 3 + k * 4
+		var q := Quaternion(d[x], d[x + 1], d[x + 2], d[x + 3]).normalized().slerp(Quaternion(d[y], d[y + 1], d[y + 2], d[y + 3]).normalized(), u)
+		if arms != 0.0 and (k == 7 or k == 11):
+			q = Quaternion(Vector3.BACK, arms if k == 7 else -arms) * q
+		s.set_bone_pose_rotation(k, q)

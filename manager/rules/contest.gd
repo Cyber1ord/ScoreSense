@@ -4,7 +4,7 @@ enum {GOAL = 1, SAVE = 2, WIDE = 4, CORNER = 8, OFFSIDE = 16, CARD = 32, RED = 6
 const HOME := 1.47                                                           # goals of two equal teams, at home and away
 const AWAY := 1.20
 const STEP := .046                                                           # one point more: so much more goals (as a power of e)
-const SHOTS := 12.6
+const SHOTS := 12.0
 const TAKES := [.004, .11, .14, .11, .18, .44, .68, .80, .80, 1.08]          # who shoots, by position
 const GIVES := [.02, .42, .10, .42, .42, .85, 1.10, 1.0, 1.0, .50]           # who gives the last pass
 const RUNS := [.24, 1.06, .86, 1.06, 1.02, 1.10, 1.0, 1.08, 1.08, .95]       # how much a position costs
@@ -251,11 +251,11 @@ func shot(i: int, p: float) -> void:
 		if keeper:
 			it.marks[keeper] += .10 + .10 * minf(kind, 2)
 		tell(SAVE, i, who)
-		if dice.randf() < .34:
+		if dice.randf() < .46:
 			corner(i)
 	else:
 		tell(WIDE, i, who)
-		if dice.randf() < .30:
+		if dice.randf() < .42:
 			corner(i)
 		me.marks[who] -= .03
 

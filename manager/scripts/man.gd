@@ -51,7 +51,7 @@ func _part(mesh: String, skin: Skin) -> MeshInstance3D:
 	return o
 
 
-## head: 0 to 23. kit: the numbers of the kit shader. skin: how much lighter or darker the body has to be to fit the face
+## head: 0 to 23. kit: the numbers of the kit shader. opt: tone = the skin (as in Looks), dye = the colour of the hair, boot
 func build(head: int, kit: Dictionary, opt := {}) -> Man:
 	var h := "%02d" % head
 	var facts: Dictionary = heads()[head]
@@ -64,13 +64,25 @@ func build(head: int, kit: Dictionary, opt := {}) -> Man:
 	near.append(_part("kit", skin))
 	near[0].material_override = cloth
 	arms = _part("skin", skin)
-	arms.material_override = look("skin", {"colour": pic("skin_c"), "relief": pic("skin_n"), "tone": Vector3(facts.tone[0], facts.tone[1], facts.tone[2])})
+	# another skin or hair than in the photograph: the picture is made lighter or darker by the difference
+	var own := Vector3(facts.tone[0], facts.tone[1], facts.tone[2])
+	var tone: Vector3 = opt.get("tone", own)
+	var hue := Vector3.ONE
+	if opt.has("dye"):
+		var a: Color = opt.dye.srgb_to_linear()
+		var b := Color8(int(facts.hair[0]), int(facts.hair[1]), int(facts.hair[2])).srgb_to_linear()
+		hue = Vector3(a.r / maxf(b.r, .004), a.g / maxf(b.g, .003), a.b / maxf(b.b, .002))
+		var most := maxf(hue.x, maxf(hue.y, hue.z))                          # darker is fine, lighter looks dyed
+		if most > 1.25:
+			hue *= 1.25 / most
+		hue = hue.lerp(Vector3.ONE * (hue.x + hue.y + hue.z) / 3.0, .45).clamp(Vector3.ONE * .10, Vector3.ONE * 1.4)
+	arms.material_override = look("skin", {"colour": pic("skin_c"), "relief": pic("skin_n"), "tone": tone})
 	var boots := _part("boots", skin)
 	boots.material_override = look("boots", {"colour": pic("boots_c"), "relief": pic("boots_n"), "boot": opt.get("boot", Color.WHITE)})
 	face = _part("head" + h, skin)
-	face.set_surface_override_material(0, look("skin", {"colour": pic("h%s_c" % h), "relief": pic("h%s_n" % h)}))
+	face.set_surface_override_material(0, look("skin", {"colour": pic("h%s_c" % h), "relief": pic("h%s_n" % h), "tone": tone / own, "hair": hue, "hairy": 1.0}))
 	if face.mesh.get_surface_count() > 1:
-		face.set_surface_override_material(1, look("tufts", {"colour": pic("h%s_o" % h)}))
+		face.set_surface_override_material(1, look("tufts", {"colour": pic("h%s_o" % h), "dye": hue * .74}))
 	near.append_array([arms, boots, face])
 	for k in 4:
 		var o := _part(["kit", "skin", "boots", "head" + h][k] + "_far", skin)
@@ -79,7 +91,7 @@ func build(head: int, kit: Dictionary, opt := {}) -> Man:
 		simple.append(o)
 	if opt.get("hair", true) and ResourceLoader.exists("res://people/hair%s.res" % h):
 		hair = _part("hair" + h, skin)
-		hair.material_override = look("hair", {"colour": pic("h%s_c" % h), "long": opt.get("long", 0.009), "curl": opt.get("curl", 0.0)})
+		hair.material_override = look("hair", {"colour": pic("h%s_c" % h), "curl": opt.get("curl", 0.0), "dye": hue})
 	return self
 
 

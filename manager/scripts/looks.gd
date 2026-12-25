@@ -1,0 +1,95 @@
+class_name Looks
+## Which stock figure stands for a player: a head, a skin and a hair colour that suit him. No likeness of anybody is meant.
+const TONES := [Vector3(1.34, 1.42, 1.40), Vector3(1.10, 1.14, 1.09), Vector3(.93, .90, .83), Vector3(.75, .71, .60), Vector3(.50, .47, .40), Vector3(.365, .335, .29), Vector3(.275, .245, .21)]
+const HAIRS := {"b": Color("#a8824e"), "l": Color("#6e4e30"), "n": Color("#3d281a"), "k": Color("#17110d"), "r": Color("#86401d")}
+const LIGHT := {"pale": 0, "light": 1, "olive": 2, "tan": 3, "brown": 4, "dark": 5, "deep": 6}
+## how often a skin is seen among the footballers of a country, from the palest to the darkest
+const NORTH := [.22, .66, .02, .03, .04, .02, .01]
+const EAST := [.06, .60, .31, .03, .0, .0, .0]
+const AFRICA := [.0, .0, .0, .02, .15, .45, .38]
+const MAGHREB := [.0, .08, .42, .34, .11, .05, .0]
+const GULF := [.0, .05, .25, .36, .18, .12, .04]
+const CARIB := [.0, .0, .02, .10, .30, .40, .18]
+const ANDES := [.0, .05, .20, .36, .19, .15, .05]
+const MEXICO := [.0, .12, .36, .43, .07, .02, .0]
+const SOUTH := [.0, .0, .06, .34, .46, .14, .0]
+const LANDS := {
+	"England": [.08, .52, .03, .10, .12, .11, .04], "France": [.02, .28, .15, .12, .15, .18, .10], "Netherlands": [.08, .47, .07, .13, .12, .09, .04], "Belgium": [.05, .45, .08, .10, .12, .13, .07],
+	"Germany": [.07, .58, .10, .07, .09, .07, .02], "Switzerland": [.05, .50, .15, .07, .08, .10, .05], "Austria": [.07, .62, .12, .06, .06, .05, .02], "Sweden": [.25, .50, .07, .05, .06, .05, .02], "Denmark": [.24, .54, .06, .05, .05, .04, .02], "Norway": [.27, .52, .06, .05, .05, .04, .01],
+	"Portugal": [.02, .45, .22, .10, .09, .09, .03], "Spain": [.02, .55, .28, .06, .04, .04, .01], "Italy": [.03, .58, .28, .03, .03, .04, .01], "United States": [.08, .45, .10, .12, .11, .10, .04], "USA": [.08, .45, .10, .12, .11, .10, .04], "Canada": [.08, .42, .10, .12, .12, .11, .05],
+	"Brazil": [.01, .25, .22, .22, .15, .10, .05], "Argentina": [.02, .46, .41, .09, .02, .0, .0], "Uruguay": [.02, .46, .38, .09, .04, .01, .0], "South Africa": [.01, .02, .02, .08, .31, .41, .15], "Australia": [.12, .66, .08, .05, .04, .03, .02], "New Zealand": [.12, .60, .06, .10, .07, .03, .02],
+	"Scotland": NORTH, "Wales": NORTH, "Northern Ireland": NORTH, "Republic of Ireland": [.26, .56, .02, .03, .06, .05, .02], "Ireland": NORTH, "Iceland": [.45, .52, .02, .01, .0, .0, .0], "Finland": [.40, .50, .03, .02, .02, .02, .01], "Poland": [.20, .76, .03, .0, .0, .01, .0], "Czechia": [.18, .78, .04, .0, .0, .0, .0], "Slovakia": [.16, .78, .06, .0, .0, .0, .0], "Ukraine": [.18, .78, .04, .0, .0, .0, .0], "Russia": [.20, .74, .06, .0, .0, .0, .0],
+	"Morocco": MAGHREB, "Algeria": MAGHREB, "Tunisia": MAGHREB, "Egypt": MAGHREB, "Libya": MAGHREB, "Türkiye": [.02, .42, .46, .10, .0, .0, .0], "Turkey": [.02, .42, .46, .10, .0, .0, .0], "Iran": [.0, .25, .55, .20, .0, .0, .0], "Iraq": [.0, .10, .50, .40, .0, .0, .0], "Syria": [.0, .25, .55, .20, .0, .0, .0], "Jordan": [.0, .15, .50, .35, .0, .0, .0], "Lebanon": [.0, .30, .50, .20, .0, .0, .0], "Israel": [.02, .40, .38, .14, .04, .02, .0], "Palestine": [.0, .2, .5, .3, .0, .0, .0],
+	"Saudi Arabia": GULF, "Qatar": GULF, "United Arab Emirates": GULF, "Oman": GULF, "Kuwait": GULF, "Bahrain": GULF, "Yemen": GULF, "Colombia": ANDES, "Ecuador": ANDES, "Venezuela": ANDES, "Panama": ANDES, "Mexico": MEXICO, "Peru": MEXICO, "Chile": MEXICO, "Paraguay": MEXICO, "Bolivia": MEXICO, "Guatemala": MEXICO, "El Salvador": MEXICO, "Costa Rica": [.0, .15, .30, .35, .12, .06, .02], "Honduras": [.0, .04, .16, .38, .20, .16, .06], "Dominican Republic": ANDES,
+	"India": SOUTH, "Bangladesh": SOUTH, "Sri Lanka": SOUTH, "Nepal": SOUTH, "Pakistan": SOUTH, "Indonesia": SOUTH, "Malaysia": SOUTH, "Thailand": [.0, .05, .40, .45, .10, .0, .0], "Philippines": [.0, .1, .35, .45, .1, .0, .0], "Vietnam": [.0, .15, .55, .3, .0, .0, .0],
+	"Jamaica": CARIB, "Haiti": CARIB, "Trinidad and Tobago": CARIB, "Curaçao": CARIB, "Suriname": CARIB, "Guadeloupe": CARIB, "Martinique": CARIB, "French Guiana": CARIB, "Cuba": ANDES, "Bermuda": CARIB, "Grenada": CARIB, "Guyana": CARIB, "Puerto Rico": ANDES, "Afghanistan": [.0, .2, .5, .3, .0, .0, .0], "Barbados": CARIB, "Antigua and Barbuda": CARIB, "St Kitts and Nevis": CARIB, "St Lucia": CARIB, "Montserrat": CARIB, "Comoros Islands": [.0, .0, .02, .14, .40, .36, .08], "Cape Verde Islands": [.0, .0, .04, .22, .36, .30, .08], "Madagascar": [.0, .0, .04, .2, .4, .3, .06], "Comoros": [.0, .0, .02, .14, .40, .36, .08], "Mauritania": AFRICA, "Sudan": AFRICA, "Ethiopia": [.0, .0, .02, .1, .45, .38, .05]}
+const FAR_EAST := ["Japan", "South Korea", "Korea Republic", "China", "China PR", "North Korea", "Hong Kong", "Chinese Taipei", "Taiwan", "Mongolia"]
+const EUROPE := ["Croatia", "Serbia", "Bosnia and Herzegovina", "Bosnia-Herzegovina", "Slovenia", "Montenegro", "North Macedonia", "Albania", "Kosovo", "Greece", "Cyprus", "Romania", "Bulgaria", "Hungary", "Moldova", "Belarus", "Lithuania", "Latvia", "Estonia", "Luxembourg", "Georgia", "Armenia", "Azerbaijan", "Malta", "Andorra", "Liechtenstein", "Faroe Islands", "Gibraltar", "Kazakhstan", "Uzbekistan", "Kyrgyzstan", "Tajikistan", "Turkmenistan"]
+## heads that go with a skin and a hair colour: the hair in the photographs may be made darker, never much lighter
+const HEADS := [
+	{"b": [6, 10, 6, 16], "l": [10, 0, 4, 0], "r": [16, 17, 16], "n": [0, 20, 11, 17], "k": [18, 20]},
+	{"b": [6, 10, 10, 4], "l": [10, 4, 0, 0, 11], "r": [16, 17], "n": [0, 11, 20, 17, 5, 9, 18], "k": [18, 9, 19, 20]},
+	{"b": [10, 5], "l": [10, 4, 5], "r": [17], "n": [9, 5, 11, 15, 19, 20], "k": [19, 9, 18, 15, 19, 7]},
+	{"b": [14], "l": [14, 5], "r": [14], "n": [7, 14, 5, 15], "k": [7, 19, 15, 1, 7, 9]},
+	{"b": [14], "l": [14], "r": [14], "n": [7, 14], "k": [13, 3, 7, 14, 2, 1, 15, 7, 13, 3]},
+	{"b": [14], "l": [14], "r": [14], "n": [7], "k": [3, 13, 7, 14, 3, 13, 7, 2, 1]},
+	{"b": [14], "l": [14], "r": [14], "n": [7], "k": [3, 13, 7, 14, 13, 3]}]
+
+
+static var _seen := {}
+
+
+static func of(p: Footballer, w: World) -> Dictionary:
+	if _seen.has(p.id):
+		return _seen[p.id]
+	var d := RandomNumberGenerator.new()
+	d.seed = hash(p.id * 7 + 13)
+	var land := w.nations[p.nation]
+	var far: bool = land in FAR_EAST
+	var tone := 1
+	var hair := ""
+	var extra := ""
+	if p.looks != "":
+		tone = int(p.looks[0])
+		hair = p.looks[1]
+		extra = p.looks.substr(2)
+	else:
+		var share: Array = LANDS.get(land, EAST if land in EUROPE else AFRICA if not far else [.05, .50, .45, .0, .0, .0, .0])
+		var x := d.randf()
+		for k in 7:
+			x -= share[k]
+			if x <= 0 and share[k] > 0:
+				tone = k
+				break
+	if hair == "":
+		var x := d.randf()
+		if tone >= 4 or far:
+			hair = "k" if x < .97 else "b"
+		elif tone == 3:
+			hair = "k" if x < .75 else "n"
+		elif tone == 2:
+			hair = "k" if x < .42 else "n" if x < .93 else "l"
+		elif tone == 1:
+			hair = "n" if x < .46 else "l" if x < .72 else "k" if x < .82 else "b" if x < .95 else "r"
+		else:
+			hair = "b" if x < .36 else "l" if x < .62 else "r" if x < .78 else "n"
+	var from: Array = HEADS[tone][hair]
+	if p.looks != "":                                                        # heads with a style of their own only for men who have it
+		from = from.filter(func(x): return not x in [1, 2, 22, 23, 16])
+	var head: int = from[d.randi_range(0, from.size() - 1)]
+	if far:
+		head = [8, 21, 8, 21, 8][d.randi_range(0, 4)]
+	head = {"d": 1, "a": 2, "s": 23, "x": 22}.get(extra, head)
+	if p.years(w.day) > 31 and extra == "" and p.looks == "" and d.randf() < .14:
+		head = 22
+	var t: Vector3 = TONES[tone].lerp(TONES[clampi(tone + (1 if d.randf() < .5 else -1), 0, 6)], d.randf() * .35)
+	var c: Color = HAIRS[hair]
+	c = c.darkened(d.randf() * .25)
+	var out := {"head": head, "tone": t, "dye": c, "boot": Color(["#ffffff", "#161616", "#d8ff3e", "#ff5a1f", "#19c3ff", "#f4f4f4", "#ff2d6f", "#ffd21f"][d.randi_range(0, 7)]), "tall": clampf(1.0 + (p.cm - 183) * .0052, .92, 1.09) if p.cm > 0 else 1.0, "broad": clampf(1.0 + (p.s[5] - 68) * .0014, .96, 1.05)}
+	_seen[p.id] = out
+	return out
+
+
+## a club's kit as the shaders want it. list: see tools/world.py, dressed()
+static func kit(k: Array) -> Dictionary:
+	return {"shirt": Color(k[0]), "sleeve": Color(k[1]), "shorts": Color(k[2]), "socks": Color(k[3]), "trim": Color(k[4]), "second": Color(k[5]), "ink": Color(k[6]), "low": Color(k[7]), "edge": Color(k[8]) if k[8] else Color.WHITE, "edged": k[8] != "", "look": int(k[9]), "weave": int(k[10])}

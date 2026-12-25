@@ -70,6 +70,7 @@ var helps := 0
 var marks := 0.0                                                             # sum of the marks of this season
 var played := 0                                                              # matches with a mark
 var sale := false
+var looks := ""                                                              # for the best-known men: skin, hair, style (see tools/facts.txt)
 var old := []                                                                # seasons before: [year, club's short name, matches, goals, rating]
 var _at := PackedFloat32Array()
 

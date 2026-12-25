@@ -114,12 +114,12 @@ def guess(line, num, cm, r):
 
 def facts():
     """facts.txt: seats, strength of the best clubs, how good the best-known men are"""
-    out, part = {'seats': {}, 'level': {}, 'players': {}}, None
+    out, part = {'seats': {}, 'level': {}, 'players': {}, 'looks': {}}, None
     for x in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'facts.txt'), encoding='utf8'):
         x = x.strip()
         if x.startswith('['): part = x[1:-1]
         elif x and x[0] != '#':
-            k, *v = x.split('|'); out[part][plain(k) if part == 'players' else k] = (float(v[0]), v[1].split()) if part == 'players' else float(v[0])
+            k, *v = x.split('|'); out[part][plain(k) if part in ('players', 'looks') else k] = (float(v[0]), v[1].split()) if part == 'players' else v[0] if part == 'looks' else float(v[0])
     return out
 
 
@@ -201,7 +201,7 @@ if __name__ == '__main__':
             if f and abs(f[0] - o) < 20: found.add(plain(p['displayName'])); d = f[0] - o; o = f[0]; top = max(o, min(95, top + d * .6)); also = f[1][1:] or [x for x in also if x != f[1][0]]; first = f[1][0]
             if fn and ln and ' ' not in fn: names[nat][0][fn] += 1
             if ln: names[nat][1][ln] += 1
-            squad.append([int(p['id']), p['displayName'], (dt.date.fromisoformat(born) - dt.date(1970, 1, 1)).days, nix[nat], PI[first], [PI[x] for x in also], round(o, 1), round(top, 1), int(num) if num.isdigit() else 0, cm, int(app), int(g), int(s)])
+            squad.append([int(p['id']), p['displayName'], (dt.date.fromisoformat(born) - dt.date(1970, 1, 1)).days, nix[nat], PI[first], [PI[x] for x in also], round(o, 1), round(top, 1), int(num) if num.isdigit() else 0, cm, int(app), int(g), int(s)] + [FACT['looks'][x] for x in [plain(p['displayName'])] if x in FACT['looks'] and o > 74])
         keep = sorted(squad, key=lambda x: -(x[6] + max(0, x[7] - x[6]) * .35)); gk = [x for x in keep if x[4] == 0][:3]; rest = [x for x in keep if x[4]][:29]; players += [[c] + x for x in gk + rest]
     print('known men not found:', sorted(set(FACT['players']) - found))
     # Nigeria: real clubs, invented men with Nigerian names
