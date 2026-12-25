@@ -16,6 +16,7 @@ var sheets := Control.new()
 var toast := Toast.new()
 var opt := {}
 var busy := false
+var _still := 0.0                                                            # seconds since the last touch
 var days_since_save := 0
 var _told_hold := false
 
@@ -430,6 +431,20 @@ func sheet(s: Sheet) -> Sheet:
 func close_sheets() -> void:
 	for s in sheets.get_children():
 		s.queue_free()
+
+
+## a finger on the glass: 60 pictures a second. After that 30 are enough, and the battery lasts longer. The match has its own pace
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouse or e is InputEventScreenTouch or e is InputEventScreenDrag:
+		_still = 0.0
+		if now != "match" and Engine.max_fps == 30:
+			Engine.max_fps = 60
+
+
+func _process(dt: float) -> void:
+	_still += dt
+	if now != "match" and Engine.max_fps == 60 and _still > 2.5:
+		Engine.max_fps = 30
 
 
 func _notification(what: int) -> void:
