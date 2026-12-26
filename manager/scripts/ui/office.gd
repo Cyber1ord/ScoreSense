@@ -1,20 +1,24 @@
 extends Page
-## Home: the next match, what the team, the scouts and the club are doing, the table and the desk.
+## Home: the next match on a green poster, the league, the way up and the days beside it, and pictures that lead to everything else.
 var a := Figure.new()                                                        # a man of the home side
 var b := Figure.new()                                                        # and one of the away side
 var front := Control.new()
-var both := Tap.new("Look at both teams", "full")
+var both := Tap.new("Look at both teams", "blue", 11)
+var cells: Array[Tap] = []
 var tiles: Array[Tile] = []
+var belt := Control.new()                                                    # the tiles, they follow the finger
 var little := TableTop.new()
 var stand := Ground.new()
-var desk := Rows.new()
-var all := Tap.new("", "bare", 11.5)
-var tables := Tap.new("", "bare")
+var news := Tap.new("", "bare")
 var odds := PackedFloat32Array([0, 0, 0])
 var m := PackedInt32Array()
 var shown := ""
 var new_: Array[Dictionary] = []                                             # messages nobody has read
 var star: Footballer
+var pos := 0.0
+const SIDE := 205.0
+const TOP := 48.0
+const TALL := 157.0
 
 
 func _ready() -> void:
@@ -23,63 +27,82 @@ func _ready() -> void:
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	front.draw.connect(_front)
 	add(front)
-	for t: String in ["Line-up", "Training", "Scouts", "Club"]:
-		tiles.append(add(Tile.new(t)) as Tile)
-	tiles[0].tapped.connect(func(): g.go("tactics"))
-	tiles[1].tapped.connect(func(): g.go("training"))
-	tiles[2].tapped.connect(func(): g.go("transfers"))
-	tiles[3].tapped.connect(func(): g.go("club"))
+	for k in 3:
+		var t := add(Tap.new("", "bare")) as Tap
+		t.modulate.a = 0                                                     # what is drawn there is the button
+		t.tapped.connect(func(): g.go(["tables", "ladder", "training"][k]))
+		cells.append(t)
+	belt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add(belt)
+	for t: String in ["Line-up", "Players", "Training", "Transfers", "My club", "Energy"]:
+		var tile := Tile.new(t)
+		belt.add_child(tile)
+		tile.dragged.connect(func(x): _slide(pos - x))
+		tiles.append(tile)
+	for k in 5:
+		tiles[k].tapped.connect(func(): g.go(["tactics", "squad", "training", "transfers", "club"][k]))
+	tiles[5].tapped.connect(func(): g.sheet(CareSheet.new()))
 	little.alive = false
 	little.eye = Vector3(-1.2, 7.6, 9.6)
 	little.aim = Vector3(-1.2, .6, .4)
 	little.fov = 41
-	little.shape = Vector2(124, 112)
+	little.shape = Vector2(140, 142)
 	little.self_modulate.a = 0                                               # the tile draws the picture, with round corners
 	tiles[0].put_in(little)
 	tiles[0].paint = func(t: Tile, r: Rect2): Look.picture(t, little.texture, r, 7)
-	tiles[1].paint = _training
-	tiles[2].paint = _scouts
+	tiles[1].paint = _men
+	tiles[2].paint = _training
+	tiles[3].paint = _scouts
 	stand.radius = 7
 	stand.at_ = Vector2(.30, .40)
 	stand.near = 1.5
-	tiles[3].put_in(stand)
+	tiles[4].put_in(stand)
+	tiles[5].paint = _energy
 	add(both)
+	both.pad = 10
 	both.tapped.connect(func(): g.go("before"))
-	add(desk)
-	desk.high = 34
-	desk.draw_row = _message
-	desk.picked.connect(func(i): DeskSheet.open_(g, new_[i]))
-	add(all)
-	all.tapped.connect(func(): g.sheet(DeskSheet.new()))
-	tables.modulate.a = 0                                                    # the table itself is the button
-	add(tables)
-	tables.tapped.connect(func(): g.go("tables"))
+	news.modulate.a = 0
+	add(news)
+	news.tapped.connect(func(): DeskSheet.open_(g, new_[0]) if new_.size() == 1 else g.sheet(DeskSheet.new()))
 
 
 func veil() -> Array:
-	return [0, 0, 0]
+	return [.18, .18, .18]
 
 
-## where the column on the right begins
-func edge() -> float:
-	return wide() - 232
+func soft() -> bool:
+	return true
 
 
-func middle() -> float:
-	return (64 + edge() - 14) * .5
+func _slide(x: float) -> void:
+	pos = clampf(x, 0, maxf(0, tiles.size() * _step() + 24 - wide()))
+	for k in tiles.size():
+		tiles[k].position.x = 17 + k * _step() - pos
+
+
+func _step() -> float:
+	return clampf((wide() - 17) / 5.55, 146, 170)
+
+
+func poster() -> Rect2:
+	return Rect2(50, TOP, wide() - 100 - SIDE, TALL)
+
+
+## the green button is part of the poster
+func go_box() -> Rect2:
+	var r := poster()
+	return Rect2(r.get_center().x - 82, r.end.y - 52, 164, 42)
 
 
 func fresh() -> void:
 	var c := g.c
-	var day := c.w.day
 	m = c.next_match()
 	odds = c.odds(m)
 	var h := high()
-	var x := middle()
-	var top := h - 124.0                                                     # of the four pictures
+	var r := poster()
 	front.size = size
-	both.at(x - both.wide() * .5, 197, both.wide(), 29)
-	both.visible = not m.is_empty()
+	both.visible = not m.is_empty() and m[0] > c.w.day
+	both.at(r.get_center().x - both.wide() * .5, r.end.y - 78, both.wide(), 22)
 	var key := "%s %s" % [c.club.i, m.slice(0, 3)]
 	star = _star(c.club)
 	if key != shown:
@@ -93,26 +116,24 @@ func fresh() -> void:
 			a.wear(_star(one), c.w, one.home_kit)
 			b.wear(_star(two), c.w, Kits.away(one, two))
 			b.visible = true
-	a.at(x - 176 - 89, top - 228, 178, 236)
-	b.at(x + 176 - 89, top - 228, 178, 236)
+	a.at(r.position.x + 8, r.end.y - 151, 150, 150)
+	b.at(r.end.x - 158, r.end.y - 151, 150, 150)
 	for f: Figure in [a, b]:
-		f.frame = Vector2(.62, 1.985)
+		f.frame = Vector2(1.10, 1.985)
 	a.turn_to = .34
 	b.turn_to = -.34
-	var w := (edge() - 24 - 76) / 4.0
-	for k in 4:
-		tiles[k].at(76 + k * w, top, w - 8, 112)
-	little.at(0, 0, w - 8, 112)
-	stand.size = Vector2(w - 8, 112)
-	_say_tiles()
+	for k in 3:
+		cells[k].at(r.end.x, TOP + k * TALL / 3, SIDE, TALL / 3)
+	var top := TOP + TALL + 11
+	var tall := h - 33 - top - 8
+	for t in tiles:
+		t.at(t.position.x, top, _step() - 10, tall)
+	_slide(pos)
+	little.at(0, 0, _step() - 10, tall)
+	stand.size = Vector2(_step() - 10, tall)
 	new_.assign(c.desk.filter(func(q): return not q.seen))
-	var n := mini(2, new_.size())
-	desk.at(edge() - 4, 172, 232, n * 34)
-	desk.fill(n)
-	all.say("All %d" % c.desk.size() if new_.size() > 2 or not new_.is_empty() and c.desk.size() > new_.size() else "%d message%s" % [c.desk.size(), "" if c.desk.size() == 1 else "s"])
-	all.at(wide() - 14 - all.wide() + all.pad, 145, all.wide(), 28)
-	all.visible = not c.desk.is_empty()
-	tables.at(edge(), 46, 218, 98)
+	news.at(0, h - 33, wide() - 190, 33)
+	_say_tiles()
 	front.queue_redraw()
 	super()
 
@@ -135,20 +156,23 @@ func _say_tiles() -> void:
 		get_tree().create_timer(.1).timeout.connect(tiles[0].queue_redraw)
 	little.show_men(xi, places, [c.club.home_kit, Kits.keeper(c.club.home_kit, c.club.away_kit, 0)], c.w)
 	var s: Array = c.plan_day(day)
-	tiles[1].say("Match day" if s.is_empty() else "Today: %s" % s[0].to_lower())
+	tiles[2].say("Match day" if s.is_empty() else "Today: %s" % s[0].to_lower())
 	var home := c.scouts.filter(func(s): return not s.seen)
 	var out := c.scouts.filter(func(s): return s.until > day)
 	if not home.is_empty():
-		tiles[2].say("%s found" % Career.many(home[0].task.plays, home[0].found.size()), Look.FIT)
+		tiles[3].say("%s found" % Career.many(home[0].task.plays, home[0].found.size()), Look.FIT)
 	elif not out.is_empty():
-		tiles[2].say("%s is back in %d day%s" % ["Scout", out[0].until - day, "" if out[0].until - day == 1 else "s"])
+		tiles[3].say("%s is back in %d day%s" % ["Scout", out[0].until - day, "" if out[0].until - day == 1 else "s"])
 	else:
-		tiles[2].say("Send a scout")
+		tiles[3].say("Send a scout")
 	if not c.works.is_empty():
 		var q: Dictionary = c.works[0]
-		tiles[3].say("%s ready in %d day%s" % ["Stand" if q.what == "stadium" else Career.HOUSES[q.what][0], q.until - day, "" if q.until - day == 1 else "s"])
+		tiles[4].say("%s ready in %d day%s" % ["Stand" if q.what == "stadium" else Career.HOUSES[q.what][0], q.until - day, "" if q.until - day == 1 else "s"])
 	else:
-		tiles[3].say("The board is happy" if c.trust > 66 else "The board waits" if c.trust > 40 else "The board is worried", Look.HAZE if c.trust > 40 else Look.LAMP)
+		tiles[4].say("The board is happy" if c.trust > 66 else "The board waits" if c.trust > 40 else "The board is worried", Look.HAZE if c.trust > 40 else Look.LAMP)
+	var ends := c.club.men.filter(func(p): return p.until - day < 200)
+	tiles[1].say("%d men%s" % [c.club.men.size(), ", %d contract%s end" % [ends.size(), "s" if ends.size() != 1 else ""] if not ends.is_empty() else ""])
+	tiles[5].say("%d pack%s, %d points" % [c.packs, "" if c.packs == 1 else "s", c.stars])
 
 
 ## the man on the poster: the best field player who can play
@@ -169,15 +193,15 @@ func _training(t: Tile, r: Rect2) -> void:
 	if man:
 		var pic := Studio.act(man, SessionCard.LOOKS[what][2])
 		var h := r.size.y * 1.13
-		Look.picture(t, pic, Rect2(r.size.x * .54 - h * .4, -r.size.y * .17, h * .8, h))
+		Look.picture(t, pic, Rect2(r.size.x * .54 - h * .4, -r.size.y * .10, h * .8, h))
 
 
 func _scouts(t: Tile, r: Rect2) -> void:
 	var men := _found()
 	for k in mini(2, men.size()):
-		var z := minf(r.size.x * .40, 50)
+		var z := minf(r.size.x * .42, 62)
 		var turn := [-.12, .10][k] as float
-		t.draw_set_transform(Vector2(r.size.x * [.30, .69][k], 36 - k * 2), turn)
+		t.draw_set_transform(Vector2(r.size.x * [.30, .69][k], r.size.y * .53 - k * 3), turn)
 		Look.box(t, Rect2(-z * .5 - 3, -z * .5 - 3, z + 6, z + 6), Look.CHALK, 2)
 		Look.face(t, Rect2(-z * .5, -z * .5, z, z), men[k], Color("#b9c6d6"), 1)
 		t.draw_set_transform(Vector2.ZERO)
@@ -202,94 +226,96 @@ func _found() -> Array:
 	return _looked[1]
 
 
-func _draw() -> void:
-	var h := high()
-	var w := wide()
-	var e := edge()
-	Look.fade(self, Rect2(-60, 0, 190, h), Color(Look.NIGHT, .45), Color(Look.NIGHT, 0), 0, true)
-	Look.fade(self, Rect2(e - 150, 0, 130, h), Color(Look.NIGHT, 0), Color(Look.NIGHT, .95), 0, true)
-	draw_rect(Rect2(e - 20, 0, w - e + 80, h), Color(Look.NIGHT, .95))
+## three of his men, shoulder to shoulder
+func _men(t: Tile, r: Rect2) -> void:
+	Look.glow(t, Rect2(-20, 10, r.size.x + 40, r.size.y), Color(.45, .72, 1, .35))
+	var some := g.c.club.plan.xi.filter(func(p): return p != null)
+	some.sort_custom(func(p, q): return p.rating > q.rating)
+	for k: int in [1, 2, 0]:
+		if k < some.size():
+			var z := r.size.x * (.66 if k == 0 else .54)
+			var x: float = r.size.x * [.5, .275, .725][k] - z * .5
+			Look.picture(t, Studio.face(some[k]), Rect2(x, r.size.y - 23 - z, z, z), 0)
+
+
+func _energy(t: Tile, r: Rect2) -> void:
+	var e := g.c.eleven_energy()
+	var mid := Vector2(r.size.x * .5, r.size.y * .53)
+	t.draw_arc(mid, 31, 0, TAU, 60, Color(0, 0, 0, .35), 8, true)
+	t.draw_arc(mid, 31, -PI * .5, -PI * .5 + TAU * e / 100, 60, Look.level(e), 8, true)
+	Look.put(t, str(roundi(e)), mid.x, mid.y + 1, 25, Look.CHALK, Look.head(), 1)
 
 
 func _front() -> void:
 	var c := g.c
 	var h := high()
-	var e := edge()
-	var x := middle()
-	var top := h - 124.0
-	Look.fade(front, Rect2(-60, top - 52, e + 60, 60), Color(Look.NIGHT, 0), Color(Look.NIGHT, .96))
-	front.draw_rect(Rect2(-60, top + 8, e + 60, h), Color(Look.NIGHT, .96))
+	var w := wide()
+	var r := poster()
+	var x := r.get_center().x
 	if m.is_empty():
-		Look.breath(front, Rect2(x - 190, 40, 380, 170), .7)
-		Look.put(front, "No match in the list", x, 72, 12.5, Look.CHALK, null, 1)
-		Look.put(front, "The season is over", x, 100, 30, Look.CHALK, Look.head(), 1)
-		Look.put(front, "New matches come on %s" % Day.date(Day.next(c.league().start[0] - (1 if c.league().start[0] > 1 else 0), 1, c.w.day)), x, 128, 12.5, Look.CHALK, null, 1)
+		Look.put(front, "The season is over", x, r.position.y + 42, 26, Look.CHALK, Look.head(), 1)
+		Look.put(front, "New matches come on %s" % Day.date(Day.next(c.league().start[0] - (1 if c.league().start[0] > 1 else 0), 1, c.w.day)), x, r.position.y + 68, 12, Look.CHALK, Look.semi(), 1)
 	else:
 		var home := c.w.clubs[m[1]]
 		var away := c.w.clubs[m[2]]
-		var mine := m[1] == c.club.i
 		var days := m[0] - c.w.day
-		Look.breath(front, Rect2(x - 185, 26, 370, 212), .74)
-		Look.put(front, "%s, %s" % ["Today" if days == 0 else "Tomorrow" if days == 1 else Day.full(m[0]), League.hour(m)], x, 65, 12.5, Look.CHALK, Look.semi(), 1)
-		for k in 2:
-			var club: Club = away if k else home
-			var s := ("v " if k else "") + club.name
-			if Look.width(s, 25, Look.head()) > 226:
-				s = ("v " if k else "") + club.short
-			var z := 33.0
-			while Look.width(s, z, Look.head()) > 226 and z > 18:
-				z -= 1
-			Look.put(front, s, x, 94 + 34 * k, z, Look.CHALK, Look.head(), 1)
-		var r := Rect2(x - 106, 156, 212, 7)
-		var p := [odds[0], odds[1], odds[2]] if mine else [odds[2], odds[1], odds[0]]
-		var at := r.position.x
-		for k in 3:
-			var col: Color = [Color(home.home_kit[0]), Color("#a9b8cb"), Color(Kits.away(home, away)[0])][k]
-			if k != 1 and Look.far(col, Color("#a9b8cb")) < .45:
-				col = Color(home.home_kit[4]) if k == 0 else Color(away.home_kit[4])
-			Look.fill(front, Rect2(at, r.position.y, r.size.x * p[k], r.size.y), col, 2.5, 9 if k == 0 else 6 if k == 2 else 0)
-			at += r.size.x * p[k]
-		Look.put(front, "My model gives you %d%% to win" % roundi(odds[0] * 100), x, 178, 12.2, Look.CHALK, Look.semi(), 1)
-	_column()
-
-
-## the table, and the desk or the next matches
-func _column() -> void:
-	var c := g.c
-	var x := edge()
-	var r := wide() - 14
+		Look.put(front, "%s, matchday %d" % [c.league().name, c.club.row[0] + 1], x, r.position.y + 15, 10.8, Color("#cdeec7"), Look.semi(), 1)
+		var s := "%s v %s" % [home.name, away.name]
+		var room := r.size.x - 236
+		if Look.width(s, 20, Look.head()) > room:
+			s = "%s v %s" % [home.short, away.short]
+		var z := 27.0
+		while Look.width(s, z, Look.head()) > room and z > 13:
+			z -= .5
+		Look.put(front, s, x, r.position.y + 39, z, Look.CHALK, Look.head(), 1)
+		Look.put(front, "%s, %s" % ["Today" if days == 0 else "Tomorrow" if days == 1 else Day.full(m[0]), League.hour(m)], x, r.position.y + 61, 11.6, Look.CHALK, Look.semi(), 1)
+		if not both.visible:
+			Look.put(front, "My model gives you %d%% to win" % roundi(odds[0] * 100), x, r.position.y + 85, 11.6, Color("#cdeec7"), Look.semi(), 1)
+	# the league, the way up, the days
 	var l := c.league()
-	Look.put(front, l.name if l.land in ["England", "Spain", "Germany", "Italy", "France"] else "%s, %s" % [l.land, l.name], x, 56, 15.5, Look.CHALK, Look.head(), 0, r - x)
 	var t := l.table(c.w)
-	var me := t.find(c.club)
-	var from := clampi(me - 1, 0, maxi(0, t.size() - 4)) if me > 2 else 0
-	for k in 4:
-		if from + k >= t.size():
-			break
-		var q := t[from + k]
-		var y := 77.0 + k * 20
-		var f := Look.bold() if q == c.club else Look.text_font()
-		if q == c.club:
-			Look.box(front, Rect2(x - 7, y - 9.6, r - x + 14, 19.2), Color(Skinned.main, .34), 4)
-		Look.put(front, str(from + k + 1), x + 6, y, 12.2, Look.CHALK, f, 1)
-		Look.put(front, q.short, x + 24, y, 12.2, Look.CHALK, f, 0, 110)
-		Look.put(front, str(q.row[0]), r - 34, y, 12.2, Look.HAZE, null, 2)
-		Look.put(front, str(q.row[6]), r, y, 12.2, Look.CHALK, Look.bold(), 2)
+	var at := t.find(c.club)
+	var gap := t[at].row[6] - t[1 if at == 0 else 0].row[6]
+	var soon := 0
+	for q in l.of(c.club.i):
+		soon += 1 if q[0] - c.w.day <= 14 else 0
+	var say_ := [["League table", "%s, %s" % [Look.nth(at + 1), "level at the top" if gap == 0 else "%d point%s %s" % [absi(gap), "" if absi(gap) == 1 else "s", "ahead" if at == 0 else "behind first"]], "tables"],
+		["The way up", l.name, "lift"], ["Training days", "%d match%s in two weeks" % [soon, "" if soon == 1 else "es"], "training"]]
+	for k in 3:
+		var y := TOP + (k + .5) * TALL / 3
+		Look.put(front, say_[k][0], r.end.x + 13, y - 8, 14.5, Look.CHALK, Look.head())
+		Look.put(front, say_[k][1], r.end.x + 13, y + 10, 10.4, Color("#d6f3d0"), Look.semi(), 0, SIDE - 56)
+		front.draw_texture_rect(Look.icon(say_[k][2]), Rect2(r.end.x + SIDE - 35, y - 11, 22, 22), false, Look.CHALK)
+	# the desk
+	var y := h - 16.5
+	front.draw_rect(Rect2(-60, h - 33, w + 120, 40), Color(.016, .05, .105, .95))
+	front.draw_line(Vector2(-60, h - 33), Vector2(w + 60, h - 33), Color("#35598c"), 1.4)
+	front.draw_texture_rect(Look.icon("mail"), Rect2(15, y - 9, 18, 18), false, Look.CHALK)
+	var from := 44.0
 	if not new_.is_empty():
-		Look.put(front, "On your desk", x, 159, 15.5, Look.CHALK, Look.head())
-		return
-	Look.put(front, "Next", x, 159, 15.5, Look.CHALK, Look.head())
-	var next := l.of(c.club.i)
-	for k in mini(3, next.size()):
-		var g_ := next[k]
-		var y := 181.0 + k * 21
-		var p := Day.parts(g_[0])
-		Look.put(front, "%d %s" % [p[2], Day.MONTHS[p[1] - 1].left(3)], x, y, 12.2, Look.HAZE)
-		Look.put(front, g.other(g_).short, x + 54, y, 12.2, Look.CHALK, Look.semi(), 0, 104)
-		Look.put(front, "home" if g_[1] == c.club.i else "away", r, y, 12.2, Look.HAZE, null, 2)
-	if next.is_empty():
-		Look.put(front, "Nothing until the summer", x, 181, 12.2, Look.HAZE)
+		Look.pill(front, Rect2(42, y - 8, 22, 16), Look.LAMP)
+		Look.put(front, str(new_.size()), 53, y, 10.4, Look.INK, Look.bold(), 1)
+		from = 73
+		var wd := Look.put(front, new_[0].title, from, y, 11.8, Look.CHALK, Look.semi(), 0, w - 330)
+		Look.put(front, new_[0].text, from + wd + 9, y, 11, Look.HAZE, null, 0, maxf(20, w - 200 - from - wd))
+	else:
+		Look.put(front, "Nothing new on your desk", from, y, 11.8, Look.HAZE)
+	Look.put(front, "The board is happy" if c.trust > 66 else "The board waits" if c.trust > 40 else "The board is worried", w - 86, y, 11, Look.HAZE if c.trust > 40 else Look.LAMP, Look.semi(), 2)
+	Look.bar(front, Rect2(w - 76, y - 3, 60, 6), c.trust / 100.0, Look.FIT if c.trust >= 45 else Look.LAMP if c.trust >= 25 else Look.FLARE)
 
 
-func _message(on: CanvasItem, i: int, r: Rect2) -> void:
-	DeskSheet.draw_message(on, new_[i], r, g.c, true)
+func _draw() -> void:
+	var w := wide()
+	Look.fade(self, Rect2(-60, 38, w + 120, high()), Color(.04, .16, .34, .72), Color(.024, .085, .185, .90))
+	var r := poster()
+	Look.fade(self, r, Color("#25923f"), Color("#0c4a26"), 7, false, 9)
+	for k in 7:                                                              # mown in bands
+		var x := r.position.x + 40 + k * r.size.x / 6.6
+		if x + 34 < r.end.x:
+			draw_colored_polygon(PackedVector2Array([Vector2(x, r.position.y), Vector2(x + 34, r.position.y), Vector2(x + 10, r.end.y), Vector2(x - 24, r.end.y)]), Color(1, 1, 1, .045))
+	for k in 3:
+		Look.fade(self, Rect2(r.end.x, TOP + k * TALL / 3, SIDE, TALL / 3), Color("#2c9a4e"), Color("#155f31"), 7 if k != 1 else 0.0, false, 2 if k == 0 else 4 if k == 2 else 15)
+		if k:
+			draw_line(Vector2(r.end.x, TOP + k * TALL / 3), Vector2(r.end.x + SIDE, TOP + k * TALL / 3), Color("#0b3d1f"), 1.6)
+	draw_line(Vector2(r.end.x, TOP), Vector2(r.end.x, TOP + TALL), Color("#0b3d1f"), 1.6)
+	Look.ring(self, Rect2(r.position, Vector2(r.size.x + SIDE, TALL)), Color("#8fdc87"), 7, 1.5)

@@ -18,7 +18,7 @@ var willing := true                                                          # o
 var tabs: Array[Tap] = []
 var chips: Array[Tap] = []                                                   # the four answers in the panel
 var pick: Array[Tap] = []                                                    # scout 1, 2, 3
-var send := Tap.new("Send him", "full")
+var send := Tap.new("Send him", "go")
 var would := Tap.new("", "line", 11)
 var sort := Tap.new("", "bare", 11.5)
 var look_for := Tap.new("", "dark")
@@ -309,10 +309,10 @@ func arc_tapped() -> void:
 func _draw() -> void:
 	var c := g.c
 	var h := high()
-	Look.fade(self, Rect2(64, 38, wide(), h), Color("#1c3050"), Color("#0e1a2e"), 0, true)
+	Look.ground(self, Rect2(-60, 38, wide() + 160, high()))
 	var l := LEFT
 	l.size.y = h - 60
-	Look.box(self, l, Color(.106, .169, .271, .80), 6)
+	Look.box(self, l, Color(.085, .245, .45, .80), 6)
 	var x := l.position.x + 12
 	var r := l.end.x - 12
 	Look.put(self, "Send a scout" if tab == 0 else "All players", x, 69, 17.5, Look.CHALK, Look.head())
@@ -350,7 +350,7 @@ func _road(s: Dictionary) -> void:
 	for k in n:
 		var b := Rect2(291 + k * (w + 8), 90, w, 74)
 		var last := k == n - 1
-		Look.box(self, b, Look.CHALK if last else Color(.106, .169, .271, .92), 6)
+		Look.box(self, b, Look.CHALK if last else Color(.085, .245, .45, .92), 6)
 		var ink := Look.INK if last else Look.CHALK
 		Look.put(self, Day.WEEK[Day.week(c.w.day + k)].left(3), b.get_center().x, b.position.y + 15, 11.5, Color(ink, .7), null, 1)
 		if last:
@@ -391,7 +391,7 @@ func _row(on: Rows, i: int, r: Rect2) -> void:
 	if up < 122:
 		right = minf(right, r.size.x - sqrt(maxf(0, 122 * 122 - maxf(up, 0) * maxf(up, 0))) - 8)
 	var b := Rect2(3, r.position.y + 2, right - 3, 58)
-	Look.box(on, b, Color(.106, .169, .271, .92), 6)
+	Look.box(on, b, Color(.085, .245, .45, .92), 6)
 	if not gaps.is_empty():
 		_gap(on, i, b)
 		return

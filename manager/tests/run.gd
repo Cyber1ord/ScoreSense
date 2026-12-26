@@ -27,7 +27,8 @@ func _init() -> void:
 	dead_balls()
 	season()
 	care()
-	ok(ended == 13, "every test came to its end", ended)
+	knacks()
+	ok(ended == 14, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -456,4 +457,40 @@ func live() -> void:
 		ok(arrived, "the man from the bench is on the pitch")
 		ok(t > 330 and t < 900, "a match lasts between six and fifteen minutes", t)
 		ok(l.numbers()[0][0] == l.score.x and l.numbers()[0][3] + l.numbers()[1][3] == 100, "the numbers agree", l.numbers())
+	ended += 1
+
+
+## special skills and new positions
+func knacks() -> void:
+	var w := World.fresh(6)
+	var c := Career.take(w, 1)
+	var some := 0
+	for p in w.men.slice(0, 3000):
+		some += 1 if p.knacks().size() > 0 else 0
+		ok(p.knacks().size() <= 2, "at most two to begin with")
+	ok(some > 60 and some < 1500, "some men have special skills, most have none", some)
+	var who: Footballer = null
+	for p in c.club.men:
+		if p.pos == 9:
+			who = p
+	who.s[Footballer.SHOOT] = 90
+	who._own = PackedInt32Array()
+	who._seen = true
+	c.stars = 260
+	ok(c.teach(who, Footballer.FINISH) == "" and c.stars == 10 and who.has(Footballer.FINISH), "a skill for points")
+	ok(c.teach(who, Footballer.FINISH) != "" and c.teach(who, Footballer.LONG) != "" and c.stars == 10, "not twice, and not without points")
+	who.also = PackedInt32Array()
+	who.settle()
+	var before := who.at(7)
+	ok(c.learn_place(who, 7) == "" and c.learn_place(who, 9) != "" and c.learn_place(who, 0) != "", "he starts to learn the right wing")
+	Keep.save("user://knack.sav", c)
+	var k := Keep.read("user://knack.sav")
+	ok(k.lessons.size() == 1 and k.w.men[w.men.find(who)].has(Footballer.FINISH), "both are saved")
+	for d in 70:
+		who.hurt = 0
+		c._lessons()
+	ok(who.also.has(7) and who.at(7) > before and c.lessons.is_empty(), "and can play there in the end", [before, who.at(7)])
+	for end in ["", ".old", ".new"]:
+		if FileAccess.file_exists("user://knack.sav" + end):
+			DirAccess.open("user://").remove("knack.sav" + end)
 	ended += 1

@@ -130,6 +130,12 @@ func tactic(i: int) -> float:
 	x += .05 * it.t(1) * clampf((sides[i].power[1] - 74) / 12.0, -1, 1)      # good passers play through a press
 	x += .03 * me.t(4) + it.t(4) * (.045 + speed(i) * .011)                  # a high line squeezes, and is open to quick forwards
 	x += me.t(3) * wings(i) * .012                                           # wide play is worth it with good wings
+	for p in sides[i].on:                                                    # special skills
+		if p:
+			x += (.014 if p.has(Footballer.THROUGH) else 0.0) + (.03 if sides[i].goals < sides[1 - i].goals and p.has(Footballer.LEADER) else 0.0)
+	for p in sides[1 - i].on:
+		if p and p.has(Footballer.WINNER):
+			x -= .014
 	return x + called(i)
 
 
@@ -216,10 +222,10 @@ func air(i: int) -> float:
 		var p := sides[i].on[j]
 		var q := sides[1 - i].on[j]
 		if p and sides[i].plan.places()[j][0] == 9:
-			a += p.s[Footballer.HEAD]
+			a += p.s[Footballer.HEAD] + (5 if p.has(Footballer.AIR) else 0)
 			n += 1
 		if q and sides[1 - i].plan.places()[j][0] == 2:
-			b += q.s[Footballer.HEAD]
+			b += q.s[Footballer.HEAD] + (5 if q.has(Footballer.AIR) else 0)
 			k += 1
 	return clampf(a / maxi(1, n) - b / maxi(1, k) + 3.0, -10, 10) if n else -8.0
 
@@ -246,7 +252,7 @@ func speed(i: int) -> float:
 		var p := sides[i].on[j]
 		var q := sides[1 - i].on[j]
 		if p and sides[i].plan.places()[j][0] >= 7:
-			a += p.s[0]
+			a += p.s[0] + (4 if p.has(Footballer.SPEED) else 0)
 			n += 1
 		if q and sides[1 - i].plan.places()[j][0] == 2:
 			b += q.s[0]
@@ -358,7 +364,14 @@ func shot(i: int, p: float) -> void:
 	var r := dice.randf()
 	var kind := .47 if r < .60 else 1.22 if r < .90 else 3.6                 # half chances, good ones, great ones: on average 1
 	var keeper := it.on[0]
-	var q := clampf(p * kind * exp((who.at(9) * who.fresh() - me.power[0]) * .012), .01, .8)
+	var more := 1.0
+	if kind > 1 and who.has(Footballer.FINISH):
+		more = 1.10
+	elif kind < 1 and who.has(Footballer.LONG):
+		more = 1.18
+	if keeper and keeper.has(Footballer.HANDS):
+		more *= .95
+	var q := clampf(p * kind * more * exp((who.at(9) * who.fresh() - me.power[0]) * .012), .01, .8)
 	if dice.randf() < q:
 		var help := someone(me, GIVES, 2, who) if dice.randf() < .74 else null
 		me.on_goal += 1
@@ -466,7 +479,7 @@ func foul(i: int) -> void:
 
 ## eleven metres. Three out of four go in; a good man scores more often, a good keeper holds more
 static func from_the_spot(who: Footballer, keeper: Footballer) -> float:
-	return clampf(.775 + (still(who, 0) - (keeper.at(0) if keeper else 40.0)) * .0048, .5, .93)
+	return clampf(.775 + (still(who, 0) - (keeper.at(0) if keeper else 40.0)) * .0048 - (.04 if keeper and keeper.has(Footballer.HANDS) else 0.0), .5, .93)
 
 
 ## what he can do with a dead ball now: tired legs count only half
@@ -586,7 +599,7 @@ func tire(i: int) -> void:
 
 
 static func cost(p: Footballer, day: int) -> float:
-	return (1.0 + (76 - p.s[8]) * .009) * (1.0 + maxf(0, p.years(day) - 29) * .014)
+	return (1.0 + (76 - p.s[8]) * .009) * (1.0 + maxf(0, p.years(day) - 29) * .014) * (.88 if p.has(Footballer.ENGINE) else 1.0)
 
 
 func hurt(i: int, j: int, p: Footballer) -> void:

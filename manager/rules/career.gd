@@ -97,6 +97,7 @@ func join(c: int) -> void:
 	sacked = false
 	scouts.clear()
 	known.clear()
+	lessons.clear()
 	hire()
 	if not w.contract_over.is_connected(_gone):
 		w.contract_over.connect(_gone)
@@ -354,6 +355,8 @@ func night(played: bool) -> void:
 ## every match brings points. They pay for energy, for a man who is hurt or out of form; the club's money can pay as well
 ## what it is: [points, share of what a win brings in money, how much it gives]
 const CARE := {"team": [100, .35, 18.0], "man": [25, .05, PACK], "form": [40, .09, .9], "heal": [60, .16, .40], "drink": [60, .20, 10.0]}
+var lessons := {}                                                            # man's id: [the new position, days he has trained for it]
+const KNACK_COST := 250
 var stars := 100
 var treats := []                                                             # [day, what]: whoever does it again within a week pays more
 var treated := {}                                                            # man's id: the day a doctor looked at him
@@ -409,6 +412,54 @@ func care(kind: String, p: Footballer, money: bool) -> String:
 			p.hurt = w.day + maxi(1, floori((p.hurt - w.day) * (1.0 - CARE.heal[2])))
 			treated[p.id] = p.hurt
 	return ""
+
+
+## a special skill for points. "" = he has it now
+func teach(p: Footballer, k: int) -> String:
+	if p.has(k):
+		return "He has it already"
+	if p.knacks().size() >= 3:
+		return "Three special skills are the most"
+	if not p.may_learn(k):
+		return "He needs %s %d for that" % [Footballer.SKILLS[Footballer.KNACKS[k][3]].to_lower(), Footballer.KNACKS[k][4]]
+	if stars < KNACK_COST:
+		return "You need %d points for that" % KNACK_COST
+	stars -= KNACK_COST
+	p._own.append(k)
+	return ""
+
+
+## how many days it takes him to feel at home in another position
+static func lesson_days(p: Footballer, pos: int) -> int:
+	return 24 + int(Footballer.STRANGE[p.pos][pos] * 6)
+
+
+## two men at a time learn a new position. "" = he begins tomorrow
+func learn_place(p: Footballer, pos: int) -> String:
+	if p.pos == 0 or pos == 0:
+		return "Keepers stay keepers"
+	if p.also.has(pos) or p.pos == pos:
+		return "He can play there already"
+	if not lessons.has(p.id) and lessons.size() >= 2:
+		return "Two men are learning already"
+	lessons[p.id] = [pos, 0]
+	return ""
+
+
+func _lessons() -> void:
+	for p in club.men:
+		if not lessons.has(p.id) or p.hurt > w.day:
+			continue
+		var x: Array = lessons[p.id]
+		x[1] += 1
+		if x[1] >= Career.lesson_days(p, x[0]):
+			lessons.erase(p.id)
+			p.also.append(x[0])
+			p.settle()
+			say("better", p, "%s has learnt a new position" % p.last(), "He can also play %s" % Footballer.PLACE[x[0]].to_lower(), w.day + 7)
+	for k in lessons.keys():
+		if not club.men.any(func(p): return p.id == k):
+			lessons.erase(k)
 
 
 ## what a match teaches a man, in points of rating: more for a good mark, more for the young, most for those who are far from their best
@@ -1142,6 +1193,7 @@ func year_end() -> void:
 func next_day() -> void:
 	var played: bool = not slip.is_empty() and slip.get("day", 0) == w.day
 	night(played)
+	_lessons()
 	pay_day()
 	visitors()
 	var before := league()

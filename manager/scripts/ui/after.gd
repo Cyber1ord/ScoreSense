@@ -267,7 +267,7 @@ func _brings(s: Dictionary) -> void:
 	for k in 3:
 		var t := _in(.1 + k * .1)
 		var r := Rect2(x + k * (third + 8), 50, third, 66)
-		Look.box(front, r, Color(.106, .169, .271, .92 * t), 7)
+		Look.box(front, r, Color(.085, .245, .45, .92 * t), 7)
 		Look.put(front, boxes[k][0], r.get_center().x, r.position.y + 27, 27, Color(boxes[k][2], t), Look.head(), 1)
 		Look.put(front, boxes[k][1], r.get_center().x, r.end.y - 13, 11, Color(Look.HAZE, t), null, 1)
 	# where the club stands now
@@ -283,7 +283,7 @@ func _brings(s: Dictionary) -> void:
 		var t := _in(.35 + k * .05)
 		var r := Rect2(x, 150 + k * 25, w - 104, 22)
 		var mine: bool = q == c.club
-		Look.box(front, r, Color(Skinned.main, t) if mine else Color(.106, .169, .271, .75 * t), 4)
+		Look.box(front, r, Color(Skinned.main, t) if mine else Color(.085, .245, .45, .75 * t), 4)
 		var ink := Skinned.ink if mine else Look.CHALK
 		Look.put(front, str(from + k + 1), r.position.x + 16, r.get_center().y, 13, Color(ink, t), Look.head(), 1)
 		Look.put(front, q.name, r.position.x + 34, r.get_center().y, 12.4, Color(ink, t), Look.bold() if mine else Look.semi(), 0, 170)

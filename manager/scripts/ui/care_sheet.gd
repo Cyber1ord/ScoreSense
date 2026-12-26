@@ -139,7 +139,7 @@ func _row(on: CanvasItem, i: int, q: Rect2) -> void:
 	var r := Rect2(q.position + Vector2(0, 2), q.size - Vector2(8, 4))
 	var y := r.get_center().y
 	var hurt := p.hurt > c.w.day
-	Look.box(on, r, Color(.106, .169, .271, .85), 6)
+	Look.box(on, r, Color(.085, .245, .45, .85), 6)
 	Look.face(on, Rect2(r.position.x + 3, r.position.y + 1, r.size.y - 2, r.size.y - 2), p, Color(Look.tone(p.pos), .55), 5)
 	Look.put(on, Look.called(p, 104, 12.4, Look.bold()), r.position.x + 47, y - 8, 12.4, Look.CHALK, Look.bold(), 0, 106)
 	Look.put(on, "%s, %s" % [Footballer.POS[p.pos], "in the eleven" if c.club.plan.xi.has(p) else "on the bench" if c.club.plan.bench.has(p) else "not picked"], r.position.x + 47, y + 9, 10.6, Look.HAZE, null, 0, 108)

@@ -222,7 +222,7 @@ func _draw() -> void:
 	var c := g.c
 	var h := high()
 	var w := wide()
-	Look.fade(self, Rect2(64, 38, w, h), Color("#1a2d4c"), Color("#0e1a2e"))
+	Look.ground(self, Rect2(-60, 38, wide() + 160, high()))
 	Look.put(self, _title(), 78, 60, 17, Look.CHALK, Look.head())
 	var m := game(day)
 	if not m.is_empty():

@@ -141,7 +141,7 @@ func _season(s: Dictionary) -> void:
 	for k in 5:
 		var t := _in(.25 + k * .07)
 		var r := Rect2(x + k * 86, 154, 80, 62)
-		Look.box(front, r, Color(.106, .169, .271, .92 * t) if k < 4 else Color(Skinned.main, t), 7)
+		Look.box(front, r, Color(.085, .245, .45, .92 * t) if k < 4 else Color(Skinned.main, t), 7)
 		var ink := Look.CHALK if k < 4 else Skinned.ink
 		Look.put(front, str(boxes[k][1]), r.get_center().x, r.position.y + 25, 25, Color(ink, t), Look.head(), 1)
 		Look.put(front, boxes[k][0], r.get_center().x, r.end.y - 13, 11, Color(ink, .8 * t), null, 1)

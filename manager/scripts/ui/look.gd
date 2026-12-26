@@ -152,7 +152,7 @@ static func money(x: float) -> String:
 
 
 # ---------------------------------------------------------------- cards, pictures, small signs
-const CARD := Color(.106, .169, .271, .88)
+const CARD := Color(.085, .245, .45, .88)
 const EDGE := Color(0.933, 0.945, 0.918, .26)
 const TONE := [Color("#e5b826"), Color("#3f8fe0"), Color("#3fa653"), Color("#e8453c")] ## keeper, defence, midfield, attack
 const ALL := 15 ## which corners are round: 1 top left, 2 top right, 4 bottom right, 8 bottom left
@@ -245,6 +245,33 @@ const _COUNT := ["Nobody", "One", "Two", "Three", "Four", "Five", "Six", "Seven"
 
 static func count(n: int) -> String:
 	return _COUNT[n] if n < _COUNT.size() else str(n)
+
+
+## a button as it shines: green to go on, blue for everything else
+const GO := [Color("#66c95f"), Color("#2e9643"), Color("#1c7132"), Color("#a7e59d")]
+const BLUE := [Color("#3f82c9"), Color("#1d569d"), Color("#133f7a"), Color("#8bbcf0")]
+static func gloss(c: CanvasItem, r: Rect2, tone_: Array, down := false, radius := 5.0) -> void:
+	var k := .82 if down else 1.0
+	var t: Array = tone_.map(func(q): return Color(q.r * k, q.g * k, q.b * k))
+	var h := r.size.y * .52
+	fade(c, Rect2(r.position, Vector2(r.size.x, h)), t[0], t[1], radius, false, 3)
+	fade(c, Rect2(r.position.x, r.position.y + h - .2, r.size.x, r.size.y - h + .2), t[1].darkened(.06), t[2], radius, false, 12)
+	ring(c, r, t[3], radius, 1.0)
+
+
+## the blue ground of lists and pages, the stadium shines through a little
+static func ground(c: CanvasItem, r: Rect2) -> void:
+	fade(c, r, Color(.055, .20, .40, .90), Color(.024, .085, .185, .97))
+
+
+## rating and position in one circle
+static func badge(c: CanvasItem, at: Vector2, r: float, value: float, pos: int) -> void:
+	var t := tone(pos)
+	c.draw_circle(at, r, Color.WHITE, true, -1, true)
+	c.draw_circle(at, r * .89, t.darkened(.42), true, -1, true)
+	c.draw_circle(at + Vector2(0, -r * .10), r * .77, t.darkened(.22), true, -1, true)
+	put(c, Footballer.POS[pos], at.x, at.y - r * .42, r * .42, Color.WHITE, bold(), 1)
+	put(c, str(roundi(value)), at.x, at.y + r * .22, r * .80, Color.WHITE, head(), 1)
 
 
 static func ring(c: CanvasItem, r: Rect2, color := EDGE, radius := 6.0, thick := 1.2) -> void:

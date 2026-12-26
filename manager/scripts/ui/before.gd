@@ -83,10 +83,10 @@ func fresh() -> void:
 	var sum := -7.0
 	for t: Tap in chips:
 		t.visible = some.has(t)
-		t.pad = 11
+		t.pad = 8
 		if t.visible:
 			sum += t.wide() + 7
-	var x := (w - sum) * .5
+	var x := maxf(10, (w - 176 - sum) * .5)
 	for t: Tap in some:
 		t.at(x, h - 42, t.wide(), 28)
 		x += t.wide() + 7

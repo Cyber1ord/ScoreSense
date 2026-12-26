@@ -3,6 +3,7 @@ class_name ExtraSheet extends Sheet
 var place := 0
 var men: Array[Footballer] = []
 var who: Footballer
+var first: Footballer                                                        # whom he meant when he came here
 var skill := -1
 var list := Rows.new()
 var go := Tap.new("Start", "club")
@@ -22,6 +23,8 @@ func build() -> void:
 	if place < g.c.extra.size():
 		who = g.c.extra[place][0]
 		skill = g.c.extra[place][1]
+	elif first:
+		who = first
 	add(list.at(box.position.x + 14, box.position.y + 44, 232, box.size.y - 58))
 	list.high = 30
 	list.draw_row = _row

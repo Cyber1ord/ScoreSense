@@ -1,6 +1,7 @@
 class_name Game extends Control
 ## The shell around all pages: the picture behind, the rail on the left, the strip on top, the big button in the corner, sheets and short messages.
-const RAIL := ["office", "squad", "tactics", "training", "transfers", "club", "tables"]
+const HEADS := {"squad": "Players", "tactics": "Line-up", "training": "Training", "transfers": "Transfers", "club": "My club", "tables": "League tables", "ladder": "The way up", "bid": "An offer"}
+const OLD := ["tactics", "training", "transfers", "club", "tables", "bid"]  # drawn for a rail of 64 on their left: they stand half of it further to the left
 const SAVE := "user://career.sav"
 
 var c: Career
@@ -10,7 +11,6 @@ var back := Ground.new()
 var studio := Studio.new()
 var shade := Veil.new()
 var stage := Control.new()
-var rail := RailBar.new()
 var strip := Strip.new()
 var arc := Arc.new()
 var sheets := Control.new()
@@ -36,67 +36,84 @@ class Veil extends Control:
 		draw_rect(Rect2(w * .62, 0, w, size.y), Color(Look.NIGHT, v[2]))
 
 
-class RailBar extends Control:
-	var g: Game
-	func _draw() -> void:
-		draw_rect(Rect2(-60, 0, size.x + 60, size.y), Color(.031, .059, .11, .82))
-		draw_line(Vector2(size.x, 0), Vector2(size.x, size.y), Look.LINE, 1.5)
-		var h := (size.y - 8) / 7.0
-		for i in 7:
-			var on: bool = RAIL[i] == g.now or g.now == "bid" and RAIL[i] == "transfers"
-			var y := 4 + h * i
-			var ink := Color.WHITE if on else Look.HAZE
-			if on:
-				Look.box(self, Rect2(-4, y + 7, 8, h - 14), Skinned.main, 3)
-			draw_texture_rect(Look.icon(RAIL[i]), Rect2(size.x * .5 - 10.5, y + h * .5 - 18, 21, 21), false, ink)
-			Look.put(self, {"office": "Home", "tactics": "Line-up"}.get(RAIL[i], RAIL[i].capitalize()), size.x * .5, y + h * .5 + 11, 10.5, ink, Look.semi() if on else Look.slim(), 1)
-			if RAIL[i] == "office" and g.c and g.c.desk.any(func(m): return not m.seen):
-				draw_circle(Vector2(size.x * .5 + 12, y + h * .5 - 16), 3.2, Look.LAMP, true, -1, true)
-	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			accept_event()
-			g.go(RAIL[clampi(int((e.position.y - 4) / ((size.y - 8) / 7.0)), 0, 6)])
-
-
+## the head of every page: back, what page it is, the day, energy packs, money, points, home
 class Strip extends Control:
 	var g: Game
-	var care := Rect2()                                                      # points and packs: a press opens the page for energy
+	var care := []                                                           # packs and points: a press opens the page for energy
+	var _down := 0
 	func _draw() -> void:
 		if g.c == null:
 			return
-		var y := size.y * .5
-		if g.now == "office":
-			draw_rect(Rect2(0, 0, size.x + 60, size.y), Color(.047, .086, .153, .66))
-		draw_line(Vector2(0, size.y), Vector2(size.x, size.y), Look.LINE, 1.5)
-		draw_texture_rect(Look.icon("kit"), Rect2(14, y - 11, 22, 22), false, Color(g.c.club.home_kit[0]))
-		draw_texture_rect(Look.icon("kit_edge"), Rect2(14, y - 11, 22, 22), false, Color.WHITE)
-		Look.put(self, g.c.club.short if g.c.club.name.length() > 18 else g.c.club.name, 44, y, 18, Look.CHALK, Look.head())
-		var x := size.x - 16
-		Look.bar(self, Rect2(x - 54, y - 3, 54, 6), g.c.trust / 100.0, Look.FIT if g.c.trust >= 45 else Look.LAMP if g.c.trust >= 25 else Look.FLARE)
-		x -= 60
-		x -= Look.put(self, "Board", x, y, 11.5, Look.HAZE, null, 2) + 22
-		var end := x
-		x -= Look.put(self, str(g.c.packs), x, y, 14, Look.CHALK, Look.semi(), 2) + 4
-		draw_texture_rect(Look.icon("pack"), Rect2(x - 15, y - 7.5, 15, 15), false, Look.LAMP)
-		x -= 15 + 12
-		x -= Look.put(self, "points", x, y, 11.5, Look.HAZE, null, 2) + 5
-		x -= Look.put(self, str(g.c.stars), x, y, 14, Look.CHALK, Look.semi(), 2) + 5
-		draw_texture_rect(Look.icon("points"), Rect2(x - 15, y - 8, 15, 15), false, Look.LAMP)
-		x -= 15
-		care = Rect2(x - 8, 3, end - x + 16, size.y - 6)
-		Look.ring(self, care, Color(Look.CHALK, .22), 6, 1.2)
-		x -= 22
-		x -= Look.put(self, "to spend", x, y, 11.5, Look.HAZE, null, 2) + 6
-		x -= Look.put(self, Look.money(g.c.club.cash), x, y, 14, Look.CHALK if g.c.club.cash >= 0 else Look.FLARE, Look.semi(), 2) + 22
-		Look.put(self, Day.long(g.c.w.day), x, y, 12.5, Look.CHALK, null, 2)
+		var w := size.x
+		var h := size.y
+		var y := h * .5
+		var home: bool = g.now == "office"
+		Look.fade(self, Rect2(-60, 0, w + 120, h), Color("#164a8c"), Color("#0a2a55"))
+		draw_line(Vector2(-60, h), Vector2(w + 60, h), Color("#4f8fd0"), 1.5)
+		var x := w - 48.0
+		var spots := []
+		care = []
+		var from := x
+		for k: Array in [["points", str(g.c.stars), true], ["", Look.money(g.c.club.cash), false], ["pack", str(g.c.packs), true]]:
+			var n := 11.0 + (17 if k[0] else 0) + Look.width(k[1], 12.8, Look.semi()) + (28 if k[2] else 11)
+			from -= n
+			spots.append([Rect2(from, y - 10.5, n, 21), k])
+			from -= 8
+		var day := Day.brief(g.c.w.day)
+		var left := from - Look.width(day, 11, Look.semi()) - 34
+		draw_polygon(PackedVector2Array([Vector2(left + 15, 0), Vector2(w + 60, 0), Vector2(w + 60, h - .8), Vector2(left, h - .8)]), PackedColorArray([Color("#0c1a30"), Color("#0c1a30"), Color("#050d1b"), Color("#050d1b")]))
+		Look.put(self, day, from - 5, y, 11, Look.HAZE, Look.semi(), 2)
+		for q: Array in spots:
+			var b: Rect2 = q[0]
+			Look.box(self, b, Color("#02070f"), 3, Color("#33507a"), 1.0)
+			var at := b.position.x + 8
+			if q[1][0]:
+				draw_texture_rect(Look.icon(q[1][0]), Rect2(at, y - 7, 14, 14), false, Look.LAMP)
+				at += 18
+			Look.put(self, q[1][1], at, y, 12.8, Look.CHALK if q[1][0] or g.c.club.cash >= 0 else Look.FLARE, Look.semi())
+			if q[1][2]:
+				var p := Rect2(b.end.x - 19, b.position.y + 1, 18, 19)
+				Look.fade(self, p, Look.GO[0], Look.GO[2], 2)
+				Look.put(self, "+", p.get_center().x, y - .5, 15, Color.WHITE, Look.bold(), 1)
+				care.append(b)
+		if home:
+			draw_texture_rect(Look.icon("cog"), Rect2(w - 36, y - 11, 22, 22), false, Look.CHALK)
+			Look.shirt(self, g.c.club, Vector2(27, y), 22)
+			Look.put(self, g.c.club.name, 46, y, 17, Look.CHALK, Look.head(), 0, left - 50)
+		else:
+			_metal([Vector2(-60, 0), Vector2(42, 0), Vector2(32, h - .8), Vector2(-60, h - .8)], _down == 1)
+			draw_texture_rect(Look.icon("back"), Rect2(9, y - 9, 18, 18), false, Look.INK)
+			Look.put(self, g.pages[g.now].head() if g.pages[g.now].head() else HEADS.get(g.now, ""), 54, y, 17, Look.CHALK, Look.head(), 0, left - 58)
+			_metal([Vector2(w - 34, 0), Vector2(w + 60, 0), Vector2(w + 60, h - .8), Vector2(w - 43, h - .8)], _down == 2)
+			draw_texture_rect(Look.icon("office"), Rect2(w - 28, y - 9.5, 19, 19), false, Look.INK)
+	func _metal(p: Array, down: bool) -> void:
+		var a := Color("#d8e0ea").darkened(.2 if down else 0.0)
+		var b := Color("#8494ab").darkened(.2 if down else 0.0)
+		draw_polygon(PackedVector2Array(p), PackedColorArray([a, a, b, b]))
 	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			if e.position.x < 220:
-				accept_event()
-				g.go("club")
-			elif care.grow(6).has_point(e.position):
-				accept_event()
-				g.sheet(CareSheet.new())
+		if not (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT) or g.c == null:
+			return
+		accept_event()
+		var at := 0
+		if g.now == "office":
+			at = 3 if e.position.x > size.x - 46 else 4 if e.position.x < 220 else 0
+		else:
+			at = 1 if e.position.x < 50 else 2 if e.position.x > size.x - 48 else 0
+		if care.any(func(r): return r.grow(5).has_point(e.position)):
+			at = 5
+		if e.pressed:
+			_down = at
+		elif _down == at and at:
+			_down = 0
+			match at:
+				1: g.step_back()
+				2: g.go("office")
+				3: g.sheet(SettingsSheet.new())
+				4: g.go("club")
+				5: g.sheet(CareSheet.new())
+		else:
+			_down = 0
+		queue_redraw()
 
 
 class Arc extends Control:
@@ -108,6 +125,17 @@ class Arc extends Control:
 	var R := 116.0                                                           # smaller during a match
 	func _draw() -> void:
 		var o := size
+		if g.now != "match":                                                 # on the pages: a broad green button
+			var r := Rect2(Vector2.ZERO, size)
+			Look.gloss(self, r, Look.GO, _down or g.busy, 6)
+			var low: bool = words[1] != ""
+			var z := 19.0
+			while Look.width(words[0], z, Look.head()) > size.x - 20 and z > 10:
+				z -= .5
+			Look.put(self, words[0], size.x * .5, size.y * (.36 if low else .5), z, Color.WHITE, Look.head(), 1)
+			if low:
+				Look.put(self, words[1], size.x * .5, size.y * .76, 10.6, Color(1, 1, 1, .95), Look.semi(), 1, size.x - 14)
+			return
 		draw_circle(o, R + 3, Color(0.933, 0.945, 0.918, .9), true, -1, true)
 		draw_circle(o, R, Skinned.main.darkened(.18) if _down or g.busy else Skinned.main, true, -1, true)
 		var two: bool = words[1] != ""
@@ -115,6 +143,8 @@ class Arc extends Control:
 		if two:
 			Look.put(self, words[1], o.x - 13, o.y - 16.5, 11, Color(Skinned.ink, .92), Look.text_font(), 2, 92)
 	func _has_point(p: Vector2) -> bool:
+		if g.now != "match":
+			return Rect2(Vector2(-4, -4), size + Vector2(8, 8)).has_point(p)
 		return p.distance_to(size) < R + 3 and p.x <= size.x and p.y <= size.y
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -171,12 +201,12 @@ func _ready() -> void:
 		if now != "":
 			pages[now].propagate_call("queue_redraw")
 		sheets.propagate_call("queue_redraw"))
-	for x: Control in [back, shade, stage, rail, strip, arc, sheets, toast]:
+	for x: Control in [back, shade, stage, strip, arc, sheets, toast]:
 		add_child(x)
 		x.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for x: Control in [back, shade, toast]:
 		x.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for x: Control in [rail, strip, arc]:
+	for x: Control in [strip, arc]:
 		x.g = self
 		x.mouse_filter = Control.MOUSE_FILTER_STOP
 	resized.connect(_place)
@@ -339,17 +369,17 @@ func _place() -> void:
 		r = clampf((w.x - s.end.x) * k, 0, 40)
 	stage.position = Vector2(l, 0)
 	stage.size = Vector2(size.x - l - r, size.y)
-	rail.position = Vector2(l, 0)
-	rail.size = Vector2(64, size.y)
-	strip.position = Vector2(l + 64, 0)
-	strip.size = Vector2(size.x - l - r - 64, 38)
-	arc.position = Vector2(size.x - 120, size.y - 120)
-	arc.size = Vector2(120, 120)
+	strip.position = Vector2(l, 0)
+	strip.size = Vector2(size.x - l - r, 38)
 	sheets.position = Vector2(l, 0)
 	sheets.size = stage.size
 	for p: Control in stage.get_children() + sheets.get_children():
 		p.position = Vector2.ZERO
 		p.size = stage.size
+	for k: String in OLD:
+		if pages.has(k):
+			pages[k].position.x = -32
+	fresh_arc()
 
 
 func begin(w: World, club: int) -> void:
@@ -375,6 +405,8 @@ func page(name: String) -> Page:
 		p.g = self
 		pages[name] = p
 		p.size = stage.size
+		p.position.x = -32 if name in OLD else 0
+		p.visible = name == now                                              # a page that is only asked something stays behind
 		stage.add_child(p)
 	return pages[name]
 
@@ -390,7 +422,6 @@ func go(name: String, what = null) -> void:
 	now = name
 	music.wanted = name != "match"
 	var plain := name in ["start", "before", "after", "match", "season"]
-	rail.visible = not plain
 	strip.visible = not plain
 	back.visible = name != "match"
 	shade.visible = name != "match"
@@ -408,8 +439,17 @@ func fresh() -> void:
 		shade.v = pages[now].veil()
 		shade.queue_redraw()
 	fresh_arc()
-	rail.queue_redraw()
 	strip.queue_redraw()
+
+
+## one page back
+func step_back() -> void:
+	if now == "bid":
+		go("transfers", pages[now].who)
+	elif now == "player":
+		go("squad")
+	else:
+		go("office")
 
 
 func fresh_arc() -> void:
@@ -417,6 +457,14 @@ func fresh_arc() -> void:
 		arc.words = pages[now].arc()
 		arc.visible = arc.words[0] != ""
 		arc.R = 88.0 if now == "match" and pages[now].get("board") == null and pages[now].get("live") != null else 116.0
+		var b: Rect2 = pages[now].go_box()
+		if now == "match":
+			arc.position = Vector2(size.x - 120, size.y - 120)
+			arc.size = Vector2(120, 120)
+		else:
+			arc.position = b.position + Vector2(stage.position.x, 0)
+			arc.size = b.size
+			arc.visible = arc.visible and b.size.x > 0
 	arc.queue_redraw()
 
 
@@ -540,10 +588,8 @@ func _notification(what: int) -> void:
 			open_[-1].queue_free()
 		elif now == "match":
 			pages[now].back()
-		elif now == "bid":
-			go("transfers", pages[now].who)
 		elif now != "office" and c != null and now != "start":
-			go("office")
+			step_back()
 		else:
 			save_game()
 			get_tree().quit()

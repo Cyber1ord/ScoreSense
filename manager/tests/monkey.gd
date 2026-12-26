@@ -63,9 +63,9 @@ func run() -> void:
 		var p := Vector2(dice.randf() * size.x, dice.randf() * size.y)
 		var x := dice.randf()
 		if x < .16 and g.sheets.get_child_count() == 0:
-			p = size - Vector2(40, 35)                                       # the big button
+			p = g.arc.position + g.arc.size * .6                                       # the big button
 		elif x < .28 and g.sheets.get_child_count() == 0 and g.now != "match":
-			p = Vector2(30, dice.randf() * size.y)                           # the rail
+			p = Vector2([20, size.x - 20][dice.randi() % 2], 18)             # back and home
 		var q := p if dice.randf() < .85 else Vector2(dice.randf() * size.x, dice.randf() * size.y)
 		await press(p, q)
 		if dice.randf() < .03:

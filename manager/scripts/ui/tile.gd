@@ -1,12 +1,15 @@
 class_name Tile extends Control
 ## A picture with two lines at its foot that leads to another page.
 signal tapped
+signal dragged(x: float)
 var title := ""
 var text := ""
 var ink := Look.HAZE
 var paint := Callable()                                                      # (tile, rect): draws the picture
 var _over := Control.new()
 var _down := false
+var _from := 0.0
+var _moved := false
 
 
 func _init(t := "") -> void:
@@ -41,27 +44,37 @@ func put_in(c: Control) -> Control:
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
-	Look.fade(self, r, Color("#2a4166"), Color("#13203a"), 7)
+	Look.fade(self, r, Color("#1f64ab"), Color("#0b2c5a"), 7)
 	if paint.is_valid():
 		paint.call(self, r)
 
 
+## the name on top, a word about it at the foot
 func _words() -> void:
 	var h := size.y
-	Look.fade(_over, Rect2(0, h - 66, size.x, 66), Color(.031, .059, .106, 0), Color(.031, .059, .106, .97), 7, false, 12)
-	Look.ring(_over, Rect2(Vector2.ZERO, size), Look.CHALK if _down else Color(Look.CHALK, .30), 7, 1.5)
-	Look.put(_over, title, 10, h - 30, 15.5, Look.CHALK, Look.head())
-	Look.put(_over, text, 10, h - 14, 10.8, ink, Look.semi(), 0, size.x - 16)
+	Look.fade(_over, Rect2(0, 0, size.x, 36), Color(.047, .18, .37, .97), Color(.047, .18, .37, 0), 7, false, 3)
+	Look.fill(_over, Rect2(0, h - 23, size.x, 23), Color(.027, .10, .20, .88), 7, 12)
+	Look.ring(_over, Rect2(Vector2.ZERO, size), Color.WHITE if _down else Color("#6fa9e4"), 7, 1.5)
+	Look.put(_over, title, 10, 16, 15.5, Look.CHALK, Look.head())
+	Look.put(_over, text, 10, h - 11.5, 10.2, Look.CHALK if ink == Look.HAZE else ink, Look.semi(), 0, size.x - 16)
 
 
 func _gui_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+	if e is InputEventMouseMotion and _down:
+		if absf(e.global_position.x - _from) > 8:
+			_moved = true
+		if _moved:
+			dragged.emit(e.relative.x)
+		accept_event()
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		accept_event()
 		if e.pressed:
 			_down = true
+			_moved = false
+			_from = e.global_position.x
 		elif _down:
 			_down = false
-			if Rect2(Vector2(-8, -8), size + Vector2(16, 16)).has_point(e.position):
+			if not _moved and Rect2(Vector2(-8, -8), size + Vector2(16, 16)).has_point(e.position):
 				tapped.emit()
 		create_tween().tween_property(self, "scale", Vector2.ONE * (.97 if _down else 1.0), .08)
 		_over.queue_redraw()

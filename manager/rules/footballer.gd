@@ -73,6 +73,45 @@ var sale := false
 var looks := ""                                                              # for the best-known men: skin, hair, style (see tools/facts.txt)
 var old := []                                                                # seasons before: [year, club's short name, matches, goals, rating]
 var _at := PackedFloat32Array()
+var _own := PackedInt32Array()                                               # his special skills
+var _seen := false
+
+
+## special skills: name, what it does, for which positions, which skill it needs and how much of it
+const KNACKS := [
+	["Finisher", "Scores more often from close in", [6, 7, 8, 9], SHOOT, 80],
+	["Long shot", "Dangerous from outside the box", [4, 5, 6, 7, 8, 9], SHOOT, 76],
+	["Header", "Wins more high balls at both ends", [2, 4, 9], HEAD, 80],
+	["Through ball", "The team makes more chances", [4, 5, 6, 7, 8], PASS, 80],
+	["Ball winner", "The others make fewer chances", [1, 2, 3, 4, 5], DEF, 80],
+	["Engine", "Loses less energy in a match", [1, 2, 3, 4, 5, 6, 7, 8, 9], STAM, 82],
+	["Leader", "Lifts the team when it is behind", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], STR, 70],
+	["Dead ball", "Better penalties, free kicks and corners", [1, 3, 5, 6, 7, 8, 9], PASS, 76],
+	["Safe hands", "Harder to beat, also from the spot", [0], KEEP, 80],
+	["Speedster", "Runs in behind a high line", [1, 3, 6, 7, 8, 9], PACE, 84]]
+enum {FINISH, LONG, AIR, THROUGH, WINNER, ENGINE, LEADER, STILL, HANDS, SPEED}
+
+
+## up to three. What he brings with him comes from his numbers and never changes; the rest he learns
+func knacks() -> PackedInt32Array:
+	if not _seen:
+		_seen = true
+		var some := []
+		for k in KNACKS.size():
+			if may_learn(k) and hash([id, k, "own"]) % 100 < 42:
+				some.append([s[KNACKS[k][3]] - float(KNACKS[k][4]) + (hash([id, k]) % 60) * .1, k])
+		some.sort_custom(func(a, b): return a[0] > b[0])
+		for x: Array in some.slice(0, 2):
+			_own.append(x[1])
+	return _own
+
+
+func has(k: int) -> bool:
+	return knacks().has(k)
+
+
+func may_learn(k: int) -> bool:
+	return KNACKS[k][2].has(pos) and s[KNACKS[k][3]] >= KNACKS[k][4]
 
 
 ## first skills: his rating, the shape of his position, his height and some luck that is always the same for him
@@ -137,7 +176,7 @@ func at(p: int) -> float:
 
 ## a dead ball: 0 a penalty, 1 a free kick at the goal, 2 a corner. Shooting or passing, and something of his own that never changes
 func dead_ball(kind: int) -> float:
-	var own := (hash([id, kind]) % 1000) / 1000.0 * 2.0 - 1.0
+	var own := (hash([id, kind]) % 1000) / 1000.0 * 2.0 - 1.0 + (.8 if has(STILL) else 0.0)
 	match kind:
 		0: return .78 * s[SHOOT] + .22 * s[PASS] + own * 6
 		1: return .44 * s[SHOOT] + .42 * s[PASS] + .14 * s[DRIB] + own * 7

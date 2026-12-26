@@ -87,9 +87,9 @@ func fresh() -> void:
 
 
 func _draw() -> void:
-	Look.fade(self, Rect2(64, 38, wide(), high()), Color("#1a2d4c"), Color("#0e1a2e"))
+	Look.ground(self, Rect2(-60, 38, wide() + 160, high()))
 	for k in range(1, 5):
-		Look.box(self, _box(k), Color(.106, .169, .271, .92), 7)
+		Look.box(self, _box(k), Color(.085, .245, .45, .92), 7)
 
 
 func _front() -> void:

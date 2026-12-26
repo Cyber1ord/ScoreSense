@@ -27,9 +27,19 @@ func arc_tapped() -> void:
 	g.day_tapped()
 
 
+## where the green button lies, or a box without size: there is none
+func go_box() -> Rect2:
+	return Rect2(wide() - 14 - 158, high() - 14 - 46, 158, 46)
+
+
+## the words in the head of the page
+func head() -> String:
+	return title
+
+
 ## how dark the picture behind is: [left, middle, right]
 func veil() -> Array:
-	return [.93, .93, .93]
+	return [.35, .35, .35]
 
 
 ## is the picture behind far out of focus?

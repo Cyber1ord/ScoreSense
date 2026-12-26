@@ -46,7 +46,11 @@ func _draw() -> void:
 
 
 func draw_box() -> void:
-	Look.box(self, box, Look.PAPER if paper else Color("#16263f"), 7)
+	if paper:
+		Look.box(self, box, Look.PAPER, 7)
+		return
+	Look.fade(self, box, Color("#17467f"), Color("#0a2347"), 7)
+	Look.ring(self, box, Color("#5e96d3"), 7, 1.2)
 
 
 func draw_inside() -> void:

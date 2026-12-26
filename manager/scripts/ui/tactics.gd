@@ -601,7 +601,7 @@ func _draw() -> void:
 	if live:
 		draw_rect(Rect2(-60, 0, w + 120, h), Look.NIGHT)
 	Look.breath(self, Rect2(top.position.x - 60, 10, top.size.x + 120, h + 40), 0.0)
-	Look.fade(self, Rect2(64 if live == null else -60, 38 if live == null else 0, w + 60, h), Color("#1c3050"), Color("#0e1a2e"))
+	Look.ground(self, Rect2(-60, 38 if live == null else 0, w + 160, h))
 	if live:
 		var c := live.c
 		Look.put(self, "%s %d – %d %s, minute %d" % [c.sides[0].club.short, live.score.x, live.score.y, c.sides[1].club.short, int(live.clock)], 22, 24, 16, Look.CHALK, Look.head())
@@ -627,7 +627,7 @@ func _foot(p: Plan, r: Rect2) -> void:
 			x -= Look.put(self, str(roundi(now[k])), x, b.get_center().y, 18, Look.CHALK if d == 0 else Look.FIT if d > 0 else Look.FLARE, Look.head(), 2)
 		return
 	var c := g.c
-	Look.box(self, r.grow_individual(0, 3, 0, 1), Color(.106, .169, .271, .96), 5)
+	Look.box(self, r.grow_individual(0, 3, 0, 1), Color(.085, .245, .45, .96), 5)
 	Look.face(self, Rect2(r.position.x + 3, r.position.y, 32, 32), q)
 	var x := r.position.x + 43
 	Look.put(self, q.name, x, r.position.y + 10, 12.2, Look.CHALK, Look.bold(), 0, 124)

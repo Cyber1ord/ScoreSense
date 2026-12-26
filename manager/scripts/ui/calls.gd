@@ -45,7 +45,7 @@ class Fan extends Control:
 		for j in ways.size():
 			var r := spot(j)
 			var on := c.plan.calls[k] == j
-			Look.box(self, r, Look.CHALK if on else Color(.19, .28, .43) if down == j else Color(.106, .169, .271, .95), 6)
+			Look.box(self, r, Look.CHALK if on else Color(.19, .28, .43) if down == j else Color(.085, .245, .45, .95), 6)
 			var ink := Look.INK if on else Look.CHALK
 			draw_texture_rect(Look.icon(ways[j][1]), Rect2(r.position.x + 9, r.get_center().y - 9, 18, 18), false, ink)
 			Look.put(self, ways[j][0], r.position.x + 36, r.get_center().y, 12.4, ink, Look.semi())

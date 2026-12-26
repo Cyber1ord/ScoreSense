@@ -98,7 +98,7 @@ func arc_tapped() -> void:
 
 func _draw() -> void:
 	var h := high()
-	Look.fade(self, Rect2(64, 38, wide(), h), Color("#1a2d4c"), Color("#0e1a2e"))
+	Look.ground(self, Rect2(-60, 38, wide() + 160, high()))
 	Look.glow(self, Rect2(40, 20, 290, h * 1.05), Color(.20, .32, .50, .62))
 
 

@@ -39,7 +39,8 @@ func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	var ink := Look.CHALK
 	match kind:
-		"line": Look.box(self, r, Color(0.933, 0.945, 0.918, .16 if _down else 0.0), 5, Color(0.933, 0.945, 0.918, .42), 1.2)
+		"line", "blue": Look.gloss(self, r, Look.BLUE, _down)
+		"go": Look.gloss(self, r, Look.GO, _down)
 		"full":
 			Look.box(self, r, Look.CHALK.darkened(.15) if _down else Look.CHALK, 5)
 			ink = Look.NIGHT
@@ -51,8 +52,7 @@ func _draw() -> void:
 			Look.box(self, r, Color(.07, .125, .227, .12 if _down else 0.0), 5, Color(.07, .125, .227, .4), 1.2)
 			ink = Look.INK
 		"club":
-			Look.box(self, r, Skinned.main.darkened(.15) if _down else Skinned.main, 5)
-			ink = Skinned.ink
+			Look.gloss(self, r, Look.GO, _down)
 		"bare": ink = Look.CHALK if not _down else Look.HAZE
 	if off:
 		ink.a = .38
