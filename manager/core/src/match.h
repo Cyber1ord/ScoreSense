@@ -276,7 +276,8 @@ public:
 	int pick(int n) { return int(std::floor(dice() * n)); }
 	static double H(double a, double b) { return std::hypot(a, b); }
 	static double sig(double x) { return 1 / (1 + std::exp(-x)); }
-	double A(int s) const { return (s ? -1 : 1) * (half == 1 ? 1 : -1); }
+	double A(int s) const { return taking >= 0 ? (s == taking ? 1 : -1) : (s ? -1 : 1) * (half % 2 ? 1 : -1); } // in a shoot-out both sides shoot at the same goal
+	double limit() const { return half == 1 ? 45 : half == 2 ? 90 : half == 3 ? 105 : 120; }
 	const Clip &K(const char *n) const { return *DB.find(n); }
 
 	// ---- the start. f = formation of each side, empty = the dice choose
@@ -339,9 +340,9 @@ public:
 		time += dt;
 		if (running && !done) {
 			if (live_list)
-				clock = std::min(half == 1 ? 45.0 : 90.0, clock + dt * rate);
+				clock = std::min(limit(), clock + dt * rate);
 			else
-				clock = std::min(half == 1 ? 45.0 : 90.0, clock + dt * rate * cl((92 - clock) / (must() * 6 + 1), .35, 1));
+				clock = std::min(limit(), clock + dt * rate * cl((92 - clock) / (must() * 6 + 1), .35, 1));
 			if (playing) {
 				N.play += dt;
 				if (B.p || B.st == FREE) N.own[own] += dt;
@@ -378,13 +379,14 @@ public:
 		lookAt.reset();
 		view = V_TV;
 		snap = true;
-		half = 2;
+		half = half > 2 ? 4 : 2;
+		taking = -1;
 		for (Event *e : rest) {
 			e->done = true;
-			e->m = cl(std::max(e->m, clock), .1, 90);
+			e->m = cl(std::max(e->m, clock), .1, limit());
 			if (e->k == GOAL) sc[e->s]++;
 		}
-		clock = 90;
+		clock = limit();
 		done = true;
 		return rest;
 	}
@@ -551,10 +553,10 @@ private:
 	void note(Event *e, Man *by = nullptr, Man *help = nullptr) {
 		if (e->done) return;
 		e->done = true;
-		e->m = cl(clock, .1, 90);
+		e->m = cl(clock, .1, limit());
 		if (by) e->by = by->id;
 		if (help) e->help = help->id;
-		if (e->k == GOAL) sc[e->s]++;
+		if (e->k == GOAL && e->how != 3) sc[e->s]++;
 		out.push_back({"note", "", e->s, e});
 	}
 
@@ -788,7 +790,7 @@ private:
 		}
 	}
 	// ---- the ball on grass: it loses .6 m/s a second and 18 % of its speed. The two questions a passer asks: how long will it take, and how hard must I hit it
-	static constexpr double C0 = .6, C1 = .18;
+	static inline double C0 = .6, C1 = .18; // how the grass slows the ball: ground() changes it with the weather
 	static double rollTime(double v, double D) {
 		double t = (D / v) * 1.15;
 		for (int i = 0; i < 6; i++) {
@@ -1972,6 +1974,7 @@ private:
 			B.vy = 0;
 			B.ax = B.az = 0;
 			playing = false;
+			if (taking >= 0) return note(e, p);
 			Call c{C_GOAL, s};
 			c.p = p;
 			c.e = e;
@@ -3069,7 +3072,7 @@ private:
 		const Target T = S->T;
 		tell("runup", tk, k, e->how);
 		co_await runup(tk, T.x, T.z, rn(3.4, 4.2), 1, [=, this] {
-			release();
+			if (taking < 0) release();
 			N.shot++;
 			shotT = time;
 			busyShot = true;
@@ -3087,7 +3090,7 @@ private:
 		}, [=, this](double soon) {
 			if (k && !S->stays && T.s.e) run(dive(k, T.s, soon + S->go, T.res == SAVE ? std::optional(std::pair{T.x, T.z}) : std::nullopt));
 		});
-		if (!playing) live(tk);
+		if (!playing && taking < 0) live(tk);
 		co_return true;
 	}
 	// off the post, back into play or away
@@ -3102,6 +3105,79 @@ private:
 		stale = true;
 		sound("post");
 		co_return true;
+	}
+	// eleven metres, one after the other, all at the same goal. The two teams wait on the halfway line. Whoever plays the match says who comes next
+	Go shootout() {
+		noMore = false;
+		while (true) {
+			co_yield std::function<bool()>([this] { return noMore || nextKick(); });
+			Event *e = nextKick();
+			if (!e) break;
+			auto S = std::make_shared<Spot>();
+			const int s = e->s;
+			co_await cut([=, this] {
+				taking = s;
+				B.x = 41.5;
+				post(s, 41.5, 0, 9.5);
+				Man *tk = S->tk = kicker(e, s), *k = S->k = keeper(1 - s);
+				const double sd = tk->left ? 1 : -1;
+				for (int t = 0; t < 2; t++) {
+					int n = 0;
+					for (Man *q : men[t]) {
+						if (q == tk || q == k) continue;
+						if (!q->i) { // the other keeper waits beside the box
+							place(q, 47.5, -23, -PI / 2);
+							stay(q, 47.5, -23, -PI * .35);
+							continue;
+						}
+						const double z = (t ? 1 : -1) * (2.6 + n * .92), x = rn(-.08, .08); // side by side
+						place(q, x, z, PI / 2);
+						stay(q, x, z, PI / 2);
+						q->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &tk->M, 0, 1.4, false};
+						n++;
+					}
+				}
+				tell("spot", tk, k, 3);
+				place(tk, rn(37.2, 37.8), sd * -rn(1.6, 2.2));
+				stay(tk, tk->M.x, tk->M.z, NAN);
+				if (k) {
+					place(k, 52.25, 0, -PI / 2);
+					k->set = true;
+					stay(k, k->M.x, 0, -PI / 2);
+				}
+				place(ref, 44.6, sd * 9.5);
+				stay(ref, ref->M.x, ref->M.z, NAN);
+				star = tk;
+				view = V_FACE;
+			});
+			co_yield 1.5;
+			view = V_SPOT;
+			snap = true;
+			co_yield rn(.8, 1.2);
+			sound("whistle");
+			co_yield rn(.5, .9);
+			co_await spotkick(S, e);
+			co_yield until([e] { return e->done; }, 2.0);
+			note(e, S->tk);
+			playing = false;
+			Man *glad = e->k == GOAL ? S->tk : e->k == SAVE ? S->k : nullptr;
+			co_yield .8;
+			if (glad) {
+				run(joy(glad));
+				star = glad;
+				view = V_FACE;
+				snap = true;
+			}
+			co_yield 1.7;
+			out.push_back({"kicked", "", s, e});
+		}
+		taking = -1;
+		co_return true;
+	}
+	Event *nextKick() {
+		for (auto &e : ev)
+			if (!e->done && e->how == 3) return e.get();
+		return nullptr;
 	}
 	Go penalty(Call c) {
 		Event *e = c.set;
@@ -3659,7 +3735,7 @@ private:
 	}
 	// half time and the end: they walk off towards the main stand. First two side by side, from in front; then one of the others, alone with his thoughts
 	Go leave(bool last) {
-		const int d = sc[0] - sc[1], w = last && d ? (d > 0 ? 0 : 1) : mine;
+		const int d = won >= 0 ? (won ? -1 : 1) : sc[0] - sc[1], w = last && d ? (d > 0 ? 0 : 1) : mine;
 		const bool glad = last && d != 0;
 		auto stop_ = [this, last] { return !last && !holdHalf; };
 		co_await cut([=, this] {
@@ -3774,11 +3850,48 @@ private:
 				co_await begin(1);
 				continue;
 			}
-			if (clock >= 90 && !c && quiet && !must()) {
+			if (half == 3 && clock >= 105 && !c && quiet) { // they change ends at once
+				sound("whistle");
+				halt();
+				running = false;
+				cap("Change of ends", -1);
+				co_yield 2.2;
+				co_await cut([this] {
+					half = 4;
+					kickoff(1);
+				});
+				co_await begin(1);
+				continue;
+			}
+			if (half != 1 && clock >= limit() && !c && quiet && !must()) {
 				running = false;
 				halt();
-				sound("end");
-				const int w = sc[0] > sc[1] ? 0 : sc[1] > sc[0] ? 1 : -1;
+				if (asks) { // a cup match: is it decided?
+					then_ = -1;
+					out.push_back({"ask"});
+					co_yield std::function<bool()>([this] { return then_ >= 0; });
+					if (then_ == 1) {
+						sound("whistle");
+						ht = true;
+						co_yield 2.0;
+						if (holdHalf) co_await leave(false);
+						if (holdHalf) co_yield std::function<bool()>([this] { return !holdHalf; });
+						co_await cut([this] {
+							half = 3;
+							ht = false;
+							kickoff(0);
+						});
+						co_await begin(0);
+						continue;
+					}
+					if (then_ == 2) {
+						sound("whistle");
+						co_yield 2.6;
+						co_await shootout();
+					}
+				}
+				if (then_ != 2) sound("end");
+				const int w = won >= 0 ? won : sc[0] > sc[1] ? 0 : sc[1] > sc[0] ? 1 : -1;
 				if (w >= 0)
 					for (Man *p : men[w]) run(joy(p));
 				done = true;
@@ -3812,9 +3925,15 @@ private:
 	}
 
 public:
+	static void ground(int kind) { // 0 dry, 1 wet, 2 snow
+		C0 = kind == 1 ? .44 : kind == 2 ? 1.25 : .6;
+		C1 = kind == 1 ? .15 : kind == 2 ? .26 : .18;
+	}
 	Man *alone_ = nullptr; // who walks off alone
 	bool gone = false; // the match is over and the men have walked off
 	bool wantReplay = false, holdHalf = false, wantShow = false, showing = false;
+	bool asks = false, noMore = false; // a cup match: at the end somebody has to say how it goes on
+	int then_ = 0, won = -1, taking = -1; // 0 it is over, 1 half an hour more, 2 penalties; who has won; whose penalty it is in the shoot-out
 };
 
 } // namespace pm

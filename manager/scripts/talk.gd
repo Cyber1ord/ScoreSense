@@ -443,9 +443,13 @@ func _call(p: Footballer, s: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------- what the page knows
-func hello(place: int, other: int, many: int) -> void:
+func hello(place: int, other: int, many: int, cup := "") -> void:
 	var list := [["hello_night" if night else "hello_day" if _dice.randf() < .5 else "hello", 0], ["teams", .25]]
-	if place > 0 and place <= 4 and other <= 4 and other > 0:
+	if cup:
+		list.append([cup, .3])
+		if cup == "cup" and _dice.randf() < .6:
+			list.append(["cup_b", .4])
+	elif place > 0 and place <= 4 and other <= 4 and other > 0:
 		list.append(["top", .3])
 	elif many > 0 and place > many - 5 and other > many - 5:
 		list.append(["low", .3])
@@ -513,6 +517,27 @@ func penalty(side: int) -> void:
 func missed(saved: bool) -> void:
 	_wait.clear()
 	say("pen_saved" if saved else "pen_missed", 8, {}, 1.0)
+
+
+func extra() -> void:
+	_wait.clear()
+	chain([["extra", 0], ["extra_b", .4]], 8)
+
+
+func shootout() -> void:
+	_wait.clear()
+	chain([["shootout", 0], ["shootout_b", .4]], 8)
+
+
+## one of the shoot-out. score: with this one
+func pen(p: Footballer, side: int, kind: int, score: Vector2i) -> void:
+	_wait.clear()
+	say({Contest.GOAL: "so_in", Contest.SAVE: "so_saved"}.get(kind, "so_wide"), 8, {"n": p, "c": _club(side)}, 1.0)
+
+
+func decided(side: int, score: Vector2i) -> void:
+	_wait.clear()
+	chain([["so_won", 0], ["final", .5]], 9, {"c": _club(side)})
 
 
 func booked(p: Footballer, side: int, red: bool) -> void:

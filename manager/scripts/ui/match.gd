@@ -17,6 +17,10 @@ var board: Page                                                              # t
 var tools: Array[Tap] = []
 var speed := 1.0
 var paused := false
+var sky := "sun"
+static var opt_light := ""                                                   # for pictures
+var head_ := ""                                                              # "FA Cup, third round"
+var where_ := ""
 var break_ := false                                                          # half time
 var mood := .5                                                               # 0 = everybody back, .5 = his plan, 1 = everybody forward
 var own := PackedFloat32Array()                                              # his sliders before the match
@@ -123,7 +127,7 @@ class Over extends Control:
 		var al: float = clampf(p.shown_for * 2.2 - .6, 0, 1) * clampf(p.view.far * 5 - .6, 0, 1)
 		if al <= 0:                                                          # the men are there now: only their names
 			return
-		Result.band(self, size, {"home": c[0].club, "away": c[1].club}, "%s, matchday %d" % [p.g.c.league().name, p.g.c.club.row[0] + 1], "%s, %s" % [c[0].club.ground, p.time_], al, 122)
+		Result.band(self, size, {"home": c[0].club, "away": c[1].club}, p.head_, "%s, %s" % [p.where_, p.time_], al, 122)
 
 	## before the picture is there: who plays whom, where
 	func _wait() -> void:
@@ -196,7 +200,9 @@ class Plate extends Control:
 		var f := Look.head()
 		var z := 15.0
 		var x := 0.0
-		var t := "Full time" if l.over else "Half time" if p.break_ else "%02d:%02d" % [int(l.clock), int(fmod(l.clock, 1.0) * 60)] if l.clock < 90 else "90+%d" % maxi(1, ceili(l.clock - 90))
+		var t := "Full time" if l.over else "Half time" if p.break_ else "%02d:%02d" % [int(l.clock), int(fmod(l.clock, 1.0) * 60)] if l.clock < 90 or l.half > 2 else "90+%d" % maxi(1, ceili(l.clock - 90))
+		if l.pens:
+			t = "Penalties %d–%d" % [l.spots().x, l.spots().y]
 		var wt := maxf(Look.width("88:88", z, f), Look.width(t, z, f)) + 20
 		var s := "%d – %d" % [l.score.x, l.score.y]
 		var ws := Look.width(s, z, f) + 20
@@ -214,6 +220,20 @@ class Plate extends Control:
 				x += ws
 		Look.put(self, t, x + wt - 11, 14, z, Look.HAZE, f, 2)
 		size = Vector2(x + wt, 28)
+		if l.pens:                                                           # who has scored, who has not: a row of balls for each side
+			for k in 2:
+				var mine := l.shoot.filter(func(q): return q.side == k)
+				var many := maxi(5, maxi(mine.size(), l.shoot.size() - mine.size()))
+				var from := maxi(0, many - 7)
+				Look.box(self, Rect2(0, 32 + k * 23, 62 + (many - from) * 19, 21), Color(.035, .067, .122, .90), 5)
+				Look.box(self, Rect2(0, 32 + k * 23, 5, 21), Color(p.clubs[k].crowd[0]), 2)
+				Look.put(self, c.sides[k].club.code, 13, 42.5 + k * 23, 12.5, Look.CHALK, f)
+				for j in range(from, many):
+					var at := Vector2(64 + (j - from) * 19, 42.5 + k * 23)
+					if j >= mine.size():
+						draw_arc(at, 5.5, 0, TAU, 20, Color(Look.CHALK, .4), 1.4, true)
+					else:
+						draw_circle(at, 6.4, Look.FIT if mine[j].kind == Contest.GOAL else Look.FLARE, true, -1, true)
 
 
 ## how far the team goes forward: a slider from blue to red
@@ -500,7 +520,9 @@ func open(_what = null) -> void:
 	var m := c.match_today()
 	var h := c.w.clubs[m[1]]
 	var a := c.w.clubs[m[2]]
-	loading = "%s v %s|%s" % [h.name, a.name, h.ground]
+	head_ = c.title(m)
+	where_ = c.ground(m)
+	loading = "%s v %s|%s" % [h.name, a.name, where_]
 	time_ = "%s, %s" % [Day.WEEK[Day.week(m[0])], League.hour(m)]
 	Studio.kit(h)
 	Studio.kit(a, Kits.away(h, a) != a.home_kit)
@@ -521,11 +543,14 @@ func open(_what = null) -> void:
 		clubs[k]["goal"] = goal
 		clubs[k]["keeper"] = Looks.kit(goal)
 	var l := LiveMatch.of(contest, 0 if h == c.club else 1)
-	Light.set_(Light.at(League.hour(m)))
+	var land := c.w.leagues[h.league].land
+	sky = Weather.over(land, m[0], h.i)
+	Light.set_(opt_light if opt_light else Light.at(League.hour(m), Day.parts(m[0])[1], land in Weather.BELOW), sky)
 	view = MatchView.new()
 	g.add_child(view)
 	g.move_child(view, 0)
-	view.build(clubs, 1536)
+	view.build(clubs, 1536, Arena.of(h, c.neutral(m)))
+	l.core.set_ground({"rain": 1, "snow": 2}.get(sky, 0))
 	Quality.apply(view)
 	view.start(l.core)
 	noise = MatchSound.new()
@@ -534,7 +559,12 @@ func open(_what = null) -> void:
 	talk.today = c.w.day
 	add_child(talk)
 	var rows := c.league().table(c.w)
-	talk.hello(rows.find(h) + 1, rows.find(a) + 1, rows.size())
+	var kind := ""                                                           # what a cup match is about
+	if m.size() > 5:
+		var cup := c.cup_of(m)
+		var r: Dictionary = cup.rounds[m[Cup.ROUND]]
+		kind = "playoff" if cup.rank == 6 else "cup_final" if r.left == 2 else "cup_table" if r.table else ["cup", "cup_first", "cup_second"][m[Cup.LEG]]
+	talk.hello(rows.find(h) + 1, rows.find(a) + 1, rows.size(), kind)
 	Engine.max_fps = 30
 	live = l
 	loading = ""
@@ -684,7 +714,7 @@ func arc() -> Array:
 	if live.over:
 		return ["Go on", "Full time"]
 	if break_:
-		return ["2nd half", ""] if half_ else ["Go on", "Half time"]
+		return ["Extra time" if live.c.normal else "2nd half", ""] if half_ else ["Go on", "90 minutes" if live.c.normal else "Half time"]
 	return ["Go on" if paused else "Pause", ""]
 
 
@@ -912,7 +942,7 @@ func _news() -> void:
 				caption(q.side, "Goal! %s" % q.man.last(), s, 7.5)
 				scored[q.man] = scored.get(q.man, 0) + 1
 				last_goal = q
-				q.count = q.man.goals + scored[q.man]
+				q.count = q.man.goals + q.man.cup_goals + scored[q.man]
 				q.score = live.score
 				view.stadium.cheer(1.0, q.side)
 				goals_.append([q.minute, q.man.last(), q.help.last() if q.help else "", q.side, q.how])
@@ -966,6 +996,28 @@ func _news() -> void:
 				g.fresh_arc()
 				if talk:
 					talk.half(live.score)
+			"extra":                                                         # half an hour more: again the dressing room
+				break_ = true
+				pause_t = 0
+				card.put_away()
+				g.fresh_arc()
+				caption(live.mine, "Extra time", "Half an hour more has to decide it", 6)
+				if talk:
+					talk.extra()
+			"pens":
+				card.put_away()
+				g.fresh_arc()
+				fresh()
+				caption(live.mine, "Penalties", "Five for each side", 5)
+				if talk:
+					talk.shootout()
+			"pen":
+				var in_: bool = q.kind == Contest.GOAL
+				caption(q.side, "%s scores" % q.man.last() if in_ else "Saved!" if q.kind == Contest.SAVE else "%s misses" % q.man.last(), "%d – %d on penalties" % [live.spots().x, live.spots().y], 3.4)
+				view.stadium.cheer(1.0 if in_ == (q.side == 0) else .5, 0 if in_ == (q.side == 0) else 1)
+				noise.hear("goal" if in_ else "ooh", q.side == 0)
+				if talk:
+					talk.pen(q.man, q.side, q.kind, live.spots())
 			"end":
 				g.fresh_arc()
 				card.put_away()
@@ -973,16 +1025,22 @@ func _news() -> void:
 				var d := live.score.x - live.score.y
 				if live.mine == 1:
 					d = -d
-				view.stadium.cheer(1.0, 0 if live.score.x > live.score.y else 1 if live.score.y > live.score.x else -1)
-				if talk:
+				var w := live.c.winner()
+				view.stadium.cheer(1.0, w)
+				if talk and live.pens:
+					talk.decided(w, live.spots())
+				elif talk:
 					talk.full(live.score)
-				caption(live.mine, "You have won" if d > 0 else "A draw" if d == 0 else "You have lost", "%d – %d" % [live.score.x, live.score.y], 60)
+				if live.c.ko:
+					caption(live.mine, "You are through" if w == live.mine else "You are out", "%d – %d on penalties" % [live.spots().x, live.spots().y] if live.pens else "%d – %d%s" % [live.score.x, live.score.y, " after extra time" if live.c.how == 1 else ""], 60)
+				else:
+					caption(live.mine, "You have won" if d > 0 else "A draw" if d == 0 else "You have lost", "%d – %d" % [live.score.x, live.score.y], 60)
 	live.news.clear()
 
 
 ## tired men: the bench asks once for each of them
 func _legs() -> void:
-	if card.visible or live.over or break_ or live.clock < 46:
+	if card.visible or live.over or break_ or live.pens or live.clock < 46:
 		return
 	var m := live.me()
 	if m.changes <= 0:

@@ -80,7 +80,11 @@ func _front() -> void:
 	var at := t.find(c.club)
 	Look.put(front, l.name, 24, 70, 30, Color("#0d3d1c"), Look.head())
 	var s := "%s, %s of %d. " % [c.club.name, Look.nth(at + 1), t.size()]
-	if l.up > 0:
+	var play := Cup.play_places(l)
+	if play and at >= play[0]:
+		var gap: int = t[play[1] - 1].row[6] - c.club.row[6]
+		s += "In the play-off places" if at < play[1] else "Level with the play-offs" if gap == 0 else "%d point%s from the play-offs" % [gap, "" if gap == 1 else "s"]
+	elif l.up > 0:
 		var gap: int = t[l.up - 1].row[6] - c.club.row[6]
 		s += "On the way up" if at < l.up else "Level with promotion" if gap == 0 else "%d point%s from promotion" % [gap, "" if gap == 1 else "s"]
 	elif l.down > 0 and at >= t.size() - l.down:

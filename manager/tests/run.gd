@@ -29,7 +29,8 @@ func _init() -> void:
 	care()
 	knacks()
 	own_shape()
-	ok(ended == 15, "every test came to its end", ended)
+	cups()
+	ok(ended == 16, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -186,6 +187,8 @@ func season() -> void:
 			ok(c.slip.theirs.size() >= 11 and c.slip.men.size() >= 11, "marks for both teams")
 			ok(c.slip.men.all(func(q): return q[3] > 0 and q[3] < 1.0), "everybody who has played is a little better", c.slip.men.map(func(q): return snappedf(q[3], .01)))
 		c.next_day()
+		if c.gala.get("what", "") == "cup":                                  # he has won a cup on the way
+			c.gala = {}
 	var g := c.gala
 	ok(l.over and not g.is_empty(), "the ceremony comes when the last match has been played", days_)
 	ok(g.at == l.table(w).find(c.club) + 1 and g.row[6] == c.club.row[6], "place and points")
@@ -313,7 +316,7 @@ func scripts() -> void:
 ## no match in which both sides look alike
 func shirts() -> void:
 	var w := World.fresh(1)
-	for l in w.leagues:
+	for l in w.leagues.filter(func(q): return q.level < 9):
 		for i in l.clubs:
 			for j in l.clubs:
 				if i != j:
@@ -541,4 +544,88 @@ func own_shape() -> void:
 	for end in ["", ".old", ".new"]:
 		if FileAccess.file_exists("user://own.sav" + end):
 			DirAccess.open("user://").remove("own.sav" + end)
+	ended += 1
+
+## a season and a half with cups: every cup finds its winner, nobody plays twice in two days, the play-offs send the right clubs up, and it all survives saving
+func cups() -> void:
+	var w := World.fresh(11)
+	ok(w.cups.size() > 12, "the cups of this winter", w.cups.size())
+	var c := Career.take(w, w.clubs.filter(func(k): return k.name == "Arsenal")[0].i)
+	var end := Day.of(2027, 7, 1)
+	var mine := 0
+	var days_ := {}
+	var saved := false
+	var after_ := {}
+	var l_size_ := w.leagues.map(func(l): return l.clubs.size())
+	while w.day < Day.of(2027, 9, 20):
+		var m := c.match_today()
+		if not m.is_empty():
+			if m.size() > 5:
+				mine += 1
+			ok(not days_.has(w.day) and not days_.has(w.day - 1), "a day of rest between two matches", Day.long(w.day))
+			days_[w.day] = true
+			ok(c.title(m) != "", "a match has a name")
+			var x := c.kick_off(false)
+			x.finish()
+			if x.ko:
+				ok(x.ahead(0) != 0 or x.spots[0] != x.spots[1], "a cup match that decides has a winner")
+			c.full_time(x)
+		if w.day == Day.of(2027, 2, 14) and not saved:
+			saved = true
+			ok(Keep.save("user://cups_test.sav", c), "a career with cups is saved")
+			var b := Keep.read("user://cups_test.sav")
+			ok(b != null and b.w.cups.size() == w.cups.size(), "and read again")
+			for k in w.cups.size():
+				ok(var_to_str(b.w.cups[k].rounds) == var_to_str(w.cups[k].rounds) and b.w.cups[k].alive == w.cups[k].alive, "a cup is the same after saving", w.cups[k].name)
+			ok(b.games().size() == c.games().size(), "as many matches to come", [b.games().size(), c.games().size()])
+			DirAccess.remove_absolute("user://cups_test.sav")
+		if w.day == end - 1:
+			for k in w.cups:
+				var spring: bool = k.land != "" and w.leagues.any(func(l): return l.land == k.land and l.level == 1 and l.start[0] < 7)
+				ok(spring or k.winner >= 0, "a cup has its winner by the end of June", [k.name, k.now, k.rounds[-1].games])
+				for r in k.rounds:
+					if not r.table and r.drawn:
+						for g: PackedInt32Array in r.games:
+							ok(g[3] < 0 or g[Cup.LEG] == 1 or k.through(g) >= 0, "every pairing has a winner", [k.name, g])
+			for l in w.leagues:
+				if Cup.play_places(l):
+					var p := w.cups.filter(func(k): return k.code == "play." + l.code)
+					ok(p.size() == 1 and p[0].winner >= 0, "play-offs", l.name)
+					if p.size() == 1:
+						var up := Cup.promoted(w, l, l.up)
+						ok(up.size() == l.up and up[-1].i == p[0].winner and up[0] == l.table(w)[0], "who goes up", [l.name, up.map(func(q): return q.short)])
+						for q in up:
+							after_[q.i] = l.level - 1
+		c.next_day()
+	for k: int in after_:
+		ok(w.leagues[w.clubs[k].league].level == after_[k], "he has gone up", w.clubs[k].name)
+	for l in w.leagues:
+		ok(l.level == 9 or l.clubs.size() == l_size_[l.i], "as many clubs as before", [l.name, l.clubs.size(), l_size_[l.i]])
+	for r: int in [1, 2, 3]:
+		var k: Cup = w.cups.filter(func(q): return q.rank == r)[0]
+		ok(k.clubs.size() == 36, "36 clubs in Europe", [k.name, k.clubs.size()])
+		var many := {}
+		var same := 0
+		for g: PackedInt32Array in k.rounds[0].games:
+			many[g[1]] = many.get(g[1], 0) + 1
+			many[g[2]] = many.get(g[2], 0) + 1
+			same += 1 if Cup._same(w, g[1], g[2]) else 0
+		ok(many.values().all(func(n_): return n_ == Cup.TABLE[r].size()), "everybody plays the same number", many.values())
+		ok(same <= 6, "few matches between clubs of one country", [k.name, same])
+	ok(mine >= 4, "his club has played in cups", mine)
+	# nobody has two matches within two days
+	var close_ := 0
+	var book := w.diary()
+	for k in w.clubs.size():
+		var d: Array = []
+		for g in w.leagues[w.clubs[k].league].of(k, true):
+			d.append(g[0])
+		for q in w.cups:
+			for g in q.games_of(k):
+				d.append(g[0])
+		d.sort()
+		for j in range(1, d.size()):
+			if d[j] - d[j - 1] < 2:
+				close_ += 1
+	ok(close_ == 0 and book.size() > 0, "no club plays on two days running", close_)
 	ended += 1

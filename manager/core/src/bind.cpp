@@ -150,6 +150,10 @@ protected:
 		ClassDB::bind_method(D_METHOD("change", "side", "slot", "man"), &MatchCore::change);
 		ClassDB::bind_method(D_METHOD("set_values", "side", "slot", "man"), &MatchCore::set_values);
 		ClassDB::bind_method(D_METHOD("hold_half", "on"), &MatchCore::hold_half);
+		ClassDB::bind_method(D_METHOD("set_ground", "kind"), &MatchCore::set_ground);
+		ClassDB::bind_method(D_METHOD("ask_end", "on"), &MatchCore::ask_end);
+		ClassDB::bind_method(D_METHOD("go_on", "how", "winner"), &MatchCore::go_on);
+		ClassDB::bind_method(D_METHOD("no_more", "winner"), &MatchCore::no_more);
 		ClassDB::bind_method(D_METHOD("finish"), &MatchCore::finish);
 		ClassDB::bind_method(D_METHOD("end_show"), &MatchCore::end_show);
 	}
@@ -396,7 +400,20 @@ public:
 	void end_show() {
 		if (m) m->showing = false;
 	}
+	// 0 dry, 1 wet: the ball runs on, 2 snow: it stops sooner
+	void set_ground(int kind) { pm::Match::ground(kind); }
 	void hold_half(bool on) { m->holdHalf = on; }
+	// a cup match: "ask" comes at the end, and go_on answers: 0 it is over, 1 extra time, 2 penalties
+	void ask_end(bool on) { m->asks = on; }
+	void go_on(int how, int winner) {
+		m->won = winner;
+		m->then_ = how;
+		if (how == 1) m->holdHalf = true;
+	}
+	void no_more(int winner) {
+		m->won = winner;
+		m->noMore = true;
+	}
 	Array finish() {
 		Array a;
 		for (const pm::Event *e : m->finish()) {

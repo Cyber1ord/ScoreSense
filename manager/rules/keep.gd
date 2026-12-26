@@ -63,13 +63,19 @@ static func save(path: String, c: Career) -> bool:
 	for l in w.leagues:
 		leagues.append([l.code, l.name, l.land, l.level, l.start, l.end, l.up, l.down, l.rich, l.clubs, l.games, l.next, l.over, l.years])
 	var man := func(p): return index.get(p, -1)
+	var in_cups := PackedInt32Array()
+	in_cups.resize(n * 2)
+	for i in n:
+		in_cups[i * 2] = w.men[i].cups
+		in_cups[i * 2 + 1] = w.men[i].cup_goals
+	var cups := w.cups.map(func(q): return [q.code, q.name, q.land, q.rank, q.clubs, q.alive, q.rounds, q.now, q.over, q.winner, q.second, q.years])
 	var knacks := {}
 	for i in n:
 		if w.men[i]._seen:
 			knacks[i] = w.men[i]._own
-	var data := {"v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man), "knacks": knacks,
+	var data := {"v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man), "knacks": knacks, "cups": cups, "in_cups": in_cups,
 		"job": {"trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown, "told": c.told, "known": c.known, "honours": c.honours, "stars": c.stars, "lessons": c.lessons, "treats": c.treats, "treated": c.treated, "gala": _plain(c.gala, index), "scouts": c.scouts.map(func(s): return {"name": s.name, "task": s.task, "until": s.until, "found": s.found.map(man), "seen": s.seen}),
-			"extra": c.extra.map(func(x): return [index.get(x[0], -1), x[1]]), "bids": c.bids.map(func(x): return [index.get(x.man, -1), x.club, x.fee, x.until, x.asked]), "desk": c.desk.map(func(m): return [m.kind, index.get(m.man, -1), m.title, m.text, m.day, m.until, m.data, m.seen]), "slip_day": c.slip.get("day", 0)}}
+			"extra": c.extra.map(func(x): return [index.get(x[0], -1), x[1]]), "bids": c.bids.map(func(x): return [index.get(x.man, -1), x.club, x.fee, x.until, x.asked]), "desk": c.desk.map(func(m): return [m.kind, index.get(m.man, -1), m.title, m.text, m.day, m.until, m.data, m.seen]), "slip_day": c.slip.get("day", 0), "repute": c.repute, "past": c.past, "since": c.since, "tally": c.tally, "left": c.left, "vacant": c.vacant, "invited": c.invited}}
 	# first beside the old one, then in its place; the one before stays as well, in case the phone dies while it writes
 	var f := FileAccess.open_compressed(path + ".new", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
@@ -217,8 +223,24 @@ static func _read(path: String) -> Career:
 			w.clubs[p.club].men.append(p)
 		elif p.club == -1:
 			w.free.append(p)
+	var in_cups: PackedInt32Array = d.get("in_cups", PackedInt32Array())
+	for i in in_cups.size() / 2:
+		w.men[i].cups = in_cups[i * 2]
+		w.men[i].cup_goals = in_cups[i * 2 + 1]
+	for x: Array in d.get("cups", []):
+		var q := Cup.of(x[0], x[1], x[2], x[3])
+		q.i = w.cups.size()
+		q.clubs = x[4]
+		q.alive = x[5]
+		q.rounds.assign(x[6])
+		q.now = x[7]
+		q.over = x[8]
+		q.winner = x[9]
+		q.second = x[10]
+		q.years = x[11]
+		w.cups.append(q)
 	var man := func(i: int): return w.men[i] if i >= 0 else null
-	for i in w.clubs.size():
+	for i in d.clubs.size():
 		w.clubs[i].plan.xi.assign(d.clubs[i][21].map(man))
 		w.clubs[i].plan.bench.assign(d.clubs[i][22].map(man))
 		if d.clubs[i].size() > 23:
@@ -230,6 +252,8 @@ static func _read(path: String) -> Career:
 	for i: int in d.moved:
 		if i >= 0:
 			w.moved[w.men[i]] = true
+	if not d.has("cups"):
+		w.join_cups()
 	var knacks: Dictionary = d.get("knacks", {})
 	for i: int in knacks:
 		w.men[i]._own = knacks[i]
@@ -271,6 +295,13 @@ static func _read(path: String) -> Career:
 	c.known = j.get("known", {})
 	c.honours = j.get("honours", [])
 	c.stars = j.get("stars", 100)
+	c.repute = j.get("repute", c.club.fame)
+	c.past = j.get("past", [])
+	c.since = j.get("since", w.first_day)
+	c.tally = j.get("tally", [0, 0, 0, 0])
+	c.left = j.get("left", {})
+	c.vacant = j.get("vacant", {})
+	c.invited = j.get("invited", {})
 	c.lessons = j.get("lessons", {})
 	c.treats = j.get("treats", [])
 	c.treated = j.get("treated", {})

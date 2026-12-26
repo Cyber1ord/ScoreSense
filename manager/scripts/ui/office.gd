@@ -16,6 +16,8 @@ var shown := ""
 var new_: Array[Dictionary] = []                                             # messages nobody has read
 var star: Footballer
 var pos := 0.0
+const ORDER := [0, 6, 1, 2, 3, 4, 5, 7]                                      # the tiles from left to right
+var gold := Trophy.new()
 const SIDE := 205.0
 const TOP := 48.0
 const TALL := 157.0
@@ -34,7 +36,7 @@ func _ready() -> void:
 		cells.append(t)
 	belt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add(belt)
-	for t: String in ["Line-up", "Players", "Training", "Transfers", "My club", "Energy"]:
+	for t: String in ["Line-up", "Players", "Training", "Transfers", "My club", "Energy", "Cups", "Other clubs"]:
 		var tile := Tile.new(t)
 		belt.add_child(tile)
 		tile.dragged.connect(func(x): _slide(pos - x))
@@ -42,6 +44,10 @@ func _ready() -> void:
 	for k in 5:
 		tiles[k].tapped.connect(func(): g.go(["tactics", "squad", "training", "transfers", "club"][k]))
 	tiles[5].tapped.connect(func(): g.sheet(CareSheet.new()))
+	tiles[6].tapped.connect(func(): g.go("cups"))
+	tiles[7].tapped.connect(func(): g.go("start", "jobs"))
+	tiles[6].paint = _cups
+	tiles[7].paint = _shirts
 	little.alive = false
 	little.eye = Vector3(-1.2, 7.6, 9.6)
 	little.aim = Vector3(-1.2, .6, .4)
@@ -57,6 +63,9 @@ func _ready() -> void:
 	stand.at_ = Vector2(.30, .40)
 	stand.near = 1.5
 	tiles[4].put_in(stand)
+	gold.still = true
+	tiles[6].put_in(gold)
+	gold.of("cup", true)
 	tiles[5].paint = _energy
 	add(both)
 	both.pad = 10
@@ -77,7 +86,7 @@ func soft() -> bool:
 func _slide(x: float) -> void:
 	pos = clampf(x, 0, maxf(0, tiles.size() * _step() + 24 - wide()))
 	for k in tiles.size():
-		tiles[k].position.x = 17 + k * _step() - pos
+		tiles[ORDER[k]].position.x = 17 + k * _step() - pos
 
 
 func _step() -> float:
@@ -131,6 +140,7 @@ func fresh() -> void:
 	_slide(pos)
 	little.at(0, 0, _step() - 10, tall)
 	stand.size = Vector2(_step() - 10, tall)
+	gold.at(0, 20, _step() - 10, tall - 42)
 	new_.assign(c.desk.filter(func(q): return not q.seen))
 	news.at(0, h - 33, wide() - 190, 33)
 	_say_tiles()
@@ -173,6 +183,10 @@ func _say_tiles() -> void:
 	var ends := c.club.men.filter(func(p): return p.until - day < 200)
 	tiles[1].say("%d men%s" % [c.club.men.size(), ", %d contract%s end" % [ends.size(), "s" if ends.size() != 1 else ""] if not ends.is_empty() else ""])
 	tiles[5].say("%d pack%s, %d points" % [c.packs, "" if c.packs == 1 else "s", c.stars])
+	var in_ := c.my_cups().filter(func(q): return q.alive.has(c.club.i) and not q.over)
+	tiles[6].say(("Still in the %s" % in_[0].name if in_.size() == 1 else "Still in %s cups" % Look.count(in_.size()).to_lower()) if in_ else "No cup left this season")
+	var ask := c.invited.values().filter(func(d): return d >= day).size()
+	tiles[7].say("%s club%s you" % [Look.count(ask), " wants" if ask == 1 else "s want"] if ask else "Work somewhere else", Look.FIT if ask else Look.HAZE)
 
 
 ## the man on the poster: the best field player who can play
@@ -238,6 +252,25 @@ func _men(t: Tile, r: Rect2) -> void:
 			Look.picture(t, Studio.face(some[k]), Rect2(x, r.size.y - 23 - z, z, z), 0)
 
 
+func _cups(t: Tile, r: Rect2) -> void:
+	Look.glow(t, Rect2(-20, 0, r.size.x + 40, r.size.y), Color(1, .86, .45, .30))
+
+
+## the shirts of three clubs that would take him
+func _shirts(t: Tile, r: Rect2) -> void:
+	var c := g.c
+	var some: Array = c.openings().slice(0, 3)
+	for q in c.w.clubs:
+		if some.size() >= 3:
+			break
+		if q != c.club and c.w.leagues[q.league].level == 1 and absf(q.fame - c.repute) < 2 and not some.has(q) and q.league != c.club.league:
+			some.append(q)
+	for k: int in [1, 2, 0]:
+		if k < some.size():
+			var z := r.size.x * (.50 if k == 0 else .40)
+			Look.picture(t, Studio.kit(some[k]), Rect2(r.size.x * [.5, .22, .78][k] - z * .34, r.size.y * .52 - z * .5, z * .673, z))
+
+
 func _energy(t: Tile, r: Rect2) -> void:
 	var e := g.c.eleven_energy()
 	var mid := Vector2(r.size.x * .5, r.size.y * .53)
@@ -259,7 +292,7 @@ func _front() -> void:
 		var home := c.w.clubs[m[1]]
 		var away := c.w.clubs[m[2]]
 		var days := m[0] - c.w.day
-		Look.put(front, "%s, matchday %d" % [c.league().name, c.club.row[0] + 1], x, r.position.y + 15, 10.8, Color("#cdeec7"), Look.semi(), 1)
+		Look.put(front, c.title(m), x, r.position.y + 15, 10.8, Color("#cdeec7"), Look.semi(), 1)
 		var s := "%s v %s" % [home.name, away.name]
 		var room := r.size.x - 236
 		if Look.width(s, 20, Look.head()) > room:
@@ -268,7 +301,7 @@ func _front() -> void:
 		while Look.width(s, z, Look.head()) > room and z > 13:
 			z -= .5
 		Look.put(front, s, x, r.position.y + 39, z, Look.CHALK, Look.head(), 1)
-		Look.put(front, "%s, %s" % ["Today" if days == 0 else "Tomorrow" if days == 1 else Day.full(m[0]), League.hour(m)], x, r.position.y + 61, 11.6, Look.CHALK, Look.semi(), 1)
+		Look.put(front, "%s, %s%s" % ["Today" if days == 0 else "Tomorrow" if days == 1 else Day.full(m[0]), League.hour(m), ", %s %d°" % [Weather.word(c.weather(m), League.hour(m) >= "17:00").to_lower(), Weather.degrees(c.w.leagues[home.league].land, m[0], m[1], League.hour(m) >= "17:00")] if days < 6 else ""], x, r.position.y + 61, 11.6, Look.CHALK, Look.semi(), 1)
 		if not both.visible:
 			Look.put(front, "My model gives you %d%% to win" % roundi(odds[0] * 100), x, r.position.y + 85, 11.6, Color("#cdeec7"), Look.semi(), 1)
 	# the league, the way up, the days
@@ -277,7 +310,7 @@ func _front() -> void:
 	var at := t.find(c.club)
 	var gap := t[at].row[6] - t[1 if at == 0 else 0].row[6]
 	var soon := 0
-	for q in l.of(c.club.i):
+	for q in c.games():
 		soon += 1 if q[0] - c.w.day <= 14 else 0
 	var say_ := [["League table", "%s, %s" % [Look.nth(at + 1), "level at the top" if gap == 0 else "%d point%s %s" % [absi(gap), "" if absi(gap) == 1 else "s", "ahead" if at == 0 else "behind first"]], "tables"],
 		["The way up", l.name, "lift"], ["Training days", "%d match%s in two weeks" % [soon, "" if soon == 1 else "es"], "training"]]

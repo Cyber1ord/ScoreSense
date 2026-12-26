@@ -41,8 +41,12 @@ func open(_what = null) -> void:
 		return
 	var kit: Array = g.c.club.home_kit
 	var won: bool = s.what == "title"
-	if won:
-		cup.of("league", s.level > 1, [kit[0], kit[1] if Look.far(Color(kit[0]), Color(kit[1])) > .3 else "#ffffff"])
+	var two := [kit[0], kit[1] if Look.far(Color(kit[0]), Color(kit[1])) > .3 else "#ffffff"]
+	if s.what == "cup":
+		won = true
+		cup.of("europe" if s.rank in [1, 2, 3] else "cup", s.rank in [0, 3, 6], two)
+	elif won:
+		cup.of("league", s.level > 1, two)
 	if won or s.what == "up":
 		paper.rain([Color(kit[0]), Color(kit[1]), Color("#f2f4ee")] if s.what == "up" else [Color(kit[0]), Color("#f0c84a"), Color("#f2f4ee")])
 	if s.mine:
@@ -59,7 +63,7 @@ func fresh() -> void:
 	var s: Dictionary = g.c.gala
 	front.size = size
 	paper.size = size
-	var won: bool = s.get("what", "") == "title"
+	var won: bool = s.get("what", "") in ["title", "cup"]
 	cup.visible = step_ == 0 and won
 	man.visible = step_ == 0 and s.get("mine") != null
 	paper.modulate.a = 1.0 if step_ == 0 else 0.0
@@ -79,11 +83,13 @@ func _process(dt: float) -> void:
 
 
 func arc() -> Array:
+	if g.c.gala.get("what", "") == "cup":
+		return ["Go on", Day.brief(g.c.w.day)]
 	return [["Go on", "The awards"], ["Go on", "The eleven"], ["Go on", "Next season"]][step_]
 
 
 func arc_tapped() -> void:
-	if step_ < 2:
+	if step_ < 2 and g.c.gala.get("what", "") != "cup":
 		step_ += 1
 		came = 0
 		g.fresh()
@@ -103,6 +109,9 @@ func _front() -> void:
 	var s: Dictionary = g.c.gala
 	if s.is_empty():
 		return
+	if s.what == "cup":
+		_cup(s)
+		return
 	[_season, _best, _eleven][step_].call(s)
 	for k in 3:
 		var x := size.x * .5 - 23 + k * 14 + (10 if k > step_ else 0)
@@ -119,18 +128,39 @@ static func the(name_: String) -> String:
 	return name_ if name_.get_slice(" ", 0) in ["La", "LaLiga", "Ligue", "Serie", "Segunda", "Eliteserien", "Allsvenskan", "Superettan"] else "the " + name_
 
 
+## a final has been won
+func _cup(s: Dictionary) -> void:
+	var h := high()
+	var x := 34.0
+	Look.fade(front, Rect2(-60, 0, 620, h), Color(Look.NIGHT, .82), Color(Look.NIGHT, 0), 0, true)
+	Look.fade(front, Rect2(-60, h - 118, size.x + 120, 119), Color(Look.NIGHT, 0), Color(Look.NIGHT, .82))
+	Look.put(front, "%s, %s" % [s.ground, Day.full(s.day)], x, 60, 13, Look.HAZE, Look.semi())
+	var e := _in(.1)
+	Look.put(front, "You go up!" if s.rank == 6 else "Winners!", x - 2, 106, 58, Color(Look.CHALK, e), Look.heavy())
+	Look.lines(front, "%s win the %s%s" % [g.c.club.name, s.cup, " and play in %s next season" % the(s.to) if s.to else ""], x, 150, 400, 15.5, Color(Look.CHALK, e), Look.semi())
+	var t := _in(.35)
+	Look.put(front, "%d–%d" % s.score, x, 218, 34, Color(Look.LAMP, t), Look.head())
+	Look.put(front, "against %s%s" % [s.other, ", %d–%d on penalties" % s.pens if s.how == 2 else ", after extra time" if s.how == 1 else ""], x + 78, 220, 13.5, Color(Look.CHALK, t))
+	Look.put(front, "%s for the club, 150 points for you" % Money.text(s.money), x, 252, 13.4, Color(Look.LAMP, _in(.55)), Look.semi())
+	if s.mine:
+		var at := Vector2(size.x - 236, h - 62)
+		Look.put(front, "Man of the final", at.x, at.y - 6, 11.6, Color(Look.HAZE, t), Look.semi())
+		Look.put(front, s.mine.last(), at.x, at.y + 14, 19, Color(Look.CHALK, t), Look.head(), 0, 104)
+
+
 func _season(s: Dictionary) -> void:
 	var h := high()
 	var x := 34.0
 	Look.fade(front, Rect2(-60, 0, 620, h), Color(Look.NIGHT, .82), Color(Look.NIGHT, 0), 0, true)
 	Look.fade(front, Rect2(-60, h - 118, size.x + 120, 119), Color(Look.NIGHT, 0), Color(Look.NIGHT, .82))
 	Look.put(front, "%s, %s" % [_name(s), s.league], x, 33, 13, Look.HAZE, Look.semi())
-	var big: String = {"title": "Champions!", "up": "You go up!", "down": "You go down", "stay": "Place %d" % s.at}[s.what]
+	var big: String = {"title": "Champions!", "up": "You go up!", "play": "Play-offs!", "down": "You go down", "stay": "Place %d" % s.at}[s.what]
 	var e := _in(.1)
 	Look.put(front, big, x - 2, 78, 58, Color(Look.CHALK if s.what != "down" else Look.FLARE, e), Look.heavy())
 	var line := ""
 	match s.what:
 		"title": line = "%s win %s%s" % [g.c.club.name, the(s.league), ", and go up to %s" % the(s.to) if s.to else ""]
+		"play": line = "Place %d. Four clubs play for one more place in %s: two matches first, then the final" % [s.at, the(s.to) if s.to else "the league above"]
 		"up": line = "Place %d: next season in %s" % [s.at, the(s.to) if s.to else "the league above"]
 		"down": line = "Place %d of %d: next season in %s" % [s.at, s.of, the(s.to) if s.to else "the league below"]
 		"stay":

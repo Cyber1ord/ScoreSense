@@ -239,7 +239,7 @@ func _big(x: float, y: float, value: String, what: String) -> void:
 
 
 func _season(r: Rect2) -> void:
-	var some := [[str(who.apps), "Matches"], [str(who.goals), "Goals"], [str(who.helps), "Assists"], ["%.1f" % who.mark() if who.played else "–", "Mark"], [str(who.yellows), "Yellow cards"]]
+	var some := [[str(who.apps), "Matches"], [str(who.goals), "Goals"], [str(who.cup_goals), "Cup goals"], [str(who.helps), "Assists"], ["%.1f" % who.mark() if who.played else "–", "Mark"], [str(who.yellows), "Yellow cards"]]
 	for k in 5:
 		_big(r.position.x + r.size.x * (k + .5) / 5, r.position.y + 34, some[k][0], some[k][1])
 	Look.put(front, "Seasons before", r.position.x + 14, r.position.y + 88, 11.4, Look.LAMP, Look.head())

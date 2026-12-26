@@ -18,6 +18,11 @@ static func board(c: CanvasItem, s: Dictionary, mid: float, top: float, wide: fl
 			z -= .5
 		Look.put(c, q.short, r.position.x + 100 if k == 0 else r.end.x - 100, r.get_center().y, z, Look.CHALK, Look.head(), 0 if k == 0 else 2)
 	Look.put(c, "%d – %d" % s.score, mid, r.get_center().y + 1, 58 + 20 * (1 - e), Color(Look.CHALK, e), Look.heavy(), 1)
+	var how := "%d–%d on penalties" % [s.pens[0], s.pens[1]] if s.get("how", 0) == 2 else "After extra time" if s.get("how", 0) == 1 else ""
+	if s.get("legs", false):
+		how = "%d–%d over both matches%s" % [s.score[0] + s.lead[0], s.score[1] + s.lead[1], ", " + how.to_lower() if how else ""]
+	if how:
+		Look.put(c, how, mid, r.end.y - 9, 11, Color(Look.LAMP, e), Look.semi(), 1)
 	var low := r.end.y + 26
 	for side in 2:
 		var by := {}

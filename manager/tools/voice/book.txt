@@ -867,3 +867,63 @@ You see how the striker pins both centre backs? That makes room for the others.
 Good cover. One goes, one stays behind him.
 They keep a man on the far side the whole time. That's not by chance.
 It's become a bit stretched. Good for us who watch, bad for the managers.
+
+# ---- cups
+[cup] 0 a
+It's a cup night, and there has to be a winner.
+Cup football, everybody. Lose today, and you are out.
+No points to play for today, only the next round.
+[cup_b] 0 b
+And in a cup match, anything can happen.
+One bad day, and the cup is over. That's the beauty of it.
+[cup_first] 0 a
+The first of two matches between these sides.
+[cup_second] 0 a
+The second match, and both results count together.
+[cup_table] 0 a
+A European night, and every point counts in the table.
+It's Europe today. The best clubs of the continent, all in one table.
+[cup_final] 1 a
+It's the final. The cup is standing beside the pitch.
+This is the final. Ninety minutes away from the trophy.
+[playoff] 1 a
+It's the play-offs. A place in the league above is waiting.
+[extra] 1 a
+Ninety minutes are gone, and there is still no winner. We go to extra time.
+It's level after ninety minutes. We'll have extra time.
+So it's extra time. Thirty more minutes for these tired legs.
+[extra_b] 0 b
+Now it's about who has something left in the tank.
+The bench could decide this now. Fresh legs win matches in extra time.
+[shootout] 1 a
+Nothing could separate them. It will be decided on penalties.
+It's going to penalties. Who holds their nerve?
+And so it comes down to the penalty shoot-out.
+[shootout_b] 0 b
+Now it's all in the mind. Pick your corner, and don't change it.
+The keepers have nothing to lose now. All the weight is on the takers.
+[so_in] 2 a
+In it goes!
+He scores!
+No mistake there!
+Straight into the corner!
+Sends the keeper the wrong way!
+Cool as you like!
+[so_saved] 3 a
+It's saved! The keeper has saved it!
+Saved! What a moment for the keeper!
+He's guessed right, and he keeps it out!
+[so_wide] 3 a
+He's missed it! Oh, he's missed it!
+It's wide! I can't believe it!
+Oh no, he's missed the target!
+[so_won] 3 a
+{c} | win it on penalties!
+It's all over! | {c} | win the shoot-out!
+It's decided! What a shoot-out that was!
+[through] 1 a
+{c} | are through to the next round.
+{c} | stay in the cup.
+[champions] 3 a
+{c} | have won the cup!
+The cup belongs to | {c}

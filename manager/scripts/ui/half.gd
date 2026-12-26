@@ -79,7 +79,8 @@ func _front() -> void:
 	front.draw_rect(Rect2(-60, 0, size.x + 120, size.y), Color(Look.NIGHT, .52))
 	var mid := 284.0
 	var t := clampf(came / .35, 0, 1)
-	Look.put(front, "Half time, %s" % s.home.ground, mid, 27, 12.4, Look.CHALK, Look.semi(), 1)
+	var late := l.c.normal > 0
+	Look.put(front, "%s, %s" % ["After 90 minutes" if late else "Half time", p.where_], mid, 27, 12.4, Look.CHALK, Look.semi(), 1)
 	var low := Result.board(front, s, mid, 46, 520, 1 - pow(1 - t, 3))
 	Result.numbers(front, s, mid, maxf(low + 14, size.y - 186), came - .25, 166, 25)
 	Look.put(front, "Costs %d points. You have %d" % [Career.CARE.drink[0], p.g.c.stars] if not drunk else "Your eleven has 10 more energy", tools[3].position.x + tools[3].size.x + 10, size.y - 30, 11, Look.HAZE)

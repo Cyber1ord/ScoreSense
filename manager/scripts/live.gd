@@ -16,6 +16,8 @@ var score := Vector2i.ZERO
 var over := false
 var news: Array[Dictionary] = []                                             # for the page: goal, card, red, hurt, in, half, end
 var sheet := []                                                              # for every minute of the model: the numbers of both sides
+var shoot: Array[Dictionary] = []                                            # the penalties that have been seen: {side, by, kind}
+var pens := false                                                            # it is the time of the penalties
 var _told := 0
 var _last := -9.0
 var _mean := PackedFloat32Array()
@@ -60,6 +62,7 @@ func _begin() -> void:
 		if c.sides[i].plan.shape == Plan.OWN:
 			core.set_places(i, c.sides[i].plan.places())
 	core.hold_half(true)
+	core.ask_end(c.ko)
 	corner_men()
 	_mind = c.sides[1 - mine].plan.v.duplicate()
 	_ahead()
@@ -98,8 +101,8 @@ func look(st: Dictionary) -> void:
 
 ## the model plays on until it is a few minutes ahead of the picture
 func _ahead() -> void:
-	var limit := 45 if half == 1 else c.length
-	while c.minute < limit and (c.minute < clock + LEAD or half == 2 and clock > 86):
+	var limit := 45 if half == 1 else c.normal if half == 2 and c.normal else c.normal + 15 if half == 3 else c.length
+	while c.minute < limit and (_at(c.minute) < clock + LEAD or half == 2 and clock > 86 or half == 4 and clock > 116) and not pens:
 		c.play()
 		_tell()
 		sheet.append([c.numbers(0), c.numbers(1)])
@@ -112,6 +115,49 @@ func _ahead() -> void:
 			_mind = c.sides[1 - mine].plan.v.duplicate()
 			core.set_tactic(1 - mine, Array(_mind))
 		core.set_calls(1 - mine, Array(c.sides[1 - mine].plan.calls))
+
+
+## a minute of the model on the clock of the picture: the model has added time, the picture has none
+func _at(n: int) -> int:
+	return n if c.normal == 0 or n <= c.normal else 90 + n - c.normal
+
+
+## ninety minutes, or a hundred and twenty: is it decided?
+func _ask() -> void:
+	while c.minute < c.length:
+		c.play()
+		_tell()
+		sheet.append([c.numbers(0), c.numbers(1)])
+	match c.then():
+		"extra":
+			c.begin_extra()
+			core.go_on(1, -1)
+			news.append({"k": "extra"})
+		"pens":
+			c.begin_pens()
+			pens = true
+			core.go_on(2, -1)
+			news.append({"k": "pens"})
+			_kick()
+		_:
+			core.go_on(0, c.winner())
+
+
+func _kick() -> void:
+	var k := c.kick()
+	if k.is_empty():
+		core.no_more(c.winner())
+	else:
+		core.add_event(k.kind, k.side, clock, -100 - c.pens.size(), 3, number.get(k.by, -1))
+
+
+## how many each side has scored in the shoot-out, as far as it has been seen
+func spots() -> Vector2i:
+	var v := Vector2i.ZERO
+	for k in shoot:
+		if k.kind == Contest.GOAL:
+			v[k.side] += 1
+	return v
 
 
 ## hands the model's new events to the picture
@@ -143,7 +189,16 @@ func _tell() -> void:
 
 func _hear(m: Dictionary) -> void:
 	match m.k:
+		"ask":
+			_ask()
+		"kicked":
+			_kick()
 		"note":
+			if m.id <= -100:                                                 # a penalty of the shoot-out
+				var k := c.pens[-101 - m.id]
+				shoot.append(k)
+				news.append({"k": "pen", "side": k.side, "man": k.by, "kind": k.kind})
+				return
 			if m.id < 0:                                                         # a shot more than the model had in mind: it counted some that found no room in the picture
 				if m.kind == Contest.SAVE and man.get(m.by):
 					news.append({"k": "save", "side": m.side, "man": man[m.by]})
@@ -259,6 +314,7 @@ func skip() -> void:
 	c.sides[mine].auto = true
 	c.finish()
 	core.finish()
+	shoot = c.pens.duplicate()
 	score = Vector2i(c.sides[0].goals, c.sides[1].goals)
 	over = true
 
@@ -267,7 +323,8 @@ func skip() -> void:
 func numbers() -> Array:
 	if sheet.is_empty():
 		return [c.numbers(0), c.numbers(1)]
-	var a: Array = sheet[clampi(int(clock) - 1, 0, sheet.size() - 1)].duplicate(true)
+	var n := int(clock) if clock <= 90 or c.normal == 0 else c.normal + int(clock) - 90
+	var a: Array = sheet[clampi(n - 1, 0, sheet.size() - 1)].duplicate(true)
 	if over:
 		a = sheet[-1].duplicate(true)
 	for i in 2:

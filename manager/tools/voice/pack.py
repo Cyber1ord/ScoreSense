@@ -25,7 +25,7 @@ for i,(w,mood,v,ps) in enumerate(book()):
 S={}
 for k in list(idx):
     if k.split('|')[0] in('sa','sb','sc','se','k'): S[k]=use(k)
-clubs=[[use(f'c0|{i}'),use(f'c1|{i}')] for i in range(589)]
+clubs=[[use(f'c0|{i}'),use(f'c1|{i}')] for i in range(len(json.load(open('/tmp/voice/clubs.json'))))]
 names={}; loud={}
 for k in list(idx):
     if k.startswith('n|'): names[k[2:]]=use(k)

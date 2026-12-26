@@ -28,7 +28,7 @@ func _ready() -> void:
 		if mode == 1:
 			g.sheet(PlayerSheet.new().about(men[i][0])))
 	add(which)
-	which.tapped.connect(func(): g.sheet(ChoiceSheet.new().about("Which league?", g.c.w.leagues.map(func(l): return Tables.label(l)), league, func(k): league = k; _to_me(); fresh(), 4)))
+	which.tapped.connect(func(): g.sheet(ChoiceSheet.new().about("Which league?", g.c.w.leagues.filter(func(l): return l.level < 9).map(func(l): return Tables.label(l)), league, func(k): league = k; _to_me(); fresh(), 4)))
 	for k in 2:
 		var t := add(Tap.new(["Matches", "Scorers"][k])) as Tap
 		t.tapped.connect(func(): mode = k; _to_me(); fresh())
@@ -130,8 +130,11 @@ static func zones(w: World, l: League) -> Array:
 		return ""
 	if l.level == 1:
 		out.append([Look.FIT, "Champions"])
+	elif Cup.play_places(l):
+		out.append([Look.FIT, "First %d go up" % (l.up - 1) if l.up > 2 else "The first goes up"])
+		out.append([Look.LAMP, "%d to %d play for one more place" % [l.up, l.up + 3]])
 	elif l.up > 0:
-		out.append([Look.FIT, "First %d go up to the %s" % [l.up, other.call(-1)]])
+		out.append([Look.FIT, "First %d go up to the %s" % [l.up, other.call(-1)] if l.up > 1 else "The first goes up to the %s" % other.call(-1)])
 	if l.down > 0:
 		out.append([Look.FLARE, "Last %d go down%s" % [l.down, " to " + other.call(1) if other.call(1) else ""]])
 	return out
@@ -150,7 +153,10 @@ func _club(on: CanvasItem, i: int, r: Rect2) -> void:
 	var ink := Skinned.ink if mine else Look.CHALK
 	var pale := Color(ink, .82) if mine else Look.HAZE
 	var zone := Color.TRANSPARENT                                             # who goes up is green, who goes down red: the whole line, and his place in a box
-	if l.up > 0 and i < l.up or l.level == 1 and i == 0:
+	var play := Cup.play_places(l)
+	if play and i >= play[0] and i < play[1]:
+		zone = Look.LAMP
+	elif l.up > 0 and i < l.up or l.level == 1 and i == 0:
 		zone = Look.FIT
 	elif l.down > 0 and i >= table.size() - l.down:
 		zone = Look.FLARE

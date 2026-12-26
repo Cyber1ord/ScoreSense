@@ -64,6 +64,10 @@ func league() -> League:
 func join(c: int) -> void:
 	w.me = c
 	club = w.clubs[c]
+	since = w.day
+	tally = [0, 0, 0, 0]
+	if repute <= 0:                                                          # his first job: they know what they get
+		repute = club.fame
 	club.plan = Plan.new()
 	club.plan.shape = "4-3-3"
 	club.plan.known = {"4-3-3": 80.0, "4-2-3-1": 45.0, "4-4-2": 40.0, "3-5-2": 25.0, "5-3-2": 25.0, "3-4-3": 20.0}
@@ -113,6 +117,109 @@ func join(c: int) -> void:
 		plan_day(w.day + d)
 	say("board", null, "Welcome to %s" % club.short, "The board wants: %s." % aims[0].text.to_lower() if aims.size() else "", 0)
 	morning()
+
+
+# ---------------------------------------------------------------- another job
+var repute := 0.0                                                            # his name, on the same scale as the fame of a club
+var past := []                                                               # the clubs before: [from, until, club, league, played, won, drawn, lost]
+var since := 0
+var tally := [0, 0, 0, 0]                                                    # matches here: played, won, drawn, lost
+var left := {}                                                               # club: the houses he has built there
+var vacant := {}                                                             # club: until when they look for a manager
+var invited := {}                                                            # club: until when they wait for his answer
+
+
+## what a club thinks of him: [2 they want him, 1 they would take him, 0 not yet, -1 it is his own], and in words
+func wanted(c: Club) -> Array:
+	if c == club and not sacked:
+		return [-1, "Your club"]
+	if invited.get(c.i, 0) >= w.day:
+		return [2, "They want you"]
+	var far := c.fame - repute
+	if vacant.get(c.i, 0) >= w.day and far <= 3.0:
+		return [2 if far <= 1 else 1, "They look for a manager"]
+	if far <= .8:
+		return [1, "They would take you"]
+	return [0, "They want a bigger name"]
+
+
+## who looks for a manager, and who has asked for him; the best first
+func openings() -> Array[Club]:
+	var out: Array[Club] = []
+	for k: int in invited:
+		if invited[k] >= w.day and k != club.i:
+			out.append(w.clubs[k])
+	for k: int in vacant:
+		if vacant[k] >= w.day and k != club.i and not out.has(w.clubs[k]) and w.clubs[k].fame - repute < 6:
+			out.append(w.clubs[k])
+	out.sort_custom(func(a, b): return invited.has(a.i) and not invited.has(b.i) or invited.has(a.i) == invited.has(b.i) and a.fame > b.fame)
+	return out
+
+
+## once a week: some boards lose patience with their manager, and some of them think of him
+func _jobs() -> void:
+	for d: Dictionary in [vacant, invited]:
+		for k: int in d.keys():
+			if d[k] < w.day:
+				d.erase(k)
+	if Day.week(w.day) != 0 and not sacked:
+		return
+	for l in w.leagues:
+		if l.level == 9 or w.dice.randf() > .45:
+			continue
+		var worst: Club = null
+		var most := 0.0
+		var by_fame := Array(l.clubs)
+		by_fame.sort_custom(func(a, b): return w.clubs[a].fame > w.clubs[b].fame)
+		var t := l.table(w)
+		for k in t.size():
+			var x := k - by_fame.find(t[k].i) + w.dice.randf_range(0, 5)     # places behind what the money should bring
+			if t[k].i != club.i and not vacant.has(t[k].i) and x > most:
+				most = x
+				worst = t[k]
+		if worst and (most > 6 or l.over and w.dice.randf() < .5):
+			vacant[worst.i] = w.day + w.dice.randi_range(12, 30)
+	var ask := func(low: float, high_: float) -> void:
+		var some := vacant.keys().filter(func(k): return not invited.has(k) and k != club.i and w.clubs[k].fame - repute <= high_ and w.clubs[k].fame - repute >= low)
+		if some.is_empty():
+			return
+		var c: Club = w.clubs[some[w.dice.randi_range(0, some.size() - 1)]]
+		invited[c.i] = w.day + 14
+		vacant[c.i] = maxi(vacant[c.i], w.day + 14)
+		var l := w.leagues[c.league]
+		say("job", null, "%s want you as their manager" % c.name, "%s, %s. They wait for two weeks" % [l.name if l.land in ["England", "Spain", "Germany", "Italy", "France"] else "%s, %s" % [l.name, l.land], "place %d" % l.place(w, c.i) if c.row[0] else "a new season"], w.day + 14, {"club": c.i})
+	if sacked:
+		for k in 3:
+			ask.call(-16.0, 1.0)
+	elif w.dice.randf() < .16 + (.14 if trust > 75 else 0.0):
+		ask.call(-3.0, 3.0)
+
+
+## he packs his things. His points, packs, honours and his name go with him; the team, the money and the houses stay
+func move_to(c: int) -> void:
+	var l := league()
+	past.append([since, w.day, club.short, l.name, tally[0], tally[1], tally[2], tally[3]])
+	left[club.i] = house.duplicate()
+	var old := club
+	old.plan = Plan.new()
+	old.plan.pick(old.men, w.day)
+	for p in old.men:
+		p.sale = false
+	var kept := [packs, treats, treated]
+	for d: Dictionary in [talks, boys, grown, told, books, slip, gala, invited]:
+		d.clear()
+	slip = {}
+	gala = {}
+	piece = 40.0
+	vacant.erase(c)
+	vacant[old.i] = w.day + 12
+	join(c)
+	packs = kept[0]
+	treats = []
+	treated = {}
+	if left.has(c):
+		house = left[c]
+		hire()
 
 
 # ---------------------------------------------------------------- the desk
@@ -191,10 +298,54 @@ func _ending() -> void:
 		say("ending", null, "%d contracts end %s" % [men.size(), when], "%s, %s and %d more" % [men[0].last(), men[1].last(), men.size() - 2], w.day + 30)
 
 
-## the matches of his club that are still to come
+## all matches of his club, league and cups, in order: those to come, or all of this season
+func games(all := false) -> Array[PackedInt32Array]:
+	var out := league().of(club.i, all)
+	for c in w.cups:
+		if c.clubs.has(club.i):
+			for g in c.games_of(club.i):
+				if all or g[3] < 0:
+					out.append(g)
+	out.sort_custom(func(a, b): return a[0] < b[0])
+	return out
+
+
+## the next one
 func next_match() -> PackedInt32Array:
-	var o := league().of(club.i)
+	var o := games()
 	return o[0] if not o.is_empty() else PackedInt32Array()
+
+
+func cup_of(g: PackedInt32Array) -> Cup:
+	return w.cups[g[Cup.WHICH]] if g.size() > 5 else null
+
+
+## "Premier League, matchday 18" or "FA Cup, third round"
+func title(g: PackedInt32Array) -> String:
+	if g.size() > 5:
+		return cup_of(g).title(g)
+	return "%s, matchday %d" % [league().name, club.row[0] + 1]
+
+
+func ground(g: PackedInt32Array) -> String:
+	return cup_of(g).ground(w, g) if g.size() > 5 else w.clubs[g[1]].ground
+
+
+## the sky over the ground of this match
+func weather(g: PackedInt32Array) -> String:
+	return Weather.over(w.leagues[w.clubs[g[1]].league].land, g[0], g[1])
+
+
+func neutral(g: PackedInt32Array) -> bool:
+	return g.size() > 5 and cup_of(g).rounds[g[Cup.ROUND]].neutral
+
+
+## the cups he is still in, the most important first
+func my_cups() -> Array[Cup]:
+	var out: Array[Cup] = []
+	out.assign(w.cups.filter(func(c): return c.clubs.has(club.i) or c.land == league().land and c.rank in [0, 5]))
+	out.sort_custom(func(a, b): return [2, 9, 8, 7, 0, 3, 10][a.rank] > [2, 9, 8, 7, 0, 3, 10][b.rank])
+	return out
 
 
 func match_today() -> PackedInt32Array:
@@ -208,7 +359,7 @@ func suggest(d: int) -> Array:
 	var before := 99
 	var after := 99
 	var away := false
-	for g in league().of(club.i, true):
+	for g in games(true):
 		if g[0] == d:
 			return []
 		if g[0] > d and g[0] - d < after:
@@ -268,7 +419,7 @@ func forecast(days: int) -> Array:
 	var e := eleven_energy()
 	var out := []
 	var play := {}
-	for g in league().of(club.i):
+	for g in games():
 		play[g[0]] = true
 	for k in days:
 		var d := w.day + k
@@ -555,6 +706,11 @@ func kick_off(watched: bool) -> Contest:
 	w.prepare(other, club)
 	club.plan.repair(club.men, w.day)
 	var c := Contest.of(h, a, w.day, w.dice)
+	c.sky = weather(g)
+	if g.size() > 5:
+		c.terms(cup_of(g), g)
+	else:
+		c.weigh()
 	var me := c.sides[0 if h == club else 1]
 	me.auto = not watched
 	var o := Contest.odds(c.sides[0].rate, c.sides[1].rate)
@@ -576,6 +732,8 @@ func odds(g: PackedInt32Array) -> PackedFloat32Array:
 		for p in c.plan.xi:                                                  # a look ahead: nobody gets tired by it
 			had.append([p, p.energy if p else 0.0])
 	var c := Contest.of(h, a, w.day, w.dice)
+	c.neutral = neutral(g)
+	c.weigh()
 	var o := Contest.odds(c.sides[0].rate, c.sides[1].rate)
 	for x: Array in had:
 		if x[0]:
@@ -592,31 +750,51 @@ func full_time(c: Contest) -> Dictionary:
 	var it := c.sides[1 - i]
 	var o := Contest.odds(c.sides[0].expect, c.sides[1].expect)
 	var hoped := (o[0] if i == 0 else o[2]) * 3 + o[1]
+	var head_ := title(g)
+	var where := ground(g)
 	w.done(g, c)
 	var points := 3 if me.goals > it.goals else 1 if me.goals == it.goals else 0
+	var cup := cup_of(g)
+	var on_ := 0                                                             # a cup match that decides: 1 through, -1 out
+	if cup and cup.decides(g):
+		on_ = 1 if cup.through(g) == club.i else -1
+		points = 3 if on_ > 0 else 0
+		hoped = ((o[0] if i == 0 else o[2]) + o[1] * .5) * 3
+	var far := neutral(g)
 	var rows := []
 	var pay := func(kind: String, what: String, x: float) -> void:
 		if absf(x) >= 1:
 			rows.append([what, x])
 			book(kind, x)
 	running = running + 1 if points == 3 else 0
-	if i == 0:
+	if far:
+		var n := int(w.dice.randf_range(61000, 88000)) if cup.land in ["", "England"] else int(w.dice.randf_range(38000, 66000))
+		slip = {"crowd": n}
+		pay.call("Tickets", "Half of the tickets", Market.tidy(n * .42 * Money.price(club, l)))
+	elif i == 0:
 		var n := Money.crowd(club, it.club, l, w.dice)
 		slip = {"crowd": n}
 		pay.call("Tickets", "Tickets, %s people" % Money.dots(n), Market.tidy(n * Money.price(club, l)))
 	else:
 		slip = {}
+	if cup:
+		var left: int = cup.rounds[g[Cup.ROUND]].left
+		if on_ > 0:
+			pay.call("Television and prizes", cup.name + (": the winners" if left == 2 else ": into the next round"), cup.prize(left, l))
+		elif cup.rounds[g[Cup.ROUND]].table and points:
+			pay.call("Television and prizes", cup.name, cup.prize(36, l) * (1.0 if points == 3 else .33))
 	if points == 3:
-		pay.call("Television and prizes", "Prize for the win", Money.win(l))
+		if cup == null:
+			pay.call("Television and prizes", "Prize for the win", Money.win(l))
 		pay.call("Sponsors", "Sponsor, %s win running" % ["", "", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"][mini(running, 10)] if running > 1 else "Sponsor, for the win", sponsor.win * mini(running, 4))
 		pay.call("Sponsors", "Shirts sold", Market.tidy(Money.shop(club, l) * .0016 * (1 + .1 * me.goals)))
 		var b := 0.0
 		for p: Footballer in me.marks:
 			b += p.bonus
 		pay.call("Wages and bonuses", "Win bonus for the players", -Market.tidy(b))
-	elif points == 1:
+	elif points == 1 and cup == null:
 		pay.call("Television and prizes", "Prize for the draw", Market.tidy(Money.win(l) * .32))
-	if i == 1:
+	if i == 1 or far:
 		pay.call("Upkeep", "Travel", -Money.travel(l))
 	var sum := 0.0
 	for r: Array in rows:
@@ -639,6 +817,9 @@ func full_time(c: Contest) -> Dictionary:
 		gains[p] = p.rating - was_
 	var bright := Career.earned(points, me.goals, it.goals, i == 1)
 	stars += bright
+	tally[0] += 1
+	tally[1 if points == 3 else 2 if points == 1 else 3] += 1
+	repute = clampf(repute + clampf((points - hoped) * .05, -.10, .13), 40, 95)
 	var up := 0.0
 	for p in club.men:
 		var plays := me.marks.has(p)
@@ -662,16 +843,45 @@ func full_time(c: Contest) -> Dictionary:
 		"stars": bright, "men": me.marks.keys().map(func(p): return [p, me.marks[p], p.energy, gains[p]]), "theirs": it.marks.keys().map(func(p): return [p, it.marks[p], p.energy]), "stats": [c.numbers(0), c.numbers(1)], "day": w.day, "ground": c.sides[0].club.ground})
 	for k: String in ["men", "theirs"]:
 		slip[k].sort_custom(func(a, b): return a[1] > b[1])
+	slip.merge({"title": head_, "ground": where, "through": on_, "how": c.how, "pens": c.spots, "lead": c.lead if cup else [0, 0], "legs": cup != null and g[Cup.LEG] == 2}, true)
+	if cup:
+		_after_cup(cup, g, on_, me, it)
 	var plays_again := next_match()
 	if not plays_again.is_empty():
 		var who := w.clubs[plays_again[2] if plays_again[1] == club.i else plays_again[1]]
 		var left := plays_again[0] - w.day
 		slip.next = "%s wait on %s. %s" % [who.short, Day.WEEK[Day.week(plays_again[0])] if left < 7 else Day.date(plays_again[0]), "Plan two days of recovery." if left <= 4 else "You have %d days to train." % (left - 1)]
 	if trust < 10:
-		sacked = true
+		_sack()
 	elif trust < 25:
 		say("board", null, "The board is losing patience", "Win the next matches", w.day + 7)
 	return slip
+
+
+## what a cup match means for the club
+func _after_cup(cup: Cup, g: PackedInt32Array, on_: int, me: Contest.Eleven, it: Contest.Eleven) -> void:
+	var left: int = cup.rounds[g[Cup.ROUND]].left
+	if on_ > 0 and left == 2:
+		repute += [1.0, 2.2, 1.6, 1.2, 0, .6, 1.2][cup.rank]
+		trust = clampf(trust + (14 if cup.rank in [1, 2, 3] else 12 if cup.rank == 6 else 9 if cup.rank == 0 else 6), 0, 100)
+		stars += 150
+		honours.append([Day.year(w.day), "europe" if cup.rank in [1, 2, 3] else "cup", cup.name, club.short])
+		for p in club.men:
+			p.mood = minf(100, p.mood + 9)
+		var best: Footballer = null
+		for p: Footballer in me.marks:
+			if best == null or me.marks[p] > me.marks[best]:
+				best = p
+		var up := ""
+		if cup.rank == 6:
+			for k in w.leagues:
+				if k.land == cup.land and k.level == league().level - 1:
+					up = k.name
+		gala = {"what": "cup", "cup": cup.name, "rank": cup.rank, "land": cup.land, "day": w.day, "other": it.club.name, "score": [me.goals, it.goals], "how": g[Cup.HOW], "pens": [maxi(g[Cup.PH], g[Cup.PA]), mini(g[Cup.PH], g[Cup.PA])], "ground": cup.ground(w, g), "mine": best, "to": up, "at": 1, "money": cup.prize(2, league())}
+	elif on_ > 0:
+		slip.word = "Through to the next round" if left > 4 else "You are in the final!"
+	elif on_ < 0:
+		slip.word = "You lose the final" if left == 2 else "Out of the %s" % cup.name if cup.rank != 6 else "No promotion this time"
 
 
 # ---------------------------------------------------------------- money
@@ -713,7 +923,7 @@ func month(m: int) -> Array:
 	var l := league()
 	var home := 0
 	var all := 0
-	for g in l.of(club.i, true):
+	for g in games(true):
 		var p := Day.parts(g[0])
 		if p[0] * 12 + p[1] - 1 == m:
 			all += 1
@@ -1147,9 +1357,10 @@ func close_season(l: League) -> void:
 	for p in club.men:
 		if p.played >= most * .3 and (mine == null or good.call(p) > good.call(mine)):
 			mine = p
-	var what := "title" if at == 1 else "up" if l.up > 0 and at <= l.up else "down" if l.down > 0 and at > t.size() - l.down else "stay"
+	var play := Cup.play_places(l)
+	var what := "title" if at == 1 else "play" if play and at > play[0] and at <= play[1] else "up" if l.up > 0 and at <= l.up else "down" if l.down > 0 and at > t.size() - l.down else "stay"
 	var to := ""
-	if at <= l.up or what == "down":
+	if at <= l.up or what in ["down", "play"]:
 		for k in w.leagues:
 			if k.land == l.land and k.level == l.level + (1 if what == "down" else -1):
 				to = k.name
@@ -1165,6 +1376,7 @@ func year_end() -> void:
 		return
 	var at := l.place(w, club.i)
 	seasons.append([Day.year(w.day), l.name, at, club.row[6]])
+	repute = clampf(lerpf(repute, maxf(repute, club.fame), .3) + clampf((Career.hope(w, club)[0] - at) * .2, -2.0, 2.0) + (1.6 if at == 1 else 0.0), 40, 95)
 	var money := Money.place(l, at)
 	book("Television and prizes", money)
 	for a: Dictionary in aims:
@@ -1185,7 +1397,23 @@ func year_end() -> void:
 		book("Upkeep", -take_)
 		say("board", null, "The owners take %s" % Money.text(take_), "%s stay for the team" % Money.text(club.cash), w.day + 20)
 	if trust < 10:
-		sacked = true
+		_sack()
+
+
+func _sack() -> void:
+	sacked = true
+	repute -= 2.5
+	_jobs()
+
+
+## the lots of last night: he may watch them
+func _drawn() -> void:
+	for c in w.cups:
+		if c.over or not c.alive.has(club.i) or c.rank == 6 and c.now == 0:
+			continue
+		var r := c.round_()
+		if r.drawn and not r.table and r.get("drawn_on", -1) == w.day - 1 and not c.next_of(club.i).is_empty():
+			say("draw", null, "%s: %s" % [c.name, "you know when the final is" if r.left == 2 else "the draw for the %s" % r.name.to_lower()], "See whom you get" if r.left > 2 else Day.full(r.games[0][0]), c.next_of(club.i)[0], {"cup": c.i, "round": c.now})
 
 
 # ---------------------------------------------------------------- one day
@@ -1227,6 +1455,14 @@ func next_day() -> void:
 			say("title", null, "Champions!", "%s win the %s" % [club.name, before.name], w.day + 30)
 			book("Television and prizes", Money.place(before, 1) * .5)
 	done_building()
+	_drawn()
+	_jobs()
+	var busy_ := {}
+	for g in games():
+		busy_[g[0]] = true
+	for d: int in week.keys():                                               # a match has got another day: the plan follows
+		if d >= w.day and busy_.has(d) != week[d].is_empty():
+			week.erase(d)
 	for d in 15:
 		plan_day(w.day + d)
 	for d: int in week.keys():

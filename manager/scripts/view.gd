@@ -44,9 +44,9 @@ var _dice := RandomNumberGenerator.new()
 
 
 ## clubs = two times {name, short, crowd, kit, keeper, men: [{head, number, name, tall, boot} x 11]}
-func build(clubs: Array, shadow := 2048) -> void:
+func build(clubs: Array, shadow := 2048, place := {}) -> void:
 	add_child(stadium)
-	stadium.build(clubs)
+	stadium.build(clubs, place)
 	shade = Shade.new(shadow)
 	add_child(shade)
 	cam.cull_mask = 1
@@ -424,7 +424,7 @@ func _shoot(dt: float) -> void:
 	stadium.out_of_focus(1.0 if m == "hero" or m == "face" else 0.35 if m == "party" else 0.55 * (1 - far) if m == "row" else 0.5 if m == "off" else 0.0)
 	cam.look_at_from_position(p, l)
 	cam.fov = f
-	stadium.seen_from(p)
+	stadium.seen_from(p, l, f)
 	var half := p.distance_to(l) * tan(deg_to_rad(f) / 2) * a
 	var r := clampf(half * 1.2 + 3, 3.4 if m == "hero" or m == "face" else 9.0, 30)
 	var step := 2 * r / shade.size.x

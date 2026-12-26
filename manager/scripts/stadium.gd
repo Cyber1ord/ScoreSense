@@ -24,6 +24,10 @@ var _seats := []
 var _near: Array[MeshInstance3D] = [] ## the stand under the main camera
 var _screen: Screen
 var _dice := RandomNumberGenerator.new()
+var look := {"kind": "", "motif": 0, "lawn": 0, "fill": 1.0}                 # how this ground looks: Arena.of()
+var _path := ""
+var _fall: MeshInstance3D
+var _drops: ShaderMaterial
 
 
 static func lin(c: Color) -> Vector3:
@@ -33,7 +37,7 @@ static func lin(c: Color) -> Vector3:
 
 func _mesh(res: String, m: Material, layers := 1) -> MeshInstance3D:
 	var o := MeshInstance3D.new()
-	o.mesh = load("res://ground/" + res + ".res")
+	o.mesh = load("res://ground/" + _path + res + ".res")
 	o.material_override = m
 	o.layers = layers
 	add_child(o)
@@ -47,7 +51,9 @@ func _ring(res: String, m: Material) -> void:
 
 
 ## clubs = two times {name, short, crowd: [main colour, second colour]}
-func build(clubs: Array) -> void:
+func build(clubs: Array, place := {}) -> void:
+	look.merge(place, true)
+	_path = look.kind + "/" if look.kind else ""
 	var c0: Array = clubs[0].crowd
 	var c1: Array = clubs[1].crowd
 	var env := WorldEnvironment.new()
@@ -68,15 +74,22 @@ func build(clubs: Array) -> void:
 	plane.size = Vector2(172, 132)
 	var grass := MeshInstance3D.new()
 	grass.mesh = plane
-	grass.material_override = Crew.look("grass", {"blades": load("res://ground/grass.webp"), "again": load("res://ground/grass.webp"), "blots": load("res://ground/clouds.png"), "marks": load("res://ground/marks.png")})
+	grass.material_override = Crew.look("grass", {"blades": load("res://ground/grass.webp"), "again": load("res://ground/grass.webp"), "blots": load("res://ground/clouds.png"), "marks": load("res://ground/marks.png"), "cut": look.lawn, "green": look.get("green", Color.WHITE)})
 	add_child(grass)
 	lawn = grass
 
 	_ring("walls", Crew.look("ring", {"has_pic": 0.0}))
-	_ring("seats", Crew.look("ring", {"pic": load("res://ground/seatrow.png"), "tint": Color(c0[0]), "tinted": 1.0}))
-	_mesh("roof", Crew.look("ring", {"pic": load("res://ground/beams.png")}))
-	var sunny := Light.now == "day"
-	_mesh("rooms", Crew.look("ring", {"pic": load("res://ground/rooms.png"), "own_light": .8}))
+	_ring("seats", Crew.look("ring", {"pic": load("res://ground/seatrow.png"), "tint": look.get("seats", Color(c0[0])), "tint2": look.get("seats2", Color(c0[1])), "motif": look.motif, "tinted": 1.0}))
+	_mesh("roof", Crew.look("ring", {"pic": load("res://ground/beams.png"), "tint": look.get("roof", Color.WHITE), "tinted": 1.0}))
+	var sunny := Light.sunny and not Light.now.begins_with("dusk")
+	if look.kind == "":
+		_mesh("rooms", Crew.look("ring", {"pic": load("res://ground/rooms.png"), "own_light": .8}))
+	else:                                                                    # here one sees out of the ground
+		_path = ""
+		_mesh("land", Crew.look("ring", {"has_pic": 0.0}))
+		if look.kind != "ring":
+			_mesh("town", Crew.look("ring", {"pic": load("res://ground/town.png")}))
+		_path = look.kind + "/"
 	_mesh("lamps", Crew.look("ring", {"pic": load("res://ground/lampface.png"), "hazy": 0.0, "own_light": 1.0, "tint": Color(.12, .13, .15) if sunny else Color.WHITE, "tinted": 1.0 if sunny else 0.0}))
 	_boards = Crew.look("ring", {"own_light": 1.0})
 	_ring("boards", _boards)
@@ -100,19 +113,21 @@ func build(clubs: Array) -> void:
 	for c in ["#15181c", "#1c2733", "#2f3a45", "#5a646c", "#8d9499", "#d4d6d4", "#4a3a2c", "#d8e62a"]:
 		dye.append(lin(Color(c)))
 	dye.append_array([lin(pale.call(c0[1])), lin(pale.call(c1[1]))])
-	var look := Crew.look("crowd", {"pic": load("res://ground/crowd.webp"), "dye": dye})
+	var folk := Crew.look("crowd", {"pic": load("res://ground/crowd.webp"), "dye": dye})
 	for k in 9:
 		var o := MultiMeshInstance3D.new()
-		o.multimesh = load("res://ground/crowd%d.res" % k)
-		o.multimesh.visible_instance_count = -1
-		o.material_override = look
+		o.multimesh = load("res://ground/%scrowd%d.res" % [_path, k])
+		o.material_override = folk
 		add_child(o)
 		crowd.append(o)
+	thin(false)
+	if Light.now.ends_with("rain") or Light.now.ends_with("snow"):
+		_let_it_fall()
 	var f := MultiMeshInstance3D.new()
-	f.multimesh = load("res://ground/flags.res")
+	f.multimesh = load("res://ground/%sflags.res" % _path)
 	f.material_override = Crew.look("flags", {"dye": dye})
 	add_child(f)
-	_halo = load("res://ground/halo.res").duplicate()
+	_halo = load("res://ground/%shalo.res" % _path).duplicate()
 	var h := MultiMeshInstance3D.new()
 	h.multimesh = _halo
 	h.material_override = Crew.look("halo")
@@ -120,6 +135,7 @@ func build(clubs: Array) -> void:
 	h.visible = not sunny                                                    # the floodlights are off
 	add_child(h)
 
+	_path = ""
 	for side in [1, -1]:
 		var g := _mesh("goal", Crew.look("frame"), 3)
 		var n := _mesh("net", Crew.look("net"))
@@ -165,6 +181,26 @@ func build(clubs: Array) -> void:
 	add_child(p)
 
 
+## rain or snow: nine hundred drops in a box that goes with the camera
+func _let_it_fall() -> void:
+	var q := QuadMesh.new()
+	q.size = Vector2(2, 2)
+	var m := MultiMesh.new()
+	m.transform_format = MultiMesh.TRANSFORM_3D
+	m.use_custom_data = true
+	m.mesh = q
+	m.instance_count = 900
+	for i in m.instance_count:
+		m.set_instance_transform(i, Transform3D())
+		m.set_instance_custom_data(i, Color(_dice.randf(), _dice.randf(), _dice.randf(), _dice.randf()))
+	_drops = Crew.look("fall")
+	var o := MultiMeshInstance3D.new()
+	o.multimesh = m
+	o.material_override = _drops
+	o.custom_aabb = AABB(Vector3(-200, -60, -200), Vector3(400, 200, 400))
+	add_child(o)
+
+
 const WAY := [Vector3(-0.8036, -0.5952, 1.470), Vector3(0.7214, 0.6925, 1.516), Vector3(-0.6044, 0.7967, 1.593)]
 
 
@@ -199,7 +235,11 @@ func dent(g: int, y: float, z: float, a: float) -> void:
 
 
 ## a camera that stands inside a stand would see only the nearest backs: that part is left out
-func seen_from(eye: Vector3) -> void:
+func seen_from(eye: Vector3, on_ := Vector3.ZERO, open := 60.0) -> void:
+	if _drops:                                                               # the box stands before the camera, small for a long lens
+		var k := clampf(open / 34.0, .55, 1.2)
+		_drops.set_shader_parameter("middle", eye + (on_ - eye).normalized() * 13.0 * k)
+		_drops.set_shader_parameter("span", Vector3(26, 16, 26) * k)
 	for k in 9:
 		var on := false
 		if k == 8:
@@ -216,7 +256,7 @@ func seen_from(eye: Vector3) -> void:
 ## behind a close picture the crowd is out of focus: 0 = sharp
 func out_of_focus(deep: float) -> void:
 	RenderingServer.global_shader_parameter_set("soft", deep * 1.8)
-	RenderingServer.global_shader_parameter_set("haze_span", Vector2(45 - 38 * deep, 290 - 120 * deep))
+	RenderingServer.global_shader_parameter_set("haze_span", Vector2(Light.span.x * (1 - .84 * deep), Light.span.y - 120 * deep))
 
 
 func write(score: String, time: String) -> void:
@@ -226,7 +266,7 @@ func write(score: String, time: String) -> void:
 ## for a slower phone: every second seat stays empty
 func thin(on := true) -> void:
 	for o in crowd:
-		o.multimesh.visible_instance_count = int(o.multimesh.get_meta("half", -1)) if on else -1
+		o.multimesh.visible_instance_count = int(o.multimesh.instance_count * minf(look.fill, .5 if on else 1.0))
 
 
 func step(dt: float) -> void:
@@ -256,8 +296,9 @@ func step(dt: float) -> void:
 		var size := 0.0
 		if maxf(joy.x, joy.y) > 0.15 and _dice.randf() < 0.5:
 			var m: MultiMesh = crowd[_dice.randi() % 8].multimesh
-			at = m.get_instance_transform(_dice.randi() % m.instance_count).origin + Vector3(0, 1.7, 0)
-			size = _dice.randf_range(0.7, 1.7)
+			if m.visible_instance_count > 0:
+				at = m.get_instance_transform(_dice.randi() % m.visible_instance_count).origin + Vector3(0, 1.7, 0)
+				size = _dice.randf_range(0.7, 1.7)
 		_halo.set_instance_transform(n - 1 - i, Transform3D(Basis(), at))
 		_halo.set_instance_custom_data(n - 1 - i, Color(size, 0, 0, 0))
 

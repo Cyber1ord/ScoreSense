@@ -177,7 +177,10 @@ func _result(s: Dictionary) -> void:
 	var d: int = (s.score[0] - s.score[1]) * (1 if _mine() == 0 else -1)
 	Look.put(front, "Full time, %s%s" % [s.ground, ", %s people" % Money.dots(s.crowd) if s.has("crowd") else ""], mid, 27, 12.4, Look.CHALK, Look.semi(), 1)
 	var low := Result.board(front, s, mid, 46, 524, _in(.1))
-	Look.put(front, "You have won" if d > 0 else "A draw" if d == 0 else "You have lost", mid, 162, 21, Look.FIT if d > 0 else Look.CHALK if d == 0 else Look.FLARE, Look.head(), 1)
+	if s.get("through", 0) != 0:
+		Look.put(front, s.get("word", "You win the cup!"), mid, 162, 21, Look.FIT if s.through > 0 else Look.FLARE, Look.head(), 1)
+	else:
+		Look.put(front, "You have won" if d > 0 else "A draw" if d == 0 else "You have lost", mid, 162, 21, Look.FIT if d > 0 else Look.CHALK if d == 0 else Look.FLARE, Look.head(), 1)
 	Result.numbers(front, s, mid, maxf(maxf(200, low + 14), h - 169), came - .45)
 	# the best man of the match
 	if s.best[0]:
@@ -260,7 +263,7 @@ func _brings(s: Dictionary) -> void:
 	var c := g.c
 	var x := 372.0
 	var w := size.x - x - 24
-	Look.put(front, "After matchday %d" % c.club.row[0], 60, 27, 19, Look.CHALK, Look.head())
+	Look.put(front, s.get("title", "After the match"), 60, 27, 19, Look.CHALK, Look.head())
 	var third := (w - 16) / 3
 	var boxes := [["+%d" % s.get("stars", 0), "points%s" % ("" if s.packs == 0 else ", %d energy pack%s" % [s.packs, "" if s.packs == 1 else "s"]), Look.LAMP], ["%d" % s.trust[1], "board, was %d" % s.trust[0], Look.FIT if s.trust[1] > s.trust[0] else Look.CHALK if s.trust[1] == s.trust[0] else Look.FLARE],
 		[s.mood, "mood of the men", {"Up": Look.FIT, "Down": Look.FLARE}.get(s.mood, Look.CHALK)]]

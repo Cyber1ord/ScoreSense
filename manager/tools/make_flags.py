@@ -21,7 +21,7 @@ CODE = {'England': 'gb-eng', 'Italy': 'it', 'Serbia': 'rs', 'Mexico': 'mx', 'Fra
         'El Salvador': 'sv', 'Libya': 'ly', 'New Caledonia': 'nc', 'South Sudan': 'ss', 'Pakistan': 'pk', 'Somalia': 'so', 'Vanuatu': 'vu', 'China PR': 'cn', 'China': 'cn', 'Hong Kong': 'hk', 'Chinese Taipei': 'tw', 'Taiwan': 'tw', 'India': 'in',
         'Vietnam': 'vn', 'Sudan': 'sd', 'Ethiopia': 'et', 'Kuwait': 'kw', 'Oman': 'om', 'Bahrain': 'bh', 'Yemen': 'ye', 'Sri Lanka': 'lk', 'Nepal': 'np', 'Singapore': 'sg', 'Mauritius': 'mu', 'Nicaragua': 'ni', 'Mongolia': 'mn', 'Myanmar': 'mm',
         'Kyrgyzstan': 'kg', 'Tajikistan': 'tj', 'Turkmenistan': 'tm', 'Liechtenstein': 'li', 'San Marino': 'sm', 'Monaco': 'mc', 'Gibraltar': 'gi', 'Aruba': 'aw', 'Belize': 'bz', 'Eritrea': 'er', 'Djibouti': 'dj', 'Seychelles': 'sc',
-        'São Tomé and Príncipe': 'st', 'Dominica': 'dm', 'Bahamas': 'bs', 'Réunion': 're', 'Mayotte': 'yt', 'Fiji': 'fj', 'Papua New Guinea': 'pg', 'Cambodia': 'kh', 'Laos': 'la', 'Macau': 'mo'}
+        'São Tomé and Príncipe': 'st', 'Dominica': 'dm', 'Bahamas': 'bs', 'Réunion': 're', 'Mayotte': 'yt', 'Fiji': 'fj', 'Papua New Guinea': 'pg', 'Cambodia': 'kh', 'Laos': 'la', 'Macau': 'mo', 'Bonaire': 'bq', 'Sint Maarten': 'sx'}
 W, H, COLS = 64, 48, 16
 
 if __name__ == '__main__':

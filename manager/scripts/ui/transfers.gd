@@ -133,7 +133,7 @@ func _ask(k: int) -> void:
 func _lands() -> Array:
 	var out := [""]
 	for l in g.c.w.leagues:
-		if not out.has(l.land):
+		if l.level < 9 and not out.has(l.land):
 			out.append(l.land)
 	return out
 

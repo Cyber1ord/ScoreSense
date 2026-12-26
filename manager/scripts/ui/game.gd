@@ -1,6 +1,6 @@
 class_name Game extends Control
 ## The shell around all pages: the picture behind, the rail on the left, the strip on top, the big button in the corner, sheets and short messages.
-const HEADS := {"squad": "Players", "tactics": "Line-up", "training": "Training", "transfers": "Transfers", "club": "My club", "tables": "League tables", "ladder": "The way up", "bid": "An offer"}
+const HEADS := {"squad": "Players", "tactics": "Line-up", "training": "Training", "transfers": "Transfers", "club": "My club", "tables": "League tables", "ladder": "The way up", "cups": "Cups", "bid": "An offer"}
 const OLD := ["tactics", "training", "transfers", "club", "tables", "bid"]  # drawn for a rail of 64 on their left: they stand half of it further to the left
 const SAVE := "user://career.sav"
 
@@ -236,6 +236,10 @@ func _ready() -> void:
 			c.gala.what = opt.gala
 			c.gala.at = {"title": 1, "up": 2, "down": 19}[opt.gala]
 			c.gala.to = "Championship"
+		if opt.has("light"):                                                 # pictures of any light and weather
+			load("res://scripts/ui/match.gd").opt_light = opt.light
+		if opt.has("sky"):
+			Weather.always = opt.sky
 		if opt.has("look"):
 			load("res://scripts/ui/match.gd").look_ = int(opt.look)
 		go(opt.get("page", "office"), opt.get("arg"))
@@ -287,7 +291,9 @@ func _ready() -> void:
 			p.live.core.end_show()
 		var t := 0.0
 		var sign_: String = opt.get("until", "")
-		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "half" and p.break_ or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible or sign_.begins_with("view") and int(p.view.st.get("view", 0)) == int(sign_.substr(4)))):
+		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "half" and p.break_ or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible or sign_ == "pens" and p.live.shoot.size() >= int(opt.get("many", "0")) and p.live.pens or sign_.begins_with("view") and int(p.view.st.get("view", 0)) == int(sign_.substr(4)))):
+			if opt.has("level") and p.live.clock > 88 and (p.live.c.normal == 0 or p.live.clock > 118):   # for a picture of the penalties
+				p.live.c.lead = [-p.live.c.sides[0].goals, -p.live.c.sides[1].goals]
 			p.live.step(1 / 30.0)
 			var st: Dictionary = p.live.core.state()
 			if st.film:
@@ -484,7 +490,7 @@ func day_button() -> Array:
 	if c == null:
 		return ["", ""]
 	if c.sacked:
-		return ["New club", "The board has let you go"]
+		return ["Find a club", "The board has let you go"]
 	var m := c.match_today()
 	if not m.is_empty():
 		return ["To the match", "%s %s" % [other(m).short, "at home" if m[1] == c.club.i else "away"]]
@@ -493,7 +499,7 @@ func day_button() -> Array:
 
 func day_tapped() -> void:
 	if c.sacked:
-		go("start")
+		go("start", "jobs")
 		return
 	if not c.match_today().is_empty():
 		c.club.plan.repair(c.club.men, c.w.day)
@@ -539,7 +545,7 @@ func quiet_day() -> bool:
 	if c.sacked or not c.match_today().is_empty():
 		return false
 	for m in c.desk:
-		if not before.has(m) and m.kind in ["offer", "contract", "ending", "mood", "hurt", "board", "season", "money", "boys", "title"]:
+		if not before.has(m) and m.kind in ["offer", "contract", "ending", "mood", "hurt", "board", "season", "money", "boys", "title", "draw", "job"]:
 			say(m.title)
 			return false
 	return true

@@ -142,7 +142,15 @@ func _front() -> void:
 	var mid := w * .5
 	Look.fade(front, Rect2(-60, h - 92, w + 120, 93), Color(Look.NIGHT, 0), Color(Look.NIGHT, .90))
 	var l := c.league()
-	Look.put(front, "%s, matchday %d, %s" % [l.name, c.club.row[0] + 1, sides[0].ground], mid, 20, 12, Look.HAZE, null, 1)
+	var land: String = c.w.leagues[sides[0].league].land
+	var late := League.hour(m) >= "17:00"
+	var kind := c.weather(m)
+	Look.put(front, "%s, %s. %s, %d°" % [c.title(m), c.ground(m), Weather.word(kind, late), Weather.degrees(land, m[0], m[1], late)], mid, 20, 12, Look.HAZE, null, 1)
+	if Weather.DOES[kind] and not (m.size() > 5 and m[Cup.LEG] == 2):
+		Look.put(front, Weather.DOES[kind], mid, 37, 11.2, Look.LAMP, Look.semi(), 1)
+	if m.size() > 5 and m[Cup.LEG] == 2:
+		var f := c.cup_of(m).first(m)
+		Look.put(front, "The first match ended %d–%d for %s" % [maxi(f[3], f[4]), mini(f[3], f[4]), c.w.clubs[f[1] if f[3] > f[4] else f[2]].short] if f[3] != f[4] else "The first match ended %d–%d" % [f[3], f[4]], mid, 37, 11.4, Look.LAMP, Look.semi(), 1)
 	for k in 2:
 		var s := sides[k]
 		var z := 27.0
