@@ -41,7 +41,7 @@ func open(x = null) -> void:
 		pots[k].visible = k < what.size()
 		if k < what.size():
 			var c = what[k]
-			pots[k].of("league" if c is League else "europe" if c.rank in [1, 2, 3, 8] else "cup", c is League and c.level > 1 or c is Cup and c.rank in [0, 3, 6, 7])
+			pots[k].of("league" if c is League else "europe" if c.rank == 8 or c.rank in Cup.ABROAD else "cup", c is League and c.level > 1 or c is Cup and c.rank in [0, 3, 6, 7, 12, 14])
 
 
 func _list() -> void:
@@ -86,7 +86,7 @@ func arc() -> Array:
 	if who >= what.size() or what[who] is League:
 		return ["League table", ""]
 	var c: Cup = what[who]
-	return ["The table", "36 clubs"] if c.round_().table else ["All matches", c.round_().name]
+	return ["The groups" if c.round_().has("groups") else "The table", "%d clubs" % (c.round_().many * 4 if c.round_().has("groups") else c.clubs.size())] if c.round_().table and c.round_().drawn else ["All matches", c.round_().name]
 
 
 func arc_tapped() -> void:
@@ -155,7 +155,7 @@ func _front() -> void:
 		return
 	var q: Cup = what[who]
 	Look.put(front, "The road to the final", 17, y, 14.5, Look.CHALK, Look.head())
-	Look.put(front, "The final: %s to the winner%s" % [Money.text(q.prize(2, c.league())), {0: ", and the Europa League", 1: "", 2: ", and the Champions League", 3: ", and the Europa League", 5: ", and the Conference League", 6: ", and promotion", 7: "", 8: ""}[q.rank] if q.land == "" or Cup.PLACES.has(q.land) or q.rank == 6 else ""], w - 190, y, 11.4, Look.HAZE, null, 2)
+	Look.put(front, "The final: %s to the winner%s" % [Money.text(q.prize(2, c.league())), {0: ", and the Europa League", 1: "", 2: ", and the Champions League", 3: ", and the Europa League", 5: ", and the Conference League", 6: ", and promotion", 7: "", 8: "", 12: ", and the Libertadores"}[q.rank] if q.land == "" or q.rank == 12 or Cup.PLACES.has(q.land) or q.rank == 6 else ""], w - 190, y, 11.4, Look.HAZE, null, 2)
 	var rounds := q.rounds.slice(maxi(0, mini(q.now, q.rounds.size() - 6)))
 	var step := (w - 210 - 60) / maxf(1, rounds.size() - 1)
 	if rounds.size() < 4:
@@ -170,7 +170,7 @@ func _front() -> void:
 		var last := i == q.rounds.size() - 1
 		front.draw_circle(o, 9, Look.CHALK, true, -1, true)
 		front.draw_circle(o, 6.8, Color("#ffcf4d") if last else Skinned.main if i == q.now else Look.FIT.darkened(.15) if done and q.alive.has(c.club.i) or done and i < q.now and mine and _through(q, mine) else Look.hue(Color("#325069"), Color("#434951")), true, -1, true)
-		Look.put(front, "Table" if r.table else r.name, o.x - 10, y + 57, 11.8, Look.CHALK, Look.semi(), 0, step - 8 if k < rounds.size() - 1 else 90.0)
+		Look.put(front, "Groups" if r.has("groups") else "Table" if r.table else r.name, o.x - 10, y + 57, 11.8, Look.CHALK, Look.semi(), 0, step - 8 if k < rounds.size() - 1 else 90.0)
 		var s := Day.date(r.day)
 		if not r.table and mine and mine[-1][3] >= 0:
 			var m: PackedInt32Array = mine[-1]

@@ -166,6 +166,55 @@ func join_cups() -> void:
 		l.sort()
 
 
+## a career that began before there were cups in Africa and South America: the clubs from there come into the world, and what has been played so far is played without him
+func join_continents() -> void:
+	var f := World.fresh(1)
+	nations = f.nations
+	names.merge(f.names, true)
+	for k in range(leagues.size(), f.leagues.size()):
+		leagues.append(f.leagues[k])
+	var from := clubs.size()
+	for k in range(from, f.clubs.size()):
+		clubs.append(f.clubs[k])
+	for p in f.men:
+		if p.club >= from:
+			men.append(p)
+	sort_places()
+	var today := day
+	var mine := me
+	var some: Array[Cup] = []
+	var start := f.day
+	if today < Day.of(2027, 6, 20):
+		some.assign(f.cups.filter(func(c): return c.rank in [13, 14]))
+	me = -1
+	catching_up = true
+	if today >= Day.of(2027, 1, 1) and today < Day.of(2027, 11, 1):
+		day = Day.of(2027, 1, 1)
+		some.append_array(Cup._abroad(self, true, Cup.south(self), 2027, {}))
+	for c in some:
+		c.i = cups.size()
+		cups.append(c)
+		for r in c.rounds:
+			for g: PackedInt32Array in r.games:
+				g[Cup.WHICH] = c.i
+	for d in range(start, today):
+		day = d
+		for c in some:
+			c.tick(self)
+	catching_up = false
+	me = mine
+	day = today
+	var book := diary()
+	for c in some:
+		for r in c.rounds:
+			for g: PackedInt32Array in r.games:
+				if g[3] < 0:
+					g[0] = maxi(g[0], today + 2)
+					clear_way(book, g, 2)
+	for l in leagues:
+		l.sort()
+
+
 func sort_places() -> void:
 	by_place = []
 	for k in 10:
@@ -645,7 +694,7 @@ func turn(spring: bool) -> void:
 	for l: League in some:
 		if not l.over:
 			finish(l)
-	var abroad := {} if spring else Cup.europe(self)                         # while the tables still stand
+	var abroad := Cup.south(self) if spring else Cup.europe(self)                         # while the tables still stand
 	# up and down
 	for l: League in some:
 		if l.down > 0:

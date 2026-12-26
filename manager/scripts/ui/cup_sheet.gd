@@ -12,7 +12,7 @@ var chips: Array[Tap] = []
 func about(c: Cup, r: int, draw_ := false) -> CupSheet:
 	cup = c
 	at = clampi(r, 0, c.rounds.size() - 1)
-	show = draw_
+	show = draw_ and not c.rounds[at].table
 	return self
 
 
@@ -36,7 +36,7 @@ func _round(k: int) -> void:
 	if not show:
 		for i in cup.rounds.size():
 			if cup.rounds[i].drawn:
-				var t := add(Tap.new("Table" if cup.rounds[i].table else cup.rounds[i].name, "full" if i == at else "line", 11).at(x, box.position.y + 44, 10, 26)) as Tap
+				var t := add(Tap.new("Groups" if cup.rounds[i].has("groups") else "Table" if cup.rounds[i].table else cup.rounds[i].name, "full" if i == at else "line", 11).at(x, box.position.y + 44, 10, 26)) as Tap
 				t.pad = 9
 				t.at(x, box.position.y + 44, t.wide(), 26)
 				x += t.wide() + 6
@@ -45,7 +45,16 @@ func _round(k: int) -> void:
 	list.at(box.position.x + 14, box.position.y + 78, box.size.x - 28, box.size.y - 90)
 	if show:
 		list.at(box.position.x + 14, box.position.y + 48, box.size.x - 28, box.size.y - 60)
-	if r.table:
+	if r.has("groups"):                                                      # his own group first
+		games = range(r.groups.size())
+		var mine := cup.group_of(g.c.club.i)
+		if mine > 0:
+			games.erase(mine)
+			games.push_front(mine)
+		list.columns = 2
+		list.high = 125
+		list.fill(games.size())
+	elif r.table:
 		games = cup.order(g.c.w)
 		list.columns = 1
 		list.high = 23
@@ -79,6 +88,9 @@ func _process(dt: float) -> void:
 func _row(on: CanvasItem, i: int, r: Rect2) -> void:
 	var w := g.c.w
 	var y := r.get_center().y
+	if cup.rounds[at].has("groups"):
+		_group(on, games[i], r)
+		return
 	if cup.rounds[at].table:
 		var c := w.clubs[games[i]]
 		var v: PackedInt32Array = cup.rows()[games[i]]
@@ -120,6 +132,31 @@ func _row(on: CanvasItem, i: int, r: Rect2) -> void:
 		Look.put(on, "%d–%d%s" % [m[3], m[4], ["", " aet", " p"][m[Cup.HOW]]], mid.x, mid.y, 13.5, ink, Look.head(), 1)
 
 
+## four clubs: played, the goals and the points; the green ones go through
+func _group(on: CanvasItem, k: int, r: Rect2) -> void:
+	var w := g.c.w
+	var b := Rect2(r.position + Vector2(2, 3), r.size - Vector2(8, 8))
+	Look.box(on, b, Look.hue(Color(0.113, 0.183, 0.240), Color(0.153, 0.166, 0.186), .85), 6)
+	Look.put(on, "Group %s" % char(65 + k), b.position.x + 10, b.position.y + 13, 13, Look.CHALK, Look.head())
+	for x: Array in [["Played", 98], ["Goals", 58], ["Points", 18]]:
+		Look.put(on, x[0], b.end.x - x[1], b.position.y + 13, 9.6, Look.HAZE, null, 1)
+	var t := cup.group(w, k)
+	for j in t.size():
+		var c := w.clubs[t[j]]
+		var v: PackedInt32Array = cup.rows()[t[j]]
+		var mine := c == g.c.club
+		var q := Rect2(b.position.x + 4, b.position.y + 25 + j * 22.6, b.size.x - 8, 20.6)
+		Look.box(on, q, Skinned.main if mine else Look.hue(Color(0.189, 0.305, 0.400), Color(0.255, 0.277, 0.310), .75), 4)
+		on.draw_rect(Rect2(q.position, Vector2(3.5, q.size.y)), Look.FIT if j < 2 else Look.LAMP if j == 2 and cup.rank == 11 else Look.FLARE)
+		var ink := Skinned.ink if mine else Look.CHALK
+		var m := q.get_center().y
+		Look.shirt(on, c, Vector2(q.position.x + 18, m), 14)
+		Look.put(on, c.short, q.position.x + 31, m, 11.8, ink, Look.semi(), 0, q.size.x - 150)
+		Look.put(on, str(v[0]), b.end.x - 98, m, 11.4, ink if mine else Look.HAZE, Look.semi(), 1)
+		Look.put(on, "%d:%d" % [v[4], v[5]], b.end.x - 58, m, 11.4, ink if mine else Look.HAZE, Look.semi(), 1)
+		Look.put(on, str(v[6]), b.end.x - 18, m, 13, ink, Look.head(), 1)
+
+
 ## of two matches the second one, otherwise the match itself
 func _last(m: PackedInt32Array) -> PackedInt32Array:
 	if m[Cup.LEG] == 1:
@@ -130,5 +167,10 @@ func _last(m: PackedInt32Array) -> PackedInt32Array:
 
 
 func draw_inside() -> void:
-	if cup.rounds[at].table:
+	if cup.rounds[at].has("groups"):
+		var words := [["1–2", Look.FIT, Look.bold()], [" go through" if cup.rank != 12 else " go on, the second through a play-off", Look.HAZE]]
+		if cup.rank == 11:
+			words.append_array([["   3", Look.LAMP, Look.bold()], [" to the Sudamericana", Look.HAZE]])
+		Look.parts(self, words, box.end.x - 90, box.position.y + 25, 10.8, 2)
+	elif cup.rounds[at].table:
 		Look.parts(self, [["1–8", Look.FIT, Look.bold()], [" last 16   ", Look.HAZE], ["9–24", Look.LAMP, Look.bold()], [" play-off", Look.HAZE]], box.end.x - 90, box.position.y + 57, 10.8, 2)

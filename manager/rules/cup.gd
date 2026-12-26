@@ -1,5 +1,5 @@
 class_name Cup extends RefCounted
-## A cup of this season. Rounds with a draw, and whoever loses is out. In Europe it begins with one table of 36.
+## A cup of this season. Rounds with a draw, and whoever loses is out. In Europe it begins with one table of 36, in Africa and South America with groups of four.
 enum {DAY, HOME, AWAY, GH, GA, WHICH, ROUND, HOW, PH, PA, LEG}               # what the numbers of a cup match mean; the first five are as in a league
 enum {NINETY, EXTRA, SPOT}                                                   # how it was decided
 const TITLE := {2: "Final", 4: "Semi-final", 8: "Quarter-final", 16: "Last 16", 24: "Play-off", 32: "Last 32", 64: "Last 64"}
@@ -18,9 +18,30 @@ const WAYS := {
 	"": [[32, 10, 27, 2], [16, 12, 2, 2], [8, 2, 10, 2], [4, 4, 14, 2], [2, 5, 12, 2]],
 	"1": [[24, 2, 16, 1, 2, 23], [16, 3, 9, 1, 3, 16], [8, 4, 6, 1, 4, 13], [4, 4, 27, 1, 5, 4], [2, 6, 5, 5]],
 	"2": [[24, 2, 18, 3, 2, 25], [16, 3, 11, 3, 3, 18], [8, 4, 8, 3, 4, 15], [4, 4, 29, 3, 5, 6], [2, 5, 26, 2]],
+	"11": [[16, 8, 11, 2, 8, 18], [8, 9, 8, 2, 9, 15], [4, 10, 13, 2, 10, 20], [2, 11, 27, 5]],
+	"12": [[24, 7, 21, 2, 7, 28], [16, 8, 12, 3, 8, 19], [8, 9, 9, 3, 9, 16], [4, 10, 14, 3, 10, 21], [2, 11, 20, 5]],
+	"13": [[8, 2, 27, 5, 3, 6], [4, 4, 10, 5, 4, 17], [2, 5, 15, 5, 5, 22]],
+	"14": [[8, 2, 28, 6, 3, 7], [4, 4, 11, 6, 4, 18], [2, 5, 16, 6, 5, 23]],
 	"3": [[24, 2, 18, 3, 2, 25], [16, 3, 11, 3, 3, 18], [8, 4, 8, 3, 4, 15], [4, 4, 29, 3, 5, 6], [2, 6, 2, 2]]}
 ## where the matches of the big table are played: month and day
 const TABLE := {1: [[9, 8], [9, 29], [10, 20], [11, 3], [11, 24], [12, 8], [1, 19], [1, 26]], 2: [[9, 17], [10, 1], [10, 22], [11, 5], [11, 26], [12, 10], [1, 21], [1, 28]], 3: [[10, 1], [10, 22], [11, 5], [11, 26], [12, 10], [12, 17]]}
+## and the matches of the groups
+const GROUPS := {11: [[4, 7], [4, 14], [4, 28], [5, 5], [5, 19], [5, 26]], 12: [[4, 7], [4, 14], [4, 28], [5, 5], [5, 19], [5, 26]], 13: [[11, 28], [12, 5], [12, 19], [1, 9], [1, 16], [1, 23]], 14: [[11, 29], [12, 6], [12, 20], [1, 10], [1, 17], [1, 24]]}
+const SOUTH := "South America"
+const AFRICA := "Africa"
+const ABROAD := [1, 2, 3, 11, 12, 13, 14]                                    # the ranks of the cups he has to earn
+## South America: straight into the groups of the Libertadores, through its qualifying rounds, into the Sudamericana
+const SOUTH_PLACES := {"Brazil": [5, 2, 6], "Argentina": [5, 1, 6], "Colombia": [2, 2, 4], "Chile": [2, 2, 4], "Uruguay": [2, 2, 4], "Ecuador": [2, 2, 4], "Paraguay": [2, 2, 4], "Peru": [2, 2, 4], "Bolivia": [2, 2, 4], "Venezuela": [2, 2, 4]}
+## Africa: the Champions League, the Confederation Cup
+const AFRICA_PLACES := {"South Africa": [2, 2], "Nigeria": [2, 2], "Egypt": [2, 2], "Morocco": [2, 2], "Algeria": [2, 2], "Tunisia": [2, 2], "Tanzania": [2, 2], "Angola": [2, 1], "Congo DR": [1, 1], "Sudan": [1, 1], "Ivory Coast": [1, 1], "Mali": [1, 1], "Rwanda": [1, 1],
+	"Libya": [1, 0], "Mauritania": [1, 0], "Guinea": [1, 0], "Zambia": [1, 0], "Cameroon": [0, 1], "Mozambique": [0, 1], "Togo": [0, 1]}
+## who really plays in South America in 2027 (the clubs' own numbers) and the matches that have been drawn already. A minus: the winner of the match in which this club plays
+const REAL := {"year": 2027, "groups": [2029, 819, 5, 16, 2683, 3445, 17086, 2675, 6273, 2681, 2022, 2688, 2685, 4815, 17, 2680, 4139, 5488, 3, 19425, 7764, 9967, 6037, 5492, 5584, 18439, 13481, 4],
+	"first": [[6051, 7312], [22517, 9283], [17090, 2684]],
+	"second": [[4129, 2674], [9744, 2687], [-7312, 3458], [-2684, 4818], [-9283, 2670], [8186, 8109], [6017, 19002], [10318, 5264]],
+	"third": [[-8186, -2674], [-10318, -3458], [-4818, -2687], [-6017, -2670]],
+	"small": [6079, 3454, 7632, 2026, 874, 3456, 9, 21, 2975, 12, 8, 10060],
+	"round": [[6038, 18995], [7427, 19195], [2690, 2919], [21313, 7466], [21843, 4816], [21403, 9903], [10311, 6046], [7385, 2671], [11124, 2686], [3372, 2673], [9497, 2682], [10094, 6762], [885, 4137], [5501, 10000], [11995, 21819], [2672, 6137]]}
 const PLAY_OFFS := ["England", "Spain", "Italy", "Netherlands"]
 const NAMES := {"England": "FA Cup", "Spain": "Copa del Rey", "Germany": "DFB-Pokal", "Italy": "Coppa Italia", "France": "Coupe de France", "Netherlands": "KNVB Cup", "Portugal": "Taça de Portugal", "Scotland": "Scottish Cup", "Belgium": "Belgian Cup", "Turkey": "Turkish Cup",
 	"Greece": "Greek Cup", "Denmark": "Danish Cup", "Sweden": "Swedish Cup", "Austria": "Austrian Cup", "Switzerland": "Swiss Cup", "South Africa": "Nedbank Cup", "United States": "US Open Cup", "Mexico": "Copa MX", "Argentina": "Copa Argentina", "Saudi Arabia": "King's Cup", "Australia": "Australia Cup",
@@ -28,6 +49,7 @@ const NAMES := {"England": "FA Cup", "Spain": "Copa del Rey", "Germany": "DFB-Po
 	"Japan": "Emperor's Cup", "China": "Chinese FA Cup", "India": "Super Cup", "Nigeria": "President Federation Cup"}
 const FINALS := {"eng.fa": "Wembley Stadium", "eng.league_cup": "Wembley Stadium", "esp.copa_del_rey": "La Cartuja, Seville", "ger.dfb_pokal": "Olympiastadion, Berlin", "ita.coppa_italia": "Stadio Olimpico, Rome", "fra.coupe_de_france": "Stade de France", "ned.cup": "De Kuip, Rotterdam", "por.taca.portugal": "Estádio do Jamor", "sco.tennents": "Hampden Park", "eng.shield": "Wembley Stadium"}
 const BIG := ["Metropolitano, Madrid", "Waldstadion, Frankfurt", "Besiktas Park, Istanbul", "Wembley Stadium", "Allianz Arena, Munich", "San Siro, Milan", "Stade de France", "Camp Nou, Barcelona", "Olympiastadion, Berlin", "Estádio da Luz, Lisbon", "Johan Cruijff Arena, Amsterdam", "Puskás Aréna, Budapest"]
+const LATIN := ["Maracanã, Rio de Janeiro", "Monumental, Buenos Aires", "Centenario, Montevideo", "Monumental, Lima", "Defensores del Chaco, Asunción", "Estadio Nacional, Santiago", "Metropolitano, Barranquilla", "Mário Kempes, Córdoba"]
 ## how many clubs of a country go to which European cup. The two countries whose clubs do best in Europe this season get one more place in the first
 const PLACES := {"England": [4, 2, 1], "Spain": [4, 2, 1], "Germany": [4, 2, 1], "Italy": [4, 2, 1], "France": [3, 2, 1], "Netherlands": [2, 2, 1], "Portugal": [2, 2, 1], "Belgium": [1, 2, 2], "Turkey": [1, 1, 2], "Scotland": [1, 1, 2], "Greece": [1, 1, 2], "Austria": [1, 1, 2], "Denmark": [0, 1, 2], "Switzerland": [0, 1, 1], "Sweden": [0, 1, 1], "Norway": [1, 1, 1]}
 
@@ -35,7 +57,7 @@ var i := 0
 var code := ""
 var name := ""
 var land := ""                                                               # empty: Europe
-var rank := 0                                                                # 0 the cup of a country, 5 its league cup, 1 to 3 the European cups, 6 play-offs, 7 champions against cup winners, 8 the same for Europe
+var rank := 0                                                                # 0 the cup of a country, 5 its league cup, 1 to 3 the European cups, 6 play-offs, 7 champions against cup winners, 8 the same for Europe, 11 Libertadores, 12 Sudamericana, 13 Africa's Champions League, 14 its Confederation Cup
 var clubs := PackedInt32Array()                                              # who began
 var alive := PackedInt32Array()                                              # who is still in it
 var rounds: Array[Dictionary] = []                                           # {left, name, table, legs, day, day2, neutral, join, target, draw, drawn, games, wait}
@@ -65,18 +87,31 @@ static func on(year: int, m: int, d: int, weekday: int, spring := false) -> int:
 
 
 func way() -> Array:
-	return WAYS.get(str(rank) if rank in [1, 2, 3] else code, WAYS[""])
+	return WAYS.get(str(rank) if rank in ABROAD else code, WAYS[""])
+
+
+## the part of the world in which a country plays its cups. Empty: Europe, or none at all
+static func part(land_: String) -> String:
+	return SOUTH if SOUTH_PLACES.has(land_) else AFRICA if AFRICA_PLACES.has(land_) else ""
+
+
+## the round with the table or the groups
+func stage() -> Dictionary:
+	for r in rounds:
+		if r.table:
+			return r
+	return rounds[0]
 
 
 func add(left: int, day: int, legs := 1, day2 := 0, title := "") -> Dictionary:
-	var r := {"left": left, "name": title if title else str(TITLE.get(left, "First round")), "table": false, "legs": legs, "day": day, "day2": day2, "neutral": left == 2 or left == 4 and code == "eng.fa", "join": PackedInt32Array(), "target": left / 2, "draw": 0, "drawn": false, "games": [], "wait": PackedInt32Array()}
+	var r := {"left": left, "name": title if title else str(TITLE.get(left, "First round")), "table": false, "legs": legs, "day": day, "day2": day2, "neutral": left == 2 and legs == 1 or left == 4 and code == "eng.fa", "join": PackedInt32Array(), "target": left / 2, "draw": 0, "drawn": false, "games": [], "wait": PackedInt32Array()}
 	rounds.append(r)
 	return r
 
 
 ## the rounds from the first one with at most so many clubs
 func add_way(from: int, year: int, spring := false) -> void:
-	for x: Array in way() if not spring else WAYS.spring:
+	for x: Array in way() if not spring or land == SOUTH else WAYS.spring:
 		if x[0] <= from:
 			var r := add(x[0], Cup.on(year, x[1], x[2], x[3], spring), 2 if x.size() > 4 else 1, Cup.on(year, x[4], x[5], x[3], spring) if x.size() > 4 else 0)
 			if x[0] == 24:
@@ -96,6 +131,13 @@ static func real(w: World, list: Array) -> void:
 		var c := Cup.of(x[0], x[1], x[2], int(x[3]))
 		c.i = w.cups.size()
 		w.cups.append(c)
+		if x[4] == "groups":                                                 # Africa: the groups with what has been played
+			c._begin_groups(x[6].map(func(q): return PackedInt32Array(q)))
+			for g: Array in x[5]:
+				c.rounds[0].games.append(PackedInt32Array([int(g[0]), int(g[1]), int(g[2]), int(g[3]), int(g[4]), c.i, 0, 0, 0, 0, 0]))
+			c.rounds[0].day = c.rounds[0].games[-1][0]
+			c.add_way(8, 2026)
+			continue
 		c.alive = PackedInt32Array(x[6])
 		c.clubs = c.alive.duplicate()
 		if c.rank in [1, 2, 3]:
@@ -264,13 +306,14 @@ static func europe(w: World) -> Dictionary:
 	for k: int in used:
 		out[used[k][0]].append(k)
 	# the others: from the countries that have no league in this game and from the smaller ones, whoever is strongest. In truth they come through the qualifying rounds of the summer
-	var rest := w.clubs.filter(func(c): return not used.has(c.i) and w.leagues[c.league].land not in BIG_FIVE and (w.leagues[c.league].level == 9 or w.leagues[c.league].level == 1 and PLACES.has(w.leagues[c.league].land)))
+	var rest := w.clubs.filter(func(c): return not used.has(c.i) and w.leagues[c.league].land not in BIG_FIVE and (w.leagues[c.league].level == 9 and Cup.part(w.leagues[c.league].land) == "" or w.leagues[c.league].level == 1 and PLACES.has(w.leagues[c.league].land)))
 	rest.sort_custom(func(a, b): return a.fame + (4 if w.leagues[a.league].level == 9 else 0) > b.fame + (4 if w.leagues[b.league].level == 9 else 0))
 	for r in [1, 2, 3]:
 		while r < 3 and out[r].size() > 36:
 			out[r + 1].push_front(out[r].pop_back())
 		while out[r].size() < 36 and not rest.is_empty():
 			out[r].append(rest.pop_front().i)
+	out.merge(Cup.africa(w))
 	for c in w.cups:
 		if c.winner >= 0 and c.rank in [1, 2]:
 			out.big.append(c.winner)
@@ -280,6 +323,294 @@ static func europe(w: World) -> Dictionary:
 					var t := l.table(w)
 					out.super[c.land] = [t[0].i, c.winner if c.winner != t[0].i else t[1].i]
 	return out
+
+
+# ---------------------------------------------------------------- Africa and South America
+## who plays in the cups of his part of the world if the season ends as things stand: {club: [rank, why, straight into the groups?]}
+static func earned(w: World, land_: String) -> Dictionary:
+	match part(land_):
+		SOUTH: return south_entries(w)
+		AFRICA: return africa_entries(w)
+	return entries(w) if PLACES.has(land_) else {}
+
+
+static func _winners(w: World) -> Dictionary:
+	var out := {}
+	for c in w.cups:
+		if c.winner >= 0:
+			out[c.land if c.rank == 0 else c.rank] = c.winner
+	return out
+
+
+## the clubs of a country in the order in which they earn their places: the table, or for a country without a league here how good they are
+static func _by_place(w: World, land_: String) -> Array:
+	for l in w.leagues:
+		if l.level == 1 and l.land == land_:
+			return l.table(w).map(func(c): return c.i)
+	var out := w.clubs.filter(func(c): return w.leagues[c.league].land == land_)
+	out.sort_custom(func(a, b): return a.fame > b.fame)
+	return out.map(func(c): return c.i)
+
+
+static func south_entries(w: World) -> Dictionary:
+	var out := {}
+	var won := _winners(w)
+	for r in [11, 12]:                                                       # the holders of both cups play in the Libertadores
+		if won.has(r):
+			out[won[r]] = [11, "holders", true]
+	for land_: String in SOUTH_PLACES:
+		var n: Array = SOUTH_PLACES[land_].duplicate()
+		var t := _by_place(w, land_)
+		if won.has(land_) and not out.has(won[land_]):
+			var big: bool = n[0] > 2                                         # in Brazil and Argentina the cup leads into the Libertadores
+			out[won[land_]] = [11 if big else 12, "cup", big]
+			n[0 if big else 2] -= 1
+		for k in t.size():
+			if out.has(t[k]):
+				continue
+			var j := 0 if n[0] > 0 else 1 if n[1] > 0 else 2
+			if n[j] <= 0:
+				break
+			n[j] -= 1
+			out[t[k]] = [11 if j < 2 else 12, str(k + 1), j == 0]
+	return out
+
+
+static func africa_entries(w: World) -> Dictionary:
+	var out := {}
+	var won := _winners(w)
+	if won.has(13):
+		out[won[13]] = [13, "holders", true]
+	for land_: String in AFRICA_PLACES:
+		var n: Array = AFRICA_PLACES[land_].duplicate()
+		var t := _by_place(w, land_)
+		for k in t.size():
+			if n[0] > 0 and not out.has(t[k]):
+				out[t[k]] = [13, str(k + 1), true]
+				n[0] -= 1
+		if won.has(land_) and not out.has(won[land_]):
+			out[won[land_]] = [14, "cup", true]
+			n[1] -= 1
+		for k in t.size():
+			if n[1] > 0 and not out.has(t[k]):
+				out[t[k]] = [14, str(k + 1), true]
+				n[1] -= 1
+	return out
+
+
+## {13: clubs, 14: clubs}
+static func africa(w: World) -> Dictionary:
+	var used := africa_entries(w)
+	var out := {13: [], 14: []}
+	for k: int in used:
+		out[used[k][0]].append(k)
+	return out
+
+
+## what is played in South America in the year that begins now: the clubs, and what has been drawn already
+static func south(w: World) -> Dictionary:
+	var out := {"groups": [], "first": [], "second": [], "third": [], "late": [], "small": [], "round": []}
+	if Day.year(w.day) == REAL.year:
+		var at := {}
+		for c in w.clubs:
+			at[c.id] = c.i
+		var one := func(x: int) -> int: return at[x] if x > 0 else -at[-x] - 1
+		out.groups = REAL.groups.map(one)
+		out.small = REAL.small.map(one)
+		for k: String in ["first", "second", "third", "round"]:
+			out[k] = REAL[k].map(func(q): return q.map(one))
+		for q: Array in out.second:
+			out.late.append_array(q.filter(func(x): return x >= 0))
+		return out
+	var used := south_entries(w)
+	var late := []
+	var small := {}
+	for k: int in used:
+		var land_ := w.leagues[w.clubs[k].league].land
+		if used[k][0] == 12:
+			if land_ in ["Brazil", "Argentina"]:
+				out.small.append(k)
+			else:
+				if not small.has(land_):
+					small[land_] = []
+				small[land_].append(k)
+		elif used[k][2]:
+			out.groups.append(k)
+		else:
+			late.append(k)
+	late.sort_custom(func(a, b): return w.clubs[a].fame > w.clubs[b].fame)
+	var weak := late.slice(-6)                                               # the six weakest begin first
+	_mix(weak, w.dice)
+	for k in 3:
+		out.first.append([weak[k * 2], weak[k * 2 + 1]])
+	out.late = late.slice(0, -6)
+	for land_: String in small:                                              # two countrymen each: a good one meets a weaker one
+		var q: Array = small[land_]
+		q.sort_custom(func(a, b): return w.clubs[a].fame > w.clubs[b].fame)
+		var j := w.dice.randi_range(2, 3)
+		out.round.append([q[0], q[j]])
+		out.round.append([q[1], q[5 - j]])
+	return out
+
+
+## the two cups of a part of the world
+static func _abroad(w: World, spring: bool, list: Dictionary, year: int, years_: Dictionary) -> Array[Cup]:
+	var out: Array[Cup] = []
+	if spring:
+		var a := Cup.of("conmebol.libertadores", "Libertadores", SOUTH, 11)
+		var x := a.add(47, on(year, 2, 3, 2, true), 2, on(year, 2, 10, 2, true), "First qualifier")
+		x.target = 3
+		x.pairs = list.first
+		x.join = PackedInt32Array(_flat(list.first))
+		x.draw = w.day
+		x = a.add(44, on(year, 2, 17, 2, true), 2, on(year, 2, 24, 2, true), "Second qualifier")
+		x.target = 8
+		x.join = PackedInt32Array(list.late)
+		if list.second:
+			x.pairs = list.second
+		x = a.add(36, on(year, 3, 3, 2, true), 2, on(year, 3, 10, 2, true), "Third qualifier")
+		x.target = 4
+		if list.third:
+			x.pairs = list.third
+		x.down = 1                                                           # who loses here goes on in the smaller cup
+		a._add_groups(list.groups, 8, on(year, 3, 17, 2, true), 0)
+		a.add_way(16, year, true)
+		var b := Cup.of("conmebol.sudamericana", "Sudamericana", SOUTH, 12)
+		x = b.add(44, on(year, 3, 3, 2, true), 2, on(year, 3, 10, 2, true), "First round")
+		x.target = 16
+		x.pairs = list.round
+		x.join = PackedInt32Array(_flat(list.round))
+		x.draw = w.day
+		b._add_groups(list.small, 8, on(year, 3, 17, 2, true), 4)
+		b.add_way(24, year, true)
+		b.rounds[2].needs = 8                                                # the thirds of the big cup come in
+		b.rounds[2].drop = PackedInt32Array()
+		out.assign([a, b])
+	else:
+		for r in [13, 14]:
+			var c := Cup.of(["caf.champions", "caf.confed"][r - 13], ["CAF Champions League", "Confederation Cup"][r - 13], AFRICA, r)
+			var x := c.add(99, on(year, 10, 17, 5 if r == 13 else 6), 2, on(year, 10, 24, 5 if r == 13 else 6), "Qualifier")
+			x.target = 16
+			x.join = PackedInt32Array(list[r])
+			x.draw = on(year, 9, 1, 1)
+			c._add_groups([], 4, on(year, 10, 28, 2), 0)
+			c.add_way(8, year)
+			out.append(c)
+	for c in out:
+		c.years = years_.get(c.code, [])
+		for r in c.rounds:
+			c.clubs.append_array(r.join)
+		c.alive = c.clubs.duplicate()
+	return out
+
+
+static func _flat(a: Array) -> Array:
+	var out := []
+	for q: Array in a:
+		out.append_array(q)
+	return out
+
+
+func _add_groups(join: Array, many: int, draw_: int, needs: int) -> void:
+	rounds.append({"left": 36, "name": "Group stage", "table": true, "legs": 1, "day": draw_ + 21, "day2": 0, "neutral": false, "join": PackedInt32Array(join), "target": many * 2, "draw": draw_, "drawn": false, "games": [], "wait": PackedInt32Array(), "groups": [], "many": many, "needs": needs, "drop": PackedInt32Array()})
+
+
+func _begin_groups(list: Array) -> void:
+	_add_groups([], list.size(), 0, 0)
+	rounds[0].groups = list
+	rounds[0].drawn = true
+	for q: PackedInt32Array in list:
+		clubs.append_array(q)
+	alive = clubs.duplicate()
+
+
+## the draw of the groups: four pots by strength, countrymen apart as well as it goes, then everybody meets everybody twice
+func _draw_groups(w: World, pool: Array) -> void:
+	var r := round_()
+	var n: int = r.many
+	pool.sort_custom(func(a, b): return w.clubs[a].fame > w.clubs[b].fame)
+	var least := 999
+	for t in 60:
+		var list := []
+		for k in n:
+			list.append([])
+		var bad := 0
+		for pot in 4:
+			var some := pool.slice(pot * n, pot * n + n)
+			_mix(some, w.dice)
+			for k: int in some:                                              # into the first group that has room and no countryman
+				var to := -1
+				for j in n:
+					if list[j].size() == pot and not list[j].any(func(x): return _same(w, x, k)):
+						to = j
+						break
+				if to < 0:
+					bad += 1
+					for j in n:
+						if list[j].size() == pot:
+							to = j
+							break
+				list[to].append(k)
+		if bad < least:
+			least = bad
+			_mix(list, w.dice)
+			r.groups = list.map(func(q): return PackedInt32Array(q))
+		if bad == 0:
+			break
+	var spring := land == SOUTH
+	var year := Day.year(w.day)
+	var book := w.diary()
+	r.games = []
+	for q: PackedInt32Array in r.groups:
+		var o := [q[0], q[1], q[2], q[3]]
+		_mix(o, w.dice)
+		var plan := [[0, 3, 1, 2], [2, 0, 3, 1], [0, 1, 2, 3], [1, 0, 3, 2], [0, 2, 1, 3], [3, 0, 2, 1]]
+		for day_ in 6:
+			for k in 2:
+				var d: Array = GROUPS[rank][day_]
+				var g := PackedInt32Array([on(year, d[0], d[1], {11: 1 + (day_ + k) % 2, 12: 2 + (day_ + k) % 2, 13: 5, 14: 6}[rank], spring), o[plan[day_][k * 2]], o[plan[day_][k * 2 + 1]], -1, -1, i, now, 0, 0, 0, 0])
+				g[DAY] = w.room(book, g, maxi(g[DAY], w.day + 3))
+				World._note(book, g)
+				r.games.append(g)
+	r.games.sort_custom(func(a, b): return a[DAY] < b[DAY])
+	r.day = r.games[-1][DAY]
+	r.drawn = true
+	r.drawn_on = w.day
+	alive = PackedInt32Array(pool)
+	if not w.catching_up:
+		var some := {}
+		for g: PackedInt32Array in r.games:
+			w.clear_way(book, g)
+			for k in [HOME, AWAY]:
+				some[w.clubs[g[k]].league] = true
+		for k: int in some:
+			w.leagues[k].sort()
+
+
+## some go on in the smaller cup of South America
+func _down(w: World, some: Array) -> void:
+	for c in w.cups:
+		if c.rank == 12 and not c.over:
+			for r in c.rounds:
+				if r.get("needs", 0) > r.get("drop", []).size() and not r.drawn:
+					r.drop.append_array(PackedInt32Array(some))
+					c.clubs.append_array(PackedInt32Array(some))
+					c.alive.append_array(PackedInt32Array(some))
+					return
+
+
+## the group of a club, counted from 0, or -1
+func group_of(c: int) -> int:
+	var list: Array = stage().get("groups", [])
+	for k in list.size():
+		if list[k].has(c):
+			return k
+	return -1
+
+
+## one group in the order of its table
+func group(w: World, k: int) -> Array:
+	return _sorted(w, Array(stage().groups[k]))
 
 
 ## the cups of a new season for the countries that begin now. spring = those that play from spring to autumn
@@ -296,8 +627,12 @@ static func season(w: World, spring: bool, abroad: Dictionary) -> void:
 			if l.level == 1 and l.land == land_:
 				return (l.start[0] < 7) == spring
 		return false
-	w.cups.assign(w.cups.filter(func(c): return c.rank in [1, 2, 3, 8] and spring or c.rank not in [1, 2, 3, 8] and not mine.call(c.land)))
+	w.cups.assign(w.cups.filter(func(c): return not spring if c.rank in [11, 12] else spring if c.rank in [1, 2, 3, 8, 13, 14] else not mine.call(c.land)))
 	var goes := {}
+	var known := {}
+	for c: Cup in old:
+		known[c.code] = c.years
+	w.cups.append_array(_abroad(w, spring, abroad, year, known))
 	if not spring:
 		for r: int in [1, 2, 3]:
 			var c := Cup.of(["", "uefa.champions", "uefa.europa", "uefa.europa.conf"][r], ["", "Champions League", "Europa League", "Conference League"][r], "", r)
@@ -366,7 +701,7 @@ static func season(w: World, spring: bool, abroad: Dictionary) -> void:
 			for g in w.cups[k].rounds[r].games:
 				g[WHICH] = k
 	for c in w.cups:
-		if not c.over and not c.rounds[c.now].drawn and c.rounds[c.now].draw <= w.day:
+		if not c.over and not c.rounds[c.now].drawn and c.rounds[c.now].draw <= w.day and (c.rank not in ABROAD or c.rounds[c.now].draw > 0):
 			c.draw(w)
 	var book := w.diary()
 	for c in w.cups:
@@ -431,7 +766,7 @@ static func play_places(l: League) -> Array:
 
 ## half an hour more before the penalties?
 func longer(g: PackedInt32Array) -> bool:
-	if rank in [7, 8]:                                                       # there the penalties come at once
+	if rank in [7, 8, 13, 14] or rank in [11, 12] and rounds[g[ROUND]].left > 2:   # there the penalties come at once
 		return false
 	return not code in ["eng.league_cup", "fra.coupe_de_france"] or rounds[g[ROUND]].left == 2
 
@@ -576,7 +911,7 @@ func tick(w: World) -> void:
 		return
 	var r := round_()
 	if not r.drawn:
-		if r.draw > 0 and w.day >= r.draw:
+		if r.draw > 0 and w.day >= r.draw and r.get("drop", []).size() >= r.get("needs", 0):
 			draw(w)
 		return
 	var open_ := false
@@ -619,6 +954,27 @@ func decides(g: PackedInt32Array) -> bool:
 ## a round is over: who is still in it, and when is the next draw?
 func _next(w: World) -> void:
 	var r := round_()
+	if r.table and r.has("groups"):
+		var by := [[], [], []]                                               # the firsts, the seconds, the thirds
+		for k in r.groups.size():
+			var t := group(w, k)
+			for j in 3:
+				by[j].append(t[j])
+		now += 1
+		var p := round_()
+		if rank == 12:                                                       # the firsts wait while the seconds meet the thirds of the big cup
+			p.wait = PackedInt32Array(by[0])
+			p.seeds = by[1]
+			alive = PackedInt32Array(by[0] + by[1])
+			alive.append_array(p.get("drop", PackedInt32Array()))
+			p.draw = maxi(w.day + 1, on(Day.year(w.day), 6, 2, 2, true))
+		else:
+			p.seeds = by[0] + by[1]
+			alive = PackedInt32Array(by[0] + by[1])
+			p.draw = maxi(w.day + 1, mini(w.day + 6, before(p, 12)))
+			if rank == 11:
+				_down(w, by[2])
+		return
 	if r.table:
 		var t := order(w)
 		alive = PackedInt32Array(t.slice(0, 24))
@@ -633,7 +989,7 @@ func _next(w: World) -> void:
 		if g[LEG] != 1:
 			on_.append(through(g))
 	if r.left == 2:
-		var g: PackedInt32Array = r.games[0]
+		var g: PackedInt32Array = r.games[-1]
 		winner = through(g)
 		second = g[AWAY] if winner == g[HOME] else g[HOME]
 		alive = PackedInt32Array([winner])
@@ -641,6 +997,8 @@ func _next(w: World) -> void:
 		years.append([Day.year(w.day), winner])
 		w.news.append([w.day, "%s win the %s" % [w.clubs[winner].name, name]])
 		return
+	if r.has("down"):
+		_down(w, r.games.filter(func(g): return g[LEG] == 2).map(func(g): return g[AWAY] if through(g) == g[HOME] else g[HOME]))
 	alive = PackedInt32Array(on_)
 	for k in range(now + 1, rounds.size()):                                  # and those who come in later
 		alive.append_array(rounds[k].join)
@@ -650,6 +1008,8 @@ func _next(w: World) -> void:
 		q.seeds = Array(r.wait) + on_.filter(func(k): return not r.wait.has(k))
 		on_ = q.seeds
 	q.pool = on_
+	if q.draw > w.day:                                                       # a draw with a day of its own
+		return
 	q.draw = w.day + 2
 	if q.day - q.draw < 4:
 		q.draw = w.day + 1
@@ -666,12 +1026,24 @@ func draw(w: World) -> void:
 	for k in r.join:
 		if not pool.has(k):
 			pool.append(k)
+	if r.table:
+		_draw_groups(w, pool + Array(r.drop))
+		return
 	if r.has("seeds") and r.left == 24:
-		pool = r.seeds.duplicate()
+		pool = r.seeds.duplicate() + Array(r.get("drop", []))
 	elif pool.is_empty():
 		pool = Array(alive)
 	var pairs := []
-	if r.has("seeds"):                                                       # the better half is at home in the second match
+	if r.has("pairs"):                                                       # drawn long ago
+		for q: Array in r.pairs:
+			pairs.append(q.map(func(x: int) -> int:
+				if x >= 0:
+					return x
+				for g: PackedInt32Array in rounds[now - 1].games:
+					if g[LEG] == 2 and (g[HOME] == -x - 1 or g[AWAY] == -x - 1):
+						return through(g)
+				return -x - 1))
+	elif r.has("seeds"):                                                       # the better half is at home in the second match
 		@warning_ignore("integer_division")
 		var h := pool.size() / 2
 		var good := pool.slice(0, h)
@@ -741,7 +1113,7 @@ static func _same(w: World, a: int, b: int) -> bool:
 # ---------------------------------------------------------------- the table of Europe
 ## {club: [played, won, drawn, lost, for, against, points]}
 func rows() -> Dictionary:
-	var g: Array = rounds[0].games
+	var g: Array = stage().games
 	var n := 0
 	for x: PackedInt32Array in g:
 		n += 1 if x[GH] >= 0 else 0
@@ -767,8 +1139,11 @@ func rows() -> Dictionary:
 
 
 func order(w: World) -> Array:
+	return _sorted(w, Array(clubs))
+
+
+func _sorted(w: World, t: Array) -> Array:
 	var r := rows()
-	var t := Array(clubs)
 	t.sort_custom(func(a: int, b: int) -> bool:
 		var x: PackedInt32Array = r[a]
 		var y: PackedInt32Array = r[b]
@@ -812,6 +1187,10 @@ func state(w: World, c: int) -> String:
 		return "Lost the final"
 	if alive.has(c):
 		var r := round_()
+		if r.table and not r.drawn:
+			return r.name
+		if r.table and r.has("groups"):
+			return "%s in group %s" % [Cup.nth(group(w, group_of(c)).find(c) + 1), char(65 + group_of(c))]
 		if r.table:
 			var at := order(w).find(c) + 1
 			return "%s of 36" % Cup.nth(at)
@@ -823,7 +1202,7 @@ func state(w: World, c: int) -> String:
 		for g: PackedInt32Array in rounds[k].games:
 			if (g[HOME] == c or g[AWAY] == c) and not rounds[k].table:
 				return "Out: %s" % rounds[k].name.to_lower()
-	return "Out after the league phase" if rank in [1, 2, 3] else "Out"
+	return "Out after the league phase" if rank in [1, 2, 3] else "Out after the groups" if rank in ABROAD else "Out"
 
 
 static func nth(n: int) -> String:
@@ -846,6 +1225,8 @@ func title(g: PackedInt32Array) -> String:
 func ground(w: World, g: PackedInt32Array) -> String:
 	if not rounds[g[ROUND]].neutral:
 		return w.clubs[g[HOME]].ground
+	if land == SOUTH:
+		return "Ramón Tahuichi Aguilera, Santa Cruz" if rank == 12 and Day.year(g[DAY]) == 2027 else LATIN[(Day.year(g[DAY]) + rank) % LATIN.size()]
 	return FINALS.get(code, BIG[(Day.year(g[DAY]) + rank * 5 - 2032) % BIG.size() if land == "" else hash(code) % BIG.size()]) if land == "" or FINALS.has(code) else "National Stadium"
 
 
@@ -856,6 +1237,10 @@ func prize(left: int, l: League) -> float:
 		1: return {36: 2.1e6, 24: 1e6, 16: 11e6, 8: 12.5e6, 4: 15e6, 2: 25e6}[left]
 		2: return {36: .45e6, 24: .3e6, 16: 1.75e6, 8: 2.5e6, 4: 4.2e6, 2: 13e6}[left]
 		3: return {36: .4e6, 24: .2e6, 16: .8e6, 8: 1.3e6, 4: 2.5e6, 2: 7e6}[left]
+		11: return {36: .3e6, 16: 1.1e6, 8: 1.5e6, 4: 2.1e6, 2: 21e6}.get(left, .4e6)
+		12: return {36: .1e6, 24: .5e6, 16: .55e6, 8: .65e6, 4: .75e6, 2: 6e6}.get(left, .2e6)
+		13: return {36: .12e6, 8: .8e6, 4: 1e6, 2: 5e6}.get(left, .3e6)
+		14: return {36: .06e6, 8: .45e6, 4: .6e6, 2: 1.8e6}.get(left, .1e6)
 	if rank == 8:
 		return 4.5e6
 	if rank == 6:

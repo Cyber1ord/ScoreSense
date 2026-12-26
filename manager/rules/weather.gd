@@ -12,9 +12,9 @@ const CLIMATE := {
 	"south": [[42, 36, 22, 0], [54, 27, 18, 1], [62, 8, 4, 26], [48, 30, 22, 0]],
 	"tropic": [[44, 22, 10, 24], [34, 22, 26, 18], [22, 28, 40, 10], [32, 24, 28, 16]],
 	"desert": [[72, 20, 4, 4], [62, 8, 2, 28], [30, 2, 0, 68], [60, 6, 2, 32]]}
-const LANDS := {"cold": ["Russia", "Norway", "Sweden", "Finland", "Switzerland", "Austria", "Czechia", "Slovakia", "Poland"], "south": ["Spain", "Italy", "Portugal", "Greece", "Turkey", "Cyprus", "Israel", "South Africa", "Australia", "Argentina", "Uruguay", "Chile", "Mexico", "Japan", "United States"],
-	"tropic": ["Nigeria", "Brazil", "Colombia", "Ecuador", "Paraguay", "Peru", "India"], "desert": ["Saudi Arabia"]}
-const BELOW := ["Brazil", "Argentina", "Uruguay", "Chile", "Paraguay", "Peru", "South Africa", "Australia"]                  # their summer is in January
+const LANDS := {"cold": ["Russia", "Norway", "Sweden", "Finland", "Switzerland", "Austria", "Czechia", "Slovakia", "Poland"], "south": ["Spain", "Italy", "Portugal", "Greece", "Turkey", "Cyprus", "Israel", "South Africa", "Australia", "Argentina", "Uruguay", "Chile", "Mexico", "Japan", "United States", "Morocco", "Algeria", "Tunisia", "Bolivia"],
+	"tropic": ["Nigeria", "Brazil", "Colombia", "Ecuador", "Paraguay", "Peru", "India", "Venezuela", "Tanzania", "Angola", "Congo DR", "Ivory Coast", "Guinea", "Zambia", "Cameroon", "Mozambique", "Mali", "Togo", "Rwanda"], "desert": ["Saudi Arabia", "Egypt", "Libya", "Sudan", "Mauritania"]}
+const BELOW := ["Brazil", "Argentina", "Uruguay", "Chile", "Paraguay", "Peru", "South Africa", "Australia", "Bolivia", "Angola", "Zambia", "Mozambique"]                  # their summer is in January
 
 
 static func climate(land: String) -> String:

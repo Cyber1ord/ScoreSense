@@ -92,8 +92,8 @@ const KNACKS := [
 	["Safe hands", "Harder to beat, also from the spot", [0], KEEP, 80],
 	["Speedster", "Runs in behind a high line", [1, 3, 6, 7, 8, 9], PACE, 84],
 	# from here on: skills that wake up when something happens in the match
-	["Goal rush", "Every goal gives him energy and lifts him", [4, 5, 6, 7, 8, 9], SHOOT, 68],
-	["Shot hungry", "Every shot of his gives him energy", [5, 6, 7, 8, 9], SHOOT, 66],
+	["Goal rush", "Finds the ball in the box. Each goal gives energy and brings the next one closer", [4, 5, 6, 7, 8, 9], SHOOT, 68],
+	["Shot hungry", "Shoots more often, and each shot gives him energy", [5, 6, 7, 8, 9], SHOOT, 66],
 	["Brick wall", "Every save gives him energy and lifts him", [0], KEEP, 68],
 	["Ball thief", "Every ball he wins gives him energy", [1, 2, 3, 4, 5], DEF, 68],
 	["Heartbeat", "Gets energy back while the team keeps the ball", [1, 2, 3, 4, 5, 6], PASS, 70],

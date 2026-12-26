@@ -260,6 +260,8 @@ static func _read(path: String) -> Career:
 			w.moved[w.men[i]] = true
 	if not d.has("cups"):
 		w.join_cups()
+	elif not w.leagues.any(func(l): return l.code == "x.egyp"):
+		w.join_continents()
 	var knacks: Dictionary = d.get("knacks", {})
 	for i: int in knacks:
 		w.men[i]._own = knacks[i]

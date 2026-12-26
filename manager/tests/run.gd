@@ -30,6 +30,7 @@ func _init() -> void:
 	knacks()
 	own_shape()
 	cups()
+	continents()
 	jobs()
 	orders()
 	ok(ended == 18, "every test came to its end", ended)
@@ -589,7 +590,7 @@ func cups() -> void:
 		if w.day == end - 1:
 			for k in w.cups:
 				var spring: bool = k.land != "" and w.leagues.any(func(l): return l.land == k.land and l.level == 1 and l.start[0] < 7)
-				ok(spring or k.winner >= 0, "a cup has its winner by the end of June", [k.name, k.now, k.rounds[-1].games])
+				ok(spring or k.land == Cup.SOUTH or k.winner >= 0, "a cup has its winner by the end of June", [k.name, k.now, k.rounds[-1].games])
 				for r in k.rounds:
 					if not r.table and r.drawn:
 						for g: PackedInt32Array in r.games:
@@ -800,3 +801,72 @@ func jobs() -> void:
 	c.move_to(next.i)
 	ok(not c.sacked and c.past.size() == 2, "and he begins again")
 	ended += 1
+
+
+## two years of the cups of Africa and South America: the right clubs, real groups, those who fall into the smaller cup, one winner each
+func continents() -> void:
+	var w := World.fresh(17)
+	var by := func(r: int) -> Cup:
+		for q in w.cups:
+			if q.rank == r:
+				return q
+		return null
+	var one := func(id: int) -> int:
+		for x in w.clubs:
+			if x.id == id:
+				return x.i
+		return -1
+	var caf: Cup = by.call(13)
+	ok(caf != null and caf.clubs.size() == 16 and caf.stage().groups.size() == 4, "the groups of Africa as they stand")
+	ok(caf.group(w, 0)[0] == one.call(8377) and caf.rows()[one.call(8377)][6] == 9, "Espérance lead group A with nine points")
+	ok(caf.group_of(one.call(7085)) == 2 and caf.state(w, one.call(7085)) == "2nd in group C", "Pirates are second in group C", caf.state(w, one.call(7085)))
+	for x in w.clubs:
+		ok(x.men.size() >= 18, "a squad for everybody", [x.name, x.men.size()])
+	var twice := {}
+	var seen := {}
+	for k in 740:
+		var y := Day.year(w.day)
+		w.tick()
+		if Day.year(w.day) != y or k == 0 or Day.parts(w.day)[1] == 6 and Day.parts(w.day)[2] == 5 or Day.parts(w.day)[1] == 12 and Day.parts(w.day)[2] == 20:
+			for r in [11, 12, 13, 14]:
+				var q: Cup = by.call(r)
+				if q == null or not q.stage().drawn:
+					continue
+				var s := q.stage()
+				var key := "%s %d" % [q.code, s.games[0][0]]
+				seen[key] = true
+				ok(s.groups.size() == (8 if r < 13 else 4) and s.groups.all(func(g): return g.size() == 4), "full groups", key)
+				for g: PackedInt32Array in s.groups:
+					for c in g:
+						ok(s.games.filter(func(m): return m[1] == c).size() == 3 and s.games.filter(func(m): return m[2] == c).size() == 3, "three at home and three away", [key, c])
+				for c in q.clubs:
+					ok(Cup.part(w.leagues[w.clubs[c].league].land) == q.land, "from his part of the world", w.clubs[c].name)
+		if Day.parts(w.day)[1] == 12 and Day.parts(w.day)[2] == 5:
+			for r in [11, 12]:
+				var q: Cup = by.call(r)
+				ok(q.winner >= 0 and q.rounds.all(func(z): return z.drawn), "South America has its winner by December", q.name)
+				if r == 11:
+					ok(q.rounds[0].games.size() == 6 and q.rounds[1].games.size() == 16 and q.rounds[2].games.size() == 8 and q.rounds[4].games.size() == 16, "as many matches as there are", q.rounds.map(func(z): return z.games.size()))
+				else:
+					ok(q.clubs.size() == 56 and q.rounds[2].games.size() == 16, "twelve clubs came down from the Libertadores", q.clubs.size())
+			var e := Cup.south_entries(w)
+			var n := {}
+			for c: int in e:
+				var z := "%d%s" % [e[c][0], e[c][2] if e[c][0] == 11 else ""]
+				n[z] = n.get(z, 0) + 1
+			ok(n["11true"] in [27, 28] and n["11false"] == 19 and n["12"] == 44, "the places of next year", n)
+		if Day.parts(w.day)[1] == 6 and Day.parts(w.day)[2] == 20:
+			for r in [13, 14]:
+				ok(by.call(r).winner >= 0, "Africa has its winner by June", r)
+		if Day.parts(w.day)[1] == 7 and Day.parts(w.day)[2] == 2:
+			ok(by.call(13).clubs.size() >= 24 and by.call(14).clubs.size() >= 20, "enough clubs in Africa", [by.call(13).clubs.size(), by.call(14).clubs.size()])
+			ok(w.cups.filter(func(q): return q.rank == 1)[0].clubs.size() == 36 and w.cups.filter(func(q): return q.rank == 1)[0].clubs.has(one.call(10207)) == false, "Europe stays among itself")
+	ok(seen.size() >= 7, "every year has its groups", seen)
+	var busy := {}
+	for q in w.cups:
+		for r in q.rounds:
+			for g: PackedInt32Array in r.games:
+				for z in [1, 2]:
+					var key := "%d %d" % [g[0], g[z]]
+					ok(not busy.has(key), "nobody plays two cup matches on one day", key)
+					busy[key] = true

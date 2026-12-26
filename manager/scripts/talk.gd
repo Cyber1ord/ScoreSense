@@ -125,7 +125,7 @@ func _pieces(e: Array, s: Dictionary) -> Array:
 				text = text.replace("@" + p, last)
 			"c", "o":
 				var club: Club = s.get(p)
-				if club == null or int(book.clubs[club.i][0]) < 0:
+				if club == null or club.i >= book.clubs.size() or int(book.clubs[club.i][0]) < 0:   # a club nobody has recorded: rather another line
 					return []
 				out.append([int(book.clubs[club.i][1 if i == parts.size() - 1 else 0]), [1.0, 1.0, 1.09, 1.14][mood], [1.0, 1.0, 1.15, 1.3][mood]])
 				text = text.replace("@" + p, club.short)

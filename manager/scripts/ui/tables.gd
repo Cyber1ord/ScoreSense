@@ -10,6 +10,9 @@ var modes: Array[Tap] = []
 var table: Array[Club] = []
 var games := []
 var men := []
+var abroad := {}                                                             # who would play abroad if the season ended today: Cup.earned
+const PLACES := {1: ["Champions League", "#3f8fe0"], 2: ["Europa League", "#f08a2c"], 3: ["Conference", "#35b56a"], 11: ["Libertadores", "#3f8fe0"], 110: ["Its qualifiers", "#7cc4e8"], 12: ["Sudamericana", "#f08a2c"],
+	13: ["Champions League", "#3f8fe0"], 14: ["Confederation Cup", "#f08a2c"]}
 
 
 func _ready() -> void:
@@ -60,6 +63,7 @@ func fresh() -> void:
 		league = c.club.league
 	var l := c.w.leagues[league]
 	table = l.table(c.w)
+	abroad = Cup.earned(c.w, l.land) if l.level == 1 else {}
 	var h := high()
 	rows.at(68, 66, 420, h - 66 - 26)
 	rows.fill(table.size(), true)
@@ -128,7 +132,13 @@ static func zones(w: World, l: League) -> Array:
 			if k.land == l.land and k.level == l.level + step:
 				return k.name
 		return ""
-	if l.level == 1:
+	var goes := {"": [1, 2, 3], Cup.SOUTH: [11, 110, 12], Cup.AFRICA: [13, 14]}
+	var land_ := Cup.part(l.land)
+	if l.level == 1 and (land_ or Cup.PLACES.has(l.land)):
+		for k: int in goes[land_]:
+			if land_ or Cup.PLACES[l.land][k - 1] > 0:
+				out.append([Color(PLACES[k][1]), PLACES[k][0]])
+	elif l.level == 1:
 		out.append([Look.FIT, "Champions"])
 	elif Cup.play_places(l):
 		out.append([Look.FIT, "First %d go up" % (l.up - 1) if l.up > 2 else "The first goes up"])
@@ -136,7 +146,7 @@ static func zones(w: World, l: League) -> Array:
 	elif l.up > 0:
 		out.append([Look.FIT, "First %d go up to the %s" % [l.up, other.call(-1)] if l.up > 1 else "The first goes up to the %s" % other.call(-1)])
 	if l.down > 0:
-		out.append([Look.FLARE, "Last %d go down%s" % [l.down, " to " + other.call(1) if other.call(1) else ""]])
+		out.append([Look.FLARE, "Go down" if out.size() > 2 else "Last %d go down%s" % [l.down, " to " + other.call(1) if other.call(1) else ""]])
 	return out
 
 
@@ -160,6 +170,11 @@ func _club(on: CanvasItem, i: int, r: Rect2) -> void:
 		zone = Look.FIT
 	elif l.down > 0 and i >= table.size() - l.down:
 		zone = Look.FLARE
+	if abroad.has(c.i):
+		var to: Array = abroad[c.i]
+		zone = Color(PLACES[110 if to[0] == 11 and not to[2] else to[0]][1])
+	elif not abroad.is_empty() and i == 0:
+		zone = Color.TRANSPARENT
 	if zone.a > 0:
 		if not mine:
 			Look.box(on, b, Color(zone, .16), 4)

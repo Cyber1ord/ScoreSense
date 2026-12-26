@@ -346,7 +346,8 @@ func neutral(g: PackedInt32Array) -> bool:
 func my_cups() -> Array[Cup]:
 	var out: Array[Cup] = []
 	out.assign(w.cups.filter(func(c): return c.clubs.has(club.i) or c.land == league().land and c.rank in [0, 5]))
-	out.sort_custom(func(a, b): return [2, 9, 8, 7, 0, 3, 10, 1, 6][a.rank] > [2, 9, 8, 7, 0, 3, 10, 1, 6][b.rank])
+	var worth := {0: 2, 1: 9, 2: 8, 3: 7, 5: 3, 6: 10, 7: 1, 8: 6, 11: 9, 12: 8, 13: 9, 14: 8}
+	out.sort_custom(func(a, b): return worth[a.rank] > worth[b.rank])
 	return out
 
 
@@ -893,10 +894,10 @@ func full_time(c: Contest) -> Dictionary:
 func _after_cup(cup: Cup, g: PackedInt32Array, on_: int, me: Contest.Eleven, it: Contest.Eleven) -> void:
 	var left: int = cup.rounds[g[Cup.ROUND]].left
 	if on_ > 0 and left == 2:
-		repute += [1.0, 2.2, 1.6, 1.2, 0, .6, 1.2, .3, .8][cup.rank]
-		trust = clampf(trust + (4 if cup.rank == 7 else 14 if cup.rank in [1, 2, 3] else 12 if cup.rank == 6 else 9 if cup.rank == 0 else 6), 0, 100)
+		repute += {0: 1.0, 1: 2.2, 2: 1.6, 3: 1.2, 5: .6, 6: 1.2, 7: .3, 8: .8, 11: 2.0, 12: 1.4, 13: 1.7, 14: 1.2}[cup.rank]
+		trust = clampf(trust + (4 if cup.rank == 7 else 14 if cup.rank in Cup.ABROAD else 12 if cup.rank == 6 else 9 if cup.rank == 0 else 6), 0, 100)
 		stars += 150
-		honours.append([Day.year(w.day), "europe" if cup.rank in [1, 2, 3, 8] else "cup", cup.name, club.short])
+		honours.append([Day.year(w.day), "europe" if cup.rank == 8 or cup.rank in Cup.ABROAD else "cup", cup.name, club.short])
 		for p in club.men:
 			p.mood = minf(100, p.mood + 9)
 		var best: Footballer = null
@@ -1553,7 +1554,7 @@ func _drawn() -> void:
 		if c.over or not c.alive.has(club.i) or c.rank == 6 and c.now == 0:
 			continue
 		var r := c.round_()
-		if r.drawn and not r.table and r.get("drawn_on", -1) == w.day - 1 and not c.next_of(club.i).is_empty():
+		if r.drawn and (not r.table or r.has("groups")) and r.get("drawn_on", -1) == w.day - 1 and not c.next_of(club.i).is_empty():
 			say("draw", null, "%s: %s" % [c.name, "you know when the final is" if r.left == 2 else "the draw for the %s" % r.name.to_lower()], "See whom you get" if r.left > 2 else Day.full(r.games[0][0]), c.next_of(club.i)[0], {"cup": c.i, "round": c.now})
 
 
@@ -1583,8 +1584,10 @@ func next_day() -> void:
 				p.top = clampf(p.top + (house.school - 3) * 1.1, p.rating, 95)
 		set_aims()
 		for c in w.cups:
-			if c.rank in [1, 2, 3] and before.start[0] >= 7 and c.clubs.has(club.i):
-				say("board", null, "You play in the %s" % c.name, "The first match is on %s" % Day.date(c.next_of(club.i)[0]), w.day + 30)
+			if c.rank in Cup.ABROAD and (before.start[0] >= 7) != (c.land == Cup.SOUTH) and c.clubs.has(club.i):
+				var g := c.next_of(club.i)
+				var r: Dictionary = c.rounds.filter(func(q): return q.join.has(club.i) or q.table)[0]
+				say("board", null, "You play in the %s" % c.name, "The first match is on %s" % Day.date(g[0]) if not g.is_empty() else "You begin in the %s. The draw is on %s" % [r.name.to_lower(), Day.date(r.draw)] if r.draw > w.day else "You begin in the %s" % r.name.to_lower(), w.day + 30)
 		week.clear()
 		var best := club.men.filter(func(p): return not had.has(p.id))
 		best.sort_custom(func(a, b): return a.top > b.top)

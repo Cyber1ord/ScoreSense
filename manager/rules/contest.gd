@@ -619,7 +619,7 @@ func someone(s: Eleven, weights: Array, skill: int, not_him: Footballer = null) 
 		var p := s.on[i]
 		if p and p != not_him:
 			var k: float = weights[slots[i][0]]
-			w[i] = k * exp((p.s[skill] + p.lift - 70) * .032) * (s.space.get(p, 1.0) if s.space else 1.0)
+			w[i] = k * exp((p.s[skill] + p.lift - 70) * .032) * (s.space.get(p, 1.0) if s.space else 1.0) * (hunger(s, p)[0] if skill == 1 and not_him == null else 1.0)
 			sum += w[i]
 	var x := dice.randf() * sum
 	for i in 11:
@@ -630,6 +630,24 @@ func someone(s: Eleven, weights: Array, skill: int, not_him: Footballer = null) 
 		if p:
 			return p
 	return null
+
+
+## what the two skills of a goal scorer do for his chances: [how often the ball comes to him, how well he shoots]
+func hunger(s: Eleven, p: Footballer) -> Array:
+	var a := 1.0
+	var b := 1.0
+	if p.has(Footballer.HUNGRY):
+		a += .16 * p.force(Footballer.HUNGRY)
+		b += .05 * p.force(Footballer.HUNGRY)
+	if p.has(Footballer.RUSH):                                               # he has the taste for goals, and more so after each of his own today
+		var n := 0
+		for e in events:
+			if e.kind == GOAL and e.by == p:
+				n += 1
+		var f := p.force(Footballer.RUSH) * (.35 + mini(n, 3))
+		a += .16 * f
+		b += .09 * f
+	return [a, b]
 
 
 func tell(kind: int, side: int, by: Footballer = null, help: Footballer = null) -> Dictionary:
@@ -693,6 +711,7 @@ func shot(i: int, p: float) -> void:
 		more = 1 + .10 * who.force(Footballer.FINISH)
 	elif kind < 1 and who.has(Footballer.LONG):
 		more = 1 + .18 * who.force(Footballer.LONG)
+	more *= hunger(me, who)[1]
 	if keeper and keeper.has(Footballer.HANDS):
 		more *= 1 - .05 * keeper.force(Footballer.HANDS)
 	wake(i, who, Footballer.HUNGRY, 1.8, .7, minute + 20)
