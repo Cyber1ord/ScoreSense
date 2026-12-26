@@ -33,10 +33,71 @@ const HEADS := [
 	{"b": [14], "l": [14, 5], "r": [14], "n": [7, 14, 5, 15], "k": [7, 19, 15, 1, 7, 9]},
 	{"b": [14], "l": [14], "r": [14], "n": [7, 14], "k": [13, 3, 7, 14, 2, 1, 15, 7, 13, 3]},
 	{"b": [14], "l": [14], "r": [14], "n": [7], "k": [3, 13, 7, 14, 3, 13, 7, 2, 1]},
-	{"b": [14], "l": [14], "r": [14], "n": [7], "k": [3, 13, 7, 14, 13, 3]}]
+	{"b": [14], "l": [14], "r": [14], "n": [7], "k": [3, 13, 7, 14, 13, 3, 15, 2, 12]}]
 
 
+## what he can set for a man himself: [name, what there is]. Kept behind the letters of his looks as numbers: "1n|5,1,2,…"
+const FIVE := ["Slim", "Narrow", "Normal", "Broad", "Heavy"]
+const PARTS := [["Face and hair", ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24"]],
+	["Skin", ["Palest", "Light", "Olive", "Tan", "Brown", "Dark", "Darkest"]], ["Hair colour", ["Blond", "Light", "Brown", "Black", "Red"]],
+	["Beard", ["None", "Stubble", "Short", "Full", "Chin", "Moustache"]], ["Jaw", FIVE], ["Nose", ["Small", "Short", "Normal", "Long", "Large"]],
+	["Chin", ["Soft", "Short", "Normal", "Strong", "Square"]], ["Brow", ["Flat", "Soft", "Normal", "Strong", "Heavy"]], ["Length of face", ["Round", "Short", "Normal", "Long", "Longest"]],
+	["Height", ["170 cm", "173 cm", "176 cm", "179 cm", "182 cm", "185 cm", "188 cm", "191 cm", "194 cm", "197 cm"]], ["Build", ["Thin", "Slim", "Normal", "Strong", "Heavy"]],
+	["Boots", ["White", "Black", "Lime", "Orange", "Blue", "Silver", "Pink", "Yellow"]]]
+const HAIR_KEYS := ["b", "l", "n", "k", "r"]
+const BOOTS := ["#ffffff", "#161616", "#d8ff3e", "#ff5a1f", "#19c3ff", "#c9d0d8", "#ff2d6f", "#ffd21f"]
+const BEARDS := [[0, 0.0], [1, .22], [1, .58], [1, .95], [2, .62], [3, .70]]  # [where, how much]
 static var _seen := {}
+
+
+## he looks different from now on: everything drawn of him is thrown away
+static func forget(p: Footballer) -> void:
+	_seen.erase(p.id)
+	for k: String in Studio._have.keys():
+		if k.substr(1).get_slice(" ", 0) == str(p.id) and k[0] != "k":
+			Studio._have.erase(k)
+
+
+## the numbers for PARTS that come closest to how he looks now
+static func parts(p: Footballer, w: World) -> Array:
+	if "|" in p.looks:
+		return Array(p.looks.get_slice("|", 1).split(",")).map(func(x): return int(x))
+	var o := of(p, w)
+	var five := func(x: float) -> int: return clampi(roundi(x * 2.2) + 2, 0, 4)
+	var s: Array = o.shape
+	return [o.head, o.skin, HAIR_KEYS.find(o.key), o.beards, five.call(s[0]), five.call(s[2]), five.call(s[3]), five.call(s[4]), five.call(s[1]), clampi(roundi(((p.cm if p.cm > 0 else 183) - 170) / 3.0), 0, 9), clampi(roundi((o.broad - 1.0) / .022) + 2, 0, 4), maxi(0, BOOTS.find("#" + (o.boot as Color).to_html(false)))]
+
+
+static func _his(p: Footballer, w: World, out: Dictionary) -> void:
+	var v := parts(p, w)
+	if v.size() != PARTS.size():
+		return
+	for k in v.size():
+		v[k] = clampi(v[k], 0, PARTS[k][1].size() - 1)
+	out.head = v[0]
+	out.skin = v[1]
+	out.tone = TONES[v[1]]
+	out.key = HAIR_KEYS[v[2]]
+	out.dye = HAIRS[out.key]
+	out.beards = v[3]
+	out.beard = BEARDS[v[3]][0]
+	out.thick = BEARDS[v[3]][1]
+	var by := func(k: int) -> float: return (v[k] - 2) * .5
+	var s: Array = out.shape.duplicate()
+	s[0] = by.call(4)
+	s[1] = by.call(8)
+	s[2] = by.call(5)
+	s[3] = by.call(6)
+	s[4] = by.call(7)
+	s[6] = by.call(5) * .7
+	out.shape = s
+	out.tall = _tall(170 + v[9] * 3)
+	out.broad = 1.0 + (v[10] - 2) * .022
+	out.boot = Color(BOOTS[v[11]])
+
+
+static func _tall(cm: float) -> float:
+	return clampf(1.0 + (cm - 183) * .0052, .92, 1.09)
 
 
 static func of(p: Footballer, w: World) -> Dictionary:
@@ -49,10 +110,11 @@ static func of(p: Footballer, w: World) -> Dictionary:
 	var tone := 1
 	var hair := ""
 	var extra := ""
-	if p.looks != "":
-		tone = int(p.looks[0])
-		hair = p.looks[1]
-		extra = p.looks.substr(2)
+	var set_ := p.looks.get_slice("|", 0)                                    # what is known about him; behind the line stands what the manager has set
+	if set_ != "":
+		tone = int(set_[0])
+		hair = set_[1]
+		extra = set_.substr(2)
 	else:
 		var share: Array = LANDS.get(land, EAST if land in EUROPE else AFRICA if not far else [.05, .50, .45, .0, .0, .0, .0])
 		var x := d.randf()
@@ -74,18 +136,32 @@ static func of(p: Footballer, w: World) -> Dictionary:
 		else:
 			hair = "b" if x < .36 else "l" if x < .62 else "r" if x < .78 else "n"
 	var from: Array = HEADS[tone][hair]
-	if p.looks != "":                                                        # heads with a style of their own only for men who have it
+	if set_ != "":                                                           # heads with a style of their own only for men who have it
 		from = from.filter(func(x): return not x in [1, 2, 22, 23, 16])
 	var head: int = from[d.randi_range(0, from.size() - 1)]
 	if far:
 		head = [8, 21, 8, 21, 8][d.randi_range(0, 4)]
 	head = {"d": 1, "a": 2, "s": 23, "x": 22}.get(extra, head)
-	if p.years(w.day) > 31 and extra == "" and p.looks == "" and d.randf() < .14:
+	if p.years(w.day) > 31 and extra == "" and set_ == "" and d.randf() < .14:
 		head = 22
 	var t: Vector3 = TONES[tone].lerp(TONES[clampi(tone + (1 if d.randf() < .5 else -1), 0, 6)], d.randf() * .35)
 	var c: Color = HAIRS[hair]
 	c = c.darkened(d.randf() * .25)
-	var out := {"head": head, "tone": t, "dye": c, "boot": Color(["#ffffff", "#161616", "#d8ff3e", "#ff5a1f", "#19c3ff", "#f4f4f4", "#ff2d6f", "#ffd21f"][d.randi_range(0, 7)]), "tall": clampf(1.0 + (p.cm - 183) * .0052, .92, 1.09) if p.cm > 0 else 1.0, "broad": clampf(1.0 + (p.s[5] - 68) * .0014, .96, 1.05)}
+	var out := {"head": head, "tone": t, "dye": c, "boot": Color(BOOTS[d.randi_range(0, 7)]), "tall": _tall(p.cm) if p.cm > 0 else 1.0, "skin": tone, "key": hair, "broad": clampf(1.0 + (p.s[5] - 68) * .0014, .96, 1.05)}
+	# a face of his own: the same head never looks the same twice. Its own dice, so that everything above stays as it was
+	var e := RandomNumberGenerator.new()
+	e.seed = hash(p.id * 31 + 5)
+	var shape := []
+	for k in 10:
+		shape.append(clampf(e.randfn(0, .52), -1, 1))
+	out["shape"] = shape
+	var x_ := e.randf() + (.10 if p.years(w.day) > 26 else -.16 if p.years(w.day) < 21 else 0.0)
+	var b := 0 if x_ < .46 or far and x_ < .85 else 1 if x_ < .72 else 2 if x_ < .88 else 3 if x_ < .93 else 4 if x_ < 1.085 else 5
+	out["beards"] = b
+	out["beard"] = BEARDS[b][0]
+	out["thick"] = BEARDS[b][1] * e.randf_range(.8, 1.05)
+	if "|" in p.looks:
+		_his(p, w, out)
 	_seen[p.id] = out
 	return out
 

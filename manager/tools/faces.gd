@@ -37,7 +37,7 @@ func _ready() -> void:
 	var q: Array[Quaternion] = []
 	for r in rows.size():
 		for c in heads.size():
-			var m := crew.add({"head": int(heads[c]), "number": 9, "hair": opt.get("hair", "1") == "1", "curl": float(opt.get("curl", "0"))}, 0)
+			var m := crew.add({"head": int(heads[c]), "number": 9, "hair": opt.get("hair", "1") == "1", "curl": 0.0, "shape": JSON.parse_string("[" + str(opt.get("shape", "0/0/0/0/0/0/0/0/0/0")).split(";")[r % str(opt.get("shape","0")).split(";").size()].replace("/", ",") + "]") if opt.has("shape") else [0,0,0,0,0,0,0,0,0,0], "beard": int(str(opt.get("beard","0")).split(",")[r % str(opt.get("beard","0")).split(",").size()]), "thick": float(str(opt.get("thick","0")).split(",")[r % str(opt.get("thick","0")).split(",").size()])}, 0)
 			m.position = stage * Vector3((c - (heads.size() - 1) / 2.0) * wide, -r * high, r * 1.1)
 			m.yaw = turn + side
 			m.px = float(opt.get("px", "1000"))

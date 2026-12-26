@@ -77,11 +77,11 @@ func _ready() -> void:
 
 
 func _prepare() -> void:
-	_wear.resize(4 * ROWS * 4)
+	_wear.resize(8 * ROWS * 4)
 	_faces.resize(ROWS * 12)
 	_image = Image.create_empty(WIDE, ROWS, false, Image.FORMAT_RGBAF)
 	sheet.set_image(_image)
-	wear.set_image(Image.create_from_data(4, ROWS, false, Image.FORMAT_RGBAF, _wear.to_byte_array()))
+	wear.set_image(Image.create_from_data(8, ROWS, false, Image.FORMAT_RGBAF, _wear.to_byte_array()))
 	var both := {"crew": sheet, "wear": wear}
 	var cloth := look("kit", both.merged({"relief": pic("kit_n"), "digits": pic("digits"), "sponsor": pic("sponsor")}))
 	var far := look("far", both.merged({"relief": pic("kit_n"), "digits": pic("digits"), "sponsor": pic("sponsor"), "bare": pic("skin_c")}))
@@ -185,10 +185,13 @@ func _make(m: Man, who: Dictionary, suit: int) -> void:
 		hue = hue.lerp(Vector3.ONE * (hue.x + hue.y + hue.z) / 3.0, .45).clamp(Vector3.ONE * .10, Vector3.ONE * 1.4)
 	var boot := Color(who.get("boot", Color.WHITE))
 	var f := tone / own
-	var at := m.i * 16
-	for k in 16:
-		_wear[at + k] = [tone.x, tone.y, tone.z, suit, boot.r, boot.g, boot.b, int(who.get("number", -1)), hue.x, hue.y, hue.z, float(who.get("curl", 0.0)), f.x, f.y, f.z, 0.0][k]
-	wear.update(Image.create_from_data(4, ROWS, false, Image.FORMAT_RGBAF, _wear.to_byte_array()))
+	var at := m.i * 32
+	var s_: Array = who.get("shape", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0])          # jaw, length, nose, chin, brow, breadth, nose's breadth, ears, cheeks, lips
+	var hair_ := Color8(int(facts.hair[0]), int(facts.hair[1]), int(facts.hair[2])).srgb_to_linear()
+	var b_ := Color(hair_.r * hue.x, hair_.g * hue.y, hair_.b * hue.z)
+	for k in 32:
+		_wear[at + k] = [tone.x, tone.y, tone.z, suit, boot.r, boot.g, boot.b, int(who.get("number", -1)), hue.x, hue.y, hue.z, float(who.get("curl", 0.0)), f.x, f.y, f.z, 0.0, s_[0], s_[1], s_[2], s_[3], s_[4], s_[5], float(who.get("beard", 0)), 0.0, s_[6], s_[7], s_[8], s_[9], b_.r, b_.g, b_.b, float(who.get("thick", 0.0)) if int(who.get("beard", 0)) else 0.0][k]
+	wear.update(Image.create_from_data(8, ROWS, false, Image.FORMAT_RGBAF, _wear.to_byte_array()))
 	if who.has("name"):
 		_name(m.i, who.name)
 	var both := {"crew": sheet, "wear": wear, "man": m.i}

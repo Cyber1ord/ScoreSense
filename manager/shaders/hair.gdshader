@@ -23,6 +23,7 @@ void vertex() {
 	level = COLOR.b;
 	vec3 lie = normalize(NORMAL + vec3(0.0, -0.55, -0.15) * level * (1.0 - curl));
 	VERTEX += lie * long * (level - 0.04) * smoothstep(0.05, 0.75, COLOR.g);
+	mould(row, VERTEX);
 	VERTEX = lean(row, VERTEX, NORMAL, CAMERA_POSITION_WORLD, 0.0);
 	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
 	at = VERTEX;

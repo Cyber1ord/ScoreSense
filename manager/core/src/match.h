@@ -156,6 +156,7 @@ struct Man {
 	double pass = 0, shoot = 0, trick = 0, stop = 0, sure = 0;
 	double energy = 100;
 	int face = -1; // which of the heads he wears
+	double qx = 0, qz = 0, qvx = 0, qvz = 0, qt = -9, pace = 0; // his place as he sees it, how it moves, and how fast he goes for it
 	double knowT = 0, knowX = 0, knowZ = 0; // he sees that the pass is for him: until then, and where it will come
 };
 
@@ -937,10 +938,10 @@ private:
 			const double wx = dx - q->M.vx, wz = dz - q->M.vz, w2 = wx * wx + wz * wz, near_ = rx * wx + rz * wz;
 			if (w2 < .25 || near_ <= 0) continue;
 			const double t = near_ / w2;
-			if (t > 1.15) continue;
-			const double mx = rx - wx * t, mz = rz - wz * t, miss = H(mx, mz), need = hunted ? .60 : p == B.p ? .85 : .95;
+			if (t > 1.3) continue;
+			const double mx = rx - wx * t, mz = rz - wz * t, miss = H(mx, mz), need = hunted ? .62 : p == B.p ? .90 : 1.08;
 			if (miss >= need) continue;
-			const double w = std::sqrt(w2), side = wz * rx - wx * rz > 0 ? -1 : 1, k = (need - miss) / need * cl(1.35 - t, .2, 1.2) * (p == B.p ? 1.5 : 3.0);
+			const double w = std::sqrt(w2), side = wz * rx - wx * rz > 0 ? -1 : 1, k = (need - miss) / need * cl(1.5 - t, .2, 1.3) * (p == B.p ? 1.5 : 3.0);
 			sx += side * wz / w * k;
 			sz -= side * wx / w * k;
 		}
@@ -1150,8 +1151,14 @@ private:
 			} // the attack goes on: up with it
 			if (play && !p->att && p->i) v *= 1 - .2 * push[1 - p->s];
 			if (!p->att && p->mark && local(p->s, p->mark->M.x, 0).first < 34 && d > .9) v = std::max(v, std::min(p->top, d * 2.1));
-			if (!p->i) v = play ? std::min(5.5, std::max(v, d * 2)) : v;
-			go(p, x, z, v, v < 2.2 && ((!p->att && goalward) || d < 5) ? eye(p) : NAN);
+			if (!p->i) v = !play ? v : local(p->s, B.x, B.z).first > 42 && d < 7 ? cl(d * .7, 0, 2.05) : std::min(5.5, std::max(v, d * 2)); // the ball is far away: he strolls along with it
+			const bool urgent = !p->i || !play || (!p->att && p->mark && local(p->s, p->mark->M.x, 0).first < 34);
+			if (urgent) {
+				p->qt = -9;
+				if (v > 2.05 && v < 3.15) v = M.run ? 3.15 : 2.05;
+				go(p, x, z, v, v < 2.2 && H(M.vx, M.vz) < 2.5 && ((!p->att && goalward) || d < 5) ? eye(p) : NAN);
+			} else
+				drift(p, x, z, v, d, goalward);
 		}
 		Man *r = ref;
 		Mover &M = r->M;
@@ -1166,6 +1173,50 @@ private:
 		const double d = H(x - M.x, z - M.z);
 		const bool close = dist(r, B.x, B.z) < 7;
 		go(r, x, z, close ? 5.5 : d > 12 ? 5 : d > 6 ? 3.4 : 1.7, NAN, close ? 2 : 0);
+	}
+	// without the ball he goes along with his team: as fast as his place moves, and a little faster the further he is behind. No start and stop at every metre
+	// His place itself has weight: when the ball changes sides it does not jump over the pitch, it sets off, gathers speed and slows down again.
+	// So a ball lost and won back within two seconds makes nobody turn round twice
+	void drift(Man *p, double x, double z, double most, double d, bool goalward) {
+		Mover &M = p->M;
+		const double dt = time - p->qt;
+		if (dt > .4 || dt < 0) {
+			p->qx = M.x;
+			p->qz = M.z;
+			p->qvx = M.vx;
+			p->qvz = M.vz;
+			p->pace = H(M.vx, M.vz);
+		} else if (dt > 0) {
+			const bool home = !p->att && goalward && (x - B.x) * A(p->s) < 0; // back behind the ball, that is urgent
+			const double w = home ? 1.15 : .8, lim = home ? 4.2 : 2.6, top = home ? p->top * .92 : 5.9;
+			double X = (x - p->qx) * w * w - p->qvx * 2 * w, Z = (z - p->qz) * w * w - p->qvz * 2 * w;
+			const double a = H(X, Z);
+			if (a > lim) {
+				X *= lim / a;
+				Z *= lim / a;
+			}
+			p->qvx += X * dt;
+			p->qvz += Z * dt;
+			const double v = H(p->qvx, p->qvz);
+			if (v > top) {
+				p->qvx *= top / v;
+				p->qvz *= top / v;
+			}
+			p->qx += p->qvx * dt;
+			p->qz += p->qvz * dt;
+		}
+		p->qt = time;
+		const double X = p->qvx + (p->qx - M.x) * .55, Z = p->qvz + (p->qz - M.z) * .55, V = H(X, Z), now = H(M.vx, M.vz), same = now > .3 && V > .01 ? (X * M.vx + Z * M.vz) / (now * V) : 1;
+		double v = std::min(V, p->top);
+		if (V < .5) v = 0;
+		else if (same < .1 && V < 3.2) v = std::min(v, 1.5); // a few steps back are walked, he does not turn on his heel and run
+		else if (M.run ? v > 1.9 : v > 3.3) v = std::max(v, 3.15); // he either walks or jogs: between the two nobody can go
+		else v = std::min(v, 2.05);
+		if (dt > 0 && dt < .4) p->pace += cl(v - p->pace, -2.4 * dt, 2.4 * dt);
+		if (v == 0 || V < 1e-3) return go(p, M.x, M.z, 0, eye(p));
+		const double far = std::max(H(p->qx - M.x, p->qz - M.z), 3.0);
+		go(p, M.x + X / V * far, M.z + Z / V * far, std::max(p->pace, .7), p->pace < 2.2 && now < 2.3 && ((!p->att && goalward) || d < 5) ? eye(p) : NAN); // he turns to the ball once he walks, not while he still runs
+		(void)most;
 	}
 	// the man who presses: quick to come, then he stays goal side at arm's length and waits for his moment
 	void shut(Man *p) {

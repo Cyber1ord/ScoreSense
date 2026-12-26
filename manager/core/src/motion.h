@@ -889,9 +889,14 @@ struct Mover {
 	// walk or run? Walking, starting, stopping and turning come from the recordings, the run is made of measured steps
 	void gait() {
 		const double sp = std::hypot(vx, vz), dir = std::atan2(vx, vz), off = std::fabs(wrap(dir - yaw)), face = std::fabs(wrap(gyaw - dir));
+		// whoever has just begun to run or to walk stays with it for a moment, unless he has to sprint or stands still
+		if (run != ran) {
+			ran = run;
+			kept = 0;
+		}
 		if (run) {
-			if (since > .2 && (sp < 2.2 || off > 1.2 || (face > 1.7 && sp < 3.4))) seek(true);
-		} else if (since > .15 && sp > 2.7 && off < .75 && std::hypot(gx, gz) > 2.4 && (face < 1.2 || sp > 4.2))
+			if (since > .2 && (sp < 1.75 || off > 1.2 || (kept > .9 && (sp < 2.15 || (face > 1.7 && sp < 2.6))))) seek(true);
+		} else if (since > .15 && (kept > .9 || std::hypot(gx, gz) > 4.4) && sp > 2.7 && off < .75 && std::hypot(gx, gz) > 2.4 && (face < 1.2 || sp > 4.2))
 			sprint();
 	}
 	void running(double dt) {
@@ -921,8 +926,11 @@ struct Mover {
 		if (ph > 1) ph -= std::floor(ph);
 		rate = 1;
 	}
+	bool ran = false; // did he run a moment ago, and for how long has it been so
+	double kept = 9;
 	void step(double dt) {
 		since += dt;
+		kept += dt;
 		if (!act) gait();
 		const double x0 = x, z0 = z;
 		if (!act) {

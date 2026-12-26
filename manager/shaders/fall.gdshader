@@ -16,10 +16,12 @@ void vertex() {
 	p = mod(p - middle, span) + middle - span * 0.5;
 	vec3 to = normalize(p - CAMERA_POSITION_WORLD), side = normalize(cross(way, to));
 	vec3 up = mix(way, cross(side, to), snow);
-	float broad = mix(0.0095, 0.030 + 0.022 * own.w, snow), tall = mix(0.34 + 0.22 * own.w, 0.030 + 0.022 * own.w, snow);
+	float broad = mix(0.0095, 0.030 + 0.022 * own.w, snow), tall = mix(0.26 + 0.20 * own.w, 0.030 + 0.022 * own.w, snow);
+	float away = length(p - CAMERA_POSITION_WORLD);
+	broad *= mix(clamp(away / 7.0, 0.12, 1.0), 1.0, snow); // a drop close to the lens is no thicker in the picture than the others
 	p += side * VERTEX.x * broad + up * VERTEX.y * tall;
 	v = VERTEX.xy;
-	pale = mix(0.34, 0.85, snow) * smoothstep(0.6, 2.4, length(p - CAMERA_POSITION_WORLD));
+	pale = mix(0.27, 0.85, snow) * smoothstep(1.5, 6.5, away);
 	VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 }
 void fragment() {
