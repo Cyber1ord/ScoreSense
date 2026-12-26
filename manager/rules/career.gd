@@ -100,6 +100,8 @@ func join(c: int) -> void:
 	energies.clear()
 	sacked = false
 	scouts.clear()
+	star = {"until": 0, "found": [], "seen": true, "yes": []}
+	drilled.clear()
 	known.clear()
 	lessons.clear()
 	hire()
@@ -513,6 +515,27 @@ func night(played: bool) -> void:
 const CARE := {"team": [100, .35, 18.0], "man": [25, .05, PACK], "form": [40, .09, .9], "heal": [60, .16, .40], "drink": [60, .20, 10.0]}
 var lessons := {}                                                            # man's id: [the new position, days he has trained for it]
 const KNACK_COST := 250
+
+
+## points for the next level of a special skill
+static func level_cost(now_: int) -> int:
+	return 30 + now_ * 20
+
+
+## "" = he is one level better in it
+func sharpen(p: Footballer, k: int) -> String:
+	if not p.has(k):
+		return "He does not have it"
+	var now_ := p.level(k)
+	if now_ >= Footballer.TOP:
+		return "That is the highest level"
+	if stars < level_cost(now_):
+		return "You need %d points for that" % level_cost(now_)
+	stars -= level_cost(now_)
+	p._level[k] = now_ + 1
+	return ""
+
+
 var stars := 100
 var treats := []                                                             # [day, what]: whoever does it again within a week pays more
 var treated := {}                                                            # man's id: the day a doctor looked at him
@@ -574,14 +597,15 @@ func care(kind: String, p: Footballer, money: bool) -> String:
 func teach(p: Footballer, k: int) -> String:
 	if p.has(k):
 		return "He has it already"
-	if p.knacks().size() >= 3:
-		return "Three special skills are the most"
+	if p.knacks().size() >= Footballer.MOST:
+		return "Four special skills are the most"
 	if not p.may_learn(k):
 		return "He needs %s %d for that" % [Footballer.SKILLS[Footballer.KNACKS[k][3]].to_lower(), Footballer.KNACKS[k][4]]
 	if stars < KNACK_COST:
 		return "You need %d points for that" % KNACK_COST
 	stars -= KNACK_COST
 	p._own.append(k)
+	p._level[k] = 1
 	return ""
 
 
@@ -740,6 +764,8 @@ func odds(g: PackedInt32Array) -> PackedFloat32Array:
 	c.neutral = neutral(g)
 	c.weigh()
 	var o := Contest.odds(c.sides[0].rate, c.sides[1].rate)
+	c.calm(0)
+	c.calm(1)
 	for x: Array in had:
 		if x[0]:
 			x[0].energy = x[1]
@@ -1007,6 +1033,116 @@ func done_building() -> void:
 				house[x.what] += 1
 				hire()
 				say("built", null, "%s: level %d" % [HOUSES[x.what][0], house[x.what]], HOUSES[x.what][1], w.day + 6)
+
+
+# ---------------------------------------------------------------- special training: one man, one drill, for points
+const DRILL_COST := 40
+const DRILLS := 3                                                            # so many on one day, and nobody twice
+var drilled := {}                                                            # man's id: the day of his last special training
+
+
+## what this drill would give him: nine numbers
+func drill_gives(p: Footballer, session: String) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(9)
+	var teach: Array = WORK[session][2]
+	var a := p.years(w.day)
+	for i in 9:
+		if teach.is_empty() or teach[i] < .3 or (i == Footballer.KEEP) != (p.pos == 0) and i in [Footballer.KEEP, Footballer.SHOOT, Footballer.DRIB]:
+			continue
+		var room_ := 1.0 - smoothstep(p.top - 1, p.top + 9, p.s[i])
+		out[i] = .34 * minf(1.35, teach[i]) * room_ * (1.35 if a < 22 else 1.15 if a < 25 else 1.0 if a < 29 else .55) * (1.0 + .04 * house.training)
+	return out
+
+
+## keepers get most from "Defence": there their own skill is trained
+func drill_list(p: Footballer) -> Array:
+	return ["Attack", "Defence", "Speed", "Strength", "Technique"] if p.pos else ["Defence", "Strength", "Speed"]
+
+
+## the drill that lifts his rating most
+func best_drill(p: Footballer) -> String:
+	var best_ := ""
+	var most := -1.0
+	for s: String in drill_list(p):
+		var x := 0.0
+		var g := drill_gives(p, s)
+		for i in 9:
+			x += g[i] * (Footballer.WEIGH[p.pos][i] if i < Footballer.WEIGH[p.pos].size() else .0)
+		if x > most:
+			most = x
+			best_ = s
+	return best_
+
+
+func drills_left() -> int:
+	return DRILLS - drilled.values().filter(func(d): return d == w.day).size()
+
+
+## [what stands in the way or "", what each skill has gained]
+func drill(p: Footballer, session: String) -> Array:
+	if p.hurt > w.day:
+		return ["He is hurt", null]
+	if drilled.get(p.id, -1) == w.day:
+		return ["He has trained enough for today", null]
+	if drills_left() <= 0:
+		return ["The coaches have time for three men a day", null]
+	if p.energy < 45:
+		return ["He is too tired for that", null]
+	if stars < DRILL_COST:
+		return ["You need %d points for that" % DRILL_COST, null]
+	stars -= DRILL_COST
+	drilled[p.id] = w.day
+	var g := drill_gives(p, session)
+	for i in 9:
+		p.s[i] = clampf(p.s[i] + g[i], 8, 98)
+	p.energy = maxf(5, p.energy - 4)
+	p.settle()
+	p.top = maxf(p.top, p.rating)
+	return ["", g]
+
+
+# ---------------------------------------------------------------- the star scout: he looks only for men with special skills
+const STAR_COST := 150
+var star := {"until": 0, "found": [], "seen": true, "yes": []}                # yes: the ids he has stamped
+
+
+func send_star() -> String:
+	if star.until > w.day:
+		return "He is on the road"
+	if stars < STAR_COST:
+		return "You need %d points for that" % STAR_COST
+	stars -= STAR_COST
+	star = {"until": w.day + 1, "found": [], "seen": true, "yes": []}
+	return ""
+
+
+## eight men of other clubs with at least one special skill, whom this club could get. Every sheet is a real player with a price: nothing is hidden, nothing is won
+func star_home() -> void:
+	if star.until == 0 or star.until > w.day:
+		return
+	star.until = 0
+	var some := []
+	for p: Footballer in w.men:
+		if p.club < 0 or p.club == club.i or p.rating < club.level - 7 or p.age(w.day) > 31 or w.moved.has(p) or w.leagues[w.clubs[p.club].league].level > 2 and club.level > 70:
+			continue
+		var n := p.knacks().size()
+		if n == 0:
+			continue
+		var x := Market.ask(p, w)
+		if x > club.cash * 1.3 or Market.he_says(p, club, Market.wish(p, club, w) * 1.08, 3, 0, w) < -.15:
+			continue
+		some.append([p.rating * .5 + p.top * .4 + n * 1.6 + w.dice.randfn(0, 3.2 - .2 * house.scouts), p])
+	some.sort_custom(func(a, b): return a[0] > b[0])
+	star.found = some.slice(0, 8).map(func(x): return x[1])
+	star.found.sort_custom(func(a, b): return a.rating < b.rating)           # the best one lies at the bottom of the folder
+	star.seen = false
+	for p: Footballer in star.found:
+		known[p.id] = w.day
+	if star.found.is_empty():
+		say("scout", null, "The star scout is back", "Nobody who would come for the money you have", w.day + 5)
+	else:
+		say("scout", null, "The star scout is back", "A folder with %d players is waiting under Transfers" % star.found.size(), w.day + 5)
 
 
 # ---------------------------------------------------------------- scouts
@@ -1483,4 +1619,5 @@ func next_day() -> void:
 	club.fame = lerpf(club.fame, club.level, .0006)
 	club.plan.repair(club.men, w.day)
 	scouts_home()
+	star_home()
 	morning()

@@ -16,6 +16,7 @@ var letters := ""
 var by := 0
 var willing := true                                                          # only men who would come
 var tabs: Array[Tap] = []
+var folder := Tap.new("Star scout", "blue", 11.5)                             # he looks for men with special skills
 var chips: Array[Tap] = []                                                   # the four answers in the panel
 var pick: Array[Tap] = []                                                    # scout 1, 2, 3
 var send := Tap.new("Send him", "go")
@@ -35,6 +36,9 @@ func _ready() -> void:
 		var x := add(Tap.new(t, "line", 11.8)) as Tap
 		x.tapped.connect(func(): show_tab(k))
 		tabs.append(x)
+	add(folder)
+	folder.pad = 10
+	folder.tapped.connect(_star)
 	for k in 4:
 		var t := add(Tap.new("", "line", 11)) as Tap
 		t.pad = 9
@@ -69,6 +73,25 @@ func _ready() -> void:
 			bid()
 		else:
 			choose(found[i][0]))
+
+
+func _star() -> void:
+	var s: Dictionary = g.c.star
+	if s.until > g.c.w.day:
+		g.say("The star scout is back tomorrow")
+	elif not s.found.is_empty() and not s.seen:
+		g.go("folder")
+	else:
+		var ways := ["Send him for %d points" % Career.STAR_COST]
+		if not s.found.is_empty():
+			ways.append("The last folder")
+		g.sheet(ChoiceSheet.new().about("The star scout finds up to eight men with special skills whom you could buy. One day.", ways, -1, func(k):
+			if k == 1:
+				g.go("folder")
+				return
+			var no: String = g.c.send_star()
+			g.say(no if no else "He is on his way. The folder is here tomorrow")
+			g.fresh()))
 
 
 func veil() -> Array:
@@ -254,6 +277,9 @@ func fresh() -> void:
 		t.kind = "full" if k == tab else "line"
 		t.queue_redraw()
 		x -= 7
+	folder.at(x - folder.wide(), 48, folder.wide(), 27)
+	folder.kind = "go" if not c.star.seen else "blue"
+	folder.queue_redraw()
 	var r := LEFT.position.x + LEFT.size.x - 12
 	var says: Array
 	if tab == 0:
@@ -333,7 +359,7 @@ func _draw() -> void:
 			Look.put(self, "Back in %d days, %s" % [c.scout_days(s.task.land), Money.text(c.scout_cost(s.task.land), false)], x + 52, 281, 11, Look.HAZE, null, 0, r - x - 50)
 		var out: bool = s.until > c.w.day
 		var t := "He is looking around%s" % (" in %s" % s.task.land if s.task.land else "") if out else "What he found: %s" % Career.many(s.task.plays, found.size()) if not found.is_empty() else "Where a new man would help most"
-		Look.put(self, t, 291, 62, 17.5, Look.CHALK, Look.head(), 0, tabs[0].position.x - 300)
+		Look.put(self, t, 291, 62, 17.5, Look.CHALK, Look.head(), 0, folder.position.x - 300)
 		if out:
 			_road(s)
 		elif found.is_empty():

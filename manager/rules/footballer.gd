@@ -90,8 +90,27 @@ const KNACKS := [
 	["Leader", "Lifts the team when it is behind", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], STR, 70],
 	["Dead ball", "Better penalties, free kicks and corners", [1, 3, 5, 6, 7, 8, 9], PASS, 76],
 	["Safe hands", "Harder to beat, also from the spot", [0], KEEP, 80],
-	["Speedster", "Runs in behind a high line", [1, 3, 6, 7, 8, 9], PACE, 84]]
-enum {FINISH, LONG, AIR, THROUGH, WINNER, ENGINE, LEADER, STILL, HANDS, SPEED}
+	["Speedster", "Runs in behind a high line", [1, 3, 6, 7, 8, 9], PACE, 84],
+	# from here on: skills that wake up when something happens in the match
+	["Goal rush", "Every goal gives him energy and lifts him", [4, 5, 6, 7, 8, 9], SHOOT, 68],
+	["Shot hungry", "Every shot of his gives him energy", [5, 6, 7, 8, 9], SHOOT, 66],
+	["Brick wall", "Every save gives him energy and lifts him", [0], KEEP, 68],
+	["Ball thief", "Every ball he wins gives him energy", [1, 2, 3, 4, 5], DEF, 68],
+	["Heartbeat", "Gets energy back while the team keeps the ball", [1, 2, 3, 4, 5, 6], PASS, 70],
+	["Super sub", "Fresh and strong for 25 minutes when he comes on", [1, 2, 3, 4, 5, 6, 7, 8, 9], PACE, 62],
+	["Shadow", "Marking a man and tracking back cost him far less", [1, 2, 3, 4, 5, 7, 8], STAM, 70],
+	["Quick starter", "At his best in the first 20 minutes", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], STR, 55],
+	["Late hero", "At his best in the last 20 minutes", [1, 2, 3, 4, 5, 6, 7, 8, 9], STAM, 68],
+	["Fighter", "Stronger as long as the team is behind", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], STR, 62],
+	["Cup man", "Stronger in every cup match", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], STR, 58],
+	["Giant killer", "Stronger against a better team", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], STR, 58],
+	["Countryman", "Stronger with men of his country beside him", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], STR, 50]]
+enum {FINISH, LONG, AIR, THROUGH, WINNER, ENGINE, LEADER, STILL, HANDS, SPEED, RUSH, HUNGRY, WALL, THIEF, BEAT, SUB, SHADOW, START, LATE, FIGHT, CUP, GIANT, LAND}
+const ALWAYS := 10                                                           # so many of them work all the time
+const MOST := 4                                                              # nobody has more than four
+const TOP := 10                                                              # levels
+var _level := {}                                                             # skill: 1 to 10. Who has nothing here is at 3, an ordinary professional
+var lift := 0.0                                                              # only during a match: points of rating that his skills give him now
 
 
 ## up to three. What he brings with him comes from his numbers and never changes; the rest he learns
@@ -99,13 +118,29 @@ func knacks() -> PackedInt32Array:
 	if not _seen:
 		_seen = true
 		var some := []
-		for k in KNACKS.size():
+		for k in ALWAYS:
 			if may_learn(k) and hash([id, k, "own"]) % 100 < 42:
 				some.append([s[KNACKS[k][3]] - float(KNACKS[k][4]) + (hash([id, k]) % 60) * .1, k])
 		some.sort_custom(func(a, b): return a[0] > b[0])
 		for x: Array in some.slice(0, 2):
 			_own.append(x[1])
+		some.clear()                                                         # and one of the others, for every third man
+		for k in range(ALWAYS, KNACKS.size()):
+			if may_learn(k) and hash([id, k, "wakes"]) % 100 < 5:
+				some.append([hash([id, k]) % 60, k])
+		some.sort_custom(func(a, b): return a[0] > b[0])
+		if not some.is_empty():
+			_own.append(some[0][1])
 	return _own
+
+
+func level(k: int) -> int:
+	return int(_level.get(k, 3))
+
+
+## how strong the skill is: 1 at level 3, 0 for who does not have it
+func force(k: int) -> float:
+	return .70 + .10 * level(k) if has(k) else 0.0
 
 
 func has(k: int) -> bool:
@@ -178,7 +213,7 @@ func at(p: int) -> float:
 
 ## a dead ball: 0 a penalty, 1 a free kick at the goal, 2 a corner. Shooting or passing, and something of his own that never changes
 func dead_ball(kind: int) -> float:
-	var own := (hash([id, kind]) % 1000) / 1000.0 * 2.0 - 1.0 + (.8 if has(STILL) else 0.0)
+	var own := (hash([id, kind]) % 1000) / 1000.0 * 2.0 - 1.0 + .8 * force(STILL)
 	match kind:
 		0: return .78 * s[SHOOT] + .22 * s[PASS] + own * 6
 		1: return .44 * s[SHOOT] + .42 * s[PASS] + .14 * s[DRIB] + own * 7

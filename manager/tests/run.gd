@@ -31,7 +31,8 @@ func _init() -> void:
 	own_shape()
 	cups()
 	jobs()
-	ok(ended == 17, "every test came to its end", ended)
+	orders()
+	ok(ended == 18, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -472,7 +473,8 @@ func knacks() -> void:
 	var some := 0
 	for p in w.men.slice(0, 3000):
 		some += 1 if p.knacks().size() > 0 else 0
-		ok(p.knacks().size() <= 2, "at most two to begin with")
+		var wakes := Array(p.knacks()).filter(func(k): return k >= Footballer.ALWAYS).size()
+		ok(wakes <= 1 and p.knacks().size() - wakes <= 2, "at most two that always work and one that wakes up")
 	ok(some > 60 and some < 1500, "some men have special skills, most have none", some)
 	var who: Footballer = null
 	for p in c.club.men:
@@ -652,6 +654,108 @@ func cups() -> void:
 			if d[j] - d[j - 1] < 2:
 				close_ += 1
 	ok(close_ == 0 and book.size() > 0, "no club plays on two days running", close_)
+	ended += 1
+
+
+## orders for single men, special skills that wake up, planned changes, special training, the star scout
+func orders() -> void:
+	var w := World.fresh(33)
+	var c := Career.take(w, w.clubs.filter(func(k): return k.name == "Arsenal")[0].i)
+	var a := c.club
+	var b: Club = w.clubs.filter(func(k): return k.name == "Manchester City")[0]
+	a.plan.pick(a.men, w.day)
+	b.plan.pick(b.men, w.day)
+	var dm: Footballer = a.plan.xi[5]
+	var star: Footballer = b.plan.xi[9]
+	var play := func(n: int, before: Callable) -> Array:
+		var hit := 0
+		var got := 0.0
+		for k in n:
+			w.dice.seed = 77 + k
+			for p in a.men + b.men:
+				p.energy = 92
+				p.hurt = 0
+				p.lift = 0
+				p.banned = 0
+			a.plan.jobs = {}
+			a.plan.later = []
+			b.plan.jobs = {}
+			before.call()
+			var m := Contest.of(a, b, w.day, w.dice)
+			m.finish()
+			got += m.sides[1].goals
+			hit += m.events.filter(func(e): return e.kind == Contest.GOAL and e.by == star).size()
+		return [hit / float(n), got / n]
+	var free_: Array = play.call(160, func(): pass)
+	var held: Array = play.call(160, func(): a.plan.give(dm, Plan.MARK, star.id))
+	ok(held[0] < free_[0] and held[1] < free_[1], "a marked striker scores less", [free_, held])
+	# a goal wakes the skill, and what it gave goes back when the 3D match shows another scorer
+	star._own = PackedInt32Array([Footballer.RUSH])
+	star._level = {Footballer.RUSH: 10}
+	star.energy = 60
+	var m := Contest.of(a, b, w.day, w.dice)
+	m.play()
+	var j := m.sides[1].on.find(star)
+	var e0 := m.sides[1].energy[j]
+	var e := m.tell(Contest.GOAL, 1, star)
+	m.score(e)
+	ok(m.sides[1].energy[j] > e0 + 9, "a goal gives him energy", [e0, m.sides[1].energy[j]])
+	m.weigh()
+	ok(star.lift > 3, "and lifts him", star.lift)
+	m.credit(e, m.sides[1].on[7], null)
+	ok(absf(m.sides[1].energy[j] - e0) < .01, "somebody else has scored it: it goes back", [e0, m.sides[1].energy[j]])
+	# a planned change is made in its minute, but only at the score he wanted
+	for when in [0, 1, 3]:
+		w.dice.seed = 5
+		for p in a.men + b.men:
+			p.energy = 92
+			p.hurt = 0
+			p.banned = 0
+		a.plan.repair(a.men, w.day)
+		var on: Footballer = a.plan.bench.filter(func(p): return p.pos != 0)[0]
+		var out: Footballer = a.plan.xi[10]
+		a.plan.later = [[60, on.id, out.id, when]]
+		m = Contest.of(a, b, w.day, w.dice)
+		m.sides[0].auto = false
+		m.sides[1].auto = false
+		m.sides[0].goals = 9                                                 # he is ahead for sure
+		while not m.over():
+			m.play()
+		var did := m.events.filter(func(x): return x.kind == Contest.SWAP and x.by == on)
+		ok(did.size() == (0 if when == 1 else 1) or m.sides[0].on.find(out) < 0, "a planned change", [when, did.size()])
+		if did.size():
+			ok(did[0].minute >= 60 and did[0].minute <= 61, "in its minute", did[0].minute)
+	m.close()
+	ok(a.men.all(func(p): return p.lift == 0.0) and a.plan.later.is_empty() and a.plan.jobs.is_empty(), "nothing of it stays after the match")
+	# special training
+	c.stars = 1000
+	var p: Footballer = a.men.filter(func(q): return q.pos == 7 or q.pos == 5)[0]
+	p.energy = 90
+	var was := p.s.duplicate()
+	var said: Array = c.drill(p, c.best_drill(p))
+	ok(said[0] == "" and c.stars == 1000 - Career.DRILL_COST and range(9).any(func(k): return p.s[k] > was[k]) and range(9).all(func(k): return p.s[k] - was[k] < 1.0), "a drill teaches a little", said)
+	ok(c.drill(p, "Speed")[0] != "", "one a day")
+	# levels, and the star scout
+	var k_ := p.knacks()
+	if k_.is_empty():
+		p._own.append(Footballer.CUP)
+		k_ = p.knacks()
+	var at := p.level(k_[0])
+	ok(c.sharpen(p, k_[0]) == "" and p.level(k_[0]) == at + 1, "a level more")
+	a.cash = 90e6
+	ok(c.send_star() == "" and c.star.until == w.day + 1, "the star scout is off")
+	if not c.match_today().is_empty():
+		var t := c.kick_off(false)
+		t.finish()
+		c.full_time(t)
+	c.next_day()
+	ok(c.star.found.size() > 3 and not c.star.seen and c.star.found.all(func(q): return q.club != a.i and not q.knacks().is_empty()), "he is back with men who have special skills", c.star.found.map(func(q): return q.name))
+	a.plan.give(a.plan.xi[7], Plan.TRACK)
+	a.plan.later = [[70, 1, 2, 1]]
+	ok(Keep.save("user://test_o.sav", c), "saved")
+	var d := Keep.read("user://test_o.sav")
+	ok(d.club.plan.jobs == a.plan.jobs and d.club.plan.later == a.plan.later and d.star.found.map(func(q): return q.name) == c.star.found.map(func(q): return q.name) and d.w.men[w.men.find(p)].level(k_[0]) == at + 1 and d.drilled == c.drilled, "and read again")
+	DirAccess.remove_absolute("user://test_o.sav")
 	ended += 1
 
 

@@ -37,6 +37,12 @@ func close() -> void:
 	g.fresh()
 
 
+## another sheet in place of this one
+func instead(s: Sheet) -> void:
+	queue_free()
+	g.sheet(s)
+
+
 func _draw() -> void:
 	draw_rect(Rect2(-60, 0, size.x + 120, size.y), Look.hue(Color(0.030, 0.040, 0.052), Color(0.047, 0.050, 0.055), .62))
 	draw_box()

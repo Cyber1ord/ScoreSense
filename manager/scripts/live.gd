@@ -4,6 +4,7 @@ const LEAD := 3
 static var row := true                                                       # both teams stand in a row before the kick-off
 const RATE := .27                                                            # minutes of the match in a second
 
+var _woke := 0
 var c: Contest
 var core := MatchCore.new()
 var mine := 0                                                                # the side the person manages
@@ -61,11 +62,29 @@ func _begin() -> void:
 		core.set_calls(i, Array(c.sides[i].plan.calls))
 		if c.sides[i].plan.shape == Plan.OWN:
 			core.set_places(i, c.sides[i].plan.places())
+	orders()
+	me().hand = true
 	core.hold_half(true)
 	core.ask_end(c.ko)
 	corner_men()
 	_mind = c.sides[1 - mine].plan.v.duplicate()
 	_ahead()
+
+
+## what single men have been asked to do goes to the pitch
+func orders() -> void:
+	for i in 2:
+		var a := []
+		for j in 11:
+			var p := c.sides[i].on[j]
+			var plan := c.sides[i].plan
+			var whom := -1
+			if p and plan.job(p) == Plan.MARK:
+				var q := c.marked_by(i, p)
+				whom = number.get(q, -1) if q else -1
+			a.append([plan.job(p) if p else 0, whom])
+		core.set_orders(i, a)
+	c.stale = true
 
 
 ## who takes the corners of each side
@@ -95,6 +114,16 @@ func look(st: Dictionary) -> void:
 	half = st.half
 	score = st.score
 	_ahead()
+	while _woke < c.woke.size() and c.woke[_woke].minute <= clock + .5:      # his special skills have done something: he hears of it when the picture is there
+		var x := c.woke[_woke]
+		_woke += 1
+		if x.side == mine:
+			news.append({"k": "woke", "man": x.man, "skill": x.skill, "energy": x.energy})
+	var x := c.planned(mine, score[mine] - score[1 - mine], int(clock)) if clock > 1 and not over else []
+	if not x.is_empty():
+		var out: Footballer = me().on[x[0]]
+		if swap(x[0], x[1]):
+			news.append({"k": "mine", "in": x[1], "out": out})
 	if st.get("snap", false):
 		_who_is_on()
 
@@ -210,6 +239,8 @@ func _hear(m: Dictionary) -> void:
 				if by:
 					c.credit(e, by, help if help != by else null)
 				e.minute = clampi(ceili(m.minute), 1, 90)
+				if e.side == mine and e.has("rush"):
+					news.append({"k": "woke", "man": e.by, "skill": Footballer.RUSH, "energy": e.rush[1]})
 				news.append({"k": "goal", "side": e.side, "man": e.by, "help": e.help, "minute": e.minute, "how": e.how})
 			elif m.kind == Contest.CARD or m.kind == Contest.RED:
 				c.card_for(e, by)
@@ -257,7 +288,8 @@ func swap(j: int, p: Footballer) -> bool:
 		return false
 	if _told == before:                                                      # he knows about it, nobody has to tell him
 		_told = c.events.size()
-	core.change(mine, j, values(p, p.energy))
+	core.change(mine, j, values(p, me().energy[j]))
+	orders()
 	return true
 
 
@@ -312,6 +344,7 @@ func second_half() -> void:
 ## he does not want to see the rest
 func skip() -> void:
 	c.sides[mine].auto = true
+	c.sides[mine].hand = false
 	c.finish()
 	core.finish()
 	shoot = c.pens.duplicate()

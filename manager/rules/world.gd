@@ -547,6 +547,22 @@ func prepare(c: Club, other: Club) -> void:
 		k[2] = 1 if dice.randf() < .5 else 0
 		k[3] = 1 if dice.randf() < .4 else 0
 	c.plan.calls = k
+	# and what he asks of single men: now and then somebody follows the best man of a better team, a winger tracks back
+	c.plan.jobs = {}
+	c.plan.later = []
+	if gap < -2 and other.plan.xi.size() == 11 and dice.randf() < .35:
+		var star: Footballer = null
+		for q in other.plan.xi:
+			if q and q.pos >= 5 and (star == null or q.rating > star.rating):
+				star = q
+		for j in range(1, 11):
+			if star and c.plan.places()[j][0] == 4 and c.plan.xi[j]:
+				c.plan.give(c.plan.xi[j], Plan.MARK, star.id)
+				break
+	if gap < -5:
+		for j in range(1, 11):
+			if c.plan.places()[j][0] in [7, 8] and c.plan.xi[j] and dice.randf() < .5:
+				c.plan.give(c.plan.xi[j], Plan.TRACK)
 
 
 ## writes a finished match down

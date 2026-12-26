@@ -1,6 +1,6 @@
 class_name Game extends Control
 ## The shell around all pages: the picture behind, the rail on the left, the strip on top, the big button in the corner, sheets and short messages.
-const HEADS := {"squad": "Players", "tactics": "Line-up", "training": "Training", "transfers": "Transfers", "club": "My club", "tables": "League tables", "ladder": "The way up", "cups": "Cups", "bid": "An offer"}
+const HEADS := {"squad": "Players", "tactics": "Line-up", "training": "Training", "transfers": "Transfers", "club": "My club", "tables": "League tables", "ladder": "The way up", "cups": "Cups", "bid": "An offer", "folder": "Star scout"}
 const OLD := ["tactics", "training", "transfers", "club", "tables", "bid"]  # drawn for a rail of 64 on their left: they stand half of it further to the left
 const SAVE := "user://career.sav"
 
@@ -232,6 +232,9 @@ func _ready() -> void:
 				begin(w, k.i)
 		if opt.has("scout"):                                                 # a picture with a scout on the road
 			c.send_scout(0)
+		if opt.has("star"):                                                  # for pictures: the folder is there
+			c.stars = 5000
+			c.send_star()
 		for d in int(opt.get("days", "0")):
 			if opt.get("page", "") == "season" and not c.gala.is_empty():
 				break

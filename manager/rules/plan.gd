@@ -93,6 +93,30 @@ func leans() -> Array:
 	return out
 
 
+## what he can ask of one man: [name, sign, what it means, who can do it]
+const JOBS := [["His position", "shape", "Plays his place as the team does", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
+	["Mark a man", "aim", "Sticks to one opponent wherever he goes", [1, 2, 3, 4, 5]],
+	["Track back", "deep", "Runs back with his full back. Costs energy", [4, 5, 6, 7, 8, 9]],
+	["Go forward", "press", "Joins every attack, and leaves a gap", [1, 2, 3, 4, 5]],
+	["Hold his place", "hold", "Stays behind the ball when others go", [1, 2, 3, 4, 5]],
+	["Stay up front", "arrow", "Waits for the counter. Saves energy", [6, 7, 8, 9]],
+	["Free role", "ways", "Goes where the gaps are. For good dribblers", [5, 6, 7, 8, 9]]]
+enum {PLACE, MARK, TRACK, FORWARD, HOLD, STAY, FREE_ROLE}
+var jobs := {}                                                               # man's id: [job, id of the man he marks or -1]
+var later: Array = []                                                        # planned changes: [minute, id who comes on, id who goes off, when: 0 always, 1 behind, 2 level, 3 ahead]
+
+
+func job(p: Footballer) -> int:
+	return int(jobs[p.id][0]) if p and jobs.has(p.id) else PLACE
+
+
+func give(p: Footballer, what: int, whom := -1) -> void:
+	if what == PLACE:
+		jobs.erase(p.id)
+	else:
+		jobs[p.id] = [what, whom]
+
+
 static func want(p: Footballer, place: int, today: int, care: float) -> float:
 	if not p.can_play(today):
 		return -99.0 + p.rating * .01
@@ -271,7 +295,7 @@ func numbers(on: Array = xi, tired := true) -> PackedFloat32Array:
 		var place: int = slots[i][0]
 		var p: Footballer = on[i]
 		if place == 0:
-			g = p.at(0) * (p.fresh() if tired else 1.0) if p else 25.0
+			g = (p.at(0) + p.lift) * (p.fresh() if tired else 1.0) if p else 25.0
 			continue
 		var k: Array = GIVES[place]
 		wa += k[0]
@@ -282,7 +306,7 @@ func numbers(on: Array = xi, tired := true) -> PackedFloat32Array:
 			m += k[1] * 22
 			d += k[2] * 22
 			continue
-		var r := p.at(place) * (p.fresh() if tired else 1.0)
+		var r := (p.at(place) + p.lift) * (p.fresh() if tired else 1.0)
 		a += k[0] * r
 		m += k[1] * r
 		d += k[2] * r

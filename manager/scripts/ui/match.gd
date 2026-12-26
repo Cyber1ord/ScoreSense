@@ -987,6 +987,12 @@ func _news() -> void:
 					caption(side, "%s comes on" % q["in"].last(), "for %s" % q.out.last(), 3.5)
 					if talk:
 						talk.change(q["in"], q.out, side)
+			"woke":
+				if said.get("left", 0.0) <= 0 and (q.energy >= 1.5 or q.skill == Footballer.RUSH):
+					caption(live.mine, "%s: %s" % [q.man.last(), Footballer.KNACKS[q.skill][0].to_lower()], "energy +%d" % roundi(q.energy), 2.6)
+			"mine":
+				caption(live.mine, "%s comes on" % q["in"].last(), "for %s, as you planned" % q.out.last(), 3.5)
+				g.fresh_arc()
 			"hurt":
 				if talk:
 					talk.hurt(q.man)

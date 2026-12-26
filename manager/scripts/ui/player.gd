@@ -23,7 +23,7 @@ func _ready() -> void:
 			tab = k
 			fresh())
 		tabs.append(t)
-	for k in 3:
+	for k in Footballer.MOST:
 		var t := add(Tap.new("", "bare")) as Tap
 		t.modulate.a = 0
 		t.tapped.connect(func(): g.sheet(KnackSheet.new().about(who)))
@@ -34,8 +34,10 @@ func _ready() -> void:
 		foot.append(b)
 	foot[0].tapped.connect(func(): _turn(-1))
 	foot[1].tapped.connect(func(): _turn(1))
-	foot[2].tapped.connect(func(): g.sheet(ChoiceSheet.new().about("What should %s learn?" % who.last(), ["One skill", "New position", "Special skill"], -1, func(k):
+	foot[2].tapped.connect(func(): g.sheet(ChoiceSheet.new().about("What should %s learn?" % who.last(), ["Special training", "Daily extra work", "New position", "Special skill"], -1, func(k):
 		if k == 0:
+			g.sheet(DrillSheet.new().about(who))
+		elif k == 1:
 			var at: int = g.c.extra.size()
 			for j in g.c.extra.size():
 				if g.c.extra[j][0] == who:
@@ -46,7 +48,7 @@ func _ready() -> void:
 			var s := ExtraSheet.new().about(at)
 			s.first = who
 			g.sheet(s)
-		elif k == 1:
+		elif k == 2:
 			_places()
 		else:
 			g.sheet(KnackSheet.new().about(who)))))
@@ -115,9 +117,9 @@ func fresh() -> void:
 	var tw := (w - 17 - e) / 4
 	for k in 4:
 		tabs[k].at(e + k * tw, 44, tw, 27)
-	for k in 3:
+	for k in Footballer.MOST:
 		knack[k].visible = tab == 0
-		knack[k].at(e + 11 + k * (w - 28 - e) / 3, h - FOOT - 50, (w - 28 - e) / 3 - 8, 42)
+		knack[k].at(e + 11 + k * (w - 28 - e) / 4, h - FOOT - 50, (w - 28 - e) / 4 - 6, 42)
 	var x := 17.0
 	for k in 5:
 		if k == 2:
@@ -227,12 +229,16 @@ func _skills(r: Rect2) -> void:
 	front.draw_line(Vector2(r.position.x, y - 27), Vector2(r.end.x, y - 27), Color(1, 1, 1, .12), 1)
 	Look.put(front, "Special skills", r.position.x + 11, y - 13, 11.4, Look.LAMP, Look.head())
 	var has_ := who.knacks()
-	for k in 3:
+	for k in Footballer.MOST:
 		var b := Rect2(knack[k].position, knack[k].size)
 		Look.box(front, b, Look.hue(Color("#111b25"), Color("#202327")), 5, Look.LAMP if k < has_.size() else Look.hue(Color("#596c7b"), Color("#5b5f64")), 1.0)
-		var q: Array = Footballer.KNACKS[has_[k]] if k < has_.size() else ["Free place", "Teach him one for %d points" % Career.KNACK_COST]
-		Look.put(front, q[0], b.position.x + 9, b.position.y + 14, 12.4, Look.CHALK if k < has_.size() else Look.HAZE, Look.head())
-		Look.put(front, q[1], b.position.x + 9, b.position.y + 30, 8.8, Look.HAZE, Look.semi(), 0, b.size.x - 14)
+		var q: Array = Footballer.KNACKS[has_[k]] if k < has_.size() else ["Free place", "%d points" % Career.KNACK_COST]
+		Look.put(front, q[0], b.position.x + 9, b.position.y + 14, 11.8, Look.CHALK if k < has_.size() else Look.HAZE, Look.head())
+		if k < has_.size():
+			for step_ in Footballer.TOP:
+				Look.fill(front, Rect2(b.position.x + 9 + step_ * 8, b.position.y + 27, 6, 6), Look.LAMP if step_ < who.level(has_[k]) else Color(Look.CHALK, .16), 1.5)
+		else:
+			Look.put(front, q[1], b.position.x + 9, b.position.y + 30, 9.2, Look.HAZE, Look.semi(), 0, b.size.x - 14)
 
 
 func _big(x: float, y: float, value: String, what: String) -> void:

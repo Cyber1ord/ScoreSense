@@ -140,6 +140,7 @@ struct Ctl {
 
 struct Man {
 	int s = 0, i = 0, num = 0, id = -1, side = 0, foot = 0;
+	int duty = 0, prey = -1; // what his manager asks of him (Plan.JOBS), and the number of the man he follows
 	double ou = 0, ov = 0; // his manager has put him somewhere else than his role stands: metres forward and to the right
 	Role role = GK;
 	Mover M;
@@ -605,12 +606,14 @@ private:
 		if (p->att) {
 			o.first += (t.attitude - .5) * (p->role == CB ? 8 : p->role == FB || p->role == WB || p->role == DM || p->role == HM ? 14 : 9);
 			o.second *= 1 + (t.width - .5) * .34;
+			o.first += p->duty == 3 ? 13 * cl((b - 20) / 25, 0, 1) : p->duty == 4 ? -11 : p->duty == 5 ? 5 : p->duty == 2 ? -3 : 0; // goes forward, holds, waits up front, tracks back
 			if ((t.way == 1 || t.way == 3) && b > 34 && p->role != CB) { // everybody a few steps towards the side he wants, and its full back comes along
 				const double d = t.way == 3 ? 1 : -1, k = cl((b - 34) / 22, 0, 1);
 				o.second = cl(o.second + d * 4.2 * k, -31, 31);
 				if ((p->role == FB || p->role == WB) && p->side * d > 0) o.first += 9 * k;
 			}
 		} else {
+			o.first += p->duty == 2 ? -8 : p->duty == 5 ? 13 : p->duty == 4 ? -3 : 0; // tracks back, stays up front, holds his place
 			o.first += (t.line - .5) * 13 * cl((b - 14) / 26, 0, 1) + (t.attitude - .5) * 5 * cl((b - 20) / 30, 0, 1);
 			o.second *= 1 + (t.width - .5) * .14;
 		}
@@ -664,7 +667,7 @@ private:
 			if (const Man *q = p->mark) { // goal side of his man, tighter the nearer our goal is
 				const auto [mu, mv] = local(s, q->M.x, q->M.z);
 				const double g0 = H(mu, mv), g = g0 ? g0 : 1, gap = cl(mu * .05, .9, 3) * (1 + push[1 - s]), tu = mu - (mu / g) * gap, tv = mv - (mv / g) * gap * .9,
-							 k = cl(1.25 - mu / 62, .25, .95) * cl(1.5 - H(tu - u, tv - v) / 13, 0, 1) * (1 - .3 * push[1 - s]);
+							 k = p->duty == 1 ? cl(1.6 - mu / 80, .55, .96) * (1 - .3 * push[1 - s]) : cl(1.25 - mu / 62, .25, .95) * cl(1.5 - H(tu - u, tv - v) / 13, 0, 1) * (1 - .3 * push[1 - s]);
 				u += (tu - u) * k;
 				v += (tv - v) * k;
 			}
@@ -680,7 +683,7 @@ private:
 		for (Man *f : men[1 - s]) F.push_back(local(s, f->M.x, f->M.z));
 		for (Man *q : men[s])
 			if (q != p) M_.push_back(local(s, q->M.x, q->M.z));
-		const double far = p->role == CB ? 3.5 : 6.5, off = offLine(s) - .5, turn = rn(0, 1);
+		const double far = p->role == CB ? 3.5 : p->duty == 6 ? 13 : 6.5, off = offLine(s) - .5, turn = rn(0, 1);
 		auto best = now;
 		double top = -9;
 		for (int k = -1; k < 8; k++) {
@@ -727,10 +730,15 @@ private:
 		auto &D = men[d];
 		// marking: their most dangerous man first, the nearest free defender takes him
 		for (Man *p : D) p->mark = nullptr;
+		for (Man *p : D) // who has been told to follow somebody follows him
+			if (p->duty == 1 && p->i)
+				for (Man *q : men[own])
+					if (q->id == p->prey && q != B.p) p->mark = q;
 		auto T = filter(men[own], [&](Man *q) { return q->i && q != B.p; });
 		std::stable_sort(T.begin(), T.end(), [&](Man *p, Man *q) { return (p->M.x - q->M.x) * a < 0; });
 		const auto free_ = filter(D, [&](Man *p) { return p->i && p != press && p->role != ST && p->role != S2; });
 		for (Man *q : T) {
+			if (std::any_of(D.begin(), D.end(), [&](Man *p) { return p->mark == q; })) continue;
 			Man *b = nullptr;
 			double c = 12;
 			for (Man *p : free_) {

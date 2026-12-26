@@ -9,6 +9,8 @@ var style := Tap.new("Style of play")
 var dead := Tap.new("Set pieces")
 var best := Tap.new("Best eleven")
 var undo := Tap.new("Undo", "bare", 11.5)
+var order := Tap.new("Orders", "blue", 11.5)                                 # what one man is asked to do
+var soon := Tap.new("Changes", "blue", 11.5)                                 # planned changes
 var live: LiveMatch                                                          # during a match: the men on the pitch and the bench instead of the plan for the next one
 var now_: Plan
 signal used
@@ -150,6 +152,11 @@ class Field extends Control:
 		Look.put(on, str(roundi(value)), tag.get_center().x, tag.position.y + 18.6, 12.2, dark, Look.head(), 1)
 		Look.put(on, name_, r.position.x + 27, r.get_center().y, 10.8, ink, Look.semi(), 0, 82)
 		Look.form(on, Vector2(r.end.x - 8, r.get_center().y), p.form, 8.6)
+		var asked := plan().job(p)
+		if asked:                                                            # a sign for what he has been asked to do
+			var b := Rect2(r.end.x - 9, r.position.y - 9, 15, 15)
+			Look.box(on, b, Look.LAMP, 4)
+			on.draw_texture_rect(Look.icon(Plan.JOBS[asked][1]), b.grow(-2), false, Color("#221800"))
 		var e := Rect2(at_.x - 22, r.end.y + 2, 44, 3)
 		Look.box(on, e, Color(0.020, 0.060, 0.030, .7), 1.5)
 		Look.pill(on, Rect2(e.position, Vector2(maxf(3, e.size.x * p.energy * .01), e.size.y)), Look.level(p.energy))
@@ -436,7 +443,7 @@ func _ready() -> void:
 		t.pad = 8
 		t.tapped.connect(func(): _shape(s))
 		chips.append(t)
-	for t: Tap in [style, dead, best, undo]:
+	for t: Tap in [style, dead, best, undo, order, soon]:
 		t.size_ = 11.5
 		add(t)
 	style.pad = 9
@@ -454,10 +461,33 @@ func _ready() -> void:
 		top.marked = -1
 		changed())
 	undo.tapped.connect(_undo)
+	soon.tapped.connect(func(): g.sheet(LaterSheet.new().about(plan())))
+	order.tapped.connect(func():
+		var p := field.man(field.sel)
+		if p == null or field.sel[0] or p.pos == 0:
+			g.say("Touch a man on the pitch first")
+			return
+		g.sheet(OrderSheet.new().about(p, plan(), _them(), func():
+			if live:
+				live.orders()
+			changed())))
 
 
 func plan() -> Plan:
 	return now_ if live else g.c.club.plan
+
+
+## the eleven of the opponent: those on the pitch, or those of the next match
+func _them() -> Array:
+	if live:
+		return live.c.sides[1 - live.mine].on
+	var m := g.c.next_match()
+	if m.is_empty():
+		return []
+	var it := g.other(m)
+	if it.plan.xi.size() != 11:
+		it.look(g.c.w.day)
+	return it.plan.xi
 
 
 func numbers() -> PackedFloat32Array:
@@ -481,6 +511,9 @@ func open(_what = null) -> void:
 		now_.v = m.plan.v.duplicate()
 		now_.known = m.plan.known
 		now_.takes = m.plan.takes
+		now_.jobs = m.plan.jobs
+		now_.later = m.plan.later
+		now_.calls = m.plan.calls
 		now_.xi.assign(m.on)
 		now_.bench.assign(m.bench)
 	else:
@@ -624,6 +657,14 @@ func fresh() -> void:
 	best.visible = live == null
 	undo.at(side() + (best.size.x + 4 if best.visible else 0.0), h - 146, 52, 28)
 	undo.visible = not _same()
+	var he := field.man(field.sel)
+	var on: bool = he != null and not field.sel[0] and he.pos != 0
+	order.text = "Orders: %s" % he.last() if on else "Orders"
+	order.kind = "full" if on else "blue"
+	order.at(side(), h - 113, 130, 28)
+	soon.at(side() + 136, h - 113, 60, 28)
+	order.queue_redraw()
+	seats.size.y = h - 68 - 152
 	super()
 
 

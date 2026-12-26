@@ -57,6 +57,8 @@ func advice(o: Club, a: PackedFloat32Array, b: PackedFloat32Array) -> Array:
 	var day := c.w.day
 	var out := []
 	var me := Contest.of(c.club, o, day, c.w.dice)
+	me.calm(0)
+	me.calm(1)
 	var quick := me.speed(1)
 	if quick > 3:
 		out.append("Their forwards are quicker than your centre backs. Drop your back line.")

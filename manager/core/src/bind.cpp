@@ -144,6 +144,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("messages"), &MatchCore::messages);
 		ClassDB::bind_method(D_METHOD("set_tactic", "side", "values"), &MatchCore::set_tactic);
 		ClassDB::bind_method(D_METHOD("set_calls", "side", "calls"), &MatchCore::set_calls);
+		ClassDB::bind_method(D_METHOD("set_orders", "side", "orders"), &MatchCore::set_orders);
 		ClassDB::bind_method(D_METHOD("set_corner_man", "side", "id"), &MatchCore::set_corner_man);
 		ClassDB::bind_method(D_METHOD("set_formation", "side", "name"), &MatchCore::set_formation);
 		ClassDB::bind_method(D_METHOD("set_places", "side", "places"), &MatchCore::set_places);
@@ -351,6 +352,14 @@ public:
 		pm::Tactic &t = m->tactic[s];
 		int *to[5] = {&t.pass, &t.way, &t.ball, &t.stand, &t.shot};
 		for (int k = 0; k < 5 && k < a.size(); k++) *to[k] = int(a[k]);
+	}
+	// for each of the eleven: [what he is asked to do, the number of the man he follows]
+	void set_orders(int s, const Array &a) {
+		for (int i = 0; i < 11 && i < a.size(); i++) {
+			const Array q = a[i];
+			m->P[s][i]->duty = int(q[0]);
+			m->P[s][i]->prey = int(q[1]);
+		}
 	}
 	void set_corner_man(int s, int id) { m->cornerMan[s] = id; }
 	void set_formation(int s, const String &f) {

@@ -36,6 +36,12 @@ class Eleven:
 	var expect := 0.0                                                        # at kick-off
 	var spirit := 0.0                                                        # what the manager's words have done: goals, as a power of e
 	var legs := 1.0                                                          # and how much more they run
+	var sparks := {}                                                         # man: [[points of rating, until which minute], …], from what he has done in this match
+	var burn := PackedFloat32Array()                                         # what a minute costs each of the eleven, beside the plan of the team
+	var space := {}                                                          # man: how much room he has with somebody at his heels, 1 = nobody
+	var alert: Array = []                                                    # [place, skill] of those who win balls or live from keeping it
+	var came := {}                                                           # man: the minute he came on
+	var hand := false                                                        # his planned changes are made by the 3D match, when the picture gets there
 
 
 var sides: Array[Eleven] = []
@@ -59,6 +65,8 @@ var added := 0
 var wing := PackedFloat32Array([0, 0])
 var old_v := PackedFloat32Array()
 var stale := true
+var cup := false
+var woke: Array[Dictionary] = []                                             # what the special skills have done: {minute, side, man, skill, energy, goal}
 
 
 static func of(home: Club, away: Club, day: int, dice_: RandomNumberGenerator) -> Contest:
@@ -92,6 +100,7 @@ static func of(home: Club, away: Club, day: int, dice_: RandomNumberGenerator) -
 func terms(c: Cup, g: PackedInt32Array) -> void:
 	neutral = c.rounds[g[Cup.ROUND]].neutral
 	ko = c.decides(g)
+	cup = true
 	longer = c.longer(g)
 	if g[Cup.LEG] == 2:
 		var f := c.first(g)
@@ -218,7 +227,15 @@ func weigh() -> void:
 		for i in 11:
 			if s.on[i]:
 				s.on[i].energy = s.energy[i]                                 # the men carry their energy of this minute
+				s.on[i].lift = 0.0
+	for i in 2:
+		for p in sides[i].on:
+			if p:
+				p.lift = lift(i, p)
+	for s in sides:
 		s.power = s.plan.numbers(s.on)
+	for i in 2:
+		_look(i)
 	for i in 2:
 		var me := sides[i]
 		var it := sides[1 - i]
@@ -243,11 +260,11 @@ func tactic(i: int) -> float:
 	x += me.t(3) * wings(i) * .012                                           # wide play is worth it with good wings
 	for p in sides[i].on:                                                    # special skills
 		if p:
-			x += (.014 if p.has(Footballer.THROUGH) else 0.0) + (.03 if sides[i].goals < sides[1 - i].goals and p.has(Footballer.LEADER) else 0.0)
+			x += .014 * p.force(Footballer.THROUGH) + (.03 * p.force(Footballer.LEADER) if sides[i].goals < sides[1 - i].goals else 0.0)
 	for p in sides[1 - i].on:
 		if p and p.has(Footballer.WINNER):
-			x -= .014
-	return x + called(i)
+			x -= .014 * p.force(Footballer.WINNER)
+	return x + called(i) + ordered(i)
 
 
 ## what his five calls do to the goals of side i. Each one pays only where he has the men for it, or where the others leave the door open
@@ -335,10 +352,10 @@ func air(i: int) -> float:
 		var p := sides[i].on[j]
 		var q := sides[1 - i].on[j]
 		if p and sides[i].plan.places()[j][0] == 9:
-			a += p.s[Footballer.HEAD] + (5 if p.has(Footballer.AIR) else 0)
+			a += p.s[Footballer.HEAD] + 5 * p.force(Footballer.AIR)
 			n += 1
 		if q and sides[1 - i].plan.places()[j][0] == 2:
-			b += q.s[Footballer.HEAD] + (5 if q.has(Footballer.AIR) else 0)
+			b += q.s[Footballer.HEAD] + 5 * q.force(Footballer.AIR)
 			k += 1
 	return clampf(a / maxi(1, n) - b / maxi(1, k) + 3.0, -10, 10) if n else -8.0
 
@@ -365,7 +382,7 @@ func speed(i: int) -> float:
 		var p := sides[i].on[j]
 		var q := sides[1 - i].on[j]
 		if p and sides[i].plan.places()[j][0] >= 7:
-			a += p.s[0] + (4 if p.has(Footballer.SPEED) else 0)
+			a += p.s[0] + 4 * p.force(Footballer.SPEED)
 			n += 1
 		if q and sides[1 - i].plan.places()[j][0] == 2:
 			b += q.s[0]
@@ -402,6 +419,197 @@ func share() -> float:
 	return clampf(.5 + x * .0125, .24, .76)
 
 
+## what does not change from minute to minute, worked out when the sides are weighed
+func _look(i: int) -> void:
+	var me := sides[i]
+	var slots := me.plan.places()
+	me.burn.resize(11)
+	me.alert.clear()
+	me.space.clear()
+	var orders := not me.plan.jobs.is_empty()
+	for j in 11:
+		var p := me.on[j]
+		if p == null:
+			continue
+		me.burn[j] = cost(p, today) * float(RUNS[slots[j][0]]) * (job_cost(i, p) if orders else 1.0)
+		for k in p.knacks():
+			if j and (k == Footballer.THIEF or k == Footballer.BEAT):
+				me.alert.append([j, k])
+	if not sides[1 - i].plan.jobs.is_empty():
+		for q in sides[1 - i].on:
+			var who := marked_by(1 - i, q)
+			if who:
+				me.space[who] = me.space.get(who, 1.0) * (1 - .6 * grip(q, who))
+
+
+# ---------------------------------------------------------------- orders for one man
+## the opponent he marks, if both are on the pitch
+func marked_by(i: int, p: Footballer) -> Footballer:
+	var plan := sides[i].plan
+	if p == null or plan.job(p) != Plan.MARK:
+		return null
+	for q in sides[1 - i].on:
+		if q and q.id == plan.jobs[p.id][1]:
+			return q
+	return null
+
+
+## how much p takes from q: 0 nothing, 1 all of it
+static func grip(p: Footballer, q: Footballer) -> float:
+	var a := (p.s[Footballer.DEF] * .55 + p.s[Footballer.PACE] * .25 + p.s[Footballer.STAM] * .20 + p.lift) * p.fresh()
+	var b := (q.s[Footballer.DRIB] * .45 + q.s[Footballer.PACE] * .35 + q.s[Footballer.PASS] * .20 + q.lift) * q.fresh()
+	return clampf(.52 + (a - b) * .018 + .05 * p.force(Footballer.SHADOW), .12, .85)
+
+
+## what the orders of both sides do to the goals of side i. Every order gives something and costs something
+func ordered(i: int) -> float:
+	var x := 0.0
+	var me := sides[i]
+	var it := sides[1 - i]
+	if me.plan.jobs.is_empty() and it.plan.jobs.is_empty():
+		return 0.0
+	var held := {}
+	for j in range(1, 11):
+		var p := me.on[j]
+		if p:
+			match me.plan.job(p):
+				Plan.MARK: x -= .036 if marked_by(i, p) else 0.0             # he is missing when his team attacks
+				Plan.TRACK: x -= .020
+				Plan.FORWARD: x += clampf(.030 + (p.at(7 if absf(me.plan.places()[j][2] - 50) > 25 else 5) - 72) * .0016, .010, .050)
+				Plan.HOLD: x -= .018
+				Plan.STAY: x += .020 + .030 * maxf(0, it.plan.t(4)) + .015 * maxf(0, it.plan.t(0))
+				Plan.FREE_ROLE: x += clampf((p.s[Footballer.DRIB] * .6 + p.s[Footballer.PASS] * .4 - 76) * .0035, -.03, .05)
+		var q := it.on[j]
+		if q:
+			match it.plan.job(q):
+				Plan.MARK:
+					var who := marked_by(1 - i, q)
+					if who and me.on.has(who):                               # the better the man, the more the team misses him; a second marker adds little
+						var k: float = GIVES_GOALS[me.plan.places()[me.on.find(who)][0]]
+						x -= grip(q, who) * k * clampf(1 + (who.rating - me.power[0]) * .05, .4, 1.8) * (.35 if held.has(who) else 1.0)
+						held[who] = true
+				Plan.TRACK: x -= clampf(.030 + (q.s[Footballer.STAM] + q.s[Footballer.DEF] - 140) * .0004, .015, .040)
+				Plan.FORWARD: x += .024
+				Plan.HOLD: x -= .026
+				Plan.STAY: x += .018
+				Plan.FREE_ROLE: x += .010
+	return x
+
+
+## what a man of each position means for the goals of his team, if he is taken out completely
+const GIVES_GOALS := [.0, .05, .02, .05, .04, .10, .15, .15, .15, .17]
+
+
+func job_cost(i: int, p: Footballer) -> float:
+	var k: float = [1.0, 1.16, 1.14, 1.12, .95, .88, 1.05][sides[i].plan.job(p)]
+	if k > 1 and p.has(Footballer.SHADOW):
+		k = maxf(.96, 1 + (k - 1) * (1 - .55 * p.force(Footballer.SHADOW)))
+	return k
+
+
+# ---------------------------------------------------------------- special skills that wake up
+## points of rating that his skills give him in this minute
+func lift(i: int, p: Footballer) -> float:
+	var me := sides[i]
+	var it := sides[1 - i]
+	var x := 0.0
+	var some := p.knacks()
+	if some.is_empty() or some[-1] < Footballer.RUSH and not me.sparks.has(p):
+		var up := false
+		for k in some:
+			up = up or k >= Footballer.RUSH
+		if not up:
+			return 0.0
+	for k: int in some:
+		if k < Footballer.RUSH:
+			continue
+		var f := p.force(k)
+		match k:
+			Footballer.START: x += 3.6 * f if minute <= 20 else 0.0
+			Footballer.LATE: x += 3.6 * f if clock() >= 70 else 0.0
+			Footballer.FIGHT: x += 2.6 * f * mini(2, it.goals - me.goals) if it.goals > me.goals else 0.0
+			Footballer.CUP: x += 2.0 * f if cup else 0.0
+			Footballer.GIANT: x += 2.4 * f if Plan.one(it.power) > Plan.one(me.power) + 2 else 0.0
+			Footballer.SUB: x += 4.0 * f if me.came.has(p) and minute - me.came[p] <= 25 else 0.0
+			Footballer.LAND:
+				var n := 0
+				for q in me.on:
+					if q and q != p and q.nation == p.nation:
+						n += 1
+				x += .5 * f * mini(n, 5)
+	for s: Array in me.sparks.get(p, []):
+		if minute <= s[1]:
+			x += s[0]
+	return minf(x, 9.0)
+
+
+## what the skills gave during a match is over
+func calm(i: int) -> void:
+	for p in sides[i].club.men:
+		p.lift = 0.0
+
+
+## something has happened that wakes his skill: energy now, and points of rating for a while. Gives [man, energy, spark], or nothing
+func wake(i: int, p: Footballer, k: int, energy: float, points: float, until: int, tell_ := true) -> Array:
+	if p == null or not p.has(k):
+		return []
+	var me := sides[i]
+	var at := me.on.find(p)
+	if at < 0:
+		return []
+	var f := p.force(k)
+	var e := minf(energy * f, 100 - me.energy[at])
+	me.energy[at] += e
+	var s := [points * f, until]
+	if not me.sparks.has(p):
+		me.sparks[p] = []
+	me.sparks[p].append(s)
+	p.lift = minf(9.0, p.lift + s[0])                                        # the team feels it at the next weighing, he at once
+	if tell_:
+		note(i, p, k, e)
+	return [p, e, s]
+
+
+func note(i: int, p: Footballer, k: int, e: float) -> void:
+	woke.append({"minute": clock(), "side": i, "man": p, "skill": k, "energy": e})
+
+
+## balls won in the open, and a team that keeps the ball
+func win_ball(i: int, share_: float) -> void:
+	var me := sides[i]
+	for x: Array in me.alert:
+		var p := me.on[x[0]]
+		if p == null:
+			continue
+		if x[1] == Footballer.THIEF:
+			if dice.randf() < .045 * (1.4 if me.plan.job(p) == Plan.MARK else 1.0):
+				wake(i, p, Footballer.THIEF, 2.2, .5, minute + 15)
+		elif minute % 10 == 0 and share_ > .5:
+			wake(i, p, Footballer.BEAT, 1.9, .4, minute + 10)
+
+
+## the changes he has planned before the match. ahead_ = goals ahead, at = the minute people see
+func planned(i: int, ahead_: int, at: int) -> Array:
+	var me := sides[i]
+	for x: Array in me.plan.later.duplicate():
+		if at < x[0]:
+			continue
+		me.plan.later.erase(x)
+		if x[3] == 1 and ahead_ >= 0 or x[3] == 2 and ahead_ != 0 or x[3] == 3 and ahead_ <= 0:
+			continue
+		var on_: Footballer = null
+		for p in me.bench:
+			if p.id == x[1]:
+				on_ = p
+		for j in 11:
+			if on_ and me.on[j] and me.on[j].id == x[2] and me.changes > 0:
+				if me.hand:
+					return [j, on_]
+				swap(i, j, on_)
+				break
+	return []
+
+
 func someone(s: Eleven, weights: Array, skill: int, not_him: Footballer = null) -> Footballer:
 	var sum := 0.0
 	var w := PackedFloat32Array()
@@ -411,7 +619,7 @@ func someone(s: Eleven, weights: Array, skill: int, not_him: Footballer = null) 
 		var p := s.on[i]
 		if p and p != not_him:
 			var k: float = weights[slots[i][0]]
-			w[i] = k * exp((p.s[skill] - 70) * .032)
+			w[i] = k * exp((p.s[skill] + p.lift - 70) * .032) * (s.space.get(p, 1.0) if s.space else 1.0)
 			sum += w[i]
 	var x := dice.randf() * sum
 	for i in 11:
@@ -460,8 +668,11 @@ func play() -> Array[Dictionary]:
 			tell(OFFSIDE, i, someone(me, TAKES, 0))
 		if dice.randf() < 10.8 / 93.0 * (1 + .18 * me.plan.t(1)):
 			foul(i)
+		win_ball(i, h if i == 0 else 1 - h)
 		tire(i)
 	for i in 2:
+		if not sides[i].hand:
+			planned(i, sides[i].goals - sides[1 - i].goals, clock())
 		if sides[i].auto:
 			manage(i)
 	return events.slice(first)
@@ -479,12 +690,13 @@ func shot(i: int, p: float) -> void:
 	var keeper := it.on[0]
 	var more := 1.0
 	if kind > 1 and who.has(Footballer.FINISH):
-		more = 1.10
+		more = 1 + .10 * who.force(Footballer.FINISH)
 	elif kind < 1 and who.has(Footballer.LONG):
-		more = 1.18
+		more = 1 + .18 * who.force(Footballer.LONG)
 	if keeper and keeper.has(Footballer.HANDS):
-		more *= .95
-	var q := clampf(p * kind * more * exp((who.at(9) * who.fresh() - me.power[0]) * .012), .01, .8)
+		more *= 1 - .05 * keeper.force(Footballer.HANDS)
+	wake(i, who, Footballer.HUNGRY, 1.8, .7, minute + 20)
+	var q := clampf(p * kind * more * exp(((who.at(9) + who.lift) * who.fresh() - me.power[0]) * .012), .01, .8)
 	if dice.randf() < q:
 		var help := someone(me, GIVES, 2, who) if dice.randf() < .74 else null
 		me.on_goal += 1
@@ -493,6 +705,7 @@ func shot(i: int, p: float) -> void:
 		me.on_goal += 1
 		if keeper:
 			it.marks[keeper] += .10 + .10 * minf(kind, 2)
+			wake(1 - i, keeper, Footballer.WALL, 2.2, 1.0, 200)
 		tell(SAVE, i, who)
 		if dice.randf() < .46:
 			corner(i)
@@ -524,8 +737,19 @@ func credit(e: Dictionary, by: Footballer, help: Footballer) -> void:
 	if e.has("paid"):
 		for k: Array in e.paid:
 			m[k[0]] -= k[1]
+	if e.has("rush"):                                                        # somebody else has scored it after all: what it gave to the first one goes back
+		var r: Array = e.rush
+		var at := sides[e.side].on.find(r[0])
+		if at >= 0:
+			sides[e.side].energy[at] -= r[1]
+		sides[e.side].sparks[r[0]].erase(r[2])
+		e.erase("rush")
 	e.by = by
 	e.help = help
+	if by and m.has(by):
+		var r := wake(e.side, by, Footballer.RUSH, 7.0, 2.6, 200, false)
+		if r:
+			e.rush = r
 	e.paid = []
 	for k: Array in [[by, .72 if e.how == PENALTY else 1.05], [help, .62]]:
 		if k[0] and m.has(k[0]):
@@ -592,7 +816,7 @@ func foul(i: int) -> void:
 
 ## eleven metres. Three out of four go in; a good man scores more often, a good keeper holds more
 static func from_the_spot(who: Footballer, keeper: Footballer) -> float:
-	return clampf(.775 + (still(who, 0) - (keeper.at(0) if keeper else 40.0)) * .0048 - (.04 if keeper and keeper.has(Footballer.HANDS) else 0.0), .5, .93)
+	return clampf(.775 + (still(who, 0) - (keeper.at(0) if keeper else 40.0)) * .0048 - (.04 * keeper.force(Footballer.HANDS) if keeper else 0.0), .5, .93)
 
 
 ## what he can do with a dead ball now: tired legs count only half
@@ -677,6 +901,10 @@ func enter(i: int, j: int, p: Footballer) -> void:
 		me.was[p] = p.energy
 		me.minutes[p] = 0
 		me.marks[p] = 6.0
+	me.came[p] = minute
+	if p.has(Footballer.SUB):
+		me.energy[j] = minf(100, me.energy[j] + 6 + p.level(Footballer.SUB))
+		note(i, p, Footballer.SUB, 6 + p.level(Footballer.SUB))
 
 
 ## a change: the man from the bench goes to place j
@@ -700,19 +928,18 @@ func swap(i: int, j: int, p: Footballer) -> bool:
 func tire(i: int) -> void:
 	var me := sides[i]
 	var burn: float = me.plan.burns() * me.legs / 93.0 * (1.13 if sky == "heat" else 1.0)
-	var slots := me.plan.places()
 	for j in 11:
 		var p := me.on[j]
 		if p == null:
 			continue
 		me.minutes[p] += 1
-		me.energy[j] = maxf(4, me.energy[j] - cost(p, today) * burn * float(RUNS[slots[j][0]]))
+		me.energy[j] = maxf(4, me.energy[j] - burn * me.burn[j])
 		if dice.randf() < .0001 * (1 + maxf(0, 70 - me.energy[j]) * .035) * (1 + .15 * me.plan.t(1)):
 			hurt(i, j, p)
 
 
 static func cost(p: Footballer, day: int) -> float:
-	return (1.0 + (76 - p.s[8]) * .009) * (1.0 + maxf(0, p.years(day) - 29) * .014) * (.88 if p.has(Footballer.ENGINE) else 1.0)
+	return (1.0 + (76 - p.s[8]) * .009) * (1.0 + maxf(0, p.years(day) - 29) * .014) * (1 - .12 * p.force(Footballer.ENGINE))
 
 
 func hurt(i: int, j: int, p: Footballer) -> void:
@@ -818,6 +1045,13 @@ func close(cup := false) -> void:
 		for j in 11:
 			if me.on[j]:
 				me.on[j].energy = me.energy[j]
+				me.on[j].lift = 0.0
+		calm(i)
+		me.plan.jobs = me.plan.jobs.duplicate()
+		for id: int in me.plan.jobs.keys():                                  # whom he marked is over with this match
+			if me.plan.jobs[id][0] == Plan.MARK:
+				me.plan.jobs.erase(id)
+		me.plan.later.clear()
 		var win := me.goals - it.goals
 		for p: Footballer in me.marks:
 			var place := p.pos
