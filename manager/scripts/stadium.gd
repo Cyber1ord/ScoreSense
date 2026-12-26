@@ -74,7 +74,10 @@ func build(clubs: Array, place := {}) -> void:
 	plane.size = Vector2(172, 132)
 	var grass := MeshInstance3D.new()
 	grass.mesh = plane
-	grass.material_override = Crew.look("grass", {"blades": load("res://ground/grass.webp"), "again": load("res://ground/grass.webp"), "blots": load("res://ground/clouds.png"), "marks": load("res://ground/marks.png"), "cut": look.lawn, "green": look.get("green", Color.WHITE)})
+	grass.material_override = Crew.look("grass", {"blades": load("res://ground/grass.webp"), "again": load("res://ground/grass.webp"), "blots": load("res://ground/clouds.png"), "marks": load("res://ground/marks.png"), "green": look.get("green", Color.WHITE)})
+	var own := Shader.new()                                                   # its own programme: the pattern and the rain are built in
+	own.code = (load("res://shaders/grass.gdshader") as Shader).code.replace("#define CUT 0", "#define CUT %d" % look.lawn).replace("#define WET 0", "#define WET %d" % int(Light.now.ends_with("rain")))
+	grass.material_override.shader = own
 	add_child(grass)
 	lawn = grass
 
@@ -121,7 +124,7 @@ func build(clubs: Array, place := {}) -> void:
 		add_child(o)
 		crowd.append(o)
 	thin(false)
-	if Light.now.ends_with("rain") or Light.now.ends_with("snow"):
+	if Light.now.ends_with("rain"):
 		_let_it_fall()
 	var f := MultiMeshInstance3D.new()
 	f.multimesh = load("res://ground/%sflags.res" % _path)
@@ -181,7 +184,7 @@ func build(clubs: Array, place := {}) -> void:
 	add_child(p)
 
 
-## rain or snow: nine hundred drops in a box that goes with the camera
+## rain: nine hundred drops in a box that goes with the camera
 func _let_it_fall() -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(2, 2)

@@ -147,10 +147,10 @@ func _front() -> void:
 	var kind := c.weather(m)
 	Look.put(front, "%s, %s. %s, %d°" % [c.title(m), c.ground(m), Weather.word(kind, late), Weather.degrees(land, m[0], m[1], late)], mid, 20, 12, Look.HAZE, null, 1)
 	if Weather.DOES[kind] and not (m.size() > 5 and m[Cup.LEG] == 2):
-		Look.put(front, Weather.DOES[kind], mid, 37, 11.2, Look.LAMP, Look.semi(), 1)
+		Look.put(front, Weather.DOES[kind], mid, 86, 11.2, Look.LAMP, Look.semi(), 1)
 	if m.size() > 5 and m[Cup.LEG] == 2:
 		var f := c.cup_of(m).first(m)
-		Look.put(front, "The first match ended %d–%d for %s" % [maxi(f[3], f[4]), mini(f[3], f[4]), c.w.clubs[f[1] if f[3] > f[4] else f[2]].short] if f[3] != f[4] else "The first match ended %d–%d" % [f[3], f[4]], mid, 37, 11.4, Look.LAMP, Look.semi(), 1)
+		Look.put(front, "The first match ended %d–%d for %s" % [maxi(f[3], f[4]), mini(f[3], f[4]), c.w.clubs[f[1] if f[3] > f[4] else f[2]].short] if f[3] != f[4] else "The first match ended %d–%d" % [f[3], f[4]], mid, 86, 11.4, Look.LAMP, Look.semi(), 1)
 	for k in 2:
 		var s := sides[k]
 		var z := 27.0

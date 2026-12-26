@@ -83,7 +83,7 @@ func _next() -> void:
 	if done:
 		back.visible = true
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
-		Engine.max_fps = 30
+		Engine.max_fps = Quality.pace()
 	paper.queue_redraw()
 
 

@@ -23,14 +23,14 @@ const KINDS := {
 
 
 ## what the weather makes of it: [how wet, how much snow lies, does it snow, how grey the sky is], and from where to where the haze goes
-const SKY := {"sun": [0, 0, 0, 0], "heat": [0, 0, 0, 0], "clouds": [0, 0, 0, .8], "rain": [1, 0, 0, 1], "snow": [.2, .9, 1, 1], "fog": [.35, 0, 0, 1]}
-const SPAN := {"rain": Vector2(35, 235), "snow": Vector2(24, 200), "fog": Vector2(6, 128)}
+const SKY := {"sun": [0, 0, 0, 0], "heat": [0, 0, 0, 0], "clouds": [0, 0, 0, .8], "rain": [1, 0, 0, 1]}
+const SPAN := {"rain": Vector2(35, 235)}
 static var span := Vector2(45, 290)
 
 
 ## kind: studio, night, day, grey, dusk. sky: a word of Weather
 static func set_(kind: String, sky := "sun") -> void:
-	if kind == "day" and sky in ["clouds", "rain", "snow", "fog"]:
+	if kind == "day" and sky in ["clouds", "rain"]:
 		kind = "grey"
 	if now == kind + sky:
 		return
@@ -48,8 +48,8 @@ static func set_(kind: String, sky := "sun") -> void:
 	RenderingServer.global_shader_parameter_set("above", k[2])
 	RenderingServer.global_shader_parameter_set("below", k[3])
 	var air: Vector4 = k[4]
-	if sky in ["rain", "snow", "fog"] and kind != "studio":
-		air = {"rain": Vector4(.20, .23, .27, 1), "snow": Vector4(.46, .50, .56, 1), "fog": Vector4(.50, .54, .58, 1)}[sky] if kind != "night" else {"rain": Vector4(.034, .046, .066, 1), "snow": Vector4(.050, .064, .092, 1), "fog": Vector4(.105, .125, .155, 1)}[sky]
+	if sky == "rain" and kind != "studio":
+		air = Vector4(.20, .23, .27, 1) if kind != "night" else Vector4(.034, .046, .066, 1)
 	RenderingServer.global_shader_parameter_set("haze", air)
 	RenderingServer.global_shader_parameter_set("roof", Vector4(64.7, 45.9, 30.5, k[5]))
 	RenderingServer.global_shader_parameter_set("sky_low", k[6])

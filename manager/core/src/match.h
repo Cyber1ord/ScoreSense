@@ -143,6 +143,7 @@ struct Man {
 	double ou = 0, ov = 0; // his manager has put him somewhere else than his role stands: metres forward and to the right
 	Role role = GK;
 	Mover M;
+	double px = 0, pz = 0; // where he stood a step ago
 	double ph = 0, top = 7.7, sees = 0, look = 0, got = 0, out = 0, aimT = 0, lowT = 0;
 	bool left = false, still = true, att = false, low = false, busy = false, ready = false, off = false, ref = false, set = false; // set: he waits for a penalty or a free kick
 	std::optional<Job> job;
@@ -357,6 +358,7 @@ public:
 		think();
 		for (Man *p : G_all) p->M.step(dt);
 		apart(dt);
+		solid();
 		ball(dt);
 		rules();
 	}
@@ -888,8 +890,119 @@ private:
 
 	// ================================================================ moving
 	// go there at this speed. Nobody starts, stops or turns at once: the wish may only differ from the present speed by so much
+	// ---------------------------------------------------------------- what stands in the way
+	static constexpr double DEEP = L + 2.0, BROAD = 3.72, BODY = .34; // the goal: how far back the net stands, how broad it is; and how much room a man needs
+	static bool inGoal(double x, double z) { return std::fabs(x) > L && std::fabs(x) < DEEP && std::fabs(z) < BROAD; }
+	// does the way from here to there lead through a side or the back of the net? Only its mouth is open
+	static bool blocked(double x0, double z0, double x1, double z1) {
+		const double a = x0 + x1 > 0 ? 1 : -1, X0 = x0 * a, X1 = x1 * a;
+		if (std::max(X0, X1) < L) return false;
+		if ((X0 - DEEP) * (X1 - DEEP) < 0 && std::fabs(z0 + (z1 - z0) * (DEEP - X0) / (X1 - X0)) < BROAD + .2) return true;
+		for (const double w : {-BROAD, BROAD})
+			if ((z0 - w) * (z1 - w) < 0) {
+				const double X = X0 + (X1 - X0) * (w - z0) / (z1 - z0);
+				if (X > L - .15 && X < DEEP + .15) return true;
+			}
+		return false;
+	}
+	// the next place on the way around the goal
+	static std::pair<double, double> around(double x, double z, double tx, double tz) {
+		if (!blocked(x, z, tx, tz)) return {tx, tz};
+		const double a = x + tx > 0 ? 1 : -1;
+		if (inGoal(x, z)) return {a * (L - .9), cl(z, -2.9, 2.9)}; // out through the mouth
+		double best = 1e9;
+		std::pair<double, double> to{tx, tz};
+		for (const double cx : {L - .7, DEEP + .75})
+			for (const double cz : {-BROAD - .75, BROAD + .75}) {
+				if (H(a * cx - x, cz - z) < .5 || blocked(x, z, a * cx, cz)) continue;
+				const double d = H(a * cx - x, cz - z) + H(tx - a * cx, tz - cz) + (blocked(a * cx, cz, tx, tz) ? 6 : 0);
+				if (d < best) {
+					best = d;
+					to = {a * cx, cz};
+				}
+			}
+		return to;
+	}
+	// he sees who will cross his way within the next second and goes around him, on the side that is the shorter
+	void dodge(const Man *p, double &dx, double &dz) const {
+		const double v = H(dx, dz);
+		if (v < .7 || p->M.arms == A_WALL || showing) return;
+		const Mover &M = p->M;
+		double sx = 0, sz = 0;
+		for (const Man *q : G_all) {
+			if (q == p || q->off) continue;
+			const double rx = q->M.x - M.x, rz = q->M.z - M.z;
+			if (rx > 9 || rx < -9 || rz > 9 || rz < -9) continue;
+			const bool hunted = q == B.p && q->s != p->s; // him he wants to reach
+			const double wx = dx - q->M.vx, wz = dz - q->M.vz, w2 = wx * wx + wz * wz, near_ = rx * wx + rz * wz;
+			if (w2 < .25 || near_ <= 0) continue;
+			const double t = near_ / w2;
+			if (t > 1.15) continue;
+			const double mx = rx - wx * t, mz = rz - wz * t, miss = H(mx, mz), need = hunted ? .60 : p == B.p ? .85 : .95;
+			if (miss >= need) continue;
+			const double w = std::sqrt(w2), side = wz * rx - wx * rz > 0 ? -1 : 1, k = (need - miss) / need * cl(1.35 - t, .2, 1.2) * (p == B.p ? 1.5 : 3.0);
+			sx += side * wz / w * k;
+			sz -= side * wx / w * k;
+		}
+		const double s = H(sx, sz);
+		if (s < .01) return;
+		const double m = std::min(1.0, v * .75 / s);
+		dx += sx * m;
+		dz += sz * m;
+		const double n = H(dx, dz), f = std::min(v, n) / std::max(.01, n);
+		dx *= f;
+		dz *= f;
+	}
+	// posts and nets are solid
+	void solid() {
+		for (Man *p : G_all) {
+			Mover &M = p->M;
+			const double px = p->px, pz = p->pz;
+			p->px = M.x;
+			p->pz = M.z;
+			const double X = std::fabs(M.x), a = M.x > 0 ? 1 : -1;
+			if (p->off || X < L - .6 || X > DEEP + .6 || std::fabs(M.z) > BROAD + .6) continue;
+			if (H(M.x - px, M.z - pz) > 1 || px * a < 0) continue; // he has been put there
+			double nx = X, nz = M.z;
+			const double PX = px * a, r = M.act ? .12 : BODY;
+			const bool was = inGoal(px, pz);
+			if (was) { // inside: the net holds him
+				nx = std::min(nx, DEEP - r);
+				if (nx > L + .1) nz = cl(nz, -BROAD + r, BROAD - r);
+			} else if (nx > L && nx < DEEP + r && std::fabs(nz) < BROAD + r && PX >= L) { // from outside
+				if (PX >= DEEP)
+					nx = DEEP + r;
+				else
+					nz = (pz > 0 ? 1 : -1) * (BROAD + r);
+			}
+			for (const double w : {-BROAD, BROAD}) { // the post
+				const double ex = nx - L, ez = nz - w, e = H(ex, ez), q = M.act ? .14 : .30;
+				if (e < q) {
+					nx = L + (e > .01 ? ex / e : -1) * q;
+					nz = w + (e > .01 ? ez / e : 0) * q;
+				}
+			}
+			const double mx = nx * a - M.x, mz = nz - M.z;
+			if (mx == 0 && mz == 0) continue;
+			M.x += mx;
+			M.sx += mx;
+			M.z += mz;
+			M.sz += mz;
+			p->px = M.x;
+			p->pz = M.z;
+		}
+	}
 	void go(Man *p, double x, double z, double v, double face = NAN, int tight = 0) {
 		Mover &M = p->M;
+		if (std::fabs(M.x) > L - 6 || std::fabs(x) > L - .3) {
+			const auto w = around(M.x, M.z, x, z);
+			if (w.first != x || w.second != z) {
+				x = w.first;
+				z = w.second;
+				tight = std::max(tight, 1);
+				v = cl(v, 1.4, 4.5);
+			}
+		}
 		const double X = x - M.x, Z = z - M.z, d = H(X, Z);
 		double dx = 0, dz = 0;
 		if (p->still) {
@@ -923,6 +1036,7 @@ private:
 	}
 	void wish(Man *p, double dx, double dz, double face, double lim) {
 		Mover &M = p->M;
+		dodge(p, dx, dz);
 		const double ex = dx - M.vx, ez = dz - M.vz, e = H(ex, ez), sp = H(M.vx, M.vz), l = lim ? lim : (ex * M.vx + ez * M.vz < 0 ? 1.5 : 1.2 - sp * .04);
 		if (e > l) {
 			dx = M.vx + (ex / e) * l;
@@ -1072,7 +1186,7 @@ private:
 
 	// two bodies cannot be in one place: whoever gets too close is eased away
 	void apart(double dt) {
-		const double k = std::min(1.0, dt * 9);
+		constexpr double WIDE_ = .66;
 		for (size_t i = 0; i < G_all.size(); i++) {
 			Man *a = G_all[i];
 			if (a->off) continue;
@@ -1080,10 +1194,11 @@ private:
 				Man *b = G_all[j];
 				if (b->off || (a->M.arms == A_WALL && b->M.arms == A_WALL)) continue;
 				const double dx = a->M.x - b->M.x, dz = a->M.z - b->M.z;
-				if (dx > .62 || dx < -.62 || dz > .62 || dz < -.62) continue;
+				if (dx > WIDE_ || dx < -WIDE_ || dz > WIDE_ || dz < -WIDE_) continue;
 				const double d = H(dx, dz);
-				if (d >= .62) continue;
-				const double m = (.62 - d) * .5 * k, x = d > .01 ? dx / d : 1, z = d > .01 ? dz / d : 0;
+				if (d >= WIDE_) continue;
+				const double k = std::min(1.0, dt * (d < .5 ? 26 : 11)); // a touch of the shoulders is soft, but nobody comes further in
+				const double m = (WIDE_ - d) * .5 * k, x = d > .01 ? dx / d : 1, z = d > .01 ? dz / d : 0;
 				if (!(a->M.act && a->M.act->e->k != "kick")) {
 					a->M.x += x * m;
 					a->M.sx += x * m;

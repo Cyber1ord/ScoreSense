@@ -16,10 +16,10 @@ void vertex() {
 	p = mod(p - middle, span) + middle - span * 0.5;
 	vec3 to = normalize(p - CAMERA_POSITION_WORLD), side = normalize(cross(way, to));
 	vec3 up = mix(way, cross(side, to), snow);
-	float broad = mix(0.0075, 0.030 + 0.022 * own.w, snow), tall = mix(0.34 + 0.22 * own.w, 0.030 + 0.022 * own.w, snow);
+	float broad = mix(0.0095, 0.030 + 0.022 * own.w, snow), tall = mix(0.34 + 0.22 * own.w, 0.030 + 0.022 * own.w, snow);
 	p += side * VERTEX.x * broad + up * VERTEX.y * tall;
 	v = VERTEX.xy;
-	pale = mix(0.20, 0.85, snow) * smoothstep(0.6, 2.4, length(p - CAMERA_POSITION_WORLD));
+	pale = mix(0.34, 0.85, snow) * smoothstep(0.6, 2.4, length(p - CAMERA_POSITION_WORLD));
 	VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 }
 void fragment() {

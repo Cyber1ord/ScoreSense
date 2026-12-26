@@ -257,8 +257,6 @@ func called(i: int) -> float:
 	var x := 0.0
 	match sky:
 		"rain": x += [.01, -.035, .035][k[0]] + (.02 if k[4] == 1 else 0.0)
-		"snow": x += [-.03, -.07, .02][k[0]]
-		"fog": x += [-.01, .015, -.05][k[0]]
 	match k[0]:
 		1: x += clampf((feet(i) - 73) * .006, -.06, .07) - .10 * maxf(0, it.t(1))    # short: good passers, but a press eats it
 		2: x += clampf(air(i) * .010, -.08, .09) + .07 * maxf(0, it.t(1))    # long: men who win the ball in the air; it flies over a press
@@ -701,7 +699,7 @@ func swap(i: int, j: int, p: Footballer) -> bool:
 
 func tire(i: int) -> void:
 	var me := sides[i]
-	var burn: float = me.plan.burns() * me.legs / 93.0 * {"heat": 1.13, "snow": 1.07}.get(sky, 1.0)
+	var burn: float = me.plan.burns() * me.legs / 93.0 * (1.13 if sky == "heat" else 1.0)
 	var slots := me.plan.places()
 	for j in 11:
 		var p := me.on[j]

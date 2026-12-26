@@ -60,6 +60,22 @@ float sun_at(vec3 at, vec3 n, float soft, vec2 pixel) {
 	return s / 12.0 * open_sky;
 }
 
+// the same for the pitch, which fills most of the picture: two looks where all is light or all is dark, four more only at the edge of a shadow
+float sun_on_grass(vec3 at, vec2 pixel) {
+	float open_sky = roof_at(at);
+	if (open_sky < 0.02) { return 0.0; }
+	vec3 p = (shade_from * vec4(at + vec3(0.0, 0.014, 0.0), 1.0)).xyz;
+	if (min(p.x, p.y) < 0.0 || max(p.x, p.y) > 1.0) { return open_sky; }
+	float a = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))) * 6.2832;
+	mat2 turn = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * (0.022 * length(shade_from[0].xyz));
+	float s = step(textureLod(shade_map, p.xy + turn * DISC[0], 0.0).r, p.z + 0.0030) + step(textureLod(shade_map, p.xy + turn * DISC[2], 0.0).r, p.z + 0.0030);
+	if (s < 0.5) { return 0.0; }
+	if (s > 1.5) { return open_sky; }
+	s += step(textureLod(shade_map, p.xy + turn * DISC[1], 0.0).r, p.z + 0.0030) + step(textureLod(shade_map, p.xy + turn * DISC[3], 0.0).r, p.z + 0.0030);
+	s += step(textureLod(shade_map, p.xy + turn * DISC[5], 0.0).r, p.z + 0.0030) + step(textureLod(shade_map, p.xy + turn * DISC[9], 0.0).r, p.z + 0.0030);
+	return s / 6.0 * open_sky;
+}
+
 vec3 sky_light(vec3 n) { return mix(DOWN, UP, n.y * 0.5 + 0.5); }
 
 // the picture of the stadium in the direction d

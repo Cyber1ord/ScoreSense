@@ -550,7 +550,7 @@ func open(_what = null) -> void:
 	g.add_child(view)
 	g.move_child(view, 0)
 	view.build(clubs, 1536, Arena.of(h, c.neutral(m)))
-	l.core.set_ground({"rain": 1, "snow": 2}.get(sky, 0))
+	l.core.set_ground(1 if sky == "rain" else 0)
 	Quality.apply(view)
 	view.start(l.core)
 	noise = MatchSound.new()
@@ -567,7 +567,7 @@ func open(_what = null) -> void:
 		var r: Dictionary = cup.rounds[m[Cup.ROUND]]
 		kind = "playoff" if cup.rank == 6 else "cup_final" if r.left == 2 else "cup_table" if r.table else ["cup", "cup_first", "cup_second"][m[Cup.LEG]]
 	talk.hello(rows.find(h) + 1, rows.find(a) + 1, rows.size(), kind)
-	Engine.max_fps = Quality.fps
+	Engine.max_fps = Quality.pace()
 	live = l
 	loading = ""
 	var d0 := Color(clubs[0].crowd[0])
