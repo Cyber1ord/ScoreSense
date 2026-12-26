@@ -7,6 +7,8 @@ var pool: Array[AudioStreamPlayer] = []
 var glad := 0.0                                                              # how loud the crowd is above its usual murmur, 0 to 1
 var _next := 0
 var _claps := 25.0
+var _song := 14.0                                                             # until the fans sing again
+var soft: Array[AudioStreamPlayer] = []                                      # a song far away and the drums: they come and go below everything else
 var _all := 0.0                                                              # everything fades in at the start and out at the end
 var _want := 1.0
 static var _files := {}
@@ -29,6 +31,22 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		pool.append(p)
+
+
+## the home fans sing or drum for a while, softly, and stop again
+func sing(db := -21.0) -> void:
+	if soft.is_empty():
+		for n: String in ["chant", "drums"]:
+			var p := AudioStreamPlayer.new()
+			p.stream = MatchSound.file(n)
+			add_child(p)
+			soft.append(p)
+	var k := randi() % 3                                                     # the song, the drums, or both
+	for j in 2:
+		if k == j or k == 2:
+			soft[j].volume_db = (db if j == 0 else db - 2) + linear_to_db(maxf(.02, _all))
+			soft[j].pitch_scale = randf_range(.985, 1.015)
+			soft[j].play()
 
 
 func rain() -> void:
@@ -96,6 +114,11 @@ func breathe(dt: float, tension: float, home_ball: bool, voice := 0.0) -> void:
 	crowd.pitch_scale = 1.0 + .05 * x
 	if drops:
 		drops.volume_db = -21 + linear_to_db(maxf(.001, _all)) - 2.0 * voice if on else -80.0
+	_song -= dt
+	if _song < 0:
+		_song = randf_range(22, 48)
+		if on and _want > .9:
+			sing(-24.0 + (4.0 if home_ball else 0.0))
 	_claps -= dt
 	if _claps < 0:
 		_claps = randf_range(35, 90)

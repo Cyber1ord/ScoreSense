@@ -73,6 +73,7 @@ func _gui_input(e: InputEvent) -> void:
 			_down = false
 			accept_event()
 			if Rect2(Vector2(-12, -12), size + Vector2(24, 24)).has_point(e.position):
+				Beep.play("yes" if kind in ["go", "club"] else "back" if text == "Close" or sign_ == "back" else "tap")
 				tapped.emit()
 		queue_redraw()
 

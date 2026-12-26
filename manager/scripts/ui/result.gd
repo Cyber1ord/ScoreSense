@@ -13,10 +13,11 @@ static func board(c: CanvasItem, s: Dictionary, mid: float, top: float, wide: fl
 		var pic := Studio.kit(q, k == 1 and Kits.away(s.home, s.away) != q.home_kit)
 		if pic:
 			Look.picture(c, pic, Rect2(r.position.x + 8 if k == 0 else r.end.x - 96, r.position.y - 6, 88, 98))
+		Crest.paint(c, q, Vector2(r.position.x + 115 if k == 0 else r.end.x - 115, r.get_center().y), 46)
 		var z := 19.0
-		while Look.width(q.short, z, Look.head()) > wide * .5 - 174 and z > 12:
+		while Look.width(q.short, z, Look.head()) > wide * .5 - 216 and z > 12:
 			z -= .5
-		Look.put(c, q.short, r.position.x + 100 if k == 0 else r.end.x - 100, r.get_center().y, z, Look.CHALK, Look.head(), 0 if k == 0 else 2)
+		Look.put(c, q.short, r.position.x + 146 if k == 0 else r.end.x - 146, r.get_center().y, z, Look.CHALK, Look.head(), 0 if k == 0 else 2)
 	Look.put(c, "%d – %d" % s.score, mid, r.get_center().y + 1, 58 + 20 * (1 - e), Color(Look.CHALK, e), Look.heavy(), 1)
 	var how := "%d–%d on penalties" % [s.pens[0], s.pens[1]] if s.get("how", 0) == 2 else "After extra time" if s.get("how", 0) == 1 else ""
 	if s.get("legs", false):

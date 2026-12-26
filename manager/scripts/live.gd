@@ -5,6 +5,8 @@ static var row := true                                                       # b
 const RATE := .27                                                            # minutes of the match in a second
 
 var _woke := 0
+var _minds := 0
+var times := {}                                                              # how often each skill of each man has done something: "id skill": n
 var c: Contest
 var core := MatchCore.new()
 var mine := 0                                                                # the side the person manages
@@ -117,8 +119,11 @@ func look(st: Dictionary) -> void:
 	while _woke < c.woke.size() and c.woke[_woke].minute <= clock + .5:      # his special skills have done something: he hears of it when the picture is there
 		var x := c.woke[_woke]
 		_woke += 1
-		if x.side == mine:
-			news.append({"k": "woke", "man": x.man, "skill": x.skill, "energy": x.energy})
+		if x.event == -1:                                                    # with a number it belongs to a goal or a save, and is told when that is seen
+			_skill(x.side, x.man, x.skill, x.energy)
+	while _minds < c.minds.size() and c.minds[_minds].minute <= clock + .5:  # the other manager has found an answer
+		news.append({"k": "mind", "side": c.minds[_minds].side, "words": c.minds[_minds].words})
+		_minds += 1
 	var x := c.planned(mine, score[mine] - score[1 - mine], int(clock)) if clock > 1 and not over else []
 	if not x.is_empty():
 		var out: Footballer = me().on[x[0]]
@@ -126,6 +131,22 @@ func look(st: Dictionary) -> void:
 			news.append({"k": "mine", "in": x[1], "out": out})
 	if st.get("snap", false):
 		_who_is_on()
+
+
+func _skill(side: int, p: Footballer, k: int, energy := 0.0) -> void:
+	var key := "%d %d" % [p.id, k]
+	times[key] = times.get(key, 0) + 1
+	news.append({"k": "woke", "side": side, "man": p, "skill": k, "energy": energy, "n": times[key]})
+
+
+## the skills that made this goal or this save, if it was really that man who did it in the picture
+func _shown(n: int, who: Array) -> void:
+	for x in c.woke:
+		if x.event == n and who.has(x.man):
+			_skill(x.side, x.man, x.skill, x.energy)
+	for x in c.woke:
+		if x.event == n:
+			x.event = -2                                                     # told, or never to be told
 
 
 ## the model plays on until it is a few minutes ahead of the picture
@@ -239,8 +260,9 @@ func _hear(m: Dictionary) -> void:
 				if by:
 					c.credit(e, by, help if help != by else null)
 				e.minute = clampi(ceili(m.minute), 1, 90)
-				if e.side == mine and e.has("rush"):
-					news.append({"k": "woke", "man": e.by, "skill": Footballer.RUSH, "energy": e.rush[1]})
+				if e.has("rush"):
+					_skill(e.side, e.by, Footballer.RUSH, e.rush[1])
+				_shown(m.id, [e.by, e.help])
 				news.append({"k": "goal", "side": e.side, "man": e.by, "help": e.help, "minute": e.minute, "how": e.how})
 			elif m.kind == Contest.CARD or m.kind == Contest.RED:
 				c.card_for(e, by)
@@ -249,8 +271,10 @@ func _hear(m: Dictionary) -> void:
 			elif e.how == Contest.PENALTY:
 				e.minute = clampi(ceili(m.minute), 1, 90)
 				news.append({"k": "missed", "side": e.side, "man": e.by, "saved": m.kind == Contest.SAVE})
-			elif m.kind == Contest.SAVE and by:
-				news.append({"k": "save", "side": e.side, "man": by})
+			elif m.kind == Contest.SAVE:
+				_shown(m.id, c.sides[0].on + c.sides[1].on)
+				if by:
+					news.append({"k": "save", "side": e.side, "man": by})
 		"cap":
 			if m.text == "Half time":
 				news.append({"k": "half"})

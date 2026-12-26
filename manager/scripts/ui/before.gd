@@ -21,7 +21,7 @@ func _ready() -> void:
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	front.draw.connect(_front)
 	add(front)
-	for t: String in ["Change the team", "Study them", "Talk to the team", "Energy", "Only the result"]:
+	for t: String in ["Change the team", "Study them", "Talk to the team", "Energy", "Only the result", "First eleven"]:
 		chips.append(add(Tap.new(t)) as Tap)
 	chips[0].tapped.connect(func(): g.go("tactics"))
 	chips[1].tapped.connect(func(): g.sheet(StudySheet.new()))
@@ -29,6 +29,11 @@ func _ready() -> void:
 	chips[3].sign_ = "pack"
 	chips[3].tapped.connect(func(): g.sheet(CareSheet.new()))
 	chips[4].tapped.connect(func(): g.quick_result())
+	chips[5].tapped.connect(func():
+		g.c.switch_eleven(1 - g.c.eleven)
+		Beep.play("switch")
+		_t = 0
+		fresh())
 	add(back)
 	back.sign_ = "back"
 	back.pad = 6
@@ -79,7 +84,11 @@ func fresh() -> void:
 		f.frame = Vector2(1.985 - (h - 58) / 194.0, 1.985)
 	a.turn_to = .36
 	b.turn_to = -.36
-	var some := chips if today else chips.slice(0, 2)
+	var some: Array = [chips[5], chips[0], chips[1], chips[2], chips[3], chips[4]] if today else [chips[5], chips[0], chips[1]]
+	chips[5].text = Career.TWO[c.eleven]
+	chips[5].kind = "go" if c.eleven else "blue"
+	chips[5].sign_ = "squad"
+	chips[5].queue_redraw()
 	var sum := -7.0
 	for t: Tap in chips:
 		t.visible = some.has(t)
@@ -154,12 +163,19 @@ func _front() -> void:
 	for k in 2:
 		var s := sides[k]
 		var z := 27.0
-		while Look.width(s.name, z, Look.head()) > 206 and z > 17:
+		while Look.width(s.name, z, Look.head()) > 112 and z > 11:
 			z -= 1
 		var x := mid - 229 if k == 0 else mid + 229
+		Crest.paint(front, s, Vector2(x + (28 if k == 0 else -28), 55), 52)
+		x += 62 if k == 0 else -62
 		Look.put(front, s.name, x, 46, z, Look.CHALK, Look.head(), 0 if k == 0 else 2)
 		Look.stars(front, x, 68, Look.club_stars(s.level), 11.5, 0 if k == 0 else 2)
-	Look.put(front, "v", mid, 48, 20, Look.HAZE, Look.heavy(), 1)
+	for k in 2:                                                              # what each eleven is worth in one number
+		var worth := Plan.one(sides[k].plan.numbers())
+		var bx := Rect2(mid - 45 if k == 0 else mid + 9, 38, 36, 24)
+		Look.box(front, bx, Look.hue(Color("#06090c"), Color("#0a0b0d")), 4, Look.hue(Color("#3c5162"), Color("#42464c")), 1.0)
+		Look.put(front, str(roundi(worth)), bx.get_center().x, 50, 16.5, Look.CHALK, Look.head(), 1)
+	Look.put(front, "v", mid, 49, 13, Look.HAZE, Look.heavy(), 1)
 	# the five numbers
 	var grow := 1.0 - pow(1.0 - _t, 3)
 	var ink := []

@@ -6,6 +6,7 @@ var front := Control.new()
 var both := Tap.new("Look at both teams", "blue", 11)
 var cells: Array[Tap] = []
 var tiles: Array[Tile] = []
+var edge: Array[Tap] = []
 var belt := Control.new()                                                    # the tiles, they follow the finger
 var little := TableTop.new()
 var stand := Ground.new()
@@ -16,7 +17,7 @@ var shown := ""
 var new_: Array[Dictionary] = []                                             # messages nobody has read
 var star: Footballer
 var pos := 0.0
-const ORDER := [0, 6, 1, 2, 3, 4, 5, 7]                                      # the tiles from left to right
+const ORDER := [0, 6, 3, 4, 2, 1, 5, 7, 8, 9]                                      # the tiles from left to right
 var gold := Trophy.new()
 const SIDE := 205.0
 const TOP := 48.0
@@ -34,9 +35,14 @@ func _ready() -> void:
 		t.modulate.a = 0                                                     # what is drawn there is the button
 		t.tapped.connect(func(): g.go(["tables", "ladder", "training"][k]))
 		cells.append(t)
+	for k in 2:                                                              # small tilted cards at the edges: the mail and the cups
+		var t := add(Tap.new("", "bare")) as Tap
+		t.modulate.a = 0
+		t.tapped.connect(func(): g.sheet(DeskSheet.new()) if k == 0 else g.go("cups"))
+		edge.append(t)
 	belt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add(belt)
-	for t: String in ["Line-up", "Players", "Training", "Transfers", "My club", "Energy", "Cups", "Other clubs"]:
+	for t: String in ["Line-up", "Players", "Training", "Transfers", "My club", "Energy", "Cups", "Other clubs", "Free players", "Settings"]:
 		var tile := Tile.new(t)
 		belt.add_child(tile)
 		tile.dragged.connect(func(x): _slide(pos - x))
@@ -46,8 +52,11 @@ func _ready() -> void:
 	tiles[5].tapped.connect(func(): g.sheet(CareSheet.new()))
 	tiles[6].tapped.connect(func(): g.go("cups"))
 	tiles[7].tapped.connect(func(): g.go("start", "jobs"))
+	tiles[8].tapped.connect(func(): g.go("transfers", "free"))
+	tiles[9].tapped.connect(func(): g.sheet(SettingsSheet.new()))
+	for q: Array in [[5, "pack"], [7, "club"], [8, "squad"], [9, "cog"]]:
+		tiles[q[0]].half = q[1]
 	tiles[6].paint = _cups
-	tiles[7].paint = _shirts
 	little.alive = false
 	little.eye = Vector3(-1.2, 7.6, 9.6)
 	little.aim = Vector3(-1.2, .6, .4)
@@ -66,7 +75,6 @@ func _ready() -> void:
 	gold.still = true
 	tiles[6].put_in(gold)
 	gold.of("cup", true)
-	tiles[5].paint = _energy
 	add(both)
 	both.pad = 10
 	both.tapped.connect(func(): g.go("before"))
@@ -84,9 +92,10 @@ func soft() -> bool:
 
 
 func _slide(x: float) -> void:
-	pos = clampf(x, 0, maxf(0, tiles.size() * _step() + 24 - wide()))
-	for k in tiles.size():
-		tiles[ORDER[k]].position.x = 17 + k * _step() - pos
+	pos = clampf(x, 0, maxf(0, 8 * _step() + 24 - wide()))
+	for k in tiles.size():                                                   # six large ones, then two columns of half height
+		@warning_ignore("integer_division")
+		tiles[ORDER[k]].position.x = 17 + (k if k < 6 else 6 + (k - 6) / 2) * _step() - pos
 
 
 func _step() -> float:
@@ -111,7 +120,8 @@ func fresh() -> void:
 	var r := poster()
 	front.size = size
 	both.visible = not m.is_empty() and m[0] > c.w.day
-	both.at(r.get_center().x - both.wide() * .5, r.end.y - 78, both.wide(), 22)
+	both.modulate.a = 0                                                      # the crests are the button
+	both.at(r.get_center().x - 125, r.position.y + 20, 250, 76)
 	var key := "%s %s" % [c.club.i, m.slice(0, 3)]
 	star = _star(c.club)
 	if key != shown:
@@ -133,10 +143,16 @@ func fresh() -> void:
 	b.turn_to = -.34
 	for k in 3:
 		cells[k].at(r.end.x, TOP + k * TALL / 3, SIDE, TALL / 3)
+	edge[0].at(0, TOP + 8, 48, 66)
+	edge[1].at(wide() - 48, TOP + 8, 48, 66)
 	var top := TOP + TALL + 11
 	var tall := h - 33 - top - 8
 	for t in tiles:
-		t.at(t.position.x, top, _step() - 10, tall)
+		var k := ORDER.find(tiles.find(t))
+		if k < 6:
+			t.at(t.position.x, top, _step() - 10, tall)
+		else:
+			t.at(t.position.x, top + ((k % 2) * (tall + 8) * .5), _step() - 10, (tall - 8) * .5)
 	_slide(pos)
 	little.at(0, 0, _step() - 10, tall)
 	stand.size = Vector2(_step() - 10, tall)
@@ -182,11 +198,13 @@ func _say_tiles() -> void:
 		tiles[4].say("The board is happy" if c.trust > 66 else "The board waits" if c.trust > 40 else "The board is worried", Look.HAZE if c.trust > 40 else Look.LAMP)
 	var ends := c.club.men.filter(func(p): return p.until - day < 200)
 	tiles[1].say("%d men%s" % [c.club.men.size(), ", %d contract%s end" % [ends.size(), "s" if ends.size() != 1 else ""] if not ends.is_empty() else ""])
+	tiles[8].say("%d without a club" % c.w.men.filter(func(p): return p.club == -1).size())
+	tiles[9].say("Difficulty: %s" % Career.LEVELS[c.level].to_lower())
 	tiles[5].say("%d pack%s, %d points" % [c.packs, "" if c.packs == 1 else "s", c.stars])
 	var in_ := c.my_cups().filter(func(q): return q.alive.has(c.club.i) and not q.over)
 	tiles[6].say(("Still in the %s" % in_[0].name if in_.size() == 1 else "Still in %s cups" % Look.count(in_.size()).to_lower()) if in_ else "No cup left this season")
 	var ask := c.invited.values().filter(func(d): return d >= day).size()
-	tiles[7].say("%s club%s you" % [Look.count(ask), " wants" if ask == 1 else "s want"] if ask else "Work somewhere else", Look.FIT if ask else Look.HAZE)
+	tiles[7].say("%s club%s you" % [Look.count(ask), " wants" if ask == 1 else "s want"] if ask else "Take a new job", Look.FIT if ask else Look.HAZE)
 
 
 ## the man on the poster: the best field player who can play
@@ -283,6 +301,21 @@ func _front() -> void:
 	var c := g.c
 	var h := high()
 	var w := wide()
+	for k in 2:
+		front.draw_set_transform(Vector2(24 if k == 0 else w - 24, TOP + 40), -.14 if k == 0 else .12)
+		var b := Rect2(-20, -17, 40, 34)
+		Look.box(front, Rect2(b.position + Vector2(1.5, 3), b.size), Color(0, 0, 0, .35), 4)
+		if k == 0:
+			Look.box(front, b, Color("#eef1f3"), 4)
+			front.draw_polyline(PackedVector2Array([b.position + Vector2(3, 4), Vector2(0, 4), Vector2(b.end.x - 3, b.position.y + 4)]), Color("#9aa7b3"), 1.6, true)
+			front.draw_circle(Vector2(0, 4), 3.6, Color("#c43a33"), true, -1, true)
+		else:
+			Look.fade(front, b, Color("#4f9a3d"), Color("#255f22"), 4)
+			front.draw_texture_rect(Look.icon("cup"), Rect2(-12, -12, 24, 24), false, Look.CHALK)
+		front.draw_set_transform(Vector2.ZERO)
+	if not new_.is_empty():
+		front.draw_circle(Vector2(42, TOP + 27), 8.4, Look.FLARE, true, -1, true)
+		Look.put(front, str(new_.size()), 42, TOP + 27, 10.4, Color.WHITE, Look.bold(), 1)
 	var r := poster()
 	var x := r.get_center().x
 	if m.is_empty():
@@ -293,17 +326,20 @@ func _front() -> void:
 		var away := c.w.clubs[m[2]]
 		var days := m[0] - c.w.day
 		Look.put(front, c.title(m), x, r.position.y + 15, 10.8, Color("#cdeec7"), Look.semi(), 1)
-		var s := "%s v %s" % [home.name, away.name]
-		var room := r.size.x - 236
-		if Look.width(s, 20, Look.head()) > room:
-			s = "%s v %s" % [home.short, away.short]
-		var z := 27.0
-		while Look.width(s, z, Look.head()) > room and z > 13:
-			z -= .5
-		Look.put(front, s, x, r.position.y + 39, z, Look.CHALK, Look.head(), 1)
-		Look.put(front, "%s, %s%s" % ["Today" if days == 0 else "Tomorrow" if days == 1 else Day.full(m[0]), League.hour(m), ", %s %d°" % [Weather.word(c.weather(m), League.hour(m) >= "17:00").to_lower(), Weather.degrees(c.w.leagues[home.league].land, m[0], m[1], League.hour(m) >= "17:00")] if days < 6 else ""], x, r.position.y + 61, 11.6, Look.CHALK, Look.semi(), 1)
-		if not both.visible:
-			Look.put(front, "My model gives you %d%% to win" % roundi(odds[0] * 100), x, r.position.y + 85, 11.6, Color("#cdeec7"), Look.semi(), 1)
+		for k in 2:
+			var one: Club = [home, away][k]
+			var side := -1.0 if k == 0 else 1.0
+			Crest.paint(front, one, Vector2(x + side * 88, r.position.y + 49), 56)
+			if one.plan.xi.size() != 11:
+				one.look(c.w.day)
+			var bx := Rect2(x + side * 26 - 19, r.position.y + 46, 38, 24)
+			Look.box(front, bx, Color(0, 0, 0, .55), 4)
+			Look.put(front, str(roundi(Plan.one(one.plan.numbers()))), bx.get_center().x, bx.get_center().y, 17, Look.CHALK, Look.head(), 1)
+			Look.put(front, one.name if Look.width(one.name, 12.4, Look.bold()) < 118 else one.short, x + side * 88, r.position.y + 85, 12.4, Look.CHALK, Look.bold(), 1, 122)
+		Look.put(front, "v", x, r.position.y + 34, 15, Look.CHALK, Look.heavy(), 1)
+		var when := "Today" if days == 0 else "Tomorrow" if days == 1 else Day.brief(m[0])
+		Look.put(front, "%s, %s" % [when, League.hour(m)], x, r.position.y + 81, 10.6, Color("#cdeec7"), Look.semi(), 1, 100)
+		Look.put(front, "%d%% to win" % roundi(odds[0] * 100), x, r.position.y + 94, 10.6, Color("#cdeec7"), Look.semi(), 1)
 	# the league, the way up, the days
 	var l := c.league()
 	var t := l.table(c.w)

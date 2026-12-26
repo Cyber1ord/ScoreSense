@@ -128,6 +128,8 @@ struct Run {
 	double x = 0, z = 0, t = 0;
 	bool deep = false;
 	Event *early = nullptr;
+	double bend = 0, bz = 0; // until then he goes along the line, to this side: his way behind it is an arc
+	bool show = false; // he comes towards the ball to be played to
 };
 struct Meet {
 	double x = 0, y = 0, z = 0, t = 0;
@@ -158,6 +160,8 @@ struct Man {
 	double energy = 100;
 	int face = -1; // which of the heads he wears
 	double qx = 0, qz = 0, qvx = 0, qvz = 0, qt = -9, pace = 0; // his place as he sees it, how it moves, and how fast he goes for it
+	double calm = 0, gait = 0; // how long he has had no reason to run; when he last changed between walking and running
+	bool ran = false;
 	double knowT = 0, knowX = 0, knowZ = 0; // he sees that the pass is for him: until then, and where it will come
 };
 
@@ -639,7 +643,7 @@ private:
 		const double sway[2] = {std::cos(time * .23 + p->ph * 2) * .9, std::sin(time * .29 + p->ph) * .9};
 		if (!p->i) { // the keeper: on the line from the ball to the goal, further out the further away the ball is
 			const auto [bu, bz_] = local(s, B.x, B.z);
-			const double g0 = H(bu, bz_), g = g0 ? g0 : 1, o = p->att && B.st != FREE ? cl(bu * .24, 3, 17) : bu < 34 ? cl(g * .13, .9, 4) : cl(g * .15, 3, 13);
+			const double g0 = H(bu, bz_), g = g0 ? g0 : 1, o = p->att && B.st != FREE ? cl(bu * .24, 3, 17) : bu < 34 ? cl(g * .13, .9, 4) : cl(g * .15, 3, 11);
 			return world(s, std::max(.8, (bu / g) * o), cl((bz_ / g) * o, -5, 5));
 		}
 		double u, v;
@@ -775,6 +779,47 @@ private:
 		Man *p = B.p;
 		const double line = offLine(s), bu = local(s, B.x, B.z).first;
 		const bool calm = dist(closest(men[1 - s], B.x, B.z), B.x, B.z) > 2.4;
+		// somebody shows for the ball: he leaves his man and comes towards it, where the way to him is open
+		int shows = 0;
+		for (Man *q : men[s]) shows += q->run && q->run->show;
+		if (shows < (calm ? 1 : 2) && rnd() < (calm ? .05 : .22)) {
+			Man *who = nullptr;
+			double wx = 0, wz = 0, top = .9;
+			for (Man *q : men[s]) {
+				const Role r = q->role;
+				if (!q->i || q == p || q->run || q->M.act || q->job || r == CB) continue;
+				const double D = dist(q, B.x, B.z);
+				if (D < 11 || D > 27) continue;
+				const double g0 = std::atan2(q->M.x - B.x, q->M.z - B.z);
+				for (int k = -2; k <= 2; k++) {
+					const double g = g0 + k * .28, d = cl(D * .55, 8, 13), x = B.x + std::sin(g) * d, z = B.z + std::cos(g) * d;
+					if (std::fabs(x) > 50 || std::fabs(z) > 32) continue;
+					double lane = 9, open = 9, mate = 9;
+					for (const Man *f : men[1 - s]) {
+						const double t = cl(((f->M.x - B.x) * (x - B.x) + (f->M.z - B.z) * (z - B.z)) / (d * d), 0, 1);
+						lane = std::min(lane, H(B.x + (x - B.x) * t - f->M.x, B.z + (z - B.z) * t - f->M.z));
+						open = std::min(open, H(x - f->M.x, z - f->M.z));
+					}
+					for (const Man *f : men[s])
+						if (f != q && f != p) mate = std::min(mate, H(x - f->M.x, z - f->M.z));
+					const double c = std::min(lane, 3.0) / 3 * .8 + std::min(open, 6.0) / 6 * .8 - (mate < 6 ? (6 - mate) * .14 : 0) - H(x - q->M.x, z - q->M.z) * .02;
+					if (c > top) {
+						top = c;
+						who = q;
+						wx = x;
+						wz = z;
+					}
+				}
+			}
+			if (who) {
+				Run o;
+				o.x = wx;
+				o.z = wz;
+				o.t = time + rn(1.1, 1.6);
+				o.show = true;
+				who->run = o;
+			}
+		}
 		for (Man *q : men[s]) {
 			if (!q->i || q == p || q->run || q->M.act || q->job) continue;
 			const auto [u, w] = local(s, q->M.x, q->M.z);
@@ -789,11 +834,13 @@ private:
 				o.z = z;
 				o.t = time + rn(1.6, 2.4);
 				o.deep = true;
+				o.bend = time + rn(.35, .8); // first along the line, away from his man, then through
+				o.bz = q->M.z + (rnd() < .6 ? -1 : 1) * sgn(w ? w : 1) * A(s) * rn(3, 6);
 				o.early = e && time - flagT > 40 && rnd() < .3 ? e : nullptr;
 				q->run = o;
 				return;
 			}
-			if ((r == FB || r == WB) && (p->role == WG || p->role == WM) && p->side == q->side && bu > 50 && u > bu - 16 && u < bu + 3 && rnd() < .05) {
+			if ((r == FB || r == WB) && (p->role == WG || p->role == WM) && p->side == q->side && bu > 48 && u > bu - 18 && u < bu + 3 && rnd() < .08) {
 				const auto [x, z] = world(s, std::min(bu + 14, 98.0), q->side * 30.5);
 				q->run = Run{x, z, time + 2.6, false, nullptr};
 				return;
@@ -1138,12 +1185,16 @@ private:
 				else {
 					const double off_ = offLine(p->s) - .6, u = local(p->s, M.x, M.z).first;
 					double x = p->run->x, z = p->run->z;
-					if (p->run->deep && !p->run->early && B.to != p && u > off_ - 1.2) {
+					if (p->run->bend > time && B.to != p) {
+						const auto v = world(p->s, std::min(u + 1.5, off_), 0);
+						x = v.first;
+						z = cl(p->run->bz, -31, 31);
+					} else if (p->run->deep && !p->run->early && B.to != p && u > off_ - 1.2) {
 						const auto v = world(p->s, off_, local(p->s, x, z).second);
 						x = v.first;
 						z = M.z + cl(z - M.z, -4, 4);
 					}
-					go(p, x, z, p->run->deep && B.to != p ? 5.8 : p->top, NAN, 2);
+					go(p, x, z, p->run->show ? 5.0 : p->run->deep && B.to != p ? 5.8 : p->top, p->run->show && dist(p, x, z) < 3 ? eye(p) : NAN, 2);
 					continue;
 				}
 			}
@@ -1161,7 +1212,9 @@ private:
 			if (!p->att && p->mark && local(p->s, p->mark->M.x, 0).first < 34 && d > .9) v = std::max(v, std::min(p->top, d * 2.1));
 			if (!p->i) v = !play ? v : local(p->s, B.x, B.z).first > 42 && d < 7 ? cl(d * .7, 0, 2.05) : std::min(5.5, std::max(v, d * 2)); // the ball is far away: he strolls along with it
 			const bool urgent = !p->i || !play || (!p->att && p->mark && local(p->s, p->mark->M.x, 0).first < 34);
-			if (urgent) {
+			if (!p->i && play && local(p->s, B.x, B.z).first > 46) // the ball is with the others: he walks along with it, without stopping at every step
+				drift(p, x, z, v, d, false);
+			else if (urgent) {
 				p->qt = -9;
 				if (v > 2.05 && v < 3.15) v = M.run ? 3.15 : 2.05;
 				go(p, x, z, v, v < 2.2 && H(M.vx, M.vz) < 2.5 && ((!p->att && goalward) || d < 5) ? eye(p) : NAN);
@@ -1218,8 +1271,18 @@ private:
 		double v = std::min(V, p->top);
 		if (V < .5) v = 0;
 		else if (same < .1 && V < 3.2) v = std::min(v, 1.5); // a few steps back are walked, he does not turn on his heel and run
-		else if (M.run ? v > 1.9 : v > 3.3) v = std::max(v, 3.15); // he either walks or jogs: between the two nobody can go
-		else v = std::min(v, 2.05);
+		else {
+			// he either walks or jogs: between the two nobody can go. And he does not change every other second: a few easy strides more, or a few steps more before he sets off
+			if (M.run != p->ran) {
+				p->ran = M.run;
+				p->gait = time;
+				p->calm = 0;
+			}
+			if (M.run && v <= 1.9) p->calm += std::max(0.0, std::min(dt, .1));
+			else p->calm = 0;
+			const bool go_on = M.run ? v > 1.9 || (V > .8 && p->calm < .75) : v > (time - p->gait < 1.8 ? 4.3 : 3.3);
+			v = go_on ? std::max(v, 3.15) : std::min(v, 2.05);
+		}
 		if (dt > 0 && dt < .4) p->pace += cl(v - p->pace, -2.4 * dt, 2.4 * dt);
 		if (v == 0 || V < 1e-3) return go(p, M.x, M.z, 0, eye(p));
 		const double far = std::max(H(p->qx - M.x, p->qz - M.z), 3.0);
@@ -1331,7 +1394,7 @@ private:
 					if (high)
 						t = std::sqrt(D * .118) + .06;
 					else {
-						v = cl(rollSpeed(D, n ? 6.5 : cl(10.5 + D * .3, 11.5, 17)), 10, 25);
+						v = cl(rollSpeed(D, n ? 5.8 : cl(6.8 + D * .24, 8, 13)), 8.5, 23);
 						t = rollTime(v, D);
 						if (t > 2.6) continue;
 					}
@@ -1614,6 +1677,7 @@ private:
 		S->z = at.z;
 		tw = at.t;
 		const double d0 = H(S->x - B.x, S->z - B.z), d = d0 ? d0 : 1, w = std::min(2.5, (d / tw) * .6);
+		B.vy = 0;
 		B.g = {{B.x, B.z}, {B.vx, B.vz}, {S->x, S->z}, {((S->x - B.x) / d) * w, ((S->z - B.z) / d) * w}, 0, tw};
 		B.st = GLIDE;
 		co_yield std::function<bool()>([S, p] { return S->hit || !p->M.act; });
@@ -1678,11 +1742,22 @@ private:
 				X = cl(X + cl(fx - X, -5, 5) * .9, -51, 51);
 				Z = cl(Z + cl(fz - Z, -5, 5) * .9, -33, 33);
 				const double D2 = H(X - B.x, Z - B.z);
-				v = cl(rollSpeed(D2, cl(10.5 + D2 * .3, 11.5, 17)), 10, 25);
+				v = cl(rollSpeed(D2, cl(6.8 + D2 * .24, 8, 13)), 8.5, 23);
 			}
 			const double g = std::atan2(X - B.x, Z - B.z) + rn(-er, er) * 1.7, D1 = H(X - B.x, Z - B.z) * rn(1 - er, 1 + er);
 			X = B.x + std::sin(g) * D1;
 			Z = B.z + std::cos(g) * D1;
+			const Man *foe = closest(filter(men[1 - s], [](Man *f) { return f->i && !f->M.act; }), X, Z);
+			if (x.high && t > 1.2 && q->i && foe && dist(foe, X, Z) < 4.5 && std::fabs(X) < L - 3 && std::fabs(Z) < W - 2) { // a long ball with a man beside him: both go up for it
+				lob(X, 2.0, Z, t, rn(-1, 1));
+				q->from = p;
+				N.pass++;
+				passS = s;
+				tell("pass", p, q, 1);
+				B.why = W_LONG;
+				run(duel(X, Z, t, nullptr, nullptr));
+				return;
+			}
 			if (x.high)
 				lob(X, .55, Z, t, rn(-1, 1));
 			else
@@ -2418,6 +2493,20 @@ private:
 			B.y = y;
 		}
 	}
+	// a ball that comes down from his chest or his thigh falls, and hops once
+	void settle(double dt) {
+		if (B.y <= R + .015 && std::fabs(B.vy) < .6) {
+			B.y += (R - B.y) * std::min(1.0, dt * 12);
+			B.vy = 0;
+			return;
+		}
+		B.vy -= 9.8 * dt;
+		B.y += B.vy * dt;
+		if (B.y < R) {
+			B.y = R;
+			B.vy *= -.28;
+		}
+	}
 	void ball(double dt) {
 		Man *p = B.p;
 		B.tt += dt;
@@ -2434,7 +2523,7 @@ private:
 			const double f = std::exp(-SLOW * dt);
 			B.vx *= f;
 			B.vz *= f;
-			B.y += (R - B.y) * std::min(1.0, dt * 12);
+			settle(dt);
 			const double l = B.next - time;
 			if (!B.told && l < .12) { // his foot goes there
 				B.told = true;
@@ -2456,7 +2545,7 @@ private:
 			const double f = std::exp(-.7 * dt);
 			B.vx *= f;
 			B.vz *= f;
-			B.y += (R - B.y) * std::min(1.0, dt * 12);
+			settle(dt);
 			const double rx = B.x - M.x, rz = B.z - M.z, ah = rx * hx + rz * hz, sd = std::fabs(rx * hz - rz * hx), nr = .44 + .045 * sp, fa = .62 + .17 * sp;
 			if (!B.pre && (ah < nr + .05 || sd > .3 + .03 * sp || ah > fa * 1.7) && B.tt > .16) {
 				B.pre = time + .09;
@@ -2666,7 +2755,6 @@ private:
 		B.aim.reset();
 		B.why = W_NONE;
 		B.ax = B.az = 0;
-		B.vy = 0;
 		p->run.reset();
 		p->job.reset();
 		p->C.reset();
@@ -2676,15 +2764,19 @@ private:
 		busyShot = false;
 		if (box) {
 			B.st = HAND;
-			B.vx = B.vz = 0;
+			B.vx = B.vz = B.vy = 0;
 			return;
 		}
 		B.st = FEET;
-		B.vx = B.vx * .14 + p->M.vx * .85;
-		B.vz = B.vz * .14 + p->M.vz * .85;
 		B.tt = .1;
 		Ctl T = p->i ? dribble(p) : Ctl{p->M.yaw, 1, 0, false};
-		T.v = std::min(T.v, 4.2);
+		{ // the first touch takes it where he wants to go: out of the way of his man, or into the free grass before him
+			const double in = H(B.vx, B.vz), off_ = std::fabs(wrap(T.d - p->M.yaw)), push_ = (e < 2.5 ? 1.3 : 2.3) * (1 - .5 * cl(off_ / PI, 0, 1)) + .25 * p->trick, keep_ = cl(.10 + in * .003, 0, .16);
+			B.vx = B.vx * keep_ + p->M.vx * .8 + std::sin(T.d) * push_;
+			B.vz = B.vz * keep_ + p->M.vz * .8 + std::cos(T.d) * push_;
+			B.vy = B.y > .5 ? -.4 : 0;
+		}
+		T.v = std::min(T.v, 4.4);
 		p->C = T;
 	}
 

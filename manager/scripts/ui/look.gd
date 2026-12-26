@@ -386,11 +386,8 @@ static func face(c: CanvasItem, r: Rect2, p: Footballer, back := Color(0.470, 0.
 
 
 ## a small shirt in the colours of the club
-static func shirt(c: CanvasItem, club: Club, at: Vector2, size: float, away := false) -> void:
-	var kit: Array = club.away_kit if away else club.home_kit
-	var r := Rect2(at.x - size * .5, at.y - size * .5, size, size)
-	c.draw_texture_rect(icon("kit"), r, false, Color(kit[0]))
-	c.draw_texture_rect(icon("kit_edge"), r, false, Color(CHALK, .75) if Color(kit[0]).get_luminance() < .5 else Color(INK, .55))
+static func shirt(c: CanvasItem, club: Club, at: Vector2, size: float, _away := false) -> void:
+	Crest.paint(c, club, at, size * 1.18)
 
 
 ## his whole name, or "C. Kostoulas" where there is no room for it

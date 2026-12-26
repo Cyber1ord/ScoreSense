@@ -3,7 +3,7 @@ extends Page
 const BY := ["Player", "Age", "Plays", "Rating", "Energy", "Mood", "Until", "Worth"]
 const ORDER := ["Line-up first", "Best first", "Youngest first", "Most tired first", "Contract ends first", "Most valuable first", "Unhappiest first"]
 const SORT := [0, 3, 1, 4, 6, 7, 5]                                          # the same, as numbers in BY
-const LINES := [["All men", []], ["Keepers", [0]], ["Defence", [1, 2, 3]], ["Midfield", [4, 5, 6]], ["Attack", [7, 8, 9]]]
+const LINES := [["All men", []], ["Keepers", [0]], ["Defence", [1, 2, 3]], ["Midfield", [4, 5, 6]], ["Attack", [7, 8, 9]], ["First eleven", []], ["Second eleven", []]]
 const FOOT := 54.0
 var list := Rows.new()
 var who: Footballer
@@ -73,7 +73,10 @@ func open(what = null) -> void:
 
 func order() -> void:
 	var only: Array = LINES[line_][1]
-	men.assign(g.c.club.men.filter(func(p): return only.is_empty() or only.has(p.pos)))
+	var team: Array = g.c.men_of(line_ - 5) if line_ >= 5 else []
+	if line_ == 6 and team.is_empty():
+		g.say("Choose the second eleven on the line-up page")
+	men.assign(g.c.club.men.filter(func(p): return (only.is_empty() or only.has(p.pos)) and (team.is_empty() or team.has(p))))
 	var w := g.c.w
 	men.sort_custom(func(a: Footballer, b: Footballer) -> bool:
 		match by:

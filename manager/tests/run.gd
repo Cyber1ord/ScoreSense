@@ -31,9 +31,10 @@ func _init() -> void:
 	own_shape()
 	cups()
 	continents()
+	newest()
 	jobs()
 	orders()
-	ok(ended == 18, "every test came to its end", ended)
+	ok(ended == 19, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -870,3 +871,89 @@ func continents() -> void:
 					var key := "%d %d" % [g[0], g[z]]
 					ok(not busy.has(key), "nobody plays two cup matches on one day", key)
 					busy[key] = true
+
+
+## 0.33: plan against plan, managers who think, prizes, two elevens, men without a club, crests, the bench
+func newest() -> void:
+	var w := World.fresh(5)
+	var city: Club
+	var toffees: Club
+	for x in w.clubs:
+		if x.name == "Manchester City":
+			city = x
+		elif x.name == "Everton":
+			toffees = x
+	var c := Career.take(w, toffees.i)
+	# crests: with the letters on them no two are the same
+	var seen := {}
+	for x in w.clubs:
+		var q: Array = Crest.spec(x)
+		var key := "%s %s" % [x.code, q.map(func(z): return z.to_html() if z is Color else str(z))]
+		ok(not seen.has(key), "a crest of its own", x.name)
+		seen[key] = true
+	# men without a club
+	var free_ := w.men.filter(func(p): return p.club == -1)
+	ok(free_.size() >= 100, "enough men without a club", free_.size())
+	ok(free_.filter(func(p): return p.pos == 0).size() >= 5, "keepers among them")
+	# two elevens
+	var first := c.club.plan.xi.duplicate()
+	c.switch_eleven(1)
+	var second := c.club.plan.xi.duplicate()
+	ok(second.size() == 11 and second.all(func(p): return p != null and p.club == c.club.i), "a second eleven")
+	ok(second.filter(func(p): return first.has(p)).size() <= 3, "and it is another one", second.filter(func(p): return first.has(p)).size())
+	c.switch_eleven(0)
+	ok(c.club.plan.xi == first, "back to the first, as it was")
+	ok(c.men_of(1) == second, "the second waits as he left it")
+	# plan against plan: the right answer is worth a lot, but never more than the cap
+	var wins := [0, 0]
+	for turn in 2:
+		var g := Contest.of(toffees, city, w.day, w.dice)
+		city.plan.v = PackedFloat32Array([.8, .85, .5, .5, .8])
+		city.plan.calls = PackedInt32Array([1, 0, 1, 0, 0])
+		toffees.plan.calls = PackedInt32Array([2, 0, 2, 0, 0] if turn == 0 else [1, 2, 1, 0, 0])
+		toffees.plan.v = PackedFloat32Array([.4, .45, .5, .5, .4])
+		if turn == 0:
+			ok(g.balance(0) > .2, "long balls and counters beat a high press", g.balance(0))
+			ok(g.reasons(0).size() > 0 and g.reasons(0)[0][0] > 0, "and he is told why")
+		else:
+			ok(g.balance(0) < 0, "short passes into the press do not", g.balance(0))
+		for n in 150:
+			var h := Contest.of(toffees, city, w.day, w.dice)
+			h.finish()
+			if h.sides[0].goals > h.sides[1].goals:
+				wins[turn] += 1
+	ok(wins[0] > wins[1] * 1.35, "the weaker team wins far more often with the right plan", wins)
+	# the other manager
+	c.level = 3
+	var said := 0
+	for n in 12:
+		var m := Contest.of(toffees, city, w.day, w.dice)
+		m.brain = 1
+		m.wit = .85
+		m.when = Career.TIMES[3]
+		m.sides[1].auto = true
+		m.finish()
+		said += m.minds.size()
+		for x in m.woke:
+			ok(x.man.has(x.skill), "only skills he has", x.skill)
+	ok(said > 5, "a legend changes his plan during a match", said)
+	# prizes
+	ok(Career.gift_level(-1, 1) == 10 and Career.gift_level(1) == 10 and Career.gift_level(0) == 5 and Career.gift_level(6) == 1, "ten, five and one")
+	c.gift("Premier League", 10)
+	ok(c.gifts.size() == 1 and c.desk.any(func(m): return m.kind == "gift"), "a prize on the desk")
+	var st: Footballer = c.club.men.filter(func(p): return p.pos == 9)[0]
+	var k := 0
+	var off := -1
+	if not st.has(k) and st.knacks().size() >= Footballer.MOST:
+		off = st.knacks()[0]
+	ok(c.give_skill(0, st, k, off) == "" and st.level(k) == 10, "he has it, level ten", st.level(k))
+	ok(c.gifts.is_empty() and not c.desk.any(func(m): return m.kind == "gift"), "and it is given")
+	# all of it is still there after saving
+	c.gift("FA Cup", 5)
+	c.habit = [1, 2]
+	Keep.save("user://new.sav", c)
+	var d := Keep.read("user://new.sav")
+	ok(d.level == 3 and d.gifts.size() == 1 and int(d.gifts[0][1]) == 5, "level and prizes are kept")
+	ok(d.men_of(1).size() == 11 and d.men_of(1)[4].id == second[4].id, "the second eleven too")
+	ok(d.w.men.filter(func(p): return p.club == -1).size() == w.men.filter(func(p): return p.club == -1).size(), "and the men without a club")
+	ended += 1

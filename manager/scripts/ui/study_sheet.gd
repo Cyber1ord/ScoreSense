@@ -10,7 +10,7 @@ func about(club: Club) -> StudySheet:
 
 
 func build() -> void:
-	centre(500, 300)
+	centre(520, 340)
 	add(Tap.new("Close", "bare").at(box.end.x - 74, box.position.y + 8, 60, 32)).tapped.connect(close)
 	if o == null:
 		o = g.other(g.c.next_match())
@@ -46,7 +46,8 @@ func draw_inside() -> void:
 		Look.put(self, Footballer.POS[p.pos], x + 372, yy, 12.5, Look.HAZE)
 		Look.put(self, str(p.goals), x + 420, yy, 12.5, Look.HAZE, null, 2)
 		Look.put(self, str(roundi(p.rating)), x + 450, yy, 14.5, Look.CHALK, Look.head(), 2)
-	Look.put(self, "What might help", x, y + 206, 14, Look.CHALK, Look.head())
+	Look.put(self, "Your plan against theirs", x, y + 206, 14, Look.CHALK, Look.head())
+	Look.put(self, "They play: %s" % o.plan.words(), box.end.x - 18, y + 206, 11.6, Look.LAMP, Look.semi(), 2, 320)
 	var yy := y + 228
 	for t: String in advice(o, a, b):
 		yy += Look.lines(self, t, x, yy, box.size.x - 40, 12.5, Look.CHALK) + 3
@@ -59,6 +60,8 @@ func advice(o: Club, a: PackedFloat32Array, b: PackedFloat32Array) -> Array:
 	var me := Contest.of(c.club, o, day, c.w.dice)
 	me.calm(0)
 	me.calm(1)
+	for q: Array in me.reasons(0).slice(0, 2):                               # plan against plan comes first: it decides most
+		out.append(("Good: " if q[0] > 0 else "Bad: ") + q[1] + ".")
 	var quick := me.speed(1)
 	if quick > 3:
 		out.append("Their forwards are quicker than your centre backs. Drop your back line.")
@@ -74,7 +77,7 @@ func advice(o: Club, a: PackedFloat32Array, b: PackedFloat32Array) -> Array:
 		out.append("You are better through the middle. Play narrow.")
 	if out.is_empty():
 		out.append("The two teams are much alike. Fresh legs will decide.")
-	return out.slice(0, 2)
+	return out.slice(0, 3)
 
 
 func _gui_input(e: InputEvent) -> void:                                      # a press on one of their men shows him

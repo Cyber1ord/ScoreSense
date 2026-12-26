@@ -16,6 +16,7 @@ var arc := Arc.new()
 var sheets := Control.new()
 var toast := Toast.new()
 var music := Music.new()
+var beep := Beep.new()
 var opt := {}
 var busy := false
 var _still := 0.0                                                            # seconds since the last touch
@@ -111,6 +112,7 @@ class Strip extends Control:
 			_down = at
 		elif _down == at and at:
 			_down = 0
+			Beep.play("back" if at in [1, 2] else "tap")
 			match at:
 				1: g.step_back()
 				2: g.go("office")
@@ -162,6 +164,7 @@ class Arc extends Control:
 			elif _down:
 				_down = false
 				if _has_point(e.position) and not g.busy and not _ran:
+					Beep.play("yes" if g.now != "match" else "tap")
 					g.pages[g.now].arc_tapped()
 			queue_redraw()
 	func _process(dt: float) -> void:                                        # held down: day after day, until something needs him
@@ -219,6 +222,7 @@ func _ready() -> void:
 	_place()
 	Engine.max_fps = 60
 	add_child(music)
+	add_child(beep)
 	music.turned.connect(keep_settings)
 	get_tree().set_auto_accept_quit(false)
 	get_tree().quit_on_go_back = false
@@ -284,6 +288,9 @@ func _ready() -> void:
 		p.talk._until = 0
 		p.talk._wait.clear()
 		p.set_process(true)
+	if opt.has("gift"):                                                      # for a picture of the prize
+		c.gift("Premier League", 10)
+		sheet(GiftSheet.new())
 	if opt.has("do"):
 		await get_tree().process_frame
 		for step: String in opt["do"].split("+"):
@@ -300,6 +307,7 @@ func _ready() -> void:
 			for k in 2:
 				p.live.step(1 / 30.0)
 			p.live.core.end_show()
+		p.skills.begin()
 		var t := 0.0
 		var sign_: String = opt.get("until", "")
 		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "half" and p.break_ or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible or sign_ == "pens" and p.live.shoot.size() >= int(opt.get("many", "0")) and p.live.pens or sign_.begins_with("view") and int(p.view.st.get("view", 0)) == int(sign_.substr(4)))):
@@ -314,6 +322,9 @@ func _ready() -> void:
 			if st.snap:
 				p.view._snap = true
 			p._news()
+			p.skills.tick(1 / 30.0)
+			if sign_ == "skill" and p.skills.rows[p.live.mine].size() > 1 and p.skills.rows[p.live.mine][-1].t > .5:
+				break
 			while p.break_ and not opt.has("half"):
 				p.arc_tapped()
 			if p.goal.visible and sign_ != "goal":
@@ -434,6 +445,7 @@ func go(name: String, what = null) -> void:
 		pages[now].fresh()
 		return
 	var p := page(name)
+	var from := now
 	for k: String in pages:
 		pages[k].visible = k == name
 	now = name
@@ -447,6 +459,14 @@ func go(name: String, what = null) -> void:
 	shade.queue_redraw()
 	p.open(what)
 	fresh()
+	if from != "" and from != name and not opt.has("out") and name != "match":  # the new page comes in from the side
+		Beep.play("page", -3.0)
+		var home := -32.0 if name in OLD else 0.0
+		p.modulate.a = 0
+		p.position.x = home + (-26.0 if name == "office" else 26.0)
+		var t := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		t.tween_property(p, "modulate:a", 1.0, .16)
+		t.tween_property(p, "position:x", home, .22)
 
 
 ## everything shows the state of today

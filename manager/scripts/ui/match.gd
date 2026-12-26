@@ -41,10 +41,13 @@ var ended := 0.0
 var loading := ""
 var flat := Flat.new()
 static var look_ := 0                                                        # how he watches: 0 in 3D, 1 from straight above, 2 from above until it gets dangerous
-const LOOKS := ["View: 3D", "View: 2D", "View: auto"]
 var from_above := false                                                      # the picture is the one from straight above now
 var hot := 0.0                                                               # so many seconds more in 3D
 var scene := 0.0                                                             # 1 while the picture shows a scene and not the play: the buttons leave it alone
+var skills := SkillBars.new()
+var ways := Ways.new()                                                        # 2D, 3D or by itself: three buttons on top of each other
+var fold := Tap.new("", "dark")                                              # puts the buttons away and brings them back
+var folded := false
 var opening := false                                                         # both teams stand in a row, the match has not begun
 var shown_for := 0.0
 var time_ := ""
@@ -234,6 +237,33 @@ class Plate extends Control:
 						draw_arc(at, 5.5, 0, TAU, 20, Color(Look.CHALK, .4), 1.4, true)
 					else:
 						draw_circle(at, 6.4, Look.FIT if mine[j].kind == Contest.GOAL else Look.FLARE, true, -1, true)
+
+
+## how he watches: three buttons on top of each other
+class Ways extends Control:
+	var p: Page
+	const WORDS := ["3D view", "2D view", "Auto"]
+	const ORDER_ := [1, 0, 2]
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		size = Vector2(74, 78)
+	func _draw() -> void:
+		Look.box(self, Rect2(Vector2.ZERO, size), Look.hue(Color(.035, .05, .07, .84), Color(.07, .075, .083, .86)), 5)
+		for k in 3:
+			var r := Rect2(0, k * 26, size.x, 26)
+			var on: bool = p.look_ == ORDER_[k]
+			if on:
+				Look.fade(self, r.grow(-1.5), Look.hue(Color("#3a9bd6"), Color("#e9b83c")), Look.hue(Color("#1a5f93"), Color("#a9750e")), 4)
+			elif k:
+				draw_line(Vector2(6, r.position.y), Vector2(size.x - 6, r.position.y), Color(1, 1, 1, .10), 1)
+			Look.put(self, WORDS[ORDER_[k]], size.x * .5, r.get_center().y - .4, 11.4, Look.hue(Look.CHALK, Color("#221800")) if on else Look.CHALK, Look.semi(), 1)
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			if not e.pressed:
+				Beep.play("switch")
+				p.look_as(ORDER_[clampi(int(e.position.y / 26), 0, 2)])
+				queue_redraw()
 
 
 ## how far the team goes forward: a slider from blue to red
@@ -472,7 +502,7 @@ var dots := [Color.RED, Color.BLUE]
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	for x: Control in [flat, over, plate, lean, chart, goal]:
+	for x: Control in [flat, over, plate, lean, chart, goal, skills, ways]:
 		x.p = self
 	flat.visible = false
 	add(flat)
@@ -482,21 +512,23 @@ func _ready() -> void:
 	add(blink)
 	add(over)
 	add(plate)
-	for t: String in ["Change a man", "Line-up", "Numbers", "View: 3D", "1×"]:
+	add(skills)
+	for t: String in ["Change a man", "Line-up", "Numbers", "Plan: level", "1×"]:
 		tools.append(add(Tap.new(t, "dark", 12)) as Tap)
 	tools[0].tapped.connect(func(): g.sheet(MenSheet.new().about(live, g.fresh_arc)))
 	tools[1].tapped.connect(show_board)
 	tools[2].tapped.connect(func(): g.sheet(StatsSheet.new().about(live.c.sides[0].club, live.c.sides[1].club, live.numbers())))
-	tools[3].tapped.connect(func():
-		look_ = (look_ + 1) % 3
-		hot = 0
-		_tools()
-		g.keep_settings()
-		if look_ == 2:
-			g.say("From above in midfield, 3D when it gets dangerous"))
+	tools[3].tapped.connect(func(): g.sheet(PlanSheet.new().about(live)))
 	tools[4].tapped.connect(func():
 		speed = 1.0 if speed == 3.0 else speed + 1
 		_tools())
+	add(ways)
+	add(fold)
+	fold.sign_ = "back"
+	fold.pad = 3
+	fold.tapped.connect(func():
+		folded = not folded
+		fresh())
 	add(calls)
 	calls.chosen.connect(call_out)
 	add(lean)
@@ -505,9 +537,18 @@ func _ready() -> void:
 	add(goal)
 
 
+func look_as(k: int) -> void:
+	look_ = k
+	hot = 0
+	_tools()
+	g.keep_settings()
+	if k == 2:
+		g.say("From above in midfield, 3D when it gets dangerous")
+
+
 ## are the panels at the lower edge there?
 func panels() -> bool:
-	return live != null and board == null and not live.over and not goal.visible and not opening
+	return live != null and board == null and not live.over and not goal.visible and not opening and not folded
 
 
 func veil() -> Array:
@@ -621,6 +662,8 @@ func _clear() -> void:
 	mood = .5
 	speed = 1.0
 	_tools()
+	skills.clear()
+	folded = false
 	asked = {}
 	said = {}
 	scored = {}
@@ -664,9 +707,15 @@ func fresh() -> void:
 		x -= 6
 	flat.position = Vector2.ZERO
 	flat.size = size
-	calls.size = Vector2(clampf(w * .40, 320, 350), 44)
+	skills.position = Vector2.ZERO
+	skills.size = size
+	skills.visible = on
+	calls.size = Vector2(clampf(w * .37, 300, 330), 44)
 	chart.size = Vector2(72, 44)
-	calls.position.x = 14
+	calls.position.x = 48
+	fold.size = Vector2(28, 44)
+	fold.position.x = 14
+	ways.position.x = 14
 	chart.position.x = w - 104 - 72
 	lean.position.x = calls.position.x + calls.size.x + 10
 	lean.size = Vector2(chart.position.x - 8 - lean.position.x, 44)
@@ -674,7 +723,7 @@ func fresh() -> void:
 		c.visible = on and not live.over and scene < 1
 		c.queue_redraw()
 	_step_aside()
-	card.position = Vector2(14, minf(120, h - 250))
+	card.position = Vector2(14, 128)
 	over.queue_redraw()
 	if board:
 		board.size = size
@@ -682,7 +731,6 @@ func fresh() -> void:
 
 
 func _tools() -> void:
-	tools[3].text = LOOKS[look_]
 	tools[4].text = "%d×" % int(speed)
 	tools[4].kind = "full" if speed > 1 else "dark"
 	for k in [3, 4]:
@@ -695,6 +743,12 @@ func _tools() -> void:
 func _step_aside() -> void:
 	var h := high()
 	var e := scene * scene * (3 - 2 * scene)
+	fold.position.y = h - 54 + e * 66
+	fold.visible = live != null and board == null and not live.over and not goal.visible and not opening and scene < 1 and half_ == null
+	fold.pivot_offset = fold.size * .5
+	fold.rotation = PI if folded else 0.0
+	ways.position.y = h - 138 + e * 150
+	ways.visible = fold.visible and not folded
 	for c: Control in [calls, lean, chart]:
 		c.position.y = h - 54 + e * 66
 		c.visible = live != null and panels() and scene < 1 and half_ == null
@@ -869,6 +923,8 @@ func _process(dt: float) -> void:
 		var row: bool = view.st.get("view", 0) == 7
 		if row != opening:
 			opening = row
+			if not row and live.clock < 2:
+				skills.begin()
 			fresh()
 			g.fresh_arc()
 		var far := 1.0 if not from_above and (int(view.st.get("view", 0)) in [2, 3, 4, 5, 6, 8] or view.st.get("film", false)) or live.over else 0.0
@@ -882,10 +938,14 @@ func _process(dt: float) -> void:
 			if view.walk >= 1 and (talk == null or not talk.busy() or shown_for > 16):
 				live.core.end_show()
 		_news()
+		skills.tick(dt)
 		if int(live.clock) != minute:
 			minute = int(live.clock)
 			view.stadium.write("%d - %d" % [live.score.x, live.score.y], "%d'" % minute)
 			_legs()
+			tools[3].say("Plan: %s" % PlanSheet.word(live.c.balance(live.mine)))
+			if minute % 5 == 0:
+				fresh()
 	if said and said.left > 0:
 		said.left -= dt
 	if live.over:
@@ -989,8 +1049,11 @@ func _news() -> void:
 					if talk:
 						talk.change(q["in"], q.out, side)
 			"woke":
-				if said.get("left", 0.0) <= 0 and (q.energy >= 1.5 or q.skill == Footballer.RUSH):
-					caption(live.mine, "%s: %s" % [q.man.last(), Footballer.KNACKS[q.skill][0].to_lower()], "energy +%d" % roundi(q.energy), 2.6)
+				skills.add_(q.side, q.man, q.skill, q.n, q.energy)
+			"mind":
+				caption(q.side, "%s change their plan" % clubs[q.side].short, q.words, 6.0)
+				Beep.play("page")
+				tools[3].say("Plan: %s" % PlanSheet.word(live.c.balance(live.mine)))
 			"mine":
 				caption(live.mine, "%s comes on" % q["in"].last(), "for %s, as you planned" % q.out.last(), 3.5)
 				g.fresh_arc()

@@ -64,6 +64,10 @@ func league() -> League:
 func join(c: int) -> void:
 	w.me = c
 	club = w.clubs[c]
+	eleven = 0
+	other = {}
+	habit = []
+	w.fill_free()
 	since = w.day
 	tally = [0, 0, 0, 0]
 	if repute <= 0:                                                          # his first job: they know what they get
@@ -610,6 +614,94 @@ func teach(p: Footballer, k: int) -> String:
 	return ""
 
 
+# ---------------------------------------------------------------- skills as a prize
+## what a title is worth: the level of the special skill he may give to one of his men
+static func gift_level(rank: int, level_ := 1) -> int:
+	if rank < 0:                                                             # a league
+		return 10 if level_ == 1 else 5
+	if rank in [1, 11, 13]:
+		return 10
+	if rank in [0, 2, 3, 12, 14]:
+		return 5
+	return 1
+
+
+func gift(name_: String, level_: int) -> void:
+	gifts.append([name_, level_])
+	say("gift", null, "A special skill, level %d" % level_, "Your prize for the %s. Choose who gets it" % name_, w.day + 4000)
+
+
+## one man gets the skill. Whoever has it already rises to that level, or by two if he is there. off = the skill that goes, if he has four
+func give_skill(n: int, p: Footballer, k: int, off := -1) -> String:
+	if n >= gifts.size():
+		return "Nothing to give"
+	if not Footballer.KNACKS[k][2].has(p.pos):
+		return "That is nothing for a %s" % Footballer.PLACE[p.pos].to_lower()
+	if not p.has(k):
+		if p.knacks().size() >= Footballer.MOST:
+			if off < 0:
+				return "He has four special skills already"
+			p._own.remove_at(p._own.find(off))
+			p._level.erase(off)
+		p._own.append(k)
+		p._level[k] = gifts[n][1]
+	else:
+		if p.level(k) >= Footballer.TOP:
+			return "He is at the highest level already"
+		p._level[k] = mini(Footballer.TOP, maxi(p.level(k) + 2, gifts[n][1]))
+	var was: Array = gifts[n]
+	gifts.remove_at(n)
+	for m in desk.duplicate():
+		if m.kind == "gift" and m.title.ends_with(" %d" % was[1]) and m.text.contains(was[0]):
+			desk.erase(m)
+			break
+	return ""
+
+
+# ---------------------------------------------------------------- the first and the second eleven
+const TWO := ["First eleven", "Second eleven"]
+var gifts: Array = []                                                        # titles whose prize he has not given yet: [name, level]
+var eleven := 0                                                              # which of the two plays now
+var other := {}                                                              # the one that waits: {xi, bench, shape, own, jobs, later}
+
+
+func _keep_eleven() -> Dictionary:
+	var p := club.plan
+	return {"xi": p.xi.duplicate(), "bench": p.bench.duplicate(), "shape": p.shape, "own": p.own.duplicate(true), "jobs": p.jobs.duplicate(true), "later": p.later.duplicate(true)}
+
+
+## the other eleven comes in. The first time it is made from the men who are not in this one
+func switch_eleven(to: int) -> void:
+	if to == eleven:
+		return
+	var p := club.plan
+	var had := _keep_eleven()
+	if other.is_empty():
+		var rest: Array[Footballer] = []
+		for q in club.men:
+			if not p.xi.has(q):
+				rest.append(q)
+		p.jobs = {}
+		p.later = []
+		p.pick(rest if rest.filter(func(q): return q.pos == 0).size() and rest.size() >= 11 else club.men, w.day)
+		p.fill_bench(club.men.filter(func(q): return not p.xi.has(q)), w.day)
+	else:
+		p.xi.assign(other.xi)
+		p.bench.assign(other.bench)
+		p.shape = other.shape
+		p.own = other.own
+		p.jobs = other.jobs
+		p.later = other.later
+	other = had
+	eleven = to
+	p.repair(club.men, w.day)
+
+
+## the men of one of the two, playing or waiting
+func men_of(k: int) -> Array:
+	return club.plan.xi if k == eleven else other.get("xi", [])
+
+
 ## how many days it takes him to feel at home in another position
 static func lesson_days(p: Footballer, pos: int) -> int:
 	return 24 + int(Footballer.STRANGE[p.pos][pos] * 6)
@@ -721,7 +813,7 @@ func half_words(k: int, m: Contest, side: int) -> String:
 		1:
 			s.spirit += .05 if d > 0 else .02 if d == 0 else -.035
 		2:
-			s.spirit += .07 if d < 0 else .045 if d == 0 else -.03
+			s.spirit += .05 if d < 0 else .045 if d == 0 else -.03
 			s.legs *= 1.07 if d <= 0 else 1.0
 	m.stale = true
 	return HALF[k][1]
@@ -736,6 +828,20 @@ func kick_off(watched: bool) -> Contest:
 	w.prepare(other, club)
 	club.plan.repair(club.men, w.day)
 	var c := Contest.of(h, a, w.day, w.dice)
+	c.brain = 1 if h == club else 0
+	c.wit = WITS[level]
+	c.when = TIMES[level]
+	if level:                                                                # he has watched your last match and has an answer to it
+		var now_ := [club.plan.calls, club.plan.v]
+		if not habit.is_empty():
+			club.plan.calls = PackedInt32Array(habit[0])
+			club.plan.v = PackedFloat32Array(habit[1])
+		c.think(c.brain, c.wit)
+		club.plan.calls = now_[0]
+		club.plan.v = now_[1]
+		if level == 3:                                                       # on the highest level everybody plays the match of his life against you
+			c.sides[c.brain].spirit += .05
+	habit = [Array(club.plan.calls), Array(club.plan.v)]
 	c.sky = weather(g)
 	if g.size() > 5:
 		c.terms(cup_of(g), g)
@@ -747,6 +853,14 @@ func kick_off(watched: bool) -> Contest:
 	_words(me, o[0] if h == club else o[2])
 	c.stale = true
 	return c
+
+
+## how hard it is: how well the other managers answer his plan, and how often they do during a match
+const LEVELS := ["Easy", "Normal", "Hard", "Legend"]
+const WITS := [0.0, .25, .60, .85]
+const TIMES := [[], [46, 70], [28, 46, 61, 76], [18, 32, 46, 57, 68, 79]]
+var level := 2
+var habit := []                                                              # how his team played last time: [calls, sliders]
 
 
 ## chances before a match: [he wins, draw, he loses]
@@ -898,6 +1012,7 @@ func _after_cup(cup: Cup, g: PackedInt32Array, on_: int, me: Contest.Eleven, it:
 		trust = clampf(trust + (4 if cup.rank == 7 else 14 if cup.rank in Cup.ABROAD else 12 if cup.rank == 6 else 9 if cup.rank == 0 else 6), 0, 100)
 		stars += 150
 		honours.append([Day.year(w.day), "europe" if cup.rank == 8 or cup.rank in Cup.ABROAD else "cup", cup.name, club.short])
+		gift(cup.name, Career.gift_level(cup.rank))
 		for p in club.men:
 			p.mood = minf(100, p.mood + 9)
 		var best: Footballer = null
@@ -1508,6 +1623,7 @@ func close_season(l: League) -> void:
 				to = k.name
 	if at == 1:
 		honours.append([Day.year(w.day), "league", l.name, club.short])
+		gift(l.name, Career.gift_level(-1, l.level))
 	gala = {"league": l.name, "level": l.level, "land": l.land, "day": w.day, "at": at, "of": t.size(), "what": what, "to": to, "row": club.row.duplicate(), "money": Money.place(l, at), "scorer": some[0] if some and some[0].goals else null, "best": often[0] if often else null, "young": young, "keeper": safe,
 		"xi": eleven, "mine": mine, "aims": aims.map(func(a): return [a.text, aim_state(a)[2]]), "first": t.slice(0, 3).map(func(c): return [c.i, c.row[6]])}
 

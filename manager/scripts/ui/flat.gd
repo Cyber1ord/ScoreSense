@@ -5,6 +5,7 @@ var _way: PackedVector2Array = []                                            # w
 var _then := 0.0
 var _pass := []                                                              # [from, to, how long ago]
 var _had := -1
+var _feed := []                                                              # the last things that were said: [words, side]
 
 
 func _init() -> void:
@@ -106,8 +107,14 @@ func _draw() -> void:
 	var o := at(b.x, b.z) - Vector2(0, b.y * 1.6)
 	draw_circle(at(b.x, b.z), 3.2, Color(0, 0, 0, .4), true, -1, true)
 	draw_circle(o, 3.8 + minf(b.y, 6) * .25, Color.WHITE, true, -1, true)
-	if p.talk and p.talk.words and Talk.on:
-		var w := Look.width(p.talk.words, 13, Look.semi()) + 26
-		var box := Rect2(size.x * .5 - w * .5, r.end.y - 30, w, 23)
-		Look.box(self, box, Color(.035, .067, .122, .80), 5)
-		Look.put(self, p.talk.words, size.x * .5, box.get_center().y - .5, 13, Look.CHALK, Look.semi(), 1)
+	if p.talk and p.talk.words and (_feed.is_empty() or _feed[-1][0] != p.talk.words):
+		_feed.append([p.talk.words, 0 if int(p.view.st.get("own", 0)) == 0 else 1])
+		if _feed.size() > 2:
+			_feed.pop_front()
+	if not _feed.is_empty() and p.panels():                                  # what the teams do, in words
+		var box := Rect2(size.x * .5 - 215, r.end.y - 44, 430, 42)
+		Look.box(self, box, Color(.02, .035, .055, .80), 5)
+		for k in _feed.size():
+			var y := box.position.y + 11.5 + k * 19
+			Crest.paint(self, p.live.c.sides[_feed[k][1]].club, Vector2(box.position.x + 14, y), 16)
+			Look.put(self, _feed[k][0], box.position.x + 28, y - .3, 12.2, Look.CHALK if k == _feed.size() - 1 else Color(Look.CHALK, .6), Look.semi(), 0, box.size.x - 36)

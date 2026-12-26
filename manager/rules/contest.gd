@@ -60,12 +60,17 @@ var normal := 0                                                              # h
 var pens: Array[Dictionary] = []                                             # the shoot-out: {side, by, kind}
 var spots := [0, 0]                                                          # and how many went in
 var _order := [[], []]
+var _was := [0, 0]                                                           # by how many goals each side was behind a minute ago
 var _first := 0
 var added := 0
 var wing := PackedFloat32Array([0, 0])
 var old_v := PackedFloat32Array()
 var stale := true
 var cup := false
+var brain := -1                                                              # the side whose manager thinks during the match, -1 = nobody
+var wit := 0.0                                                               # and how good he is at it: 0 to 1
+var when: Array = []                                                         # the minutes in which he does
+var minds: Array[Dictionary] = []                                            # what he has changed: {minute, side, words}
 var woke: Array[Dictionary] = []                                             # what the special skills have done: {minute, side, man, skill, energy, goal}
 
 
@@ -252,9 +257,9 @@ func weigh() -> void:
 func tactic(i: int) -> float:
 	var me := sides[i].plan
 	var it := sides[1 - i].plan
-	var x := .17 * me.t(0) + .15 * it.t(0)                                   # attack brings goals at both ends
+	var x := .14 * me.t(0) + .13 * it.t(0)                                   # attack brings goals at both ends
 	x += .05 * me.t(2) + .05 * it.t(2)                                       # so does a high tempo
-	x += .085 * me.t(1) - .02 * it.t(1)                                      # pressing wins the ball; it costs energy
+	x += .05 * me.t(1) - .02 * it.t(1)                                       # pressing wins the ball; it costs energy
 	x += .05 * it.t(1) * clampf((sides[i].power[1] - 74) / 12.0, -1, 1)      # good passers play through a press
 	x += .03 * me.t(4) + it.t(4) * (.045 + speed(i) * .011)                  # a high line squeezes, and is open to quick forwards
 	x += me.t(3) * wings(i) * .012                                           # wide play is worth it with good wings
@@ -264,30 +269,168 @@ func tactic(i: int) -> float:
 	for p in sides[1 - i].on:
 		if p and p.has(Footballer.WINNER):
 			x -= .014 * p.force(Footballer.WINNER)
-	return x + called(i) + ordered(i)
+	return x + called(i) + BRAIN * tanh(clash(i) / BRAIN) + ordered(i)
 
 
-## what his five calls do to the goals of side i. Each one pays only where he has the men for it, or where the others leave the door open
+## what his five calls do with the men he has
 func called(i: int) -> float:
 	var k := sides[i].plan.calls
-	var it := sides[1 - i].plan
 	var x := 0.0
 	match sky:
 		"rain": x += [.01, -.035, .035][k[0]] + (.02 if k[4] == 1 else 0.0)
 	match k[0]:
-		1: x += clampf((feet(i) - 73) * .006, -.06, .07) - .10 * maxf(0, it.t(1))    # short: good passers, but a press eats it
-		2: x += clampf(air(i) * .010, -.08, .09) + .07 * maxf(0, it.t(1))    # long: men who win the ball in the air; it flies over a press
+		1: x += clampf((feet(i) - 73) * .006, -.06, .07)                     # short: for good passers
+		2: x += clampf(air(i) * .010, -.08, .09)                             # long: for men who win the ball in the air
 	match k[1]:
 		1: x += clampf(flank(i, -1) * .010, -.09, .11) - .006
 		2: x += clampf(centre(i) * .010, -.09, .11) - .006
 		3: x += clampf(flank(i, 1) * .010, -.09, .11) - .006
 		4: x += clampf((flank(i, 1) + flank(i, -1)) * .004, -.06, .07)
-	match k[2]:
-		1: x -= .05
-		2: x += clampf(speed(i) * .009, -.07, .10) + .13 * maxf(0, it.t(0)) + .08 * maxf(0, it.t(4)) - .03
-	if it.calls[2] == 1:                                                     # the others keep the ball: they see less of it
-		x -= .085
+	if k[2] == 2:
+		x += clampf(speed(i) * .009, -.07, .10) - .03
 	return x
+
+
+const BRAIN := .38                                                           # more than this (as a power of e) the better plan is never worth
+
+
+## plan against plan: which way of playing beats which. This decides more than two or three points of rating. Nothing is best against everybody.
+## say: a list that gets every reason as [how much, in words], from the side of i
+func clash(i: int, say = null) -> float:
+	var me := sides[i].plan
+	var it := sides[1 - i].plan
+	var k := me.calls
+	var j := it.calls
+	var press := maxf(0, it.t(1))
+	var wait_ := maxf(0, -it.t(1))
+	var high := maxf(0, it.t(4))
+	var deep := maxf(0, -it.t(4))
+	var open_ := maxf(0, it.t(0))
+	var shut := maxf(0, -it.t(0))
+	var broad := maxf(0, it.t(3))
+	var tight := maxf(0, -it.t(3))
+	var wide_ := maxf(0, me.t(3)) + (.35 if k[1] in [1, 3, 4] else 0.0)
+	var mid := maxf(0, -me.t(3)) + (.45 if k[1] == 2 else 0.0)
+	var x := 0.0
+	var a := 0.0
+	match k[0]:
+		1:
+			a = .13 * wait_ - .34 * press
+			if say != null: say.append([a, "Short passes die in their press" if a < 0 else "They wait, so your short passes find the gaps"])
+		2:
+			a = .36 * press + .12 * high - .26 * deep
+			if say != null: say.append([a, "Long balls fly over their press" if a > 0 else "They stand deep and head your long balls away"])
+		_:
+			a = -.10 * press
+			if say != null: say.append([a, "Their press takes balls off you"])
+	x += a
+	a = .34 * wide_ * tight - .20 * wide_ * broad
+	x += a
+	if say != null: say.append([a, "They are narrow and you come down the wings" if a > 0 else "They are wide too and close your wings"])
+	a = .34 * mid * broad - .26 * mid * tight
+	x += a
+	if say != null: say.append([a, "They are stretched and you go through the middle" if a > 0 else "The middle is full and you run into it"])
+	if k[2] == 2:
+		a = .34 * open_ + .26 * high - .26 * deep - .20 * shut - .05
+		if say != null: say.append([a, "They come forward and your counters hurt them" if a > 0 else "They stay back, there is nothing to counter"])
+		x += a
+	elif k[2] == 1:
+		a = .10 * wait_ - .15 * press
+		if say != null: say.append([a, "They let you keep the ball" if a > 0 else "Keeping the ball under their press costs you"])
+		x += a - .04
+	if k[4] == 2:
+		a = .13 * deep - .08 * high
+		if say != null: say.append([a, "Patience opens their deep line" if a > 0 else "With so much room, shoot sooner"])
+		x += a
+	elif k[4] == 1:
+		a = .10 * shut + .07 * deep - .08 * open_
+		if say != null: say.append([a, "Shots from far away surprise a team that sits back" if a > 0 else "Bad shots give the ball away"])
+		x += a
+	# a plan that does not hold together: hunting in front and standing deep behind leaves a hole between
+	var mine_ := maxf(0, me.t(1)) * maxf(0, -me.t(4))
+	var theirs := press * deep
+	if theirs > .02:
+		a = .55 * theirs
+		x += a
+		if say != null: say.append([a, "They hunt in front and stand deep behind: you play in the hole between"])
+	x -= .20 * mine_ + .30 * maxf(0, me.t(4)) * maxf(0, -me.t(1))            # or a high line and nobody who puts pressure on the ball
+	# what the way of the others does to my goals: their ball is my wait
+	if j[2] == 1:
+		x -= .10 * (1.0 - maxf(0, me.t(1)))
+	if deep > 0 and k[0] != 2 and k[4] != 2 and wide_ < .3:                  # nobody finds a way through a wall
+		a = -.20 * deep
+		x += a
+		if say != null: say.append([a, "You find no way through their deep line"])
+	return x
+
+
+## the reasons for and against his plan, the strongest first: [how much, words]. Above 0 is good for side i
+func reasons(i: int) -> Array:
+	var good := []
+	var bad := []
+	clash(i, good)
+	clash(1 - i, bad)
+	for q: Array in bad:                                                     # the same, seen from the other bench
+		q[0] = -q[0]
+		q[1] = SEEN.get(q[1], q[1])
+	good.append_array(bad)
+	good = good.filter(func(q): return absf(q[0]) >= .03)
+	good.sort_custom(func(a, b): return absf(a[0]) > absf(b[0]))
+	return good
+
+
+## -1 to 1: whose plan is better, only the plans, not the men
+func balance(i: int) -> float:
+	return clampf((clash(i) - clash(1 - i)) * 2.0, -1, 1)
+
+
+const SEEN := {"Short passes die in their press": "Your press eats their short passes", "They wait, so your short passes find the gaps": "You wait, so they pass through you", "Long balls fly over their press": "Their long balls fly over your press",
+	"They stand deep and head your long balls away": "You stand deep and head their long balls away", "Their press takes balls off you": "Your press takes balls off them", "They are narrow and you come down the wings": "You are narrow and they come down the wings",
+	"They are wide too and close your wings": "You are wide too and close their wings", "They are stretched and you go through the middle": "You are stretched and they go through the middle", "The middle is full and you run into it": "Your middle is full and they run into it",
+	"They come forward and your counters hurt them": "You come forward and their counters hurt you", "They stay back, there is nothing to counter": "You stay back, they have nothing to counter", "They let you keep the ball": "You let them keep the ball",
+	"Keeping the ball under their press costs you": "Your press hurts their long spells on the ball", "Patience opens their deep line": "Their patience opens your deep line", "With so much room, shoot sooner": "They wait too long with their shots",
+	"Shots from far away surprise a team that sits back": "Their shots from far away are a danger", "Bad shots give the ball away": "Their bad shots give you the ball", "They hunt in front and stand deep behind: you play in the hole between": "You hunt in front and stand deep behind: they play in the hole between",
+	"You find no way through their deep line": "They find no way through your deep line"}
+
+
+# ---------------------------------------------------------------- a manager who thinks
+## he looks at the other plan and finds an answer. wit: 0 he does not care, 1 he finds the best one
+func think(i: int, wit: float) -> bool:
+	var p := sides[i].plan
+	var before := [p.calls.duplicate(), p.v.duplicate()]
+	var d := sides[i].goals - sides[1 - i].goals
+	var want := 0.0                                                          # behind he wants goals, ahead he wants peace
+	if minute > 55:
+		want = clampf(-d, -1, 1) * (.35 if minute < 75 else .7)
+	var value := func() -> float:
+		var a := tactic(i)
+		var b := tactic(1 - i)
+		return (a - b) + want * (a + b) - maxf(0, p.t(1)) * .06 + dice.randfn(0, .20 * (1.0 - wit))
+	var best: float = value.call()
+	for turn in 2:
+		for k in 5:
+			var had := p.calls[k]
+			for c in Plan.CALLS[k][1].size():
+				if c == had:
+					continue
+				var was := p.calls[k]
+				p.calls[k] = c
+				var x: float = value.call()
+				if x > best + .015:
+					best = x
+				else:
+					p.calls[k] = was
+		for k in 5:
+			for c: float in [.25, .4, .6, .75]:
+				var was := p.v[k]
+				p.v[k] = c
+				var x: float = value.call()
+				if x > best + .015:
+					best = x
+				else:
+					p.v[k] = was
+	stale = true
+	return p.calls != before[0] or p.v != before[1]
 
 
 ## a side of the pitch: how much better my men there are than the two who defend it. side: 1 my right, -1 my left
@@ -433,7 +576,7 @@ func _look(i: int) -> void:
 			continue
 		me.burn[j] = cost(p, today) * float(RUNS[slots[j][0]]) * (job_cost(i, p) if orders else 1.0)
 		for k in p.knacks():
-			if j and (k == Footballer.THIEF or k == Footballer.BEAT):
+			if j and k in [Footballer.THIEF, Footballer.BEAT, Footballer.WINNER, Footballer.SPEED]:
 				me.alert.append([j, k])
 	if not sides[1 - i].plan.jobs.is_empty():
 		for q in sides[1 - i].on:
@@ -571,7 +714,13 @@ func wake(i: int, p: Footballer, k: int, energy: float, points: float, until: in
 
 
 func note(i: int, p: Footballer, k: int, e: float) -> void:
-	woke.append({"minute": clock(), "side": i, "man": p, "skill": k, "energy": e})
+	woke.append({"minute": clock(), "side": i, "man": p, "skill": k, "energy": e, "event": -1})
+
+
+## a skill that always works has just made the difference. at = the event that shows it, so that nobody hears of it before he sees it
+func used(i: int, p: Footballer, k: int, at := -1) -> void:
+	if p and p.has(k):
+		woke.append({"minute": clock(), "side": i, "man": p, "skill": k, "energy": 0.0, "event": at})
 
 
 ## balls won in the open, and a team that keeps the ball
@@ -580,6 +729,14 @@ func win_ball(i: int, share_: float) -> void:
 	for x: Array in me.alert:
 		var p := me.on[x[0]]
 		if p == null:
+			continue
+		if x[1] == Footballer.WINNER:
+			if dice.randf() < .030:
+				used(i, p, Footballer.WINNER)
+			continue
+		if x[1] == Footballer.SPEED:
+			if dice.randf() < .012 * (1 + 2 * maxf(0, sides[1 - i].plan.t(4))):
+				used(i, p, Footballer.SPEED)
 			continue
 		if x[1] == Footballer.THIEF:
 			if dice.randf() < .045 * (1.4 if me.plan.job(p) == Plan.MARK else 1.0):
@@ -656,12 +813,34 @@ func tell(kind: int, side: int, by: Footballer = null, help: Footballer = null) 
 	return e
 
 
+## skills that begin with a moment of the match: he is told once when they do
+func _moments() -> void:
+	for i in 2:
+		var d := sides[1 - i].goals - sides[i].goals
+		var now := []
+		if minute == 1:
+			now = [Footballer.START, Footballer.LAND]
+			if cup:
+				now.append(Footballer.CUP)
+			if Plan.one(sides[1 - i].power) > Plan.one(sides[i].power) + 2:
+				now.append(Footballer.GIANT)
+		elif clock() == 70 and minute == 70:
+			now = [Footballer.LATE]
+		if d > 0 and _was[i] <= 0:
+			now += [Footballer.FIGHT, Footballer.LEADER]
+		_was[i] = d
+		for k: int in now:
+			for p in sides[i].on:
+				used(i, p, k)
+
+
 ## one minute. Gives what happened in it.
 func play() -> Array[Dictionary]:
 	var first := events.size()
 	minute += 1
 	if minute % 5 == 1 or stale:
 		weigh()
+	_moments()
 	var h := share()
 	sides[0].ball += h
 	sides[1].ball += 1 - h
@@ -707,9 +886,12 @@ func shot(i: int, p: float) -> void:
 	var kind := .47 if r < .60 else 1.22 if r < .90 else 3.6                 # half chances, good ones, great ones: on average 1
 	var keeper := it.on[0]
 	var more := 1.0
+	var with := -1                                                           # the skill he shoots with
 	if kind > 1 and who.has(Footballer.FINISH):
+		with = Footballer.FINISH
 		more = 1 + .10 * who.force(Footballer.FINISH)
 	elif kind < 1 and who.has(Footballer.LONG):
+		with = Footballer.LONG
 		more = 1 + .18 * who.force(Footballer.LONG)
 	more *= hunger(me, who)[1]
 	if keeper and keeper.has(Footballer.HANDS):
@@ -719,12 +901,20 @@ func shot(i: int, p: float) -> void:
 	if dice.randf() < q:
 		var help := someone(me, GIVES, 2, who) if dice.randf() < .74 else null
 		me.on_goal += 1
+		if with >= 0:
+			used(i, who, with, events.size())
+		if help:
+			used(i, help, Footballer.THROUGH, events.size())
 		score(tell(GOAL, i, who, help))
 	elif dice.randf() < .26 + .05 * kind:
 		me.on_goal += 1
 		if keeper:
 			it.marks[keeper] += .10 + .10 * minf(kind, 2)
 			wake(1 - i, keeper, Footballer.WALL, 2.2, 1.0, 200)
+			if kind > 1:
+				used(1 - i, keeper, Footballer.HANDS, events.size())
+		if with >= 0:
+			used(i, who, with, events.size())
 		tell(SAVE, i, who)
 		if dice.randf() < .46:
 			corner(i)
@@ -998,6 +1188,9 @@ func reserve(me: Eleven, j: int) -> Footballer:
 func manage(i: int) -> void:
 	var me := sides[i]
 	var it := sides[1 - i]
+	if i == brain and minute in when:
+		if think(i, wit):
+			minds.append({"minute": clock(), "side": i, "words": me.plan.words()})
 	if minute == 60 or minute == 75 or minute == 84:
 		var d := me.goals - it.goals
 		var was := me.plan.v[0]

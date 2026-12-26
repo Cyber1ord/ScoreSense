@@ -369,6 +369,29 @@ func style() -> String:
 	return "Balanced"
 
 
+## how he plays, in the words a scout would use: at most three things
+func words() -> String:
+	var out := []
+	if t(1) > .3:
+		out.append("high press")
+	elif t(1) < -.3:
+		out.append("wait for the ball")
+	if t(4) < -.3:
+		out.append("deep line")
+	elif t(4) > .3:
+		out.append("high line")
+	for k in [0, 2, 1]:
+		if calls[k]:
+			out.append([["", "short passes", "long balls"], ["", "down the left", "through the middle", "down the right", "down both wings"], [], ["", "keep the ball", "quick counters"]][{0: 0, 1: 1, 2: 3}[k]][calls[k]])
+	if t(3) > .3 and not calls[1]:
+		out.append("wide")
+	elif t(3) < -.3 and not calls[1]:
+		out.append("narrow")
+	if out.is_empty():
+		out.append("all attack" if t(0) > .4 else "careful" if t(0) < -.4 else "nothing special")
+	return ", ".join(out.slice(0, 3))
+
+
 ## energy a man of 27 with ordinary stamina leaves on the pitch in 90 minutes
 func burns() -> float:
 	return 29.0 * (1.0 + t(1) * .19 + t(2) * .09 + t(0) * .04)

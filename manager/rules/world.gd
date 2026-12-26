@@ -292,6 +292,14 @@ func tick() -> void:
 		moved.clear()
 	day += 1
 	var p := Day.parts(day)
+	if p[2] == 1 and me >= 0:                                                # every month others are looking for a club
+		for k in mini(12, free.size()):
+			var q := free[dice.randi_range(0, free.size() - 1)]
+			if q.club == -1 and dice.randf() < .7:
+				q.club = -2
+		fill_free()
+	elif me >= 0 and free.size() < 60:                                       # in the window the other clubs take many of them
+		fill_free(100)
 	if p[1] == 7 and p[2] == 1:
 		turn(false)
 	elif p[1] == 1 and p[2] == 1:
@@ -822,6 +830,34 @@ func boy(c: Club, quality := -1.0) -> Footballer:
 	c.men.append(p)
 	men.append(p)
 	return p
+
+
+## men without a club: there are always some on the market. They have invented names, because nobody knows who is free today
+func fill_free(want := 140) -> void:
+	var some := leagues.filter(func(l): return l.level < 9 and not l.clubs.is_empty())
+	free = free.filter(func(p): return p.club == -1)
+	while free.size() < want:
+		var l: League = some[dice.randi_range(0, some.size() - 1)]
+		var c := clubs[l.clubs[dice.randi_range(0, l.clubs.size() - 1)]]
+		var p := Footballer.new()
+		ids -= 1
+		p.id = ids
+		p.nation = nation_of(c)
+		p.name = invent(p.nation)
+		var a := dice.randf_range(18.5, 36.5)
+		p.born = day - int(a * 365.25)
+		p.pos = [0, 1, 2, 2, 3, 4, 5, 5, 6, 7, 8, 9, 9][dice.randi_range(0, 12)]
+		p.cm = roundi(dice.randfn([190, 180, 188, 179, 183, 181, 178, 177, 177, 184][p.pos], 5))
+		var now := clampf(c.fame - dice.randf_range(2, 11) + (3.0 if a > 31 else 0.0), 45, 74)
+		p.top = clampf(now + maxf(0, 26 - a) * dice.randf_range(.3, 1.2), now, 80)
+		p.club = -1
+		p.shape(now)
+		p.energy = dice.randf_range(74, 95)
+		p.until = day
+		p.wage = int(Market.tidy(Market.fair(p.rating, l.rich)))
+		free.append(p)
+		men.append(p)
+	sort_places()
 
 
 func nation_of(c: Club) -> int:

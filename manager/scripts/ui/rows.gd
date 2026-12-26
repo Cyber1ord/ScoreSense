@@ -87,6 +87,7 @@ func _gui_input(e: InputEvent) -> void:
 				if not _moved:
 					var i := int((e.position.y + pos) / high) * columns + clampi(int(e.position.x / (size.x - 5) * columns), 0, columns - 1)
 					if i >= 0 and i < count:
+						Beep.play("tap")
 						picked.emit(i)
 				queue_redraw()
 			accept_event()

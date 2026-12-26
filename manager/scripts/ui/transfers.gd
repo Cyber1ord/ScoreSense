@@ -6,7 +6,7 @@ const AGES := [["Any age", 99], ["Up to 18", 18], ["Up to 21", 21], ["Up to 24",
 const PRICES := [["Any price", 1e12], ["What I can pay", -1.0], ["No fee", 0.0], ["Up to €1m", 1e6], ["Up to €5m", 5e6], ["Up to €15m", 15e6], ["Up to €30m", 30e6], ["Up to €60m", 60e6], ["Up to €100m", 100e6]]
 const ORDER := ["Best first", "Most promising first", "Youngest first", "Cheapest first", "Best in form first", "Most goals first"]
 const LEFT := Rect2(76, 48, 198, 0)
-var tab := 0                                                                 # 0 the scouts, 1 all players
+var tab := 0                                                                 # 0 the scouts, 1 all players, 2 men without a club
 var turn := 0                                                                # which scout
 var place := 0
 var age := 0
@@ -31,7 +31,7 @@ var day := -1
 
 
 func _ready() -> void:
-	for t: String in ["Scouts", "All players"]:
+	for t: String in ["Scouts", "All players", "Free players"]:
 		var k := tabs.size()
 		var x := add(Tap.new(t, "line", 11.8)) as Tap
 		x.tapped.connect(func(): show_tab(k))
@@ -116,6 +116,12 @@ func _levels() -> Array:
 
 
 func open(what = null) -> void:
+	if what is String and what == "free":
+		what = null
+		who = null
+		day = g.c.w.day
+		show_tab(2)
+		return
 	if day < 0:
 		least = int(g.c.club.level / 5.0) * 5 - 5
 	if what is Footballer:
@@ -145,6 +151,9 @@ func _ask(k: int) -> void:
 			3:
 				var lands := _lands()
 				g.sheet(ChoiceSheet.new().about("Where shall he look?", lands.map(func(x): return x if x else "Everywhere"), lands.find(t.land), func(i): t.land = lands[i]; fresh(), 4))
+		return
+	if tab == 2 and k >= 2:
+		g.say("They cost no fee, only wages" if k == 2 else "Everybody without a club is shown")
 		return
 	match k:
 		0: g.sheet(ChoiceSheet.new().about("Which position?", PLACES.map(func(x): return x[0]), place, func(i): place = i; search(), 4))
@@ -220,13 +229,13 @@ func _all() -> void:
 	var words := letters.to_lower()
 	var some := []
 	for p in w.men:
-		if p.club == c.club.i or p.club < -1:
+		if p.club == c.club.i or p.club < -1 or tab == 2 and p.club != -1:
 			continue
 		if words != "":
 			if not Look.plain(p.name).contains(words):
 				continue
 		else:
-			if p.rating < least or (oldest < 99 and p.born < born) or (limit == 0.0 and p.club >= 0):
+			if tab == 1 and p.rating < least or (oldest < 99 and p.born < born) or (limit == 0.0 and p.club >= 0):
 				continue
 			if not places.is_empty() and not places.has(p.pos):
 				continue
@@ -270,7 +279,7 @@ func fresh() -> void:
 	var w := wide()
 	var c := g.c
 	var x := w - 14
-	for k in [1, 0]:
+	for k in [2, 1, 0]:
 		var t := tabs[k]
 		x -= t.wide()
 		t.at(x, 48, t.wide(), 27)
@@ -286,7 +295,7 @@ func fresh() -> void:
 		var t: Dictionary = scout().task
 		says = [Footballer.PLACE[t.plays], Career.LOOK_AGES[t.age][0], Career.LOOK_PRICES[t.price][0], t.land if t.land else "Everywhere"]
 	else:
-		says = [PLACES[place][0], AGES[age][0], PRICES[price][0], "Any rating" if least == 0 else "Rating %d+" % least]
+		says = [PLACES[place][0], AGES[age][0], "No fee" if tab == 2 else PRICES[price][0], "Any rating" if least == 0 or tab == 2 else "Rating %d+" % least]
 	var out: bool = tab == 0 and scout().until > c.w.day
 	for k in 4:
 		var t := chips[k]
@@ -304,16 +313,16 @@ func fresh() -> void:
 	send.off = out
 	send.at(LEFT.position.x + 12, 306, LEFT.size.x - 24, 30)
 	send.queue_redraw()
-	would.visible = tab == 1
+	would.visible = tab >= 1
 	would.text = "Only who would come" if willing else "Everybody"
 	would.kind = "full" if willing else "line"
 	would.at(LEFT.position.x + 12, 256, LEFT.size.x - 24, 28)
-	look_for.visible = tab == 1
+	look_for.visible = tab >= 1
 	look_for.text = "Search: %s" % letters if letters else "Search for a name"
 	look_for.size_ = 11.5
 	look_for.at(LEFT.position.x + 12, 292, LEFT.size.x - 24, 30)
 	look_for.queue_redraw()
-	sort.visible = tab == 1
+	sort.visible = tab >= 1
 	sort.text = ORDER[by]
 	sort.at(284, 48, sort.wide(), 27)
 	var y := 82.0 if gaps.is_empty() else 100.0
@@ -341,8 +350,8 @@ func _draw() -> void:
 	Look.box(self, l, Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .80), 6)
 	var x := l.position.x + 12
 	var r := l.end.x - 12
-	Look.put(self, "Send a scout" if tab == 0 else "All players", x, 69, 17.5, Look.CHALK, Look.head())
-	Look.put(self, "Tell him who you need" if tab == 0 else "%s found" % ("300 or more" if found.size() >= 300 else str(found.size())), x, 90, 11, Look.HAZE)
+	Look.put(self, ["Send a scout", "All players", "Free players"][tab], x, 69, 17.5, Look.CHALK, Look.head())
+	Look.put(self, "Tell him who you need" if tab == 0 else ("%s without a club" if tab == 2 else "%s found") % ("300 or more" if found.size() >= 300 else str(found.size())), x, 90, 11, Look.HAZE)
 	for k in 4:
 		var y := 125.0 + k * 33
 		draw_line(Vector2(x, y - 16.5), Vector2(r, y - 16.5), Look.LINE, 1)
@@ -358,7 +367,7 @@ func _draw() -> void:
 		else:
 			Look.put(self, "Back in %d days, %s" % [c.scout_days(s.task.land), Money.text(c.scout_cost(s.task.land), false)], x + 52, 281, 11, Look.HAZE, null, 0, r - x - 50)
 		var out: bool = s.until > c.w.day
-		var t := "He is looking around%s" % (" in %s" % s.task.land if s.task.land else "") if out else "What he found: %s" % Career.many(s.task.plays, found.size()) if not found.is_empty() else "Where a new man would help most"
+		var t := "He is looking around%s" % (" in %s" % s.task.land if s.task.land else "") if out else "What he found: %s" % Career.many(s.task.plays, found.size()) if not found.is_empty() else "Gaps in your team"
 		Look.put(self, t, 291, 62, 17.5, Look.CHALK, Look.head(), 0, folder.position.x - 300)
 		if out:
 			_road(s)

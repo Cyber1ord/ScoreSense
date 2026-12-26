@@ -1,6 +1,6 @@
 extends Page
-## The line-up: the eleven as men on a pitch that lies like a table, the others as cards beside it. Everybody can be taken with the finger.
-var top := TableTop.new()
+## The line-up: the eleven as round badges on the pitch, the bench and everybody else beside it, the tools on the left. Everybody can be taken with the finger.
+var top := PitchBoard.new()
 var field := Field.new()
 var seats := Seats.new()
 var above := Above.new()
@@ -8,6 +8,7 @@ var chips: Array[Tap] = []
 var style := Tap.new("Style of play")
 var dead := Tap.new("Set pieces")
 var best := Tap.new("Best eleven")
+var rail := Rail.new()
 var undo := Tap.new("Undo", "bare", 11.5)
 var order := Tap.new("Orders", "blue", 11.5)                                 # what one man is asked to do
 var soon := Tap.new("Changes", "blue", 11.5)                                 # planned changes
@@ -17,8 +18,8 @@ signal used
 var was := PackedFloat32Array()                                              # attack, midfield, defence, teamwork and energy when he came to this page
 var kept := {}
 var on_day := 0
-const CARD := Vector2(94, 55)
-const GAP := 6.0
+const CARD := Vector2(94, 52)
+const GAP := 3.0
 const NUMBERS := ["Attack", "Midfield", "Defence", "Teamwork", "Energy"]
 
 
@@ -30,6 +31,66 @@ class Seats extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
 		page.field.draw_seats(self)
+
+
+## the tools on the left edge, and while a man hangs on the finger what he would be worth in every place
+class Rail extends Control:
+	var page: Page
+	var _down := -1
+	const TOOLS := [["pack", "Energy"], ["ways", "Best"], ["aim", "Set piece"], ["shape", "Style"], ["counter", "Changes"], ["squad", ""]]
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+	func some() -> Array:
+		return range(6) if page.live == null else [2, 3, 4]
+	func box_(k: int) -> Rect2:
+		var h := (size.y + 5) / 6.0
+		return Rect2(0, k * h, size.x, h - 5)
+	func _draw() -> void:
+		var f = page.field
+		var p: Footballer = f.man(f.grab) if f.drag else null
+		if p and p.pos:
+			var z := 9
+			var h := (size.y + 2) / float(z)
+			var now := -1
+			if not f.goal.is_empty() and not f.goal[0]:
+				now = f.plan().places()[f.goal[1]][0]
+			elif not f.grab[0] and f.on_grass(f.grass()):
+				var v: Vector2 = f.grass()
+				now = Plan.zone(clampf(v.x, 12, 92), clampf(v.y, 6, 94))
+			for k in z:
+				var r := Rect2(0, k * h, size.x, h - 2)
+				var w := p.at(k + 1)
+				var good := w >= p.rating - 3
+				Look.box(self, r, Look.tone(k + 1) if now == k + 1 else Color(Look.tone(k + 1), .42) if good else Color(.05, .07, .10, .8), 3, Color.WHITE if now == k + 1 else Color(0, 0, 0, 0), 1.4)
+				Look.put(self, Footballer.POS[k + 1], 5, r.get_center().y, 10, Color.WHITE, Look.bold())
+				Look.put(self, str(roundi(w)), size.x - 5, r.get_center().y, 11.5, Color.WHITE if good else Look.HAZE, Look.head(), 2)
+			return
+		for i in some().size():
+			var k: int = some()[i]
+			var r := box_(i)
+			var on: bool = k == 5 and page.g.c.eleven == 1
+			Look.gloss(self, r, Look.GO if on else Look.BLUE, _down == i, 5)
+			if k == 5:
+				Look.put(self, "2nd" if on else "1st", r.get_center().x, r.get_center().y - 5, 15, Look.go_ink() if on else Look.CHALK, Look.head(), 1)
+				Look.put(self, "eleven", r.get_center().x, r.end.y - 9, 8.6, Look.go_ink() if on else Look.CHALK, Look.semi(), 1)
+				continue
+			draw_texture_rect(Look.icon(TOOLS[k][0]), Rect2(r.get_center().x - 10, r.get_center().y - 16, 20, 20), false, Look.CHALK)
+			Look.put(self, TOOLS[k][1], r.get_center().x, r.end.y - 9, 8.6, Look.CHALK, Look.semi(), 1)
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			var at := -1
+			for i in some().size():
+				if box_(i).grow(2).has_point(e.position):
+					at = i
+			if e.pressed:
+				_down = at
+			else:
+				if at >= 0 and at == _down:
+					Beep.play("switch" if some()[at] == 5 else "tap")
+					page.tool(some()[at])
+				_down = -1
+			queue_redraw()
 
 
 ## what is under the finger, above everything else
@@ -53,6 +114,7 @@ class Field extends Control:
 	var scroll := 0.0
 	var start := 0.0
 	var speed := 0.0
+	var _since := 0                                                          # when the finger went down
 	var spare: Array[Footballer] = []                                        # the bench and behind it everybody else
 
 	func _init() -> void:
@@ -76,7 +138,7 @@ class Field extends Control:
 		page.above.queue_redraw()
 
 	func most() -> float:
-		return maxf(0, seat(spare.size() - 1).end.y + scroll + 6 - page.seats.size.y) if not spare.is_empty() else 0.0
+		return maxf(0, maxf(seat(spare.size() - 1).end.y, seat(maxi(0, spare.size() - 2)).end.y) + scroll + 6 - page.seats.size.y) if not spare.is_empty() else 0.0
 
 	## where a place is, moved a little by the sliders: percent of the pitch
 	func place(i: int) -> Vector2:
@@ -91,15 +153,16 @@ class Field extends Control:
 	func spot(i: int) -> Vector2:
 		return page.top.spot(place(i)) - position
 
-	## a card in the box beside the pitch
+	## a badge beside the pitch: two rows, the second half a step lower. Below the bench everybody else
 	func seat(k: int) -> Rect2:
-		@warning_ignore("integer_division")
-		var y: float = (k / 2) * (page.CARD.y + page.GAP) - scroll
-		if k >= plan().bench.size():                                         # below the bench a line and then the rest
-			var n := plan().bench.size()
+		var n := plan().bench.size()
+		var y := -scroll
+		if k >= n:
 			@warning_ignore("integer_division")
-			y = ((n + 1) / 2 + (k - n) / 2) * (page.CARD.y + page.GAP) + 20 - scroll
-			k = (k - n) % 2
+			y += ((n + 1) / 2) * (page.CARD.y + page.GAP) + (24 if n % 2 == 0 else 6) + 24
+			k -= n
+		@warning_ignore("integer_division")
+		y += (k / 2) * (page.CARD.y + page.GAP) + (24 if k % 2 else 0)
 		var w: float = (page.seats.size.x - page.GAP) * .5
 		return Rect2((k % 2) * (w + page.GAP), y, w, page.CARD.y)
 
@@ -121,45 +184,52 @@ class Field extends Control:
 		var near := wide_
 		for i in 11:
 			var q := spot(i)
-			var d := minf((q - Vector2(0, 24)).distance_to(p), (q + Vector2(0, 7)).distance_to(p) * .9)
+			var d := q.distance_to(p)
 			if d < near:
 				near = d
 				out = [false, i]
 		return out
 
-	## the plate under a man: what he is worth in this place, his name, his form, his energy
-	func plate(on: CanvasItem, p: Footballer, at_: Vector2, here: int, value: float, strong := false) -> void:
-		var name_ := p.last()
-		var ink := Look.CHALK
+	## a man as a round badge: his place above on its colour, what he is worth there below on black, his form, his name, his energy
+	func plate(on: CanvasItem, p: Footballer, at_: Vector2, here: int, value: float, strong := false, al := 1.0) -> void:
 		var worse := p.rating - p.at(here)
+		var ink := Look.CHALK
 		if worse > 9 or not p.can_play(page.g.c.w.day):
 			ink = Look.FLARE
 		elif worse > 3:
 			ink = Look.LAMP
-		var w := minf(Look.width(name_, 10.8, Look.semi()), 82)
-		var all_ := 22 + 5 + w + 16
-		var r := Rect2(at_.x - all_ * .5, at_.y, all_, 15.6)
+		var o := at_ - Vector2(0, 8)
+		var z := 17.0
 		if strong:
-			Look.box(on, r.grow(2), Look.CHALK, 5)
-			Look.box(on, Rect2(r.position.x - 2, r.position.y - 12.5, 26, r.size.y + 14.5), Look.CHALK, 5)
-		Look.box(on, r, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .86), 4)
-		# the place he plays stands above what he is worth there
-		var tag := Rect2(r.position.x, r.position.y - 10.5, 22, r.size.y + 10.5)
-		var dark := Color("#221800") if here == 0 else Color.WHITE
-		Look.fill(on, tag, Look.tone(here), 4)
-		Look.fill(on, Rect2(tag.position, Vector2(22, 11.5)), Color(0, 0, 0, .30 if here else .12), 4, 3)
-		Look.put(on, Footballer.POS[here], tag.get_center().x, tag.position.y + 6, 9.2, dark, Look.bold(), 1)
-		Look.put(on, str(roundi(value)), tag.get_center().x, tag.position.y + 18.6, 12.2, dark, Look.head(), 1)
-		Look.put(on, name_, r.position.x + 27, r.get_center().y, 10.8, ink, Look.semi(), 0, 82)
-		Look.form(on, Vector2(r.end.x - 8, r.get_center().y), p.form, 8.6)
-		var asked := plan().job(p)
-		if asked:                                                            # a sign for what he has been asked to do
-			var b := Rect2(r.end.x - 9, r.position.y - 9, 15, 15)
+			on.draw_circle(o, z + 4.5, Color(1, 1, 1, al), true, -1, true)
+		on.draw_circle(o + Vector2(0, 1.6), z + 1.6, Color(0, 0, 0, .35 * al), true, -1, true)
+		var col := Look.tone(here)
+		on.draw_circle(o, z + 1, Color(col.lightened(.28), al), true, -1, true)
+		on.draw_circle(o, z - .6, Color(col, al), true, -1, true)
+		var low := PackedVector2Array()
+		for k in 17:
+			low.append(o + Vector2.from_angle(PI * k / 16.0) * (z - 2.2))
+		on.draw_colored_polygon(low, Color(.055, .065, .08, al))
+		var dark := Color(.13, .09, 0, al) if here == 0 else Color(1, 1, 1, al)
+		Look.put(on, Footballer.POS[here], o.x, o.y - 7.6, 9.4, dark, Look.bold(), 1)
+		Look.put(on, str(roundi(value)), o.x, o.y + 6.6, 13.4, Color(1, 1, 1, al), Look.head(), 1)
+		on.draw_circle(o + Vector2(z - .5, z - 6), 6.0, Color(0, 0, 0, .75 * al), true, -1, true)
+		Look.form(on, o + Vector2(z - .5, z - 6), p.form, 8.4, al)
+		var name_ := p.last()
+		var w := minf(Look.width(name_, 10.4, Look.semi()), 84)
+		for d: Vector2 in [Vector2(.8, .9), Vector2(-.8, .5), Vector2(0, 1.3)]:
+			Look.put(on, name_, o.x + d.x, o.y + z + 8.5 + d.y, 10.4, Color(0, 0, 0, .72 * al), Look.semi(), 1, 84)
+		Look.put(on, name_, o.x, o.y + z + 8.5, 10.4, Color(ink, al), Look.semi(), 1, 84)
+		if plan().job(p):                                                    # a sign for what he has been asked to do
+			var b := Rect2(o.x - z - 5, o.y + z - 13, 14, 14)
 			Look.box(on, b, Look.LAMP, 4)
-			on.draw_texture_rect(Look.icon(Plan.JOBS[asked][1]), b.grow(-2), false, Color("#221800"))
-		var e := Rect2(at_.x - 22, r.end.y + 2, 44, 3)
-		Look.box(on, e, Color(0.020, 0.060, 0.030, .7), 1.5)
-		Look.pill(on, Rect2(e.position, Vector2(maxf(3, e.size.x * p.energy * .01), e.size.y)), Look.level(p.energy))
+			on.draw_texture_rect(Look.icon(Plan.JOBS[plan().job(p)][1]), b.grow(-2), false, Color("#221800"))
+		if not p.knacks().is_empty():                                        # small yellow points: his special skills
+			for k in p.knacks().size():
+				on.draw_circle(o + Vector2(-z - 1.0, -7.5 + k * 5.4), 2.0, Color(Look.LAMP, al), true, -1, true)
+		var e := Rect2(o.x - 21, o.y + z + 15.5, 42, 3)
+		Look.box(on, e, Color(0, 0, 0, .7 * al), 1.5)
+		Look.pill(on, Rect2(e.position, Vector2(maxf(3, e.size.x * p.energy * .01), e.size.y)), Color(Look.level(p.energy), al))
 
 	func _draw() -> void:
 		var chosen := man(sel) if not drag else man(grab)
@@ -188,8 +258,8 @@ class Field extends Control:
 	## the grass under the finger, as a place of the plan
 	func grass() -> Vector2:
 		var v: Vector3 = page.top.under(at + position + Vector2(0, 10))
-		var x := (v.x / TableTop.L + .5) * 100
-		var y := (v.z / TableTop.B + .5) * 100
+		var x := (v.x / PitchBoard.L + .5) * 100
+		var y := (v.z / PitchBoard.B + .5) * 100
 		for turn in 2:                                                       # the sliders move everybody a little: what he sees is what he gets
 			var z := Plan.zone(clampf(x, 12, 92), clampf(y, 6, 94))
 			var back_ := plan().t(4) * (3.0 if z <= 3 else 1.6) + (plan().t(0) * 2.0 if z != 2 else 0.0)
@@ -200,16 +270,19 @@ class Field extends Control:
 	func on_grass(v: Vector2) -> bool:
 		return v.x > 4 and v.x < 100 and v.y > -2 and v.y < 102
 
-	## a ring on the grass where he would stand
+	## a dashed ring on the grass where he would stand, and the part of the pitch that belongs to the position
 	func _where() -> void:
 		var v := grass()
 		if not on_grass(v):
+			page.top.hot = Rect2()
 			return
-		var pts := PackedVector2Array()
-		for k in 33:
-			pts.append(page.top.spot(v.clamp(Vector2(12, 6), Vector2(92, 94)) + Vector2.from_angle(TAU * k / 32) * Vector2(4.2, 5.9)) - position)
-		draw_colored_polygon(pts.slice(0, 32), Color(1, 1, 1, .16))
-		draw_polyline(pts, Color.WHITE, 1.8, true)
+		v = v.clamp(Vector2(12, 6), Vector2(92, 94))
+		var z := Plan.zone(v.x, v.y)
+		page.top.hot = PitchBoard.ZONES[z]
+		page.top.queue_redraw()
+		var o: Vector2 = page.top.spot(v) - position
+		for k in 12:
+			draw_arc(o, 25, TAU * k / 12, TAU * (k + .6) / 12, 6, Color(1, .92, .55), 3.2, true)
 
 	## arrows on the grass for the runs that the sliders ask for
 	func _runs() -> void:
@@ -247,12 +320,13 @@ class Field extends Control:
 		for k in spare.size():
 			var r := seat(k)
 			if k == n:
-				Look.put(on, "Not on the bench", 1, r.position.y - 12, 10.8, Look.HAZE)
+				Look.put(on, "Not on the bench", 1, r.position.y - 9, 10.8, Look.HAZE)
+				on.draw_line(Vector2(96, r.position.y - 9), Vector2(on.size.x - 6, r.position.y - 9), Color(Look.HAZE, .35), 1)
 			if r.end.y < 0 or r.position.y > on.size.y:
 				continue
 			var p := spare[k]
 			if drag and grab == [true, k]:
-				Look.ring(on, r, Color(Look.CHALK, .3), 5)
+				on.draw_arc(Vector2(r.get_center().x, r.position.y + 19), 17, 0, TAU, 40, Color(Look.CHALK, .3), 1.4, true)
 				continue
 			card(on, r, p, sel == [true, k] or drag and goal == [true, k], p.can_play(day), here)
 		if most() > 0:
@@ -260,28 +334,11 @@ class Field extends Control:
 			Look.pill(on, Rect2(on.size.x - 2, scroll / most() * (on.size.y - h), 2, h), Color(Look.CHALK, .28))
 
 	func card(on: CanvasItem, r: Rect2, p: Footballer, strong: bool, ready: bool, here := -1) -> void:
-		var a := 1.0 if ready else .5
-		Look.fade(on, r, Look.hue(Color(0.163, 0.220, 0.266), Color(0.180, 0.190, 0.206), .92 * a), Look.hue(Color(0.103, 0.143, 0.176), Color(0.118, 0.125, 0.136), .94 * a), 5)
-		var t := Studio.face(p)
-		if t:
-			Look.picture(on, t, Rect2(r.end.x - 52, r.position.y + 1, 52, 54), 5, Rect2(0, 0, 1, 1), Color(1, 1, 1, a), 4)
-		Look.rate(on, Rect2(r.position + Vector2(6, 5), Vector2(21, 17)), p.at(here) if here >= 0 and (p.pos == 0) == (here == 0) else p.rating, p.pos, 12.4)
-		var t_ := Look.put(on, Footballer.POS[p.pos], r.position.x + 31, r.position.y + 13.5, 9.6, Look.HAZE if ready else Color(Look.HAZE, .5), Look.bold())
-		Look.form(on, r.position + Vector2(38 + t_, 13.5), p.form, 7.6)
-		var under := p.last()
-		var ink := Look.CHALK
+		var at_ := here if here >= 0 and (p.pos == 0) == (here == 0) else p.pos
+		plate(on, p, Vector2(r.get_center().x, r.position.y + 27), at_, p.at(at_), strong, 1.0 if ready else .5)
 		if not ready:
-			under = "hurt" if p.hurt > page.g.c.w.day else "banned"
-			ink = Look.FLARE
-		var wd := r.size.x - 12
-		for o: Vector2 in [Vector2(.7, .9), Vector2(-.7, .5), Vector2(0, 1.2)]:
-			Look.put(on, under, r.position.x + 6 + o.x, r.end.y - 14 + o.y, 10.6, Look.hue(Color(0.073, 0.100, 0.128), Color(0.115, 0.124, 0.136), .85), Look.semi(), 0, wd)
-		Look.put(on, under, r.position.x + 6, r.end.y - 14, 10.6, ink, Look.semi(), 0, wd)
-		var e := Rect2(r.position.x + 6, r.end.y - 6.5, 44, 3)
-		Look.box(on, e, Color(0, 0, 0, .45), 1.5)
-		Look.pill(on, Rect2(e.position, Vector2(maxf(3, e.size.x * p.energy * .01), 3)), Look.level(p.energy))
-		if strong:
-			Look.ring(on, r.grow(.4), Look.CHALK, 5, 2)
+			Look.box(on, Rect2(r.get_center().x - 21, r.position.y + 12, 42, 14), Look.FLARE, 3)
+			Look.put(on, "Hurt" if p.hurt > page.g.c.w.day else "Banned", r.get_center().x, r.position.y + 19, 9.4, Color.WHITE, Look.bold(), 1)
 
 	func draw_above(on: Control) -> void:
 		if not drag:
@@ -294,17 +351,17 @@ class Field extends Control:
 		if not goal.is_empty() and not goal[0]:
 			here = plan().places()[goal[1]][0]
 		if grab[0]:
-			card(on, Rect2(q - Vector2(47, 44), page.CARD), p, true, true, here)
+			card(on, Rect2(q - Vector2(47, 50), page.CARD), p, true, true, here)
 		elif goal.is_empty() and grab[1] and on_grass(grass()):
 			var v := grass()
 			var z := Plan.zone(clampf(v.x, 12, 92), clampf(v.y, 6, 94))
-			plate(on, p, q + Vector2(0, 16), z, p.at(z), true)
+			plate(on, p, q - Vector2(0, 14), z, p.at(z), true)
 			var what: String = Footballer.PLACE[z]
 			var wd := Look.width(what, 11, Look.semi()) + 16
-			Look.box(on, Rect2(q.x - wd * .5, q.y - 66, wd, 19), Look.CHALK, 5)
-			Look.put(on, what, q.x, q.y - 56.5, 11, Look.INK, Look.semi(), 1)
+			Look.box(on, Rect2(q.x - wd * .5, q.y - 67, wd, 19), Look.CHALK, 5)
+			Look.put(on, what, q.x, q.y - 57.5, 11, Look.INK, Look.semi(), 1)
 		else:
-			plate(on, p, q + Vector2(0, 16), here if here >= 0 and (p.pos == 0) == (here == 0) else p.pos, p.at(here) if here >= 0 and (p.pos == 0) == (here == 0) else p.rating, true)
+			plate(on, p, q - Vector2(0, 14), here if here >= 0 and (p.pos == 0) == (here == 0) else p.pos, p.at(here) if here >= 0 and (p.pos == 0) == (here == 0) else p.rating, true)
 
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -317,13 +374,17 @@ class Field extends Control:
 				roll = false
 				start = scroll
 				speed = 0
+				_since = Time.get_ticks_msec()
 				if not grab.is_empty() and man(grab) == null:
 					grab = []
 				if grab.is_empty() and e.position.x + position.x > page.seats.position.x - 6:
 					roll = true
 			else:
 				page.top.held = -1
+				page.top.hot = Rect2()
+				page.top.queue_redraw()
 				if drag:
+					Beep.play("drop")
 					if not goal.is_empty() and goal != grab:
 						change(grab, goal)
 					elif not grab[0] and grab[1] == 0:
@@ -339,7 +400,7 @@ class Field extends Control:
 						sel = grab
 					elif sel == grab:
 						sel = []
-					elif sel[0] and grab[0]:
+					elif sel[0] and grab[0] and (sel[1] < plan().bench.size()) == (grab[1] < plan().bench.size()):
 						sel = grab
 					else:
 						var one := sel
@@ -356,9 +417,10 @@ class Field extends Control:
 			accept_event()
 			var d: Vector2 = e.position - from
 			if not drag and not roll and d.length() > 7:
-				if grab[0] and absf(d.y) > absf(d.x) * 1.1:
+				if grab[0] and absf(d.y) > absf(d.x) * 1.4 and Time.get_ticks_msec() - _since < 190:   # a quick wipe moves the list; who rests on a man for a moment takes him, whichever way he goes
 					roll = true
 				else:
+					Beep.play("pick")
 					drag = true
 					sel = []
 					page.top.marked = -1
@@ -367,9 +429,11 @@ class Field extends Control:
 				scroll = clampf(start - d.y, 0, most())
 				speed = lerpf(speed, -e.velocity.y, .4)
 			elif drag:
-				goal = find(at, 46 if grab[0] else 24)
-				if goal == grab or goal and grab[0] and goal[0]:
+				goal = find(at, 400 if grab[0] else 21)                      # from the bench: always the nearest man
+				if goal == grab:
 					goal = []
+				page.top.hot = Rect2()
+				page.top.queue_redraw()
 				if not grab[0]:                                              # he hangs on the finger
 					page.top.held = grab[1]
 					page.top.held_at = page.top.under(at + position + Vector2(0, 10))
@@ -382,9 +446,32 @@ class Field extends Control:
 			speed *= exp(-dt * 3.4)
 			page.seats.queue_redraw()
 
+	## two men beside the pitch change places: on the bench only the order changes, otherwise one comes to the bench and the other leaves it
+	func seats_change(a: int, b: int) -> void:
+		var n := plan().bench.size()
+		if page.live or a >= n and b >= n:
+			return
+		var one := spare[a]
+		var two := spare[b]
+		if a >= n or b >= n:
+			var comes := one if a >= n else two
+			if not comes.can_play(page.g.c.w.day):
+				page.g.say("%s cannot play now" % comes.last())
+				return
+			var goes := two if a >= n else one
+			if goes.pos == 0 and comes.pos != 0 and plan().bench.filter(func(q): return q.pos == 0).size() == 1:
+				page.g.say("Keep one keeper on the bench")
+				return
+		if a < n:
+			plan().bench[a] = two
+		if b < n:
+			plan().bench[b] = one
+		page.changed()
+
 	## two men change places
 	func change(a: Array, b: Array) -> void:
 		if a[0] and b[0]:
+			seats_change(a[1], b[1])
 			return
 		if a[0]:
 			var x := a
@@ -443,6 +530,8 @@ func _ready() -> void:
 		t.pad = 8
 		t.tapped.connect(func(): _shape(s))
 		chips.append(t)
+	add(rail)
+	rail.page = self
 	for t: Tap in [style, dead, best, undo, order, soon]:
 		t.size_ = 11.5
 		add(t)
@@ -471,6 +560,22 @@ func _ready() -> void:
 			if live:
 				live.orders()
 			changed())))
+
+
+func tool(k: int) -> void:
+	match k:
+		0: g.sheet(CareSheet.new())
+		1: best.tapped.emit()
+		2: dead.tapped.emit()
+		3: style.tapped.emit()
+		4: soon.tapped.emit()
+		5:
+			g.c.switch_eleven(1 - g.c.eleven)
+			field.sel = []
+			top.marked = -1
+			open()
+			changed()
+			g.say("%s plays" % Career.TWO[g.c.eleven])
 
 
 func plan() -> Plan:
@@ -631,15 +736,17 @@ func fresh() -> void:
 	var h := high()
 	var w := wide()
 	var p := plan()
-	var x0 := 76.0 if live == null else 20.0
-	var room := side() - 24 - x0
-	var tall := minf(room * .6245, h - 58)
-	x0 += (room - tall / .6245) * .5
-	top.at(x0, h - 41 - tall, tall / .6245, tall)
+	var x0 := 98.0 if live == null else 66.0
+	var room := side() - 14 - x0
+	var tall := minf(room * .66, h - 126)
+	rail.position = Vector2(x0 - 52, 78)
+	rail.size = Vector2(44, h - 78 - 8)
+	rail.queue_redraw()
+	top.at(x0, 78, room, tall)
 	field.position = Vector2(x0 - 10, 40)
 	field.size = Vector2(w - x0 + 10, h - 40)
 	seats.position = Vector2(side(), 68)
-	seats.size = Vector2(194, h - 68 - 152)
+	seats.size = Vector2(194, h - 68 - 92)
 	top.show_men(p.xi, PackedVector2Array(range(11).map(func(i): return field.place(i))), [g.c.club.home_kit, Kits.keeper(g.c.club.home_kit, g.c.club.away_kit, 0)], g.c.w)
 	field.look()
 	var x := x0 + 2
@@ -651,20 +758,19 @@ func fresh() -> void:
 		t.kind = "full" if (k == chips.size() - 1 if p.shape == Plan.OWN else t.text == p.shape) else "line"
 		t.queue_redraw()
 		x += t.wide() + 5
-	style.at(x + 4, 45, style.wide(), 26)
-	dead.at(x + 9 + style.size.x, 45, dead.wide(), 26)
-	best.at(side(), h - 146, best.wide(), 28)
-	best.visible = live == null
-	undo.at(side() + (best.size.x + 4 if best.visible else 0.0), h - 146, 52, 28)
+	style.visible = false
+	dead.visible = false
+	best.visible = false
+	soon.visible = false
+	undo.at(side() - 66, 45, 52, 26)
 	undo.visible = not _same()
 	var he := field.man(field.sel)
 	var on: bool = he != null and not field.sel[0] and he.pos != 0
 	order.text = "Orders: %s" % he.last() if on else "Orders"
 	order.kind = "full" if on else "blue"
-	order.at(side(), h - 113, 130, 28)
-	soon.at(side() + 136, h - 113, 60, 28)
+	order.at(x + 6, 45, order.wide(), 26)
 	order.queue_redraw()
-	seats.size.y = h - 68 - 152
+	seats.size.y = h - 68 - (56 if live == null else 92)
 	super()
 
 
@@ -709,8 +815,8 @@ func _draw() -> void:
 		var n := changes_left()
 		Look.put(self, "%d change%s left" % [n, "" if n == 1 else "s"], w - 12, 24, 12.5, Look.HAZE, null, 2)
 	Look.put(self, "Bench", side(), 56, 15.5, Look.CHALK, Look.head())
-	Look.put(self, "Drag anybody", w - 10, 56, 11.2, Look.HAZE, null, 2)
-	_foot(p, Rect2(top.position.x + 2, h - 46, top.size.x - 4, 34))
+	Look.put(self, "Hold a man and pull him", w - 10, 56, 10.6, Look.HAZE, null, 2)
+	_foot(p, Rect2(top.position.x, h - 42, top.size.x, 34))
 
 
 ## under the pitch: the five numbers of the team, or what the chosen man can do
