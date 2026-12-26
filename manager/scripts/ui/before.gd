@@ -178,7 +178,7 @@ func _front() -> void:
 	for k in 2:
 		var x := mid - 199.0 if k == 0 else mid + 51
 		var p := sides[k].plan
-		Look.put(front, p.shape, x, 218, 12.2, Look.CHALK, Look.bold())
+		Look.put(front, p.label(), x, 218, 12.2, Look.CHALK, Look.bold())
 		Look.put(front, p.style(), x + 148, 218, 11.6, Look.HAZE, null, 2)
 		_pitch(Rect2(x, 228, 148, 95), p, k == 1, ink[k], Kits.keeper(kits[0], kits[1], k))
 	Look.put(front, "My model", mid, 252, 11, Look.HAZE, null, 1)

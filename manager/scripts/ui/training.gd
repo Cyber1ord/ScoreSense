@@ -233,7 +233,7 @@ func _draw() -> void:
 		var rest: bool = Career.WORK[s][2].is_empty()
 		var note := ""
 		if s == "Team shape":
-			note = "The team knows %s: %d%%, after it %d%%" % [c.club.plan.shape, roundi(c.club.plan.known.get(c.club.plan.shape, 0.0)), minf(100, roundi(c.club.plan.known.get(c.club.plan.shape, 0.0) + 3.2))]
+			note = "The team knows %s: %d%%, after it %d%%" % [c.club.plan.label(), roundi(c.club.plan.known.get(c.club.plan.shape, 0.0)), minf(100, roundi(c.club.plan.known.get(c.club.plan.shape, 0.0) + 3.2))]
 		elif s == "Set pieces":
 			note = "Corners and free kicks: %d%%, after it %d%%" % [roundi(c.piece), roundi(minf(100, c.piece + 3))]
 		else:

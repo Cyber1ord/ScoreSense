@@ -23,8 +23,74 @@ var takes: Array = [null, null, null]                                        # w
 var known := {"4-3-3": 80.0}                                                 # how well the team knows a formation: 0 to 100
 
 
+const OWN := "Own"
+var own: Array = []                                                          # his own formation: eleven places like those above, wherever he has put the men
+
+
 func places() -> Array:
-	return SHAPES[shape]
+	return own if shape == OWN and own.size() == 11 else SHAPES.get(shape, SHAPES["4-3-3"])
+
+
+## what a man plays who stands here (percent of the pitch, to the right is forward)
+static func zone(x: float, y: float) -> int:
+	if x < 35:
+		return 1 if y > 77 else 3 if y < 23 else 2
+	if x < 52:
+		return 1 if y > 78 else 3 if y < 22 else 4
+	if x < 70:
+		return 7 if y > 76 else 8 if y < 24 else 5 if x < 62 else 6
+	return 7 if y > 68 else 8 if y < 32 else 6 if x < 75 else 9
+
+
+## one man goes to another place on the pitch: from now on it is his own formation
+func put(i: int, x: float, y: float) -> void:
+	if i < 1 or i > 10:
+		return
+	var now_ := places().map(func(q): return [q[0], float(q[1]), float(q[2])])
+	x = clampf(x, 12, 92)
+	y = clampf(y, 6, 94)
+	now_[i] = [Plan.zone(x, y), x, y]
+	if shape != OWN:                                                         # they know most of it already
+		known[OWN] = maxf(known.get(OWN, 0.0), known.get(shape, 0.0) * .8)
+	own = now_
+	shape = OWN
+
+
+## 4-2-3-1, counted from the back
+func label() -> String:
+	if shape != OWN:
+		return shape
+	var n := [0, 0, 0, 0]
+	for i in range(1, 11):
+		var q: Array = places()[i]
+		n[0 if q[1] < 35 else 1 if q[1] < 52 else 2 if q[1] < 72 else 3] += 1
+	return "-".join(n.filter(func(k): return k > 0).map(func(k): return str(k)))
+
+
+## what an own formation is good and bad at: how many men work in attack, midfield and defence, beside a 4-3-3. Whoever leaves the back open pays for it
+func leans() -> Array:
+	if shape != OWN:
+		return LEANS.get(shape, [.0, .0, .0])
+	var a := [.0, .0, .0]
+	var b := [.0, .0, .0]
+	for i in range(1, 11):
+		for k in 3:
+			a[k] += GIVES[places()[i][0]][k]
+			b[k] += GIVES[SHAPES["4-3-3"][i][0]][k]
+	var out := []
+	for k in 3:
+		var x := log(maxf(.05, a[k] / b[k]))
+		out.append(clampf(x * (13.0 if x < 0 else 5.0), -28, 3.5))
+	# the two sides of the pitch: nobody on one of them is a hole
+	for side: float in [-1.0, 1.0]:
+		var wide_ := 0
+		for i in range(1, 11):
+			if (float(places()[i][2]) - 50) * side > 18:
+				wide_ += 1
+		if wide_ == 0:
+			out[2] -= 3.0
+			out[1] -= 1.5
+	return out
 
 
 static func want(p: Footballer, place: int, today: int, care: float) -> float:
@@ -36,7 +102,7 @@ static func want(p: Footballer, place: int, today: int, care: float) -> float:
 
 ## the best eleven for this formation and nine for the bench. care = how much tired legs count
 func pick(men: Array[Footballer], today: int, care := 1.0) -> void:
-	var slots: Array = SHAPES[shape]
+	var slots: Array = places()
 	var n := men.size()
 	# how good every man is in every place that is needed, worked out once
 	var need := PackedInt32Array()
@@ -143,7 +209,7 @@ func repair(men: Array[Footballer], today: int) -> bool:
 		return true
 	for i in 11:
 		if xi[i] == null or not men.has(xi[i]) or not xi[i].can_play(today):
-			var place: int = SHAPES[shape][i][0]
+			var place: int = places()[i][0]
 			var best: Footballer = null
 			var most := -INF
 			for p in men:
@@ -200,7 +266,7 @@ func numbers(on: Array = xi, tired := true) -> PackedFloat32Array:
 	var wm := 0.0
 	var wd := 0.0
 	var g := 40.0
-	var slots: Array = SHAPES[shape]
+	var slots: Array = places()
 	for i in 11:
 		var place: int = slots[i][0]
 		var p: Footballer = on[i]
@@ -220,7 +286,7 @@ func numbers(on: Array = xi, tired := true) -> PackedFloat32Array:
 		a += k[0] * r
 		m += k[1] * r
 		d += k[2] * r
-	var k: Array = LEANS[shape]
+	var k: Array = leans()
 	var strange := (1.0 - clampf(known.get(shape, 0.0), 0, 100) * .01) * 2.6      # a formation the team has not trained
 	return PackedFloat32Array([a / wa + k[0] - strange, m / wm + k[1] - strange, d / wd + k[2] - strange, g])
 

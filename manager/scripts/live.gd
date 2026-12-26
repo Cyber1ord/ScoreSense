@@ -57,6 +57,8 @@ func _begin() -> void:
 		"formations": [c.sides[0].plan.shape, c.sides[1].plan.shape], "tactics": [Array(c.sides[0].plan.v), Array(c.sides[1].plan.v)]})
 	for i in 2:
 		core.set_calls(i, Array(c.sides[i].plan.calls))
+		if c.sides[i].plan.shape == Plan.OWN:
+			core.set_places(i, c.sides[i].plan.places())
 	core.hold_half(true)
 	corner_men()
 	_mind = c.sides[1 - mine].plan.v.duplicate()
@@ -225,13 +227,17 @@ func call_out(k: int, way: int) -> void:
 
 
 ## another formation, or men who change places: on = the eleven as they should stand
-func arrange(shape: String, on: Array) -> void:
+func arrange(shape: String, on: Array, own := []) -> void:
 	var s := me()
 	var e := {}
 	for j in 11:
 		if s.on[j]:
 			e[s.on[j]] = s.energy[j]
-	if s.plan.shape != shape:
+	if shape == Plan.OWN:
+		s.plan.shape = shape
+		s.plan.own = own.duplicate(true)
+		core.set_places(mine, s.plan.places())
+	elif s.plan.shape != shape:
 		s.plan.shape = shape
 		core.set_formation(mine, shape)
 	for j in 11:

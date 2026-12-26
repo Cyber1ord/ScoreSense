@@ -276,7 +276,7 @@ func scorer(c: Club, weights: Array = Contest.TAKES, skill := 1) -> Footballer:
 	var sum := 0.0
 	var w := PackedFloat32Array()
 	w.resize(11)
-	var slots: Array = Plan.SHAPES[c.plan.shape]
+	var slots: Array = c.plan.places()
 	for i in 11:
 		var p := c.plan.xi[i]
 		if p:

@@ -23,7 +23,7 @@ func draw_inside() -> void:
 		o.look(c.w.day)
 	var x := box.position.x + 18
 	var y := box.position.y
-	Look.put(self, "%s, place %d, %s%s" % [c.w.leagues[o.league].name, c.w.leagues[o.league].place(c.w, o.i), o.plan.shape, ", last five %s" % " ".join(o.last.split("")) if o.last else ""], x, y + 47, 12.5, Look.HAZE)
+	Look.put(self, "%s, place %d, %s%s" % [c.w.leagues[o.league].name, c.w.leagues[o.league].place(c.w, o.i), o.plan.label(), ", last five %s" % " ".join(o.last.split("")) if o.last else ""], x, y + 47, 12.5, Look.HAZE)
 	var a := c.club.plan.numbers()
 	var b := o.plan.numbers()
 	Look.put(self, "You", x + 122, y + 74, 11.5, Look.HAZE, null, 2)

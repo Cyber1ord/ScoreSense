@@ -140,6 +140,7 @@ struct Ctl {
 
 struct Man {
 	int s = 0, i = 0, num = 0, id = -1, side = 0, foot = 0;
+	double ou = 0, ov = 0; // his manager has put him somewhere else than his role stands: metres forward and to the right
 	Role role = GK;
 	Mover M;
 	double ph = 0, top = 7.7, sees = 0, look = 0, got = 0, out = 0, aimT = 0, lowT = 0;
@@ -641,7 +642,8 @@ private:
 				p->low = rnd() < .3;
 			}
 			std::tie(u, v) = shaped(p, attack(p->role, b, w, p->side, l, p->low), b);
-			u = std::min(u, l - .7);
+			u = std::min(std::max(u + p->ou, 8.0), l - .7);
+			v = cl(v + p->ov, -31, 31);
 			if (playing && time > p->aimT) {
 				p->aimT = time + rn(.6, 1.1);
 				p->aim = pocket(p, u, v);
@@ -652,6 +654,8 @@ private:
 			}
 		} else {
 			std::tie(u, v) = shaped(p, defend(p->role, b, w, p->side), b);
+			u = std::max(u + p->ou * .6, 3.0);
+			v = cl(v + p->ov * .7, -31, 31);
 			if (const Man *q = p->mark) { // goal side of his man, tighter the nearer our goal is
 				const auto [mu, mv] = local(s, q->M.x, q->M.z);
 				const double g0 = H(mu, mv), g = g0 ? g0 : 1, gap = cl(mu * .05, .9, 3) * (1 + push[1 - s]), tu = mu - (mu / g) * gap, tv = mv - (mv / g) * gap * .9,
@@ -3442,6 +3446,8 @@ private:
 		if (h) {
 			h->role = t->role;
 			h->side = t->side;
+			h->ou = t->ou;
+			h->ov = t->ov;
 		}
 		if (t->i == 0)
 			for (Man *q : men[s])

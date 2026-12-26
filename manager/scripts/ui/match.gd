@@ -23,6 +23,7 @@ var own := PackedFloat32Array()                                              # h
 var kept_v := PackedFloat32Array()                                           # and what they go back to afterwards
 var kept_calls := PackedInt32Array()
 var shape := ""
+var own_ := []
 var clubs := []
 var asked := {}
 var said := {}                                                               # what the caption says: {title, text, side, left}
@@ -511,6 +512,7 @@ func open(_what = null) -> void:
 	kept_calls = c.club.plan.calls.duplicate()
 	calls.plan = c.club.plan
 	shape = c.club.plan.shape
+	own_ = c.club.plan.own.duplicate(true)
 	var contest := c.kick_off(true)
 	MatchCore.load_moves(FileAccess.get_file_as_bytes("res://data/motion.bin"))
 	clubs = [_dress(contest.sides[0], h.home_kit, a, 0), _dress(contest.sides[1], Kits.away(h, a), h, 1)]
@@ -793,6 +795,7 @@ func finish() -> void:
 	live.c.sides[live.mine].plan.v = kept_v
 	live.c.sides[live.mine].plan.calls = kept_calls
 	c.club.plan.shape = shape
+	c.club.plan.own = own_
 	c.full_time(live.c)
 	Quality.rest(get_viewport())
 	g.keep_settings()

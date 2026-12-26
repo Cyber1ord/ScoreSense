@@ -28,7 +28,8 @@ func _init() -> void:
 	season()
 	care()
 	knacks()
-	ok(ended == 14, "every test came to its end", ended)
+	own_shape()
+	ok(ended == 15, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -493,4 +494,51 @@ func knacks() -> void:
 	for end in ["", ".old", ".new"]:
 		if FileAccess.file_exists("user://knack.sav" + end):
 			DirAccess.open("user://").remove("knack.sav" + end)
+	ended += 1
+
+
+## a formation of his own
+func own_shape() -> void:
+	for n: String in Plan.NAMES:                                             # the drawn formations read the same way
+		for q: Array in Plan.SHAPES[n].slice(1):
+			var z := Plan.zone(q[1], q[2])
+			ok(z == q[0] or [z, q[0]] in [[4, 5], [5, 6], [1, 7], [3, 8]], "a place is what it was drawn as", [n, q, z])
+	var w := World.fresh(7)
+	var c := Career.take(w, 1)
+	var p := c.club.plan
+	p.shape = "4-3-3"
+	p.pick(c.club.men, w.day)
+	var a := p.numbers()
+	p.known[Plan.OWN] = 100.0
+	p.known["4-3-3"] = 100.0
+	a = p.numbers()
+	p.put(6, 57, 72)
+	var b := p.numbers()
+	ok(p.shape == Plan.OWN and p.label() == "4-1-2-3" and absf(a[0] - b[0]) < .1 and absf(a[2] - b[2]) < .1, "a 4-3-3 drawn by hand is as good as the drawn one", [p.label(), a, b])
+	p.put(0, 50, 50)
+	ok(p.places()[0][0] == 0, "the keeper stays")
+	p.put(10, 5, -30)
+	ok(p.places()[10][0] == 3 and p.places()[10][1] >= 12 and p.places()[10][2] >= 6, "nobody leaves the pitch", p.places()[10])
+	Keep.save("user://own.sav", c)
+	var k := Keep.read("user://own.sav")
+	ok(k.club.plan.shape == Plan.OWN and k.club.plan.places() == p.places(), "it is saved")
+	for i in range(1, 11):                                                   # everybody in front of their goal
+		p.put(i, 85, 34 + i * 3)
+	b = p.numbers()
+	ok(b[2] < a[2] - 20 and b[0] < a[0] + 6, "ten strikers are no team", [a, b])
+	for i in range(1, 11):                                                   # everybody at the back
+		p.put(i, 20, 8 + i * 8)
+	b = p.numbers()
+	ok(b[0] < a[0] - 20 and b[2] < a[2] + 6, "and neither are ten defenders", [a, b])
+	c.club.look(w.day)
+	for d in 9:
+		if not c.match_today().is_empty():
+			var m := c.kick_off(false)
+			m.finish()
+			c.full_time(m)
+		c.next_day()
+	ok(c.club.row[0] > 0, "matches can be played with it")
+	for end in ["", ".old", ".new"]:
+		if FileAccess.file_exists("user://own.sav" + end):
+			DirAccess.open("user://").remove("own.sav" + end)
 	ended += 1

@@ -146,6 +146,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("set_calls", "side", "calls"), &MatchCore::set_calls);
 		ClassDB::bind_method(D_METHOD("set_corner_man", "side", "id"), &MatchCore::set_corner_man);
 		ClassDB::bind_method(D_METHOD("set_formation", "side", "name"), &MatchCore::set_formation);
+		ClassDB::bind_method(D_METHOD("set_places", "side", "places"), &MatchCore::set_places);
 		ClassDB::bind_method(D_METHOD("change", "side", "slot", "man"), &MatchCore::change);
 		ClassDB::bind_method(D_METHOD("set_values", "side", "slot", "man"), &MatchCore::set_values);
 		ClassDB::bind_method(D_METHOD("hold_half", "on"), &MatchCore::hold_half);
@@ -355,6 +356,37 @@ public:
 		for (int i = 0; i < 11; i++) {
 			m->P[s][i]->role = m->P[s][i]->i == 0 ? pm::GK : p[i].r;
 			m->P[s][i]->side = p[i].side;
+			m->P[s][i]->ou = m->P[s][i]->ov = 0;
+		}
+	}
+	// the manager's own formation: for every man his position and where he stands, in percent of the pitch. The role that comes nearest, and how far he is from where it stands
+	void set_places(int s, const Array &a) {
+		m->formation[s] = "Own";
+		int strikers = 0;
+		for (int i = 1; i < 11 && i < a.size(); i++) strikers += int(Array(a[i])[0]) == 9;
+		int nth = 0;
+		for (int i = 1; i < 11 && i < a.size(); i++) {
+			const Array q = a[i];
+			const int pos = int(q[0]);
+			const double x = double(q[1]), y = double(q[2]) - 50;
+			const int side = y > 0 ? 1 : -1;
+			pm::Role r = pm::CM;
+			int d = side;
+			double x0 = 58, y0 = 21;
+			switch (pos) {
+				case 1: case 3: r = x < 38 ? pm::FB : pm::WB; x0 = x < 38 ? 26 : 48; y0 = x < 38 ? 36 : 38; d = pos == 1 ? 1 : -1; break;
+				case 2: r = pm::CB; x0 = 22; y0 = 13; if (std::fabs(y) < 6) { d = 0; y0 = 0; } break;
+				case 4: r = pm::HM; x0 = 44; y0 = 14; if (std::fabs(y) < 8) { r = pm::DM; d = 0; y0 = 0; } break;
+				case 5: break;
+				case 6: r = pm::AM; x0 = 64; y0 = 0; d = 0; break;
+				case 7: case 8: r = x < 66 ? pm::WM : pm::WG; x0 = x < 66 ? 56 : 80; y0 = x < 66 ? 36 : 35; d = pos == 7 ? 1 : -1; break;
+				case 9: r = strikers > 1 && nth++ ? pm::S2 : pm::ST; x0 = 86; y0 = strikers > 1 ? 14 : 0; if (strikers == 1) d = 0; break;
+			}
+			pm::Man &p = *m->P[s][i];
+			if (p.i) p.role = r;
+			p.side = d;
+			p.ou = pm::cl((x - x0) * .7, -16, 16);
+			p.ov = pm::cl((y - d * y0) * .55, -18, 18);
 		}
 	}
 	void change(int s, int slot, const Dictionary &d) {

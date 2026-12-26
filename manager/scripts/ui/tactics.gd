@@ -157,6 +157,8 @@ class Field extends Control:
 			var p := plan().xi[i]
 			var q := spot(i)
 			if drag and grab == [false, i]:
+				if goal.is_empty() and i:
+					_where()
 				continue
 			var here: int = plan().places()[i][0]
 			if p == null:
@@ -168,6 +170,32 @@ class Field extends Control:
 				plate(self, p, q, here, chosen.at(here), on)
 			else:
 				plate(self, p, q, here, p.at(here), on)
+
+	## the grass under the finger, as a place of the plan
+	func grass() -> Vector2:
+		var v: Vector3 = page.top.under(at + position + Vector2(0, 10))
+		var x := (v.x / TableTop.L + .5) * 100
+		var y := (v.z / TableTop.B + .5) * 100
+		for turn in 2:                                                       # the sliders move everybody a little: what he sees is what he gets
+			var z := Plan.zone(clampf(x, 12, 92), clampf(y, 6, 94))
+			var back_ := plan().t(4) * (3.0 if z <= 3 else 1.6) + (plan().t(0) * 2.0 if z != 2 else 0.0)
+			if turn:
+				return Vector2(x - back_, 50 + (y - 50) / (1 + plan().t(3) * .10))
+		return Vector2(x, y)
+
+	func on_grass(v: Vector2) -> bool:
+		return v.x > 4 and v.x < 100 and v.y > -2 and v.y < 102
+
+	## a ring on the grass where he would stand
+	func _where() -> void:
+		var v := grass()
+		if not on_grass(v):
+			return
+		var pts := PackedVector2Array()
+		for k in 33:
+			pts.append(page.top.spot(v.clamp(Vector2(12, 6), Vector2(92, 94)) + Vector2.from_angle(TAU * k / 32) * Vector2(4.2, 5.9)) - position)
+		draw_colored_polygon(pts.slice(0, 32), Color(1, 1, 1, .16))
+		draw_polyline(pts, Color.WHITE, 1.8, true)
 
 	## arrows on the grass for the runs that the sliders ask for
 	func _runs() -> void:
@@ -252,6 +280,14 @@ class Field extends Control:
 			here = plan().places()[goal[1]][0]
 		if grab[0]:
 			card(on, Rect2(q - Vector2(47, 44), page.CARD), p, true, true, here)
+		elif goal.is_empty() and grab[1] and on_grass(grass()):
+			var v := grass()
+			var z := Plan.zone(clampf(v.x, 12, 92), clampf(v.y, 6, 94))
+			plate(on, p, q + Vector2(0, 16), z, p.at(z), true)
+			var what: String = Footballer.PLACE[z]
+			var wd := Look.width(what, 11, Look.semi()) + 16
+			Look.box(on, Rect2(q.x - wd * .5, q.y - 66, wd, 19), Look.CHALK, 5)
+			Look.put(on, what, q.x, q.y - 56.5, 11, Look.INK, Look.semi(), 1)
 		else:
 			plate(on, p, q + Vector2(0, 16), here if here >= 0 and (p.pos == 0) == (here == 0) else p.pos, p.at(here) if here >= 0 and (p.pos == 0) == (here == 0) else p.rating, true)
 
@@ -275,6 +311,14 @@ class Field extends Control:
 				if drag:
 					if not goal.is_empty() and goal != grab:
 						change(grab, goal)
+					elif not grab[0] and grab[1] == 0:
+						page.g.say("The keeper stays in goal")
+					elif not grab[0] and goal.is_empty() and on_grass(grass()) and from.distance_to(at) > 12:
+						var v := grass()                                     # a place of his own
+						plan().put(grab[1], v.x, v.y)
+						page.changed()
+					elif grab[0] and at.x + position.x < page.seats.position.x - 10:
+						page.g.say("Drop him on the man he shall replace")
 				elif not roll and not grab.is_empty():
 					if sel.is_empty():
 						sel = grab
@@ -308,7 +352,7 @@ class Field extends Control:
 				scroll = clampf(start - d.y, 0, most())
 				speed = lerpf(speed, -e.velocity.y, .4)
 			elif drag:
-				goal = find(at, 46)
+				goal = find(at, 46 if grab[0] else 24)
 				if goal == grab or goal and grab[0] and goal[0]:
 					goal = []
 				if not grab[0]:                                              # he hangs on the finger
@@ -379,7 +423,7 @@ func _ready() -> void:
 	add(top)
 	add(field)
 	add(seats)
-	for s: String in Plan.NAMES:
+	for s: String in Plan.NAMES + [Plan.OWN]:
 		var t := add(Tap.new(s, "line", 11.5)) as Tap
 		t.pad = 8
 		t.tapped.connect(func(): _shape(s))
@@ -425,6 +469,7 @@ func open(_what = null) -> void:
 		var m := live.me()
 		now_ = Plan.new()
 		now_.shape = m.plan.shape
+		now_.own = m.plan.own.duplicate(true)
 		now_.v = m.plan.v.duplicate()
 		now_.known = m.plan.known
 		now_.takes = m.plan.takes
@@ -437,7 +482,7 @@ func open(_what = null) -> void:
 	field.scroll = 0
 	top.marked = -1
 	was = numbers()
-	kept = {"shape": p.shape, "v": p.v.duplicate(), "xi": p.xi.duplicate(), "bench": p.bench.duplicate()}
+	kept = {"shape": p.shape, "own": p.own.duplicate(true), "v": p.v.duplicate(), "xi": p.xi.duplicate(), "bench": p.bench.duplicate()}
 	on_day = g.c.w.day
 
 
@@ -479,7 +524,7 @@ func _to_the_pitch() -> void:
 			var out: Footballer = m.on[j] if gone.has(m.on[j]) else gone[0]
 			gone.erase(out)
 			live.swap(m.on.find(out), p)
-	live.arrange(now_.shape, now_.xi)
+	live.arrange(now_.shape, now_.xi, now_.own)
 	m.plan.v = now_.v.duplicate()
 	live.sliders()
 
@@ -487,6 +532,7 @@ func _to_the_pitch() -> void:
 func _undo() -> void:
 	var p := plan()
 	p.shape = kept.shape
+	p.own = kept.own.duplicate(true)
 	p.v = kept.v.duplicate()
 	p.xi.assign(kept.xi)
 	p.bench.assign(kept.bench)
@@ -497,11 +543,14 @@ func _undo() -> void:
 
 func _same() -> bool:
 	var p := plan()
-	return p.shape == kept.shape and p.v == kept.v and p.xi == kept.xi and p.bench == kept.bench
+	return p.shape == kept.shape and (p.shape != Plan.OWN or p.own == kept.own) and p.v == kept.v and p.xi == kept.xi and p.bench == kept.bench
 
 
 func _shape(s: String) -> void:
 	var p := plan()
+	if s == Plan.OWN and p.own.is_empty():
+		g.say("Drag a man to any place on the grass: that is your own formation")
+		return
 	if p.shape != s:
 		if live:
 			_reshape(s)
@@ -553,9 +602,12 @@ func fresh() -> void:
 	top.show_men(p.xi, PackedVector2Array(range(11).map(func(i): return field.place(i))), [g.c.club.home_kit, Kits.keeper(g.c.club.home_kit, g.c.club.away_kit, 0)], g.c.w)
 	field.look()
 	var x := x0 + 2
-	for t in chips:
+	for k in chips.size():
+		var t := chips[k]
+		if k == chips.size() - 1:
+			t.text = p.label() if p.shape == Plan.OWN else "Own"
 		t.at(x, 45, t.wide(), 26)
-		t.kind = "full" if t.text == p.shape else "line"
+		t.kind = "full" if (k == chips.size() - 1 if p.shape == Plan.OWN else t.text == p.shape) else "line"
 		t.queue_redraw()
 		x += t.wide() + 5
 	style.at(x + 4, 45, style.wide(), 26)
@@ -608,7 +660,7 @@ func _draw() -> void:
 		var n := changes_left()
 		Look.put(self, "%d change%s left" % [n, "" if n == 1 else "s"], w - 12, 24, 12.5, Look.HAZE, null, 2)
 	Look.put(self, "Bench", side(), 56, 15.5, Look.CHALK, Look.head())
-	Look.put(self, "Drag to swap", w - 10, 56, 11.2, Look.HAZE, null, 2)
+	Look.put(self, "Drag anybody", w - 10, 56, 11.2, Look.HAZE, null, 2)
 	_foot(p, Rect2(top.position.x + 2, h - 46, top.size.x - 4, 34))
 
 
