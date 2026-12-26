@@ -199,7 +199,7 @@ func _star(c: Club) -> Footballer:
 
 
 func _training(t: Tile, r: Rect2) -> void:
-	Look.fade(t, r, Color("#5a9b47"), Color("#1f4c25"), 7)
+	Look.fade(t, r, Look.hue(Color("#286647"), Color("#343941")), Look.hue(Color("#113222"), Color("#1a1c20")), 7)
 	Look.breath(t, Rect2(r.size.x * .18, r.size.y * .72, r.size.x * .7, 34), .55)
 	var s: Array = g.c.plan_day(g.c.w.day)
 	var what: String = s[0] if not s.is_empty() else "Attack"
@@ -321,8 +321,8 @@ func _front() -> void:
 		front.draw_texture_rect(Look.icon(say_[k][2]), Rect2(r.end.x + SIDE - 35, y - 11, 22, 22), false, Look.CHALK)
 	# the desk
 	var y := h - 16.5
-	front.draw_rect(Rect2(-60, h - 33, w + 120, 40), Color(.016, .05, .105, .95))
-	front.draw_line(Vector2(-60, h - 33), Vector2(w + 60, h - 33), Color("#35598c"), 1.4)
+	front.draw_rect(Rect2(-60, h - 33, w + 120, 40), Look.hue(Color(0.040, 0.061, 0.084), Color(0.073, 0.079, 0.089), .95))
+	front.draw_line(Vector2(-60, h - 33), Vector2(w + 60, h - 33), Look.hue(Color("#425b70"), Color("#4b5057")), 1.4)
 	front.draw_texture_rect(Look.icon("mail"), Rect2(15, y - 9, 18, 18), false, Look.CHALK)
 	var from := 44.0
 	if not new_.is_empty():
@@ -339,16 +339,17 @@ func _front() -> void:
 
 func _draw() -> void:
 	var w := wide()
-	Look.fade(self, Rect2(-60, 38, w + 120, high()), Color(.04, .16, .34, .72), Color(.024, .085, .185, .90))
+	Look.fade(self, Rect2(-60, 38, w + 120, high()), Look.hue(Color(.05, .13, .20, .30), Color(.03, .035, .045, .38)), Look.hue(Color(.02, .05, .08, .80), Color(.02, .024, .03, .86)))
 	var r := poster()
-	Look.fade(self, r, Color("#25923f"), Color("#0c4a26"), 7, false, 9)
+	Look.fade(self, r, Look.hue(Color("#106038"), Color("#31363d")), Look.hue(Color("#03311a"), Color("#191b1f")), 7, false, 9)
+	Look.sheen(self, r, .09)
 	for k in 7:                                                              # mown in bands
 		var x := r.position.x + 40 + k * r.size.x / 6.6
 		if x + 34 < r.end.x:
 			draw_colored_polygon(PackedVector2Array([Vector2(x, r.position.y), Vector2(x + 34, r.position.y), Vector2(x + 10, r.end.y), Vector2(x - 24, r.end.y)]), Color(1, 1, 1, .045))
 	for k in 3:
-		Look.fade(self, Rect2(r.end.x, TOP + k * TALL / 3, SIDE, TALL / 3), Color("#2c9a4e"), Color("#155f31"), 7 if k != 1 else 0.0, false, 2 if k == 0 else 4 if k == 2 else 15)
+		Look.fade(self, Rect2(r.end.x, TOP + k * TALL / 3, SIDE, TALL / 3), Look.hue(Color("#14663d"), Color("#343941")), Look.hue(Color("#083f23"), Color("#202328")), 7 if k != 1 else 0.0, false, 2 if k == 0 else 4 if k == 2 else 15)
 		if k:
-			draw_line(Vector2(r.end.x, TOP + k * TALL / 3), Vector2(r.end.x + SIDE, TOP + k * TALL / 3), Color("#0b3d1f"), 1.6)
-	draw_line(Vector2(r.end.x, TOP), Vector2(r.end.x, TOP + TALL), Color("#0b3d1f"), 1.6)
-	Look.ring(self, Rect2(r.position, Vector2(r.size.x + SIDE, TALL)), Color("#8fdc87"), 7, 1.5)
+			draw_line(Vector2(r.end.x, TOP + k * TALL / 3), Vector2(r.end.x + SIDE, TOP + k * TALL / 3), Look.hue(Color("#032816"), Color("#14171a")), 1.6)
+	draw_line(Vector2(r.end.x, TOP), Vector2(r.end.x, TOP + TALL), Look.hue(Color("#032816"), Color("#14171a")), 1.6)
+	Look.ring(self, Rect2(r.position, Vector2(r.size.x + SIDE, TALL)), Look.hue(Color("#529172"), Color("#4a515c")), 7, 1.5)

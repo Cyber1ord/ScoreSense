@@ -171,7 +171,7 @@ func _season(s: Dictionary) -> void:
 	for k in 5:
 		var t := _in(.25 + k * .07)
 		var r := Rect2(x + k * 86, 154, 80, 62)
-		Look.box(front, r, Color(.085, .245, .45, .92 * t) if k < 4 else Color(Skinned.main, t), 7)
+		Look.box(front, r, Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .92 * t) if k < 4 else Color(Skinned.main, t), 7)
 		var ink := Look.CHALK if k < 4 else Skinned.ink
 		Look.put(front, str(boxes[k][1]), r.get_center().x, r.position.y + 25, 25, Color(ink, t), Look.head(), 1)
 		Look.put(front, boxes[k][0], r.get_center().x, r.end.y - 13, 11, Color(ink, .8 * t), null, 1)
@@ -218,7 +218,7 @@ func _best(s: Dictionary) -> void:
 			Look.ring(front, r, Color("#f0c84a", t), 8, 2.4)
 		Look.put(front, TITLES[k][1], r.position.x + 13, r.position.y + 19, 15, Color(1, 1, 1, t), Look.head(), 0, r.size.x - 20)
 		var low := Rect2(r.position.x, r.end.y - 72, r.size.x, 72)
-		Look.fill(front, low, Color(.035, .067, .122, .90 * t), 8, 12)
+		Look.fill(front, low, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .90 * t), 8, 12)
 		Look.put(front, p.last(), low.position.x + 13, low.position.y + 19, 18, Color(Look.CHALK, t), Look.head(), 0, r.size.x - 24)
 		Look.shirt(front, c, Vector2(low.position.x + 21, low.position.y + 42), 17)
 		Look.put(front, c.short, low.position.x + 35, low.position.y + 42, 11.8, Color(Look.HAZE, t), null, 0, r.size.x - 46)
@@ -257,7 +257,7 @@ func _eleven(s: Dictionary) -> void:
 			Look.picture(front, pic, f, z * .5, Rect2(0, 0, 1, 1), Color(1, 1, 1, t))
 		var n := p.last()
 		var wd := Look.width(n, 11, Look.bold()) + 12
-		Look.box(front, Rect2(o.x - wd * .5, o.y + z * .5 - 4, wd, 16), Color(.035, .067, .122, .9 * t), 3)
+		Look.box(front, Rect2(o.x - wd * .5, o.y + z * .5 - 4, wd, 16), Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .9 * t), 3)
 		Look.put(front, n, o.x, o.y + z * .5 + 4, 11, Color(Look.LAMP if mine else Look.CHALK, t), Look.bold(), 1)
 	# who has won the other leagues
 	var x := 604.0

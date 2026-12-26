@@ -220,7 +220,7 @@ func _draw() -> void:
 
 func _chip(on: Reel, i: int, r: Rect2) -> void:
 	var full := i == on.chosen
-	Look.box(on, r, Look.CHALK if full else Color(.035, .067, .122, .62), 5, Look.CHALK if full else Color(Look.CHALK, .42), 1.2)
+	Look.box(on, r, Look.CHALK if full else Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .62), 5, Look.CHALK if full else Color(Look.CHALK, .42), 1.2)
 	if lands[i][1]:
 		Look.flag(on, lands[i][0], r.position.x + 10, r.get_center().y, 15)
 	Look.put(on, lands[i][0], r.position.x + (31 if lands[i][1] else 10), r.get_center().y, 11.5, Look.INK if full else Look.CHALK, Look.semi())

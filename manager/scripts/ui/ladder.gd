@@ -66,9 +66,9 @@ func _draw() -> void:
 	var mine := steps.find(g.c.league())
 	for k in steps.size():
 		var r := _step(k)
-		var a := Skinned.main if k == mine else Color("#2a72b8")
-		Look.fade(self, r, a, a.darkened(.52) if k == mine else Color("#0c2f5e"), 7, false, 3)
-		Look.ring(self, Rect2(r.position, r.size + Vector2(0, 12)), Color.WHITE if k == mine else Color("#86b7ea"), 7, 1.5)
+		var a := Skinned.main if k == mine else Look.hue(Color("#4e7a9e"), Color("#6b7481"))
+		Look.fade(self, r, a, a.darkened(.52) if k == mine else Look.hue(Color("#20384b"), Color("#2f343a")), 7, false, 3)
+		Look.ring(self, Rect2(r.position, r.size + Vector2(0, 12)), Color.WHITE if k == mine else Look.hue(Color("#90b0c9"), Color("#949ba4")), 7, 1.5)
 
 
 func _front() -> void:
@@ -107,8 +107,8 @@ func _front() -> void:
 		Look.put(front, "You are here" if q == l else champion if champion else "%d clubs" % q.clubs.size(), r.get_center().x, r.position.y + 34, 9.8, Color(ink, .9), Look.semi(), 1, r.size.x - 8)
 		if q != l:
 			front.draw_texture_rect(Look.icon("cup"), Rect2(r.get_center().x - 17, r.position.y - 42, 34, 34), false, Color("#ffd24d") if c.honours.any(func(x): return x[2] == q.name) else Color("#0d3d1c", .75))
-	front.draw_rect(Rect2(-60, h - FOOT, w + 120, FOOT + 10), Color(.016, .05, .105, .96))
-	front.draw_line(Vector2(-60, h - FOOT), Vector2(w + 60, h - FOOT), Color("#35598c"), 1.4)
+	front.draw_rect(Rect2(-60, h - FOOT, w + 120, FOOT + 10), Look.hue(Color(0.040, 0.061, 0.084), Color(0.073, 0.079, 0.089), .96))
+	front.draw_line(Vector2(-60, h - FOOT), Vector2(w + 60, h - FOOT), Look.hue(Color("#425b70"), Color("#4b5057")), 1.4)
 	var past := c.seasons.slice(-2)
 	for k in past.size():
 		Look.put(front, "%d: %s, %s with %d points" % [past[k][0], past[k][1], Look.nth(past[k][2]), past[k][3]], 24, h - FOOT + 14 + k * 17, 11, Look.HAZE, Look.semi())

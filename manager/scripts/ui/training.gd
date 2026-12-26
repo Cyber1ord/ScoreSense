@@ -264,7 +264,7 @@ func _match(m: PackedInt32Array, r: Rect2) -> void:
 	var c := g.c
 	var a := c.w.clubs[m[1]]
 	var b := c.w.clubs[m[2]]
-	Look.fade(self, r, Color("#2b4268"), Color("#101c31"), 7)
+	Look.fade(self, r, Look.hue(Color("#334553"), Color("#383b40")), Look.hue(Color("#171f27"), Color("#23262a")), 7)
 	Look.ring(self, r, Look.EDGE, 7)
 	var x := r.get_center().x
 	var z := Vector2(.6727, 1) * (r.size.y - 14)

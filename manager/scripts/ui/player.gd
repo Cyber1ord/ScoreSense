@@ -145,7 +145,7 @@ func _draw() -> void:
 	var w := wide()
 	var h := high()
 	var e := edge()
-	Look.fade(self, Rect2(-60, 38, w + 120, h), Color(.04, .16, .34, .76), Color(.024, .085, .185, .93))
+	Look.fade(self, Rect2(-60, 38, w + 120, h), Look.hue(Color(0.114, 0.201, 0.272), Color(0.170, 0.186, 0.211), .76), Look.hue(Color(0.068, 0.107, 0.148), Color(0.127, 0.139, 0.157), .93))
 	var a := Color(Skinned.main.darkened(.25), .92)
 	var b := Color(Skinned.main.darkened(.72), .55)
 	draw_polygon(PackedVector2Array([Vector2(-60, 38), Vector2(e - 6, 38), Vector2(e - 58, h - FOOT), Vector2(-60, h - FOOT)]), PackedColorArray([a, b, b, a]))
@@ -166,7 +166,7 @@ func _front() -> void:
 	Look.put(front, ["In great form", "In good form", "Normal form", "Below his best", "Out of form"][0 if who.form > .75 else 1 if who.form > .25 else 2 if who.form > -.25 else 3 if who.form > -.75 else 4], 38, 146, 10.6, Look.CHALK, Look.semi(), 0, 74)
 	var m: Array = load("res://scripts/ui/squad.gd").mood(who, c)
 	var also: String = Footballer.PLACE[who.pos] if who.also.is_empty() else "%s, also %s" % [Footballer.POS[who.pos], ", ".join(Array(who.also).slice(0, 3).map(func(k): return Footballer.POS[k]))]
-	Look.fill(front, Rect2(12, h - FOOT - 66, 142, 58), Color(.027, .10, .20, .88), 6)
+	Look.fill(front, Rect2(12, h - FOOT - 66, 142, 58), Look.hue(Color(0.074, 0.116, 0.160), Color(0.138, 0.151, 0.170), .88), 6)
 	Look.flag(front, Look.nation(c.w, who), 21, h - FOOT - 53, 14)
 	Look.put(front, "%d years" % who.age(c.w.day), 41, h - FOOT - 53, 10.6, Look.CHALK, Look.semi())
 	Look.put(front, also, 21, h - FOOT - 37, 10.2, Look.CHALK, Look.semi(), 0, 128)
@@ -175,18 +175,18 @@ func _front() -> void:
 	var tw := (w - 17 - e) / 4
 	for k in 4:
 		var r := Rect2(e + k * tw, 44, tw - 3, 27)
-		Look.fade(front, r, Look.BLUE[0] if k == tab else Color("#133f72"), Look.BLUE[1] if k == tab else Color("#0d3160"), 5, false, 3)
+		Look.fade(front, r, Look.BLUE[0] if k == tab else Look.hue(Color("#29455b"), Color("#3a3f47")), Look.BLUE[1] if k == tab else Look.hue(Color("#21394d"), Color("#30353c")), 5, false, 3)
 		Look.put(front, TABS[k], r.get_center().x, r.get_center().y, 12.6, Color.WHITE if k == tab else Color("#a9c2e2"), Look.head(), 1)
 	var all := Rect2(e, 71, w - 17 - e, h - FOOT - 8 - 71)
-	Look.fill(front, all, Color(.039, .137, .278, .93), 5, 12)
+	Look.fill(front, all, Look.hue(Color(0.096, 0.166, 0.222), Color(0.140, 0.153, 0.172), .93), 5, 12)
 	front.draw_rect(Rect2(e, 71, all.size.x, 2), Look.BLUE[0])
 	match tab:
 		0: _skills(all)
 		1: _season(all)
 		2: _growth(all)
 		3: _contract(all)
-	front.draw_rect(Rect2(-60, h - FOOT, w + 120, FOOT + 10), Color(.016, .05, .105, .95))
-	front.draw_line(Vector2(-60, h - FOOT), Vector2(w + 60, h - FOOT), Color("#35598c"), 1.4)
+	front.draw_rect(Rect2(-60, h - FOOT, w + 120, FOOT + 10), Look.hue(Color(0.040, 0.061, 0.084), Color(0.073, 0.079, 0.089), .95))
+	front.draw_line(Vector2(-60, h - FOOT), Vector2(w + 60, h - FOOT), Look.hue(Color("#425b70"), Color("#4b5057")), 1.4)
 
 
 func _skills(r: Rect2) -> void:
@@ -227,7 +227,7 @@ func _skills(r: Rect2) -> void:
 	var has_ := who.knacks()
 	for k in 3:
 		var b := Rect2(knack[k].position, knack[k].size)
-		Look.box(front, b, Color("#06172e"), 5, Look.LAMP if k < has_.size() else Color("#54708f"), 1.0)
+		Look.box(front, b, Look.hue(Color("#111b25"), Color("#202327")), 5, Look.LAMP if k < has_.size() else Look.hue(Color("#596c7b"), Color("#5b5f64")), 1.0)
 		var q: Array = Footballer.KNACKS[has_[k]] if k < has_.size() else ["Free place", "Teach him one for %d points" % Career.KNACK_COST]
 		Look.put(front, q[0], b.position.x + 9, b.position.y + 14, 12.4, Look.CHALK if k < has_.size() else Look.HAZE, Look.head())
 		Look.put(front, q[1], b.position.x + 9, b.position.y + 30, 8.8, Look.HAZE, Look.semi(), 0, b.size.x - 14)

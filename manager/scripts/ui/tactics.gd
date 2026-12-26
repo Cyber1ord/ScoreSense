@@ -139,12 +139,12 @@ class Field extends Control:
 		var r := Rect2(at_.x - all_ * .5, at_.y, all_, 15.6)
 		if strong:
 			Look.box(on, r.grow(2), Look.CHALK, 5)
-		Look.box(on, r, Color(.035, .067, .122, .86), 4)
+		Look.box(on, r, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .86), 4)
 		Look.rate(on, Rect2(r.position, Vector2(20, r.size.y)), value, [0, 1, 1, 1, 4, 4, 4, 7, 7, 7][here], 11.8, 4, 9)
 		Look.put(on, name_, r.position.x + 26, r.get_center().y, 10.8, ink, Look.semi(), 0, 82)
 		Look.form(on, Vector2(r.end.x - 8, r.get_center().y), p.form, 8.6)
 		var e := Rect2(at_.x - 22, r.end.y + 2, 44, 3)
-		Look.box(on, e, Color(.02, .06, .03, .7), 1.5)
+		Look.box(on, e, Color(0.020, 0.060, 0.030, .7), 1.5)
 		Look.pill(on, Rect2(e.position, Vector2(maxf(3, e.size.x * p.energy * .01), e.size.y)), Look.level(p.energy))
 
 	func _draw() -> void:
@@ -162,7 +162,7 @@ class Field extends Control:
 				continue
 			var here: int = plan().places()[i][0]
 			if p == null:
-				Look.box(self, Rect2(q.x - 26, q.y, 52, 16), Color(.035, .067, .122, .8), 4)
+				Look.box(self, Rect2(q.x - 26, q.y, 52, 16), Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .8), 4)
 				Look.put(self, "Nobody", q.x, q.y + 8, 10.8, Look.FLARE, Look.semi(), 1)
 				continue
 			var on := sel == [false, i] or drag and goal == [false, i]
@@ -247,7 +247,7 @@ class Field extends Control:
 
 	func card(on: CanvasItem, r: Rect2, p: Footballer, strong: bool, ready: bool, here := -1) -> void:
 		var a := 1.0 if ready else .5
-		Look.fade(on, r, Color(.137, .212, .333, .92 * a), Color(.082, .133, .220, .94 * a), 5)
+		Look.fade(on, r, Look.hue(Color(0.163, 0.220, 0.266), Color(0.180, 0.190, 0.206), .92 * a), Look.hue(Color(0.103, 0.143, 0.176), Color(0.118, 0.125, 0.136), .94 * a), 5)
 		var t := Studio.face(p)
 		if t:
 			Look.picture(on, t, Rect2(r.end.x - 52, r.position.y + 1, 52, 54), 5, Rect2(0, 0, 1, 1), Color(1, 1, 1, a), 4)
@@ -260,7 +260,7 @@ class Field extends Control:
 			ink = Look.FLARE
 		var wd := r.size.x - 12
 		for o: Vector2 in [Vector2(.7, .9), Vector2(-.7, .5), Vector2(0, 1.2)]:
-			Look.put(on, under, r.position.x + 6 + o.x, r.end.y - 14 + o.y, 10.6, Color(.05, .09, .16, .85), Look.semi(), 0, wd)
+			Look.put(on, under, r.position.x + 6 + o.x, r.end.y - 14 + o.y, 10.6, Look.hue(Color(0.073, 0.100, 0.128), Color(0.115, 0.124, 0.136), .85), Look.semi(), 0, wd)
 		Look.put(on, under, r.position.x + 6, r.end.y - 14, 10.6, ink, Look.semi(), 0, wd)
 		var e := Rect2(r.position.x + 6, r.end.y - 6.5, 44, 3)
 		Look.box(on, e, Color(0, 0, 0, .45), 1.5)
@@ -679,7 +679,7 @@ func _foot(p: Plan, r: Rect2) -> void:
 			x -= Look.put(self, str(roundi(now[k])), x, b.get_center().y, 18, Look.CHALK if d == 0 else Look.FIT if d > 0 else Look.FLARE, Look.head(), 2)
 		return
 	var c := g.c
-	Look.box(self, r.grow_individual(0, 3, 0, 1), Color(.085, .245, .45, .96), 5)
+	Look.box(self, r.grow_individual(0, 3, 0, 1), Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .96), 5)
 	Look.face(self, Rect2(r.position.x + 3, r.position.y, 32, 32), q)
 	var x := r.position.x + 43
 	Look.put(self, q.name, x, r.position.y + 10, 12.2, Look.CHALK, Look.bold(), 0, 124)

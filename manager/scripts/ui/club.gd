@@ -89,7 +89,7 @@ func fresh() -> void:
 func _draw() -> void:
 	Look.ground(self, Rect2(-60, 38, wide() + 160, high()))
 	for k in range(1, 5):
-		Look.box(self, _box(k), Color(.085, .245, .45, .92), 7)
+		Look.box(self, _box(k), Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .92), 7)
 
 
 func _front() -> void:

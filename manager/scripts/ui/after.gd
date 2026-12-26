@@ -231,7 +231,7 @@ func _players(s: Dictionary) -> void:
 		Look.put(front, Footballer.POS[p.pos], r.end.x - 7, r.position.y + 14, 10.2, Color(1, 1, 1, .85 * t), Look.bold(), 2)
 		var gain: float = men[k][3] if men[k].size() > 3 else -1.0
 		var low := Rect2(r.position.x, r.end.y - (38 if gain < 0 else 57), r.size.x, 38 if gain < 0 else 57)
-		Look.fill(front, low, Color(.035, .067, .122, .90 * t), 7, 12)
+		Look.fill(front, low, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .90 * t), 7, 12)
 		Look.put(front, p.last(), low.position.x + 7, low.position.y + 12, 11.6, Color(Look.CHALK, t), Look.bold(), 0, r.size.x - 12)
 		if gain >= 0:                                                        # what he has learnt: the way to the next full point of rating
 			var g_ := _in(.55 + .03 * k)
@@ -270,7 +270,7 @@ func _brings(s: Dictionary) -> void:
 	for k in 3:
 		var t := _in(.1 + k * .1)
 		var r := Rect2(x + k * (third + 8), 50, third, 66)
-		Look.box(front, r, Color(.085, .245, .45, .92 * t), 7)
+		Look.box(front, r, Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .92 * t), 7)
 		Look.put(front, boxes[k][0], r.get_center().x, r.position.y + 27, 27, Color(boxes[k][2], t), Look.head(), 1)
 		Look.put(front, boxes[k][1], r.get_center().x, r.end.y - 13, 11, Color(Look.HAZE, t), null, 1)
 	# where the club stands now
@@ -286,7 +286,7 @@ func _brings(s: Dictionary) -> void:
 		var t := _in(.35 + k * .05)
 		var r := Rect2(x, 150 + k * 25, w - 104, 22)
 		var mine: bool = q == c.club
-		Look.box(front, r, Color(Skinned.main, t) if mine else Color(.085, .245, .45, .75 * t), 4)
+		Look.box(front, r, Color(Skinned.main, t) if mine else Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .75 * t), 4)
 		var ink := Skinned.ink if mine else Look.CHALK
 		Look.put(front, str(from + k + 1), r.position.x + 16, r.get_center().y, 13, Color(ink, t), Look.head(), 1)
 		Look.put(front, q.name, r.position.x + 34, r.get_center().y, 12.4, Color(ink, t), Look.bold() if mine else Look.semi(), 0, 170)

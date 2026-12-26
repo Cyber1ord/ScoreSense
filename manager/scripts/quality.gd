@@ -4,7 +4,7 @@ class_name Quality
 const LEVELS := [
 	{"fps": 60, "msaa": Viewport.MSAA_2X, "shadow": 1024, "scale": .75, "thin": false},
 	{"fps": 30, "msaa": Viewport.MSAA_2X, "shadow": 1536, "scale": 1.0, "thin": false},
-	{"fps": 30, "msaa": Viewport.MSAA_2X, "shadow": 1024, "scale": .85, "thin": false},
+	{"fps": 30, "msaa": Viewport.MSAA_2X, "shadow": 1024, "scale": .80, "thin": false},
 	{"fps": 30, "msaa": Viewport.MSAA_2X, "shadow": 1024, "scale": .72, "thin": false},
 	{"fps": 30, "msaa": Viewport.MSAA_DISABLED, "shadow": 1024, "scale": .72, "thin": true},
 	{"fps": 30, "msaa": Viewport.MSAA_DISABLED, "shadow": 768, "scale": .60, "thin": true}]
@@ -47,11 +47,12 @@ static func watch(dt: float, view: MatchView) -> bool:
 		return false
 	# late ones make it stumble; and if all are a little late together, it is slow without a single one standing out
 	var bad := _slow > (45 if quick else 10) or _sum / _seen > (.0195 if quick else .0352)
+	var mid := _sum / _seen
 	_slow = 0
 	_seen = 0
 	_sum = 0.0
 	if bad and level < LEVELS.size() - 1:
-		apply(view, level + 1)
+		apply(view, 2 if quick and mid > .0215 else level + 1)               # full sharpness costs nearly twice as much: no use trying it
 		Engine.max_fps = pace()
 		return true
 	return false

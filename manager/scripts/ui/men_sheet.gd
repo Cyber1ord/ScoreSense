@@ -84,7 +84,7 @@ func draw_inside() -> void:
 func _line(on_: CanvasItem, p: Footballer, r: Rect2, energy: float, place: int, note: String) -> void:
 	var y := r.get_center().y
 	var z := r.size.y - 4
-	Look.face(on_, Rect2(3, y - z * .5, z, z), p, Color(.47, .55, .67, .35), 3)
+	Look.face(on_, Rect2(3, y - z * .5, z, z), p, Color(0.470, 0.550, 0.670, .35), 3)
 	Look.rate(on_, Rect2(z + 9, y - 8.5, 23, 17), p.at(place) if place >= 0 else p.rating, p.pos, 12.5)
 	Look.put(on_, p.last(), z + 39, y, 12.5, Look.CHALK, Look.semi(), 0, 108)
 	Look.put(on_, note, r.size.x - 78, y, 12, Look.HAZE, null, 2)

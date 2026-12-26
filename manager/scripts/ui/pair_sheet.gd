@@ -42,4 +42,4 @@ func draw_inside() -> void:
 			if q[3]:
 				var n := 130.0 * v / 100.0
 				Look.pill(self, Rect2(mid + s * 78 - (130.0 if k == 0 else 0.0), at - 3, 130, 6), Color(1, 1, 1, .14))
-				Look.pill(self, Rect2(mid + s * 78 - (n if k == 0 else 0.0), at - 3, n, 6), Look.FIT if better else Color("#7fb2ea"))
+				Look.pill(self, Rect2(mid + s * 78 - (n if k == 0 else 0.0), at - 3, n, 6), Look.FIT if better else Look.hue(Color("#8daec9"), Color("#939aa4")))

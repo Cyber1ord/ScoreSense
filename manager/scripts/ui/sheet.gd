@@ -38,7 +38,7 @@ func close() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(-60, 0, size.x + 120, size.y), Color(.02, .035, .065, .62))
+	draw_rect(Rect2(-60, 0, size.x + 120, size.y), Look.hue(Color(0.030, 0.040, 0.052), Color(0.047, 0.050, 0.055), .62))
 	draw_box()
 	if title:
 		Look.put(self, title, box.position.x + 18, box.position.y + 24, 19, ink(), Look.head(), 0, box.size.x - 60)
@@ -49,8 +49,8 @@ func draw_box() -> void:
 	if paper:
 		Look.box(self, box, Look.PAPER, 7)
 		return
-	Look.fade(self, box, Color("#17467f"), Color("#0a2347"), 7)
-	Look.ring(self, box, Color("#5e96d3"), 7, 1.2)
+	Look.fade(self, box, Look.hue(Color("#2f4d66"), Color("#41464f")), Look.hue(Color("#192a39"), Color("#24272c")), 7)
+	Look.ring(self, box, Look.hue(Color("#7398b5"), Color("#828994")), 7, 1.2)
 
 
 func draw_inside() -> void:

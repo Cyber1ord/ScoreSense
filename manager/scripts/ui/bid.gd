@@ -99,7 +99,7 @@ func arc_tapped() -> void:
 func _draw() -> void:
 	var h := high()
 	Look.ground(self, Rect2(-60, 38, wide() + 160, high()))
-	Look.glow(self, Rect2(40, 20, 290, h * 1.05), Color(.20, .32, .50, .62))
+	Look.glow(self, Rect2(40, 20, 290, h * 1.05), Look.hue(Color(0.242, 0.329, 0.400), Color(0.269, 0.285, 0.310), .62))
 
 
 func _front() -> void:

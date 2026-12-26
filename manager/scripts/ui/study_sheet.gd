@@ -41,7 +41,7 @@ func draw_inside() -> void:
 		var p: Footballer = men[k]
 		var yy := y + 98 + k * 26
 		var kit := o.home_kit
-		Look.disc(self, Vector2(x + 225, yy), 11.5, p.num, p.energy, Color(kit[0]) if p.pos else Color("#e8c62e"), Color(kit[6]) if p.pos else Color("#14181f"))
+		Look.disc(self, Vector2(x + 225, yy), 11.5, p.num, p.energy, Color(kit[0]) if p.pos else Color("#e8c62e"), Color(kit[6]) if p.pos else Look.hue(Color("#131619"), Color("#18191a")))
 		Look.put(self, p.name, x + 243, yy, 12.5, Look.CHALK, Look.semi(), 0, 118)
 		Look.put(self, Footballer.POS[p.pos], x + 372, yy, 12.5, Look.HAZE)
 		Look.put(self, str(p.goals), x + 420, yy, 12.5, Look.HAZE, null, 2)

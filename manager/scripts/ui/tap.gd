@@ -40,19 +40,19 @@ func _draw() -> void:
 	var ink := Look.CHALK
 	match kind:
 		"line", "blue": Look.gloss(self, r, Look.BLUE, _down)
-		"go": Look.gloss(self, r, Look.GO, _down)
+		"go", "club":
+			Look.gloss(self, r, Look.GO, _down)
+			ink = Look.go_ink()
 		"full":
 			Look.box(self, r, Look.CHALK.darkened(.15) if _down else Look.CHALK, 5)
 			ink = Look.NIGHT
-		"dark": Look.box(self, r, Color(.03, .055, .094, .95 if _down else .8), 5)
+		"dark": Look.box(self, r, Look.hue(Color(0.043, 0.059, 0.075), Color(0.068, 0.073, 0.080), .95 if _down else .8), 5)
 		"ink":
 			Look.box(self, r, Look.INK.lightened(.15) if _down else Look.INK, 5)
 			ink = Color.WHITE
 		"inkline":
-			Look.box(self, r, Color(.07, .125, .227, .12 if _down else 0.0), 5, Color(.07, .125, .227, .4), 1.2)
+			Look.box(self, r, Look.hue(Color(0.099, 0.144, 0.182), Color(0.119, 0.128, 0.141), .12 if _down else 0.0), 5, Look.hue(Color(0.099, 0.144, 0.182), Color(0.119, 0.128, 0.141), .4), 1.2)
 			ink = Look.INK
-		"club":
-			Look.gloss(self, r, Look.GO, _down)
 		"bare": ink = Look.CHALK if not _down else Look.HAZE
 	if off:
 		ink.a = .38

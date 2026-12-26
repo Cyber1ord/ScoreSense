@@ -48,8 +48,8 @@ class Strip extends Control:
 		var h := size.y
 		var y := h * .5
 		var home: bool = g.now == "office"
-		Look.fade(self, Rect2(-60, 0, w + 120, h), Color("#164a8c"), Color("#0a2a55"))
-		draw_line(Vector2(-60, h), Vector2(w + 60, h), Color("#4f8fd0"), 1.5)
+		Look.fade(self, Rect2(-60, 0, w + 120, h), Look.hue(Color("#325470"), Color("#474d57")), Look.hue(Color("#1c3244"), Color("#2a2f35")))
+		draw_line(Vector2(-60, h), Vector2(w + 60, h), Look.hue(Color("#6a92b3"), Color("#7e8692")), 1.5)
 		var x := w - 48.0
 		var spots := []
 		care = []
@@ -61,11 +61,11 @@ class Strip extends Control:
 			from -= 8
 		var day := Day.brief(g.c.w.day)
 		var left := from - Look.width(day, 11, Look.semi()) - 34
-		draw_polygon(PackedVector2Array([Vector2(left + 15, 0), Vector2(w + 60, 0), Vector2(w + 60, h - .8), Vector2(left, h - .8)]), PackedColorArray([Color("#0c1a30"), Color("#0c1a30"), Color("#050d1b"), Color("#050d1b")]))
+		draw_polygon(PackedVector2Array([Vector2(left + 15, 0), Vector2(w + 60, 0), Vector2(w + 60, h - .8), Vector2(left, h - .8)]), PackedColorArray([Look.hue(Color("#151d26"), Color("#222529")), Look.hue(Color("#151d26"), Color("#222529")), Look.hue(Color("#0b1016"), Color("#131417")), Look.hue(Color("#0b1016"), Color("#131417"))]))
 		Look.put(self, day, from - 5, y, 11, Look.HAZE, Look.semi(), 2)
 		for q: Array in spots:
 			var b: Rect2 = q[0]
-			Look.box(self, b, Color("#02070f"), 3, Color("#33507a"), 1.0)
+			Look.box(self, b, Look.hue(Color("#06090c"), Color("#0a0b0d")), 3, Look.hue(Color("#3c5162"), Color("#42464c")), 1.0)
 			var at := b.position.x + 8
 			if q[1][0]:
 				draw_texture_rect(Look.icon(q[1][0]), Rect2(at, y - 7, 14, 14), false, Look.LAMP)
@@ -87,9 +87,15 @@ class Strip extends Control:
 			_metal([Vector2(w - 34, 0), Vector2(w + 60, 0), Vector2(w + 60, h - .8), Vector2(w - 43, h - .8)], _down == 2)
 			draw_texture_rect(Look.icon("office"), Rect2(w - 28, y - 9.5, 19, 19), false, Look.INK)
 	func _metal(p: Array, down: bool) -> void:
-		var a := Color("#d8e0ea").darkened(.2 if down else 0.0)
-		var b := Color("#8494ab").darkened(.2 if down else 0.0)
-		draw_polygon(PackedVector2Array(p), PackedColorArray([a, a, b, b]))
+		var k := .8 if down else 1.0
+		var top := Color("#f4f7fa") * Color(k, k, k)
+		var low := Color("#8d99a6") * Color(k, k, k)
+		draw_polygon(PackedVector2Array(p), PackedColorArray([top, top, low, low]))
+		var m0: Vector2 = p[0].lerp(p[3], .5)
+		var m1: Vector2 = p[1].lerp(p[2], .5)
+		draw_polygon(PackedVector2Array([m0, m1, p[2], p[3]]), PackedColorArray([Color("#a9b4c0") * Color(k, k, k), Color("#a9b4c0") * Color(k, k, k), Color("#dfe5eb") * Color(k, k, k), Color("#dfe5eb") * Color(k, k, k)]))
+		draw_line(p[1], p[2], Color("#10161e"), 1.6)
+		draw_line(p[0], p[3], Color("#10161e"), 1.6)
 	func _gui_input(e: InputEvent) -> void:
 		if not (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT) or g.c == null:
 			return
@@ -132,9 +138,9 @@ class Arc extends Control:
 			var z := 19.0
 			while Look.width(words[0], z, Look.head()) > size.x - 20 and z > 10:
 				z -= .5
-			Look.put(self, words[0], size.x * .5, size.y * (.36 if low else .5), z, Color.WHITE, Look.head(), 1)
+			Look.put(self, words[0], size.x * .5, size.y * (.36 if low else .5), z, Look.go_ink(), Look.head(), 1)
 			if low:
-				Look.put(self, words[1], size.x * .5, size.y * .76, 10.6, Color(1, 1, 1, .95), Look.semi(), 1, size.x - 14)
+				Look.put(self, words[1], size.x * .5, size.y * .76, 10.6, Look.go_ink(), Look.semi(), 1, size.x - 14)
 			return
 		draw_circle(o, R + 3, Color(0.933, 0.945, 0.918, .9), true, -1, true)
 		draw_circle(o, R, Skinned.main.darkened(.18) if _down or g.busy else Skinned.main, true, -1, true)
@@ -217,6 +223,8 @@ func _ready() -> void:
 	get_tree().set_auto_accept_quit(false)
 	get_tree().quit_on_go_back = false
 	read_settings()
+	if opt.has("gold"):
+		Look.gold = true
 	if opt.has("club"):
 		var w := World.fresh(int(opt.get("seed", "3")))
 		for k in w.clubs:
@@ -619,6 +627,7 @@ func keep_settings() -> void:
 	f.set_value("music", "next", Music.next)
 	f.set_value("match", "look", load("res://scripts/ui/match.gd").look_)
 	f.set_value("match", "quality", Quality.level)
+	f.set_value("menus", "gold", Look.gold)
 	f.set_value("match", "build", _build())
 	f.save("user://settings.cfg")
 
@@ -628,6 +637,7 @@ func read_settings() -> void:
 	if f.load("user://settings.cfg") == OK:
 		MatchSound.on = bool(f.get_value("match", "sound", true))
 		Talk.on = bool(f.get_value("match", "talk", true))
+		Look.gold = bool(f.get_value("menus", "gold", false))
 		Music.on = bool(f.get_value("music", "on", true))
 		Music.next = posmod(int(f.get_value("music", "next", 0)), Music.SONGS.size())
 		load("res://scripts/ui/match.gd").look_ = clampi(int(f.get_value("match", "look", 0)), 0, 2)

@@ -44,7 +44,8 @@ func put_in(c: Control) -> Control:
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
-	Look.fade(self, r, Color("#1f64ab"), Color("#0b2c5a"), 7)
+	Look.fade(self, r, Look.hue(Color("#446f93"), Color("#626b78")), Look.hue(Color("#1e3548"), Color("#2d3138")), 7)
+	Look.sheen(self, r, .13)
 	if paint.is_valid():
 		paint.call(self, r)
 
@@ -52,9 +53,9 @@ func _draw() -> void:
 ## the name on top, a word about it at the foot
 func _words() -> void:
 	var h := size.y
-	Look.fade(_over, Rect2(0, 0, size.x, 36), Color(.047, .18, .37, .97), Color(.047, .18, .37, 0), 7, false, 3)
-	Look.fill(_over, Rect2(0, h - 23, size.x, 23), Color(.027, .10, .20, .88), 7, 12)
-	Look.ring(_over, Rect2(Vector2.ZERO, size), Color.WHITE if _down else Color("#6fa9e4"), 7, 1.5)
+	Look.fade(_over, Rect2(0, 0, size.x, 36), Look.hue(Color(0.125, 0.219, 0.296), Color(0.185, 0.203, 0.229), .97), Look.hue(Color(0.125, 0.219, 0.296), Color(0.185, 0.203, 0.229), 0), 7, false, 3)
+	Look.fill(_over, Rect2(0, h - 23, size.x, 23), Look.hue(Color(0.074, 0.116, 0.160), Color(0.138, 0.151, 0.170), .88), 7, 12)
+	Look.ring(_over, Rect2(Vector2.ZERO, size), Color.WHITE if _down else Look.hue(Color("#82a6c4"), Color("#8e95a0")), 7, 1.5)
 	Look.put(_over, title, 10, 16, 15.5, Look.CHALK, Look.head())
 	Look.put(_over, text, 10, h - 11.5, 10.2, Look.CHALK if ink == Look.HAZE else ink, Look.semi(), 0, size.x - 16)
 

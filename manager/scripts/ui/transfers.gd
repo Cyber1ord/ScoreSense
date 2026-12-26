@@ -312,7 +312,7 @@ func _draw() -> void:
 	Look.ground(self, Rect2(-60, 38, wide() + 160, high()))
 	var l := LEFT
 	l.size.y = h - 60
-	Look.box(self, l, Color(.085, .245, .45, .80), 6)
+	Look.box(self, l, Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .80), 6)
 	var x := l.position.x + 12
 	var r := l.end.x - 12
 	Look.put(self, "Send a scout" if tab == 0 else "All players", x, 69, 17.5, Look.CHALK, Look.head())
@@ -324,7 +324,7 @@ func _draw() -> void:
 	draw_line(Vector2(x, 241), Vector2(r, 241), Look.LINE, 1)
 	if tab == 0:
 		var s := scout()
-		draw_circle(Vector2(x + 21, 273), 21, Color("#3b5478"), true, -1, true)
+		draw_circle(Vector2(x + 21, 273), 21, Look.hue(Color("#405260"), Color("#42454a")), true, -1, true)
 		draw_texture_rect(Look.icon("scout"), Rect2(x + 8.5, 260.5, 25, 25), false, Look.CHALK)
 		Look.put(self, s.name, x + 52, 265, 12.6, Look.CHALK, Look.bold(), 0, r - x - 52)
 		if s.until > c.w.day:
@@ -350,7 +350,7 @@ func _road(s: Dictionary) -> void:
 	for k in n:
 		var b := Rect2(291 + k * (w + 8), 90, w, 74)
 		var last := k == n - 1
-		Look.box(self, b, Look.CHALK if last else Color(.085, .245, .45, .92), 6)
+		Look.box(self, b, Look.CHALK if last else Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .92), 6)
 		var ink := Look.INK if last else Look.CHALK
 		Look.put(self, Day.WEEK[Day.week(c.w.day + k)].left(3), b.get_center().x, b.position.y + 15, 11.5, Color(ink, .7), null, 1)
 		if last:
@@ -371,7 +371,7 @@ func _gap(on: Rows, i: int, b: Rect2) -> void:
 	var ink := Color("#221800") if q[0] == 0 else Color.WHITE
 	Look.put(on, str(roundi(mine)), b.position.x + 22, b.position.y + 24, 22, ink, Look.head(), 1)
 	Look.put(on, Footballer.POS[q[0]], b.position.x + 22, b.position.y + 43, 10, ink, Look.semi(), 1)
-	Look.face(on, Rect2(b.position.x + 54, b.position.y + 1, 57, 57), p, Color(.47, .55, .67, .30), 0)
+	Look.face(on, Rect2(b.position.x + 54, b.position.y + 1, 57, 57), p, Color(0.470, 0.550, 0.670, .30), 0)
 	var x := b.position.x + 121
 	Look.put(on, Footballer.PLACE[q[0]], x, b.position.y + 21, 13, Look.CHALK, Look.bold())
 	Look.put(on, "%s, %d" % [p.last(), p.age(c.w.day)], x, b.position.y + 40, 11.2, Look.HAZE, null, 0, 140)
@@ -391,7 +391,7 @@ func _row(on: Rows, i: int, r: Rect2) -> void:
 	if up < 122:
 		right = minf(right, r.size.x - sqrt(maxf(0, 122 * 122 - maxf(up, 0) * maxf(up, 0))) - 8)
 	var b := Rect2(3, r.position.y + 2, right - 3, 58)
-	Look.box(on, b, Color(.085, .245, .45, .92), 6)
+	Look.box(on, b, Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .92), 6)
 	if not gaps.is_empty():
 		_gap(on, i, b)
 		return
@@ -400,7 +400,7 @@ func _row(on: Rows, i: int, r: Rect2) -> void:
 	var ink := Color("#221800") if p.pos == 0 else Color.WHITE
 	Look.put(on, str(roundi(p.rating)), b.position.x + 22, b.position.y + 24, 22, ink, Look.head(), 1)
 	Look.put(on, Footballer.POS[p.pos], b.position.x + 22, b.position.y + 43, 10, ink, Look.semi(), 1)
-	Look.face(on, Rect2(b.position.x + 54, b.position.y + 1, 57, 57), p, Color(.47, .55, .67, .30), 0)
+	Look.face(on, Rect2(b.position.x + 54, b.position.y + 1, 57, 57), p, Color(0.470, 0.550, 0.670, .30), 0)
 	var x := b.position.x + 121
 	var tight := b.size.x < 470
 	Look.put(on, Look.called(p, 140, 13, Look.bold()), x, b.position.y + 21, 13, Look.CHALK, Look.bold(), 0, 146)

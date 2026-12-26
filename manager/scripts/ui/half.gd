@@ -43,7 +43,7 @@ func fresh() -> void:
 	size = p.size
 	pic.position = Vector2(-60, 0)
 	pic.size = Vector2(size.x + 120, size.y)
-	pic.modulate = Color(.27, .29, .35)
+	pic.modulate = Color(0.270, 0.290, 0.350)
 	front.size = size
 	var x := 26.0
 	for t in tools:
@@ -90,7 +90,7 @@ func _front() -> void:
 		var r := spot(k)
 		var on := said_ == k
 		var al := 1.0 if said_ < 0 or on else .38
-		Look.fade(front, r, Color(Skinned.main, al) if on else Color(.169, .259, .408, .96 * al), Color(Skinned.main.darkened(.35), al) if on else Color(.090, .149, .255, .96 * al), 7)
+		Look.fade(front, r, Color(Skinned.main, al) if on else Look.hue(Color(0.200, 0.270, 0.326), Color(0.220, 0.233, 0.253), .96 * al), Color(Skinned.main.darkened(.35), al) if on else Look.hue(Color(0.117, 0.165, 0.204), Color(0.136, 0.145, 0.158), .96 * al), 7)
 		Look.ring(front, r, Look.CHALK if on else Color(Look.CHALK, .20 * al), 7, 2.4 if on else 1.2)
 		var ink := Skinned.ink if on else Look.CHALK
 		Look.put(front, Career.HALF[k][0], r.position.x + 13, r.position.y + 17, 14.5, Color(ink, al), Look.head())

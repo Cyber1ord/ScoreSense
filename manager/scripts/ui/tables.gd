@@ -149,7 +149,7 @@ func _club(on: CanvasItem, i: int, r: Rect2) -> void:
 	var mine := c == g.c.club
 	var f := Look.bold() if mine else Look.semi()
 	var b := Rect2(4, r.position.y + 1, r.size.x - 10, r.size.y - 2)
-	Look.box(on, b, Skinned.main if mine else Color(.085, .245, .45, .72 if i % 2 == 0 else .42), 4)
+	Look.box(on, b, Skinned.main if mine else Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .72 if i % 2 == 0 else .42), 4)
 	var ink := Skinned.ink if mine else Look.CHALK
 	var pale := Color(ink, .82) if mine else Look.HAZE
 	var zone := Color.TRANSPARENT                                             # who goes up is green, who goes down red: the whole line, and his place in a box
@@ -178,7 +178,7 @@ func _game(on: CanvasItem, i: int, r: Rect2) -> void:
 	var y := r.get_center().y
 	var mid := r.size.x * .5 + 22
 	var mine: bool = m[1] == g.c.club.i or m[2] == g.c.club.i
-	Look.box(on, Rect2(2, r.position.y + 1.5, r.size.x - 8, r.size.y - 3), Color(Skinned.main, .85) if mine else Color(.085, .245, .45, .62), 4)
+	Look.box(on, Rect2(2, r.position.y + 1.5, r.size.x - 8, r.size.y - 3), Color(Skinned.main, .85) if mine else Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .62), 4)
 	var ink := Skinned.ink if mine else Look.CHALK
 	if i == 0 or games[i - 1][0] != m[0] or r.position.y <= 0:
 		Look.put(on, Day.brief(m[0]).substr(4), 10, y, 11, Color(ink, .85) if mine else Look.HAZE)
@@ -198,10 +198,10 @@ func _scorer(on: CanvasItem, i: int, r: Rect2) -> void:
 	var p: Footballer = men[i][0]
 	var y := r.get_center().y
 	var mine: bool = p.club == g.c.club.i
-	Look.box(on, Rect2(2, r.position.y + 2, r.size.x - 8, r.size.y - 4), Color(Skinned.main, .85) if mine else Color(.085, .245, .45, .72), 5)
+	Look.box(on, Rect2(2, r.position.y + 2, r.size.x - 8, r.size.y - 4), Color(Skinned.main, .85) if mine else Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .72), 5)
 	var ink := Skinned.ink if mine else Look.CHALK
 	Look.put(on, str(i + 1), 18, y, 14, ink, Look.head(), 1)
-	Look.face(on, Rect2(32, r.position.y + 2, 42, 42), p, Color(.47, .55, .67, .25), 0)
+	Look.face(on, Rect2(32, r.position.y + 2, 42, 42), p, Color(0.470, 0.550, 0.670, .25), 0)
 	Look.put(on, Look.called(p, 128, 12.6, Look.bold()), 82, y - 8, 12.6, ink, Look.bold(), 0, 130)
 	Look.flag(on, Look.nation(g.c.w, p), 82, y + 9, 14)
 	Look.put(on, g.c.w.clubs[men[i][1]].short, 101, y + 9, 11, Color(ink, .85) if mine else Look.HAZE, null, 0, 110)

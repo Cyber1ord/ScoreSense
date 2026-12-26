@@ -67,7 +67,7 @@ func _next() -> void:
 	run += 1
 	done = run >= RUNS.size()
 	var what: String = RUNS[run][1] if not done else ""
-	Quality.apply(view, 4 if what == "low" else 0)
+	Quality.apply(view, 4 if what == "low" else was)                      # as his own match is drawn
 	for c in view.stadium.crowd:
 		c.set_meta("off", what == "crowd")
 	view.visible = true

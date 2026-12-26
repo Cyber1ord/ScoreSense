@@ -76,11 +76,11 @@ class Over extends Control:
 		if not film and p.view and p.view.far == 0 and not l.over:
 			_names()
 		if p.panels() and p.scene < 1:
-			Look.fade(self, Rect2(-60, size.y - 80, size.x + 120, 81), Color(.035, .067, .12, 0), Color(.035, .067, .12, .72 * (1 - p.scene)))
+			Look.fade(self, Rect2(-60, size.y - 80, size.x + 120, 81), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), 0), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), .72 * (1 - p.scene)))
 		if p.said and p.said.left > 0:                                       # what has just happened
 			_said(p.said)
 		if film:
-			Look.box(self, Rect2(size.x * .5 - 42, 12, 84, 24), Color(.03, .055, .094, .8), 5)
+			Look.box(self, Rect2(size.x * .5 - 42, 12, 84, 24), Look.hue(Color(0.043, 0.059, 0.075), Color(0.068, 0.073, 0.080), .8), 5)
 			Look.put(self, "Replay", size.x * .5, 24, 12.5, Look.CHALK, Look.semi(), 1)
 
 	func _flat() -> void:
@@ -116,7 +116,7 @@ class Over extends Control:
 			var wn := Look.width(n, 15, Look.head()) + 10
 			var w := Look.width(who.last(), 13, Look.bold()) + 16 + wn
 			var r := Rect2(at.x - w * .5, at.y - 12, w, 24)
-			Look.box(self, r, Color(.035, .067, .122, .86 * al), 4)
+			Look.box(self, r, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .86 * al), 4)
 			Look.box(self, Rect2(r.position, Vector2(wn, 24)), Color(Look.CHALK, al), 4)
 			Look.put(self, n, r.position.x + wn * .5, r.get_center().y, 15, Color(Look.INK, al), Look.head(), 1)
 			Look.put(self, who.last(), r.position.x + wn + 8, r.get_center().y - .5, 13, Color(Look.CHALK, al), Look.bold())
@@ -181,7 +181,7 @@ class Over extends Control:
 			r.position.x = not_here.position.x - w - 4 if at.x < not_here.get_center().x else not_here.end.x + 4
 		if r.position.y < 42 or r.end.y > size.y - (66 if p.panels() else 4) or r.position.x < 2 or r.end.x > size.x - 2:
 			return Rect2()
-		Look.box(self, r, Color(.035, .067, .122, .74 if big else .62), 3)
+		Look.box(self, r, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .74 if big else .62), 3)
 		draw_rect(Rect2(r.position.x + 1.5, r.end.y - 2, r.size.x - 3, 2), Color(p.clubs[0 if i < 11 else 1].crowd[0]))
 		Look.put(self, who.last(), r.get_center().x, r.get_center().y - .6, z, Look.CHALK if big else Color(Look.CHALK, .9), f, 1)
 		return r
@@ -207,7 +207,7 @@ class Plate extends Control:
 		var s := "%d – %d" % [l.score.x, l.score.y]
 		var ws := Look.width(s, z, f) + 20
 		var w := [Look.width(c.sides[0].club.code, z, f) + 22 + 9 * c.sides[0].red, Look.width(c.sides[1].club.code, z, f) + 22 + 9 * c.sides[1].red]
-		Look.box(self, Rect2(0, 0, w[0] + ws + w[1] + wt, 28), Color(.035, .067, .122, .90), 5)
+		Look.box(self, Rect2(0, 0, w[0] + ws + w[1] + wt, 28), Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .90), 5)
 		for k in 2:
 			Look.box(self, Rect2(x + (0 if k == 0 else 1), 3 if k else 0, 5, 22 if k else 28), Color(p.clubs[k].crowd[0]), 2)
 			var e := x + 12 + Look.put(self, c.sides[k].club.code, x + 12, 14, z, Look.CHALK, f)
@@ -225,7 +225,7 @@ class Plate extends Control:
 				var mine := l.shoot.filter(func(q): return q.side == k)
 				var many := maxi(5, maxi(mine.size(), l.shoot.size() - mine.size()))
 				var from := maxi(0, many - 7)
-				Look.box(self, Rect2(0, 32 + k * 23, 62 + (many - from) * 19, 21), Color(.035, .067, .122, .90), 5)
+				Look.box(self, Rect2(0, 32 + k * 23, 62 + (many - from) * 19, 21), Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .90), 5)
 				Look.box(self, Rect2(0, 32 + k * 23, 5, 21), Color(p.clubs[k].crowd[0]), 2)
 				Look.put(self, c.sides[k].club.code, 13, 42.5 + k * 23, 12.5, Look.CHALK, f)
 				for j in range(from, many):
@@ -246,12 +246,12 @@ class Lean extends Control:
 	static func word(v: float) -> String:
 		return WORDS[0 if v < .10 else 1 if v < .30 else 2 if v < .46 else 3 if v <= .54 else 4 if v < .70 else 5 if v < .90 else 6]
 	func _draw() -> void:
-		Look.box(self, Rect2(Vector2.ZERO, size), Color(.063, .11, .192, .88), 6, Color(Look.CHALK, .30), 1.2)
+		Look.box(self, Rect2(Vector2.ZERO, size), Look.hue(Color(0.090, 0.121, 0.154), Color(0.139, 0.149, 0.163), .88), 6, Color(Look.CHALK, .30), 1.2)
 		Look.put(self, "Defend", 13, 11.5, 10.2, Look.HAZE, Look.semi())
 		Look.put(self, word(p.mood), size.x * .5, 11.5, 10.6, Look.CHALK, Look.bold(), 1)
 		Look.put(self, "Attack", size.x - 13, 11.5, 10.2, Look.HAZE, Look.semi(), 2)
 		var r := Rect2(13, 26, size.x - 26, 8)
-		var c := [Color("#3f8fe0"), Color("#46b259"), Color("#ffce54"), Color("#e8453c")]
+		var c := [Look.hue(Color("#6598c1"), Color("#848e9d")), Color("#46b259"), Color("#ffce54"), Color("#e8453c")]
 		for k in 3:
 			var x0: float = r.position.x + r.size.x * [0.0, .38, .66][k]
 			var x1: float = r.position.x + r.size.x * [.38, .66, 1.0][k]
@@ -294,7 +294,7 @@ class Chart extends Control:
 	func _draw() -> void:
 		if p.view == null or p.view.men.size() < 22:
 			return
-		Look.box(self, Rect2(Vector2.ZERO, size), Color(.118, .376, .165, .88), 5, Color(Look.CHALK, .45), 1.2)
+		Look.box(self, Rect2(Vector2.ZERO, size), Color(0.118, 0.376, 0.165, .88), 5, Color(Look.CHALK, .45), 1.2)
 		var c := Color(Look.CHALK, .45)
 		var m := size / Vector2(105, 68)
 		draw_line(Vector2(size.x * .5, 1), Vector2(size.x * .5, size.y - 1), c, .8, true)
@@ -350,7 +350,7 @@ class GoalCard extends Control:
 		var e := 1.0 - pow(1.0 - clampf(t / .38, 0, 1), 3)
 		pic.position = Vector2(-60, 0)
 		pic.size = Vector2(size.x + 120, size.y)
-		pic.modulate = Color(.62, .62, .66)
+		pic.modulate = Color(0.620, 0.620, 0.660)
 		man.at(size.x * .02 - (1 - e) * 170, -4, size.x * .47, size.y + 4)
 		var tall := 1.24
 		man.frame = Vector2(2.15 - tall, 2.15)
@@ -476,7 +476,7 @@ func _ready() -> void:
 		x.p = self
 	flat.visible = false
 	add(flat)
-	blink.color = Color(.01, .02, .04, 0)
+	blink.color = Look.hue(Color(0.017, 0.024, 0.032), Color(0.028, 0.031, 0.034), 0)
 	blink.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	blink.visible = false
 	add(blink)
@@ -574,7 +574,7 @@ func open(_what = null) -> void:
 	var d1 := Color(clubs[1].crowd[0])
 	dots = [d0.lightened(.15) if d0.get_luminance() < .12 else d0, d1.lightened(.15) if d1.get_luminance() < .12 else d1]
 	if Look.far(dots[0], dots[1]) < .5:
-		dots[1] = Color("#1b2236") if dots[0].get_luminance() > .4 else Color("#f2f4ee")
+		dots[1] = Look.hue(Color("#1d252b"), Color("#1e1f21")) if dots[0].get_luminance() > .4 else Color("#f2f4ee")
 	Ground.dress(h)
 	fresh()
 	g.fresh_arc()

@@ -1,7 +1,9 @@
 class_name Look
 ## The colours, letters and small signs of all screens. Measures are those of the drawings: a phone held sideways is 850 wide and 392 high.
-const NIGHT := Color("#0e1a2e")
-const STAND := Color("#1b2b45")
+static var NIGHT: Color:
+	get: return hue(Color("#151d25"), Color("#212427"))
+static var STAND: Color:
+	get: return hue(Color("#212d37"), Color("#25272b"))
 const CHALK := Color("#eef1ea")
 const HAZE := Color("#a9b8cb")
 const LAMP := Color("#ffce54")
@@ -10,7 +12,23 @@ const FIT := Color("#62c863")
 const LINE := Color(0.933, 0.945, 0.918, 0.2)
 const THIN := Color(0.933, 0.945, 0.918, 0.12)
 const PAPER := Color("#eef1ea")
-const INK := Color("#12203a")
+static var INK: Color:
+	get: return hue(Color("#19252e"), Color("#1f2124"))
+
+## two dresses for the menus, chosen in the settings: steel and emerald, or charcoal and gold
+static var gold := false
+
+
+## the first colour in steel, the second in gold
+static func hue(steel: Color, golden: Color, al := 1.0) -> Color:
+	var c := golden if gold else steel
+	return Color(c, c.a * al)
+
+
+## letters on the big button
+static func go_ink() -> Color:
+	return hue(Color.WHITE, Color("#1c1608"))
+
 
 static var _f := {}
 
@@ -94,7 +112,7 @@ static func far(a: Color, b: Color) -> float:
 
 
 static func ink_on(c: Color) -> Color:
-	return Color.WHITE if far(Color.WHITE, c) > far(Color("#12161c"), c) * .9 else Color("#12161c")
+	return Color.WHITE if far(Color.WHITE, c) > far(hue(Color("#111416"), Color("#161718")), c) * .9 else hue(Color("#111416"), Color("#161718"))
 
 
 ## a man: his number on his shirt's colour, and his energy as the ring around it
@@ -152,9 +170,11 @@ static func money(x: float) -> String:
 
 
 # ---------------------------------------------------------------- cards, pictures, small signs
-const CARD := Color(.085, .245, .45, .88)
+static var CARD: Color:
+	get: return hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .88)
 const EDGE := Color(0.933, 0.945, 0.918, .26)
-const TONE := [Color("#e5b826"), Color("#3f8fe0"), Color("#3fa653"), Color("#e8453c")] ## keeper, defence, midfield, attack
+static var TONE: Array: ## keeper, defence, midfield, attack
+	get: return [Color("#e5b826"), Color("#6598c1"), Color("#3fa653"), Color("#e8453c")]
 const ALL := 15 ## which corners are round: 1 top left, 2 top right, 4 bottom right, 8 bottom left
 
 
@@ -224,7 +244,7 @@ static func breath(c: CanvasItem, r: Rect2, much := .6) -> void:
 		_dark.gradient = Gradient.new()
 		_dark.gradient.offsets = PackedFloat32Array([0, .3, .6, .82, 1])
 		_dark.gradient.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, .84), Color(1, 1, 1, .42), Color(1, 1, 1, .12), Color(1, 1, 1, 0)])
-	c.draw_texture_rect(_dark, r, false, Color(.030, .055, .102, much))
+	c.draw_texture_rect(_dark, r, false, hue(Color(0.046, 0.063, 0.082), Color(0.073, 0.079, 0.087), much))
 
 
 ## a soft spot of light
@@ -248,20 +268,32 @@ static func count(n: int) -> String:
 
 
 ## a button as it shines: green to go on, blue for everything else
-const GO := [Color("#66c95f"), Color("#2e9643"), Color("#1c7132"), Color("#a7e59d")]
-const BLUE := [Color("#3f82c9"), Color("#1d569d"), Color("#133f7a"), Color("#8bbcf0")]
+static var GO: Array:
+	get: return [hue(Color("#2f8f57"), Color("#ffe08a")), hue(Color("#125f34"), Color("#f0b429")), hue(Color("#0a3f22"), Color("#c98a10")), hue(Color("#7cc79a"), Color("#fff0c0"))]
+static var BLUE: Array:
+	get: return [hue(Color("#5f8fb5"), Color("#5a6270")), hue(Color("#2b587f"), Color("#363c47")), hue(Color("#1a3a59"), Color("#22262e")), hue(Color("#a9c6dd"), Color("#8c95a3"))]
 static func gloss(c: CanvasItem, r: Rect2, tone_: Array, down := false, radius := 5.0) -> void:
 	var k := .82 if down else 1.0
 	var t: Array = tone_.map(func(q): return Color(q.r * k, q.g * k, q.b * k))
-	var h := r.size.y * .52
-	fade(c, Rect2(r.position, Vector2(r.size.x, h)), t[0], t[1], radius, false, 3)
-	fade(c, Rect2(r.position.x, r.position.y + h - .2, r.size.x, r.size.y - h + .2), t[1].darkened(.06), t[2], radius, false, 12)
-	ring(c, r, t[3], radius, 1.0)
+	var h := r.size.y * .5
+	box(c, r.grow(1.6), Color("#0a0e14"), radius + 1.4)
+	fade(c, Rect2(r.position, Vector2(r.size.x, h)), t[0], t[1].lerp(t[0], .35), radius, false, 3)
+	fade(c, Rect2(r.position.x, r.position.y + h - .2, r.size.x, r.size.y - h + .2), t[1], t[2], radius, false, 12)
+	c.draw_line(r.position + Vector2(radius, .8), r.position + Vector2(r.size.x - radius, .8), Color(t[3], .95), 1.3)
+	ring(c, r, Color(t[3], .45), radius, .9)
+	sheen(c, r)
+
+
+## light that falls slanting on glass
+static func sheen(c: CanvasItem, r: Rect2, strong := .10) -> void:
+	var w := minf(r.size.x * .42, r.size.y * 2.2)
+	var x := r.position.x + r.size.x * .56
+	c.draw_polygon(PackedVector2Array([Vector2(x, r.position.y + 1), Vector2(minf(x + w, r.end.x - 3), r.position.y + 1), Vector2(minf(x + w * .55, r.end.x - 3), r.end.y - 1), Vector2(x - w * .45, r.end.y - 1)]), PackedColorArray([Color(1, 1, 1, strong), Color(1, 1, 1, strong * .2), Color(1, 1, 1, 0), Color(1, 1, 1, strong * .5)]))
 
 
 ## the blue ground of lists and pages, the stadium shines through a little
 static func ground(c: CanvasItem, r: Rect2) -> void:
-	fade(c, r, Color(.055, .20, .40, .90), Color(.024, .085, .185, .97))
+	fade(c, r, hue(Color(0.138, 0.238, 0.320), Color(0.201, 0.220, 0.248), .90), hue(Color(0.068, 0.107, 0.148), Color(0.127, 0.139, 0.157), .97))
 
 
 ## rating and position in one circle
@@ -343,7 +375,7 @@ static func flag(c: CanvasItem, land: String, x: float, y: float, w := 16.0) -> 
 
 
 ## a man's face on a card. While the photograph is not there yet: the shape of a head
-static func face(c: CanvasItem, r: Rect2, p: Footballer, back := Color(.47, .55, .67, .35), radius := 4.0, corners := ALL) -> void:
+static func face(c: CanvasItem, r: Rect2, p: Footballer, back := Color(0.470, 0.550, 0.670, .35), radius := 4.0, corners := ALL) -> void:
 	if back.a > 0:
 		fade(c, r, back, Color(back.darkened(.55), back.a * 1.4), radius, false, corners)
 	var t := Studio.face(p)

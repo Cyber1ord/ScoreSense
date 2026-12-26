@@ -22,7 +22,7 @@ func draw_inside() -> void:
 	for k in 3:
 		var r := spot(k)
 		var on: bool = g.c.spoke == k and g.c.spoke_on == g.c.w.day
-		Look.fade(self, r, Color("#2b4268"), Color("#172641"), 7)
+		Look.fade(self, r, Look.hue(Color("#334553"), Color("#383b40")), Look.hue(Color("#1e2a34"), Color("#232528")), 7)
 		Look.ring(self, r, Look.CHALK if on else Look.EDGE, 7, 2.4 if on else 1.2)
 		var y := r.position.y + 21
 		y += Look.lines(self, Career.WORDS[k][0], r.position.x + 13, y, r.size.x - 22, 15, Look.CHALK, Look.head(), 1.15) + 6

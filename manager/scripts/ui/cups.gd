@@ -119,7 +119,7 @@ func _next(m: PackedInt32Array) -> String:
 func _under() -> void:
 	for k in what.size():
 		var r := _card(k)
-		Look.fade(under, r, Color("#2a62a4") if k == who else Color("#1c4a83"), Color("#0b2a55"), 8)
+		Look.fade(under, r, Look.hue(Color("#486e8d"), Color("#606873")) if k == who else Look.hue(Color("#325069"), Color("#434951")), Look.hue(Color("#1d3244"), Color("#2b2f35")), 8)
 		Look.glow(under, Rect2(r.position + Vector2(4, 0), Vector2(r.size.x - 8, r.size.y - 50)), Color(.65, .82, 1, .30))
 
 
@@ -132,12 +132,12 @@ func _front() -> void:
 	Look.put(front, "%s won this year" % Look.count(won) if won else "%d won in your career" % c.honours.size() if c.honours else "None won so far", x + 14, 58, 12, Look.LAMP if won else Look.HAZE)
 	for k in n:
 		var r := _card(k)
-		Look.fill(front, Rect2(r.position.x, r.end.y - 64, r.size.x, 64), Color(.027, .10, .20, .88), 8, 12)
+		Look.fill(front, Rect2(r.position.x, r.end.y - 64, r.size.x, 64), Look.hue(Color(0.074, 0.116, 0.160), Color(0.138, 0.151, 0.170), .88), 8, 12)
 		var s := _state(what[k])
 		Look.put(front, what[k].name, r.position.x + 12, r.end.y - 50, 15.5, Look.CHALK, Look.head(), 0, r.size.x - 18)
 		Look.put(front, s[1], r.position.x + 12, r.end.y - 31, 12, s[0], Look.semi(), 0, r.size.x - 18)
 		Look.put(front, s[2], r.position.x + 12, r.end.y - 14, 10.8, Look.HAZE, null, 0, r.size.x - 18)
-		Look.ring(front, r.grow(.5) if k == who else r, Look.CHALK if k == who else Color("#6fa9e4", .7), 8, 2.6 if k == who else 1.2)
+		Look.ring(front, r.grow(.5) if k == who else r, Look.CHALK if k == who else Look.hue(Color("#82a6c4"), Color("#8e95a0"), .7), 8, 2.6 if k == who else 1.2)
 	var y := TOP + TALL + 24
 	if what[who] is League:
 		var l: League = what[who]
@@ -147,7 +147,7 @@ func _front() -> void:
 		for k in 3:
 			var q := t[from + k]
 			var mine := q == c.club
-			Look.box(front, Rect2(17, y + 14 + k * 25, 430, 22), Skinned.main if mine else Color(.085, .245, .45, .85), 4)
+			Look.box(front, Rect2(17, y + 14 + k * 25, 430, 22), Skinned.main if mine else Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .85), 4)
 			var ink := Skinned.ink if mine else Look.CHALK
 			Look.put(front, str(from + k + 1), 33, y + 25 + k * 25, 13, ink, Look.head(), 1)
 			Look.put(front, q.name, 52, y + 25 + k * 25, 12.4, ink, Look.semi())
@@ -169,7 +169,7 @@ func _front() -> void:
 		var mine := q.games_of(c.club.i).filter(func(m): return m[Cup.ROUND] == i)
 		var last := i == q.rounds.size() - 1
 		front.draw_circle(o, 9, Look.CHALK, true, -1, true)
-		front.draw_circle(o, 6.8, Color("#ffcf4d") if last else Skinned.main if i == q.now else Look.FIT.darkened(.15) if done and q.alive.has(c.club.i) or done and i < q.now and mine and _through(q, mine) else Color("#1c4a83"), true, -1, true)
+		front.draw_circle(o, 6.8, Color("#ffcf4d") if last else Skinned.main if i == q.now else Look.FIT.darkened(.15) if done and q.alive.has(c.club.i) or done and i < q.now and mine and _through(q, mine) else Look.hue(Color("#325069"), Color("#434951")), true, -1, true)
 		Look.put(front, "Table" if r.table else r.name, o.x - 10, y + 57, 11.8, Look.CHALK, Look.semi(), 0, step - 8 if k < rounds.size() - 1 else 90.0)
 		var s := Day.date(r.day)
 		if not r.table and mine and mine[-1][3] >= 0:
@@ -186,4 +186,4 @@ func _through(q: Cup, mine: Array) -> bool:
 
 
 func _draw() -> void:
-	Look.fade(self, Rect2(-60, 38, wide() + 120, high()), Color(.04, .16, .34, .72), Color(.024, .085, .185, .92))
+	Look.fade(self, Rect2(-60, 38, wide() + 120, high()), Look.hue(Color(0.114, 0.201, 0.272), Color(0.170, 0.186, 0.211), .72), Look.hue(Color(0.068, 0.107, 0.148), Color(0.127, 0.139, 0.157), .92))

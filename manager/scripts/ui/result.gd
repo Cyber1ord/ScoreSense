@@ -6,7 +6,7 @@ const WHAT := [[3, "Ball"], [1, "Shots"], [2, "On goal"], [4, "Corners"], [6, "F
 ## s: home, away, score, goals [minute, who, pass, side, how], stats. e: from 0 to 1 while it comes. Gives the height below the names of the scorers
 static func board(c: CanvasItem, s: Dictionary, mid: float, top: float, wide: float, e := 1.0) -> float:
 	var r := Rect2(mid - wide * .5, top, wide, 92)
-	Look.box(c, r, Color(.035, .067, .122, .82), 8)
+	Look.box(c, r, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .82), 8)
 	var clubs: Array = [s.home, s.away]
 	for k in 2:
 		var q: Club = clubs[k]
@@ -76,8 +76,8 @@ static func band(c: CanvasItem, size: Vector2, s: Dictionary, above: String, bel
 	if r.end.x > size.x - room:                                              # the big button stands in the corner
 		r.position.x = size.x - room - r.size.x
 	var mid := r.get_center().x
-	Look.fade(c, Rect2(-60, size.y - 130, size.x + 120, 131), Color(.035, .067, .12, 0), Color(.035, .067, .12, .86 * al))
-	Look.box(c, r, Color(.055, .102, .180, .94 * al), 6)
+	Look.fade(c, Rect2(-60, size.y - 130, size.x + 120, 131), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), 0), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), .86 * al))
+	Look.box(c, r, Look.hue(Color(0.082, 0.112, 0.144), Color(0.130, 0.139, 0.153), .94 * al), 6)
 	var clubs := [a, b]
 	for k in 2:
 		var pic := Studio.kit(clubs[k], k == 1 and Kits.away(a, b) != b.home_kit)

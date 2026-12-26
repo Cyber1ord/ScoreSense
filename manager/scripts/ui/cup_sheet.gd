@@ -84,7 +84,7 @@ func _row(on: CanvasItem, i: int, r: Rect2) -> void:
 		var v: PackedInt32Array = cup.rows()[games[i]]
 		var mine := c == g.c.club
 		var b := Rect2(r.position + Vector2(0, 1), r.size - Vector2(4, 2))
-		Look.box(on, b, Skinned.main if mine else Color(.10, .28, .50, .75) if i < 24 else Color(.06, .16, .30, .75), 4)
+		Look.box(on, b, Skinned.main if mine else Look.hue(Color(0.189, 0.305, 0.400), Color(0.255, 0.277, 0.310), .75) if i < 24 else Look.hue(Color(0.113, 0.183, 0.240), Color(0.153, 0.166, 0.186), .75), 4)
 		var ink := Skinned.ink if mine else Look.CHALK
 		on.draw_rect(Rect2(b.position, Vector2(4, b.size.y)), Look.FIT if i < 8 else Look.LAMP if i < 24 else Look.FLARE)
 		Look.put(on, str(i + 1), 24, y, 12.5, ink, Look.head(), 1)
@@ -99,7 +99,7 @@ func _row(on: CanvasItem, i: int, r: Rect2) -> void:
 		return
 	var mine := _me(m)
 	var b := Rect2(r.position + Vector2(2, 2 + (1 - t) * 10), r.size - Vector2(6, 4))
-	Look.box(on, b, Color(Skinned.main, t) if mine else Color(.10, .28, .50, .78 * t), 5)
+	Look.box(on, b, Color(Skinned.main, t) if mine else Look.hue(Color(0.189, 0.305, 0.400), Color(0.255, 0.277, 0.310), .78 * t), 5)
 	var ink := Color(Skinned.ink if mine else Look.CHALK, t)
 	var mid := b.get_center()
 	var z := 12.2 if list.columns == 1 else 11.2

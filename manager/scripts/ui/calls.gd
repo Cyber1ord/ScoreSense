@@ -40,12 +40,12 @@ class Fan extends Control:
 		var ways: Array = Plan.CALLS[k][1]
 		var top := spot(0)
 		var all := Rect2(top.position - Vector2(5, 27), Vector2(top.size.x + 10, ways.size() * 37 + 30))
-		Look.box(self, all, Color(.035, .067, .122, .94), 8, Color(Look.CHALK, .28), 1.2)
+		Look.box(self, all, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .94), 8, Color(Look.CHALK, .28), 1.2)
 		Look.put(self, Plan.CALLS[k][0], all.position.x + 13, all.position.y + 15, 11.6, Look.HAZE, Look.semi())
 		for j in ways.size():
 			var r := spot(j)
 			var on := c.plan.calls[k] == j
-			Look.box(self, r, Look.CHALK if on else Color(.19, .28, .43) if down == j else Color(.085, .245, .45, .95), 6)
+			Look.box(self, r, Look.CHALK if on else Look.hue(Color(0.217, 0.287, 0.344), Color(0.234, 0.247, 0.267)) if down == j else Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .95), 6)
 			var ink := Look.INK if on else Look.CHALK
 			draw_texture_rect(Look.icon(ways[j][1]), Rect2(r.position.x + 9, r.get_center().y - 9, 18, 18), false, ink)
 			Look.put(self, ways[j][0], r.position.x + 36, r.get_center().y, 12.4, ink, Look.semi())
@@ -91,7 +91,7 @@ func _draw() -> void:
 		var way: int = plan.calls[k]
 		var full := way > 0
 		var word: String = Plan.CALLS[k][1][way][0] if full else ["Passes", "Attack side", "On the ball", "Without it", "Shooting"][k]
-		Look.box(self, r, Look.CHALK if full else Color(.12, .19, .31, .95) if down == k else Color(.063, .11, .192, .88), 6, Look.CHALK if full else Color(Look.CHALK, .30), 1.2)
+		Look.box(self, r, Look.CHALK if full else Look.hue(Color(0.148, 0.203, 0.248), Color(0.166, 0.177, 0.192), .95) if down == k else Look.hue(Color(0.090, 0.121, 0.154), Color(0.139, 0.149, 0.163), .88), 6, Look.CHALK if full else Color(Look.CHALK, .30), 1.2)
 		var ink := Look.INK if full else Look.CHALK
 		draw_texture_rect(Look.icon(Plan.CALLS[k][1][way][1]), Rect2(r.get_center().x - 10, r.position.y + 5, 20, 20), false, ink)
 		Look.put(self, word, r.get_center().x, r.end.y - 10.5, minf(9.6, 9.6 * (r.size.x - 7) / Look.width(word, 9.6, Look.semi())), ink, Look.semi(), 1)

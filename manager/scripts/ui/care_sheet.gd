@@ -104,7 +104,7 @@ func draw_inside() -> void:
 	var x := box.position.x + 18
 	var y := box.position.y
 	var r := Rect2(x, y + 52, L - 34, 116)
-	Look.fade(self, r, Color("#2b4268"), Color("#172641"), 7)
+	Look.fade(self, r, Look.hue(Color("#334553"), Color("#383b40")), Look.hue(Color("#1e2a34"), Color("#232528")), 7)
 	Look.put(self, "The whole team", r.position.x + 13, r.position.y + 19, 14.5, Look.CHALK, Look.head())
 	Look.put(self, "+%d energy" % int(Career.CARE.team[2]), r.position.x + 13, r.position.y + 45, 21, Look.LAMP, Look.head())
 	var now := 0.0
@@ -139,7 +139,7 @@ func _row(on: CanvasItem, i: int, q: Rect2) -> void:
 	var r := Rect2(q.position + Vector2(0, 2), q.size - Vector2(8, 4))
 	var y := r.get_center().y
 	var hurt := p.hurt > c.w.day
-	Look.box(on, r, Color(.085, .245, .45, .85), 6)
+	Look.box(on, r, Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .85), 6)
 	Look.face(on, Rect2(r.position.x + 3, r.position.y + 1, r.size.y - 2, r.size.y - 2), p, Color(Look.tone(p.pos), .55), 5)
 	Look.put(on, Look.called(p, 104, 12.4, Look.bold()), r.position.x + 47, y - 8, 12.4, Look.CHALK, Look.bold(), 0, 106)
 	Look.put(on, "%s, %s" % [Footballer.POS[p.pos], "in the eleven" if c.club.plan.xi.has(p) else "on the bench" if c.club.plan.bench.has(p) else "not picked"], r.position.x + 47, y + 9, 10.6, Look.HAZE, null, 0, 108)

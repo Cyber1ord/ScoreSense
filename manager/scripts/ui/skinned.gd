@@ -15,12 +15,12 @@ static func wear(c: Club) -> void:
 				main = x
 				break
 	if main.get_luminance() > .72:
-		main = Color("#3b6fb6")
+		main = Look.hue(Color("#577d9d"), Color("#6c747f"))
 	ink = Look.ink_on(main)
 
 
 ## shirt and number colour of a disc
 static func disc(c: Club, p: Footballer) -> Array:
 	if p and p.pos == 0:
-		return [Color("#e8c62e"), Color("#14181f")]
+		return [Color("#e8c62e"), Look.hue(Color("#131619"), Color("#18191a"))]
 	return [Color(c.home_kit[0]), Color(c.home_kit[6])]

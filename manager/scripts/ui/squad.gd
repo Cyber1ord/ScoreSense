@@ -129,13 +129,13 @@ func _x(k: int) -> float:
 func _draw() -> void:
 	var w := wide()
 	var h := high()
-	Look.fade(self, Rect2(-60, 38, w + 120, h), Color(.04, .16, .34, .80), Color(.024, .085, .185, .95))
-	Look.fill(self, Rect2(17, 44, w - 34, 21), Color(.016, .05, .105, .92), 5, 3)
+	Look.fade(self, Rect2(-60, 38, w + 120, h), Look.hue(Color(0.114, 0.201, 0.272), Color(0.170, 0.186, 0.211), .80), Look.hue(Color(0.068, 0.107, 0.148), Color(0.127, 0.139, 0.157), .95))
+	Look.fill(self, Rect2(17, 44, w - 34, 21), Look.hue(Color(0.040, 0.061, 0.084), Color(0.073, 0.079, 0.089), .92), 5, 3)
 	Look.put(self, "%d of 36 men" % g.c.club.men.size(), 27, 54.5, 10, Look.HAZE, Look.semi())
 	for k in 5:
 		Look.put(self, ["Form", "Energy", "Special skills", "Contract", "Worth"][k], 17 + _x(k), 54.5, 10, Look.HAZE, Look.semi(), 1 if k == 0 else 0)
-	draw_rect(Rect2(-60, h - FOOT, w + 120, FOOT + 10), Color(.016, .05, .105, .95))
-	draw_line(Vector2(-60, h - FOOT), Vector2(w + 60, h - FOOT), Color("#35598c"), 1.4)
+	draw_rect(Rect2(-60, h - FOOT, w + 120, FOOT + 10), Look.hue(Color(0.040, 0.061, 0.084), Color(0.073, 0.079, 0.089), .95))
+	draw_line(Vector2(-60, h - FOOT), Vector2(w + 60, h - FOOT), Look.hue(Color("#425b70"), Color("#4b5057")), 1.4)
 
 
 func _row(on: CanvasItem, i: int, q: Rect2) -> void:
@@ -144,8 +144,8 @@ func _row(on: CanvasItem, i: int, q: Rect2) -> void:
 	var out := not p.can_play(c.w.day)
 	var r := Rect2(q.position, q.size - Vector2(0, 1.6))
 	var y := r.get_center().y
-	Look.fade(on, r, Color("#2a68ad") if not out else Color("#3d4c63"), Color("#0f3769") if not out else Color("#1b2739"))
-	on.draw_line(r.position, Vector2(r.end.x, r.position.y), Color("#6ba4de", .8), 1)
+	Look.fade(on, r, Look.hue(Color("#4a7395"), Color("#656d79")) if not out else Look.hue(Color("#3b464f"), Color("#383a3d")), Look.hue(Color("#243f54"), Color("#353a41")) if not out else Look.hue(Color("#1e262e"), Color("#1f2123")))
+	on.draw_line(r.position, Vector2(r.end.x, r.position.y), Look.hue(Color("#7ea2bf"), Color("#8a919b"), .8), 1)
 	Look.badge(on, Vector2(24, y), 19.5, p.rating, p.pos)
 	on.draw_circle(Vector2(69, y), 20, Color.WHITE, true, -1, true)
 	Look.face(on, Rect2(50.5, y - 18.5, 37, 37), p, Color("#c5d3e6"), 18.4)
@@ -163,7 +163,7 @@ func _row(on: CanvasItem, i: int, q: Rect2) -> void:
 	if m[1] != Look.HAZE:                                                    # hurt, banned, for sale, unhappy
 		signs.append([m[0], m[1], Look.INK])
 	for k in p.knacks():
-		signs.append([Footballer.KNACKS[k][0], Color("#06172e"), Look.CHALK])
+		signs.append([Footballer.KNACKS[k][0], Look.hue(Color("#111b25"), Color("#202327")), Look.CHALK])
 	for s: Array in signs:
 		var n := Look.width(s[0], 9.8, Look.semi()) + 13
 		if x + n > _x(3) - 6:

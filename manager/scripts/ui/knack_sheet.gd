@@ -43,7 +43,7 @@ func draw_inside() -> void:
 		var q: Array = Footballer.KNACKS[k]
 		var r := spot(i)
 		var mine := who.has(k)
-		Look.box(self, r, Color("#06172e", .95), 5, Look.LAMP if mine else Color("#54708f"), 1.0)
+		Look.box(self, r, Look.hue(Color("#111b25"), Color("#202327"), .95), 5, Look.LAMP if mine else Look.hue(Color("#596c7b"), Color("#5b5f64")), 1.0)
 		var on := mine or who.may_learn(k)
 		Look.put(self, q[0], r.position.x + 11, r.position.y + 16, 13, Look.CHALK if on else Look.HAZE, Look.head())
 		Look.put(self, q[1], r.position.x + 11, r.position.y + 35, 9.6, Look.HAZE, Look.semi(), 0, r.size.x - (84 if on and not mine else 20))
