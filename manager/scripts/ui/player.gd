@@ -40,8 +40,8 @@ func _ready() -> void:
 			for j in g.c.extra.size():
 				if g.c.extra[j][0] == who:
 					at = j
-			if at >= 4:
-				g.say("Four men already do extra work")
+			if at >= g.c.benches():
+				g.say("%d men already do extra work. A better training ground makes room for more" % at)
 				return
 			var s := ExtraSheet.new().about(at)
 			s.first = who

@@ -146,7 +146,7 @@ func fresh() -> void:
 	cards.fill(Career.SESSIONS.size(), true)
 	if cards.chosen < 0 and not play:
 		cards.choose(Career.SESSIONS.find(session()), false)
-	extra.text = "Extra work: %d of 4" % c.extra.size() if not c.extra.is_empty() else "Extra work for one man"
+	extra.text = "Extra work: %d of %d men" % [c.extra.size(), c.benches()]
 	x = 78
 	for t: Tap in [extra, growth, helper]:
 		t.at(x, h - 37, t.wide(), 26)
@@ -242,7 +242,7 @@ func _draw() -> void:
 				if q[2]:
 					note += ", %s at kick-off %d" % ["today" if q[0] == c.w.day else Day.WEEK[Day.week(q[0])], roundi(q[1])]
 					break
-		Look.put(self, "Who needs it most" if rest else "Who learns most from it, by May", 78, y, 12.4, Look.CHALK, Look.bold())
+		Look.put(self, "Who needs it most" if rest else "Everybody trains. These four learn most, by May", 78, y, 12.4, Look.CHALK, Look.bold())
 		Look.put(self, note, 78 + 4 * 143 - 8, y, 11.4, Look.HAZE, null, 2)
 		for k in gains.size():
 			_man(gains[k], Rect2(78 + k * 143, y + 13, 135, 56), rest)

@@ -44,7 +44,7 @@ func open(_what = null) -> void:
 	var two := [kit[0], kit[1] if Look.far(Color(kit[0]), Color(kit[1])) > .3 else "#ffffff"]
 	if s.what == "cup":
 		won = true
-		cup.of("europe" if s.rank in [1, 2, 3] else "cup", s.rank in [0, 3, 6], two)
+		cup.of("europe" if s.rank in [1, 2, 3, 8] else "cup", s.rank in [0, 3, 6, 7], two)
 	elif won:
 		cup.of("league", s.level > 1, two)
 	if won or s.what == "up":

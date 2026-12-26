@@ -15,7 +15,7 @@ const WERE := {"Finishing": "Attack", "Pressing": "Speed", "Gym": "Strength", "P
 const BASE := .25                                                            # what a day of an ordinary life teaches, and how much more a session does
 const DRILL := 1.8
 const HOUSES := {
-	"training": ["Training ground", "Players grow 6% faster", 2.3e6, 4],
+	"training": ["Training ground", "Players grow 6% faster, and one more man can do extra work", 2.3e6, 4],
 	"medical": ["Medical centre", "Energy comes back 8% faster", 1.9e6, 3],
 	"school": ["Academy", "Better boys every summer", 2.0e6, 4],
 	"scouts": ["Scouts", "Better eyes. More scouts at level 4 and 7", .85e6, 2]}
@@ -344,7 +344,7 @@ func neutral(g: PackedInt32Array) -> bool:
 func my_cups() -> Array[Cup]:
 	var out: Array[Cup] = []
 	out.assign(w.cups.filter(func(c): return c.clubs.has(club.i) or c.land == league().land and c.rank in [0, 5]))
-	out.sort_custom(func(a, b): return [2, 9, 8, 7, 0, 3, 10][a.rank] > [2, 9, 8, 7, 0, 3, 10][b.rank])
+	out.sort_custom(func(a, b): return [2, 9, 8, 7, 0, 3, 10, 1, 6][a.rank] > [2, 9, 8, 7, 0, 3, 10, 1, 6][b.rank])
 	return out
 
 
@@ -380,6 +380,11 @@ func suggest(d: int) -> Array:
 	if after == 4:
 		return ["Defence", "Attack"]
 	return [["Strength", "Technique"], ["Speed", "Attack"], ["Defence", "Team shape"], ["Strength", "Attack"], ["Speed", "Set pieces"], ["Rest", "Rest"], ["Rest", "Rest"]][d % 7] if after > 8 else ["Strength", "Technique"]
+
+
+## how many men may stay on after training: the better the training ground, the more
+func benches() -> int:
+	return mini(12, 5 + int(house.training))
 
 
 func plan_day(d: int) -> Array:
@@ -862,10 +867,10 @@ func full_time(c: Contest) -> Dictionary:
 func _after_cup(cup: Cup, g: PackedInt32Array, on_: int, me: Contest.Eleven, it: Contest.Eleven) -> void:
 	var left: int = cup.rounds[g[Cup.ROUND]].left
 	if on_ > 0 and left == 2:
-		repute += [1.0, 2.2, 1.6, 1.2, 0, .6, 1.2][cup.rank]
-		trust = clampf(trust + (14 if cup.rank in [1, 2, 3] else 12 if cup.rank == 6 else 9 if cup.rank == 0 else 6), 0, 100)
+		repute += [1.0, 2.2, 1.6, 1.2, 0, .6, 1.2, .3, .8][cup.rank]
+		trust = clampf(trust + (4 if cup.rank == 7 else 14 if cup.rank in [1, 2, 3] else 12 if cup.rank == 6 else 9 if cup.rank == 0 else 6), 0, 100)
 		stars += 150
-		honours.append([Day.year(w.day), "europe" if cup.rank in [1, 2, 3] else "cup", cup.name, club.short])
+		honours.append([Day.year(w.day), "europe" if cup.rank in [1, 2, 3, 8] else "cup", cup.name, club.short])
 		for p in club.men:
 			p.mood = minf(100, p.mood + 9)
 		var best: Footballer = null
@@ -1441,6 +1446,9 @@ func next_day() -> void:
 				boys[p.id] = true
 				p.top = clampf(p.top + (house.school - 3) * 1.1, p.rating, 95)
 		set_aims()
+		for c in w.cups:
+			if c.rank in [1, 2, 3] and before.start[0] >= 7 and c.clubs.has(club.i):
+				say("board", null, "You play in the %s" % c.name, "The first match is on %s" % Day.date(c.next_of(club.i)[0]), w.day + 30)
 		week.clear()
 		var best := club.men.filter(func(p): return not had.has(p.id))
 		best.sort_custom(func(a, b): return a.top > b.top)

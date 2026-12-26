@@ -556,6 +556,10 @@ func cups() -> void:
 	var mine := 0
 	var days_ := {}
 	var saved := false
+	var earned_ := {}
+	var land_ := {}
+	var must_ := []
+	var more_ := []
 	var after_ := {}
 	var l_size_ := w.leagues.map(func(l): return l.clubs.size())
 	while w.day < Day.of(2027, 9, 20):
@@ -597,11 +601,30 @@ func cups() -> void:
 						ok(up.size() == l.up and up[-1].i == p[0].winner and up[0] == l.table(w)[0], "who goes up", [l.name, up.map(func(q): return q.short)])
 						for q in up:
 							after_[q.i] = l.level - 1
+			earned_ = Cup.entries(w)
+			more_ = Cup.extra_places(w)
+			for id: int in earned_:
+				land_[id] = w.leagues[w.clubs[id].league].land
+			for k in w.cups:
+				if k.winner >= 0 and (k.rank in [1, 2, 3] or k.rank == 5 or k.rank == 0 and k.land in Cup.BIG_FIVE):
+					must_.append([k.winner, {0: 2, 1: 1, 2: 1, 3: 2, 5: 3}[k.rank]])
 		c.next_day()
 	for k: int in after_:
 		ok(w.leagues[w.clubs[k].league].level == after_[k], "he has gone up", w.clubs[k].name)
 	for l in w.leagues:
 		ok(l.level == 9 or l.clubs.size() == l_size_[l.i], "as many clubs as before", [l.name, l.clubs.size(), l_size_[l.i]])
+	# who has earned Europe: what was written down on the last day of June is what happened
+	for id: int in earned_:
+		var k: Array = w.cups.filter(func(q): return q.rank == earned_[id][0] and q.clubs.has(id))
+		ok(k.size() == 1 or earned_[id][0] > 1, "he plays in the cup he has earned", [w.clubs[id].name, earned_[id]])
+	for x: Array in must_:
+		ok(earned_.has(x[0]) and earned_[x[0]][0] <= x[1], "a winner of a cup plays in Europe", [w.clubs[x[0]].name, x, earned_.get(x[0])])
+	var eng := earned_.keys().filter(func(q): return land_[q] == "England")
+	print("England in Europe: ", eng.map(func(q): return [w.clubs[q].short] + earned_[q]), " one more place: ", more_)
+	ok(eng.size() >= 7 and eng.size() <= 11, "between seven and eleven English clubs", eng.size())
+	ok(eng.filter(func(q): return earned_[q][0] == 1).size() >= 4 + int(more_.has("England")), "four places in the Champions League, five if it was earned")
+	ok(w.cups.filter(func(q): return q.rank == 7).size() >= 5 and w.cups.filter(func(q): return q.rank == 8).size() == 1, "the matches before the season", w.cups.filter(func(q): return q.rank in [7, 8]).map(func(q): return [q.name, Day.date(q.rounds[0].day), w.clubs[q.clubs[0]].short, w.clubs[q.clubs[1]].short]))
+	print(w.cups.filter(func(q): return q.rank in [7, 8]).map(func(q): return [q.name, Day.date(q.rounds[0].day), w.clubs[q.clubs[0]].short, w.clubs[q.clubs[1]].short]))
 	for r: int in [1, 2, 3]:
 		var k: Cup = w.cups.filter(func(q): return q.rank == r)[0]
 		ok(k.clubs.size() == 36, "36 clubs in Europe", [k.name, k.clubs.size()])

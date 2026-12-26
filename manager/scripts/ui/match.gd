@@ -565,7 +565,7 @@ func open(_what = null) -> void:
 	if m.size() > 5:
 		var cup := c.cup_of(m)
 		var r: Dictionary = cup.rounds[m[Cup.ROUND]]
-		kind = "playoff" if cup.rank == 6 else "cup_final" if r.left == 2 else "cup_table" if r.table else ["cup", "cup_first", "cup_second"][m[Cup.LEG]]
+		kind = "playoff" if cup.rank == 6 else "cup" if cup.rank in [7, 8] else "cup_final" if r.left == 2 else "cup_table" if r.table else ["cup", "cup_first", "cup_second"][m[Cup.LEG]]
 	talk.hello(rows.find(h) + 1, rows.find(a) + 1, rows.size(), kind)
 	Engine.max_fps = Quality.pace()
 	live = l

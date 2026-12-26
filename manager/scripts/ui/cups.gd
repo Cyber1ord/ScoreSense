@@ -41,13 +41,13 @@ func open(x = null) -> void:
 		pots[k].visible = k < what.size()
 		if k < what.size():
 			var c = what[k]
-			pots[k].of("league" if c is League else "europe" if c.rank in [1, 2, 3] else "cup", c is League and c.level > 1 or c is Cup and c.rank in [0, 3, 6])
+			pots[k].of("league" if c is League else "europe" if c.rank in [1, 2, 3, 8] else "cup", c is League and c.level > 1 or c is Cup and c.rank in [0, 3, 6, 7])
 
 
 func _list() -> void:
 	var c := g.c
 	what = [c.league()]
-	what.append_array(c.my_cups().filter(func(q): return q.clubs.has(c.club.i) or q.rank in [0, 5]).slice(0, 4))
+	what.append_array(c.my_cups().filter(func(q): return q.clubs.has(c.club.i) or q.rank in [0, 5]).filter(func(q): return q.rank not in [7, 8] or not q.over).slice(0, 5))
 
 
 func _card(k: int) -> Rect2:
@@ -155,7 +155,7 @@ func _front() -> void:
 		return
 	var q: Cup = what[who]
 	Look.put(front, "The road to the final", 17, y, 14.5, Look.CHALK, Look.head())
-	Look.put(front, "The final: %s to the winner%s" % [Money.text(q.prize(2, c.league())), {0: ", and a place in Europe", 1: "", 2: ", and the Champions League", 3: ", and the Europa League", 5: "", 6: ", and promotion"}[q.rank] if q.land == "" or Cup.PLACES.has(q.land) or q.rank == 6 else ""], w - 190, y, 11.4, Look.HAZE, null, 2)
+	Look.put(front, "The final: %s to the winner%s" % [Money.text(q.prize(2, c.league())), {0: ", and the Europa League", 1: "", 2: ", and the Champions League", 3: ", and the Europa League", 5: ", and the Conference League", 6: ", and promotion", 7: "", 8: ""}[q.rank] if q.land == "" or Cup.PLACES.has(q.land) or q.rank == 6 else ""], w - 190, y, 11.4, Look.HAZE, null, 2)
 	var rounds := q.rounds.slice(maxi(0, mini(q.now, q.rounds.size() - 6)))
 	var step := (w - 210 - 60) / maxf(1, rounds.size() - 1)
 	if rounds.size() < 4:

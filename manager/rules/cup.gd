@@ -26,16 +26,16 @@ const NAMES := {"England": "FA Cup", "Spain": "Copa del Rey", "Germany": "DFB-Po
 	"Greece": "Greek Cup", "Denmark": "Danish Cup", "Sweden": "Swedish Cup", "Austria": "Austrian Cup", "Switzerland": "Swiss Cup", "South Africa": "Nedbank Cup", "United States": "US Open Cup", "Mexico": "Copa MX", "Argentina": "Copa Argentina", "Saudi Arabia": "King's Cup", "Australia": "Australia Cup",
 	"Brazil": "Copa do Brasil", "Norway": "Norwegian Cup", "Russia": "Russian Cup", "Colombia": "Copa Colombia", "Chile": "Copa Chile", "Uruguay": "Copa Uruguay", "Ecuador": "Copa Ecuador", "Paraguay": "Copa Paraguay", "Peru": "Peruvian Cup",
 	"Japan": "Emperor's Cup", "China": "Chinese FA Cup", "India": "Super Cup", "Nigeria": "President Federation Cup"}
-const FINALS := {"eng.fa": "Wembley Stadium", "eng.league_cup": "Wembley Stadium", "esp.copa_del_rey": "La Cartuja, Seville", "ger.dfb_pokal": "Olympiastadion, Berlin", "ita.coppa_italia": "Stadio Olimpico, Rome", "fra.coupe_de_france": "Stade de France", "ned.cup": "De Kuip, Rotterdam", "por.taca.portugal": "Estádio do Jamor", "sco.tennents": "Hampden Park"}
+const FINALS := {"eng.fa": "Wembley Stadium", "eng.league_cup": "Wembley Stadium", "esp.copa_del_rey": "La Cartuja, Seville", "ger.dfb_pokal": "Olympiastadion, Berlin", "ita.coppa_italia": "Stadio Olimpico, Rome", "fra.coupe_de_france": "Stade de France", "ned.cup": "De Kuip, Rotterdam", "por.taca.portugal": "Estádio do Jamor", "sco.tennents": "Hampden Park", "eng.shield": "Wembley Stadium"}
 const BIG := ["Metropolitano, Madrid", "Waldstadion, Frankfurt", "Besiktas Park, Istanbul", "Wembley Stadium", "Allianz Arena, Munich", "San Siro, Milan", "Stade de France", "Camp Nou, Barcelona", "Olympiastadion, Berlin", "Estádio da Luz, Lisbon", "Johan Cruijff Arena, Amsterdam", "Puskás Aréna, Budapest"]
-## how many clubs of a country go to which European cup
-const PLACES := {"England": [5, 2, 1], "Spain": [5, 2, 1], "Germany": [4, 2, 1], "Italy": [4, 2, 1], "France": [3, 2, 1], "Netherlands": [2, 2, 1], "Portugal": [2, 2, 1], "Belgium": [1, 2, 2], "Turkey": [1, 1, 2], "Scotland": [1, 1, 2], "Greece": [1, 1, 2], "Austria": [1, 1, 2], "Denmark": [0, 1, 2], "Switzerland": [0, 1, 1], "Sweden": [0, 1, 1], "Norway": [1, 1, 1]}
+## how many clubs of a country go to which European cup. The two countries whose clubs do best in Europe this season get one more place in the first
+const PLACES := {"England": [4, 2, 1], "Spain": [4, 2, 1], "Germany": [4, 2, 1], "Italy": [4, 2, 1], "France": [3, 2, 1], "Netherlands": [2, 2, 1], "Portugal": [2, 2, 1], "Belgium": [1, 2, 2], "Turkey": [1, 1, 2], "Scotland": [1, 1, 2], "Greece": [1, 1, 2], "Austria": [1, 1, 2], "Denmark": [0, 1, 2], "Switzerland": [0, 1, 1], "Sweden": [0, 1, 1], "Norway": [1, 1, 1]}
 
 var i := 0
 var code := ""
 var name := ""
 var land := ""                                                               # empty: Europe
-var rank := 0                                                                # 0 the cup of a country, 5 its league cup, 1 to 3 the European cups
+var rank := 0                                                                # 0 the cup of a country, 5 its league cup, 1 to 3 the European cups, 6 play-offs, 7 champions against cup winners, 8 the same for Europe
 var clubs := PackedInt32Array()                                              # who began
 var alive := PackedInt32Array()                                              # who is still in it
 var rounds: Array[Dictionary] = []                                           # {left, name, table, legs, day, day2, neutral, join, target, draw, drawn, games, wait}
@@ -158,50 +158,127 @@ static func b_(g: PackedInt32Array) -> int:
 
 
 # ---------------------------------------------------------------- a new season
-## who has earned which European cup: {1: clubs, 2: clubs, 3: clubs}. Called on the last day of a season, while the tables still stand
-static func europe(w: World) -> Dictionary:
-	var out := {1: [], 2: [], 3: []}
-	var used := {}
-	var won := {}                                                            # country: the winner of its cup
+const BIG_FIVE := ["England", "Spain", "Germany", "Italy", "France"]
+const SUPER := {"England": ["eng.shield", "Community Shield"], "Spain": ["esp.super", "Supercopa de España"], "Germany": ["ger.super", "DFL-Supercup"], "Italy": ["ita.super", "Supercoppa Italiana"], "France": ["fra.super", "Trophée des Champions"], "Netherlands": ["ned.super", "Johan Cruijff Shield"], "Portugal": ["por.super", "Supertaça"]}
+
+
+## how well the clubs of each country do in Europe this season, points for each club: [[country, points]], the best first
+static func ranking(w: World) -> Array:
+	var sum := {}
+	var many := {}
 	for c in w.cups:
-		if c.winner >= 0:
-			if c.rank == 0:
-				won[c.land] = c.winner
-			elif c.rank in [1, 2]:                                           # the winners of the two big ones play in the first
-				if not used.has(c.winner):
-					out[1].append(c.winner)
-					used[c.winner] = true
+		if not c.rank in [1, 2, 3]:
+			continue
+		var t: Array = c.order(w) if c.rounds[0].table else Array(c.clubs)
+		for k in t.size():
+			var land_ := w.leagues[w.clubs[t[k]].league].land
+			many[land_] = many.get(land_, 0) + 1
+			sum[land_] = sum.get(land_, 0.0) + (6.0 if c.rank == 1 else 0.0) + [6.0, 6.0, 4.0][c.rank - 1] * maxf(0, 24 - k) / 24.0
+		for r in c.rounds:
+			var inside := {}
+			for g: PackedInt32Array in r.games:
+				for z in 2:
+					var land_ := w.leagues[w.clubs[g[HOME + z]].league].land
+					if g[GH] >= 0:                                           # two for a win, one for a draw
+						sum[land_] = sum.get(land_, 0.0) + (2.0 if g[GH + z] > g[GA - z] else 1.0 if g[GH] == g[GA] else 0.0)
+					if not r.table and r.left <= 16 and not inside.has(g[HOME + z]):
+						inside[g[HOME + z]] = true
+						sum[land_] = sum.get(land_, 0.0) + [1.5, 1.0, .5][c.rank - 1]
+	var out := []
+	for k: String in sum:
+		out.append([k, sum[k] / many[k]])
+	out.sort_custom(func(a, b): return a[1] > b[1])
+	return out
+
+
+## the two countries with one more place in the Champions League
+static func extra_places(w: World) -> Array:
+	return ranking(w).filter(func(x): return PLACES.has(x[0])).slice(0, 2).map(func(x): return x[0])
+
+
+## who plays in Europe if the season ends as things stand: {club: [1 to 3, why]}. why: "holders", "cup", "league_cup" or his place in the table
+static func entries(w: World) -> Dictionary:
+	var out := {}
+	var won := {}                                                            # country: the winner of its cup
+	var small := {}                                                          # and of its league cup
+	var third := -1
+	for c in w.cups:
+		if c.winner < 0:
+			continue
+		if c.rank == 0:
+			won[c.land] = c.winner
+		elif c.rank == 5:
+			small[c.land] = c.winner
+		elif c.rank in [1, 2]:                                               # the winners of the two big ones play in the first
+			out[c.winner] = [1, "holders"]
+		elif c.rank == 3:
+			third = c.winner
+	var more := extra_places(w)
 	for l in w.leagues:
 		if l.level != 1 or not PLACES.has(l.land):
 			continue
 		var t := l.table(w).map(func(c): return c.i)
 		var n: Array = PLACES[l.land]
-		var k := 0
-		for j in range(0, n[0]):
-			if j < t.size() and not used.has(t[j]):
-				out[1].append(t[j])
-				used[t[j]] = true
-			k = j + 1
-		var places := [2, 2, 2].slice(0, n[1]) + [3, 3, 3].slice(0, n[2])
-		if won.has(l.land) and not used.has(won[l.land]):
-			out[2].append(won[l.land])
-			used[won[l.land]] = true
-			places.pop_front()
-		while not places.is_empty() and k < t.size():
-			if not used.has(t[k]):
-				out[places.pop_front()].append(t[k])
-				used[t[k]] = true
-			k += 1
-	# the others: from countries that have no league in this game, then whoever is strongest
-	var rest := w.clubs.filter(func(c): return not used.has(c.i) and (w.leagues[c.league].level == 9 and not PLACES.has(w.leagues[c.league].land) or w.leagues[c.league].level == 1 and PLACES.has(w.leagues[c.league].land)))
+		for k in mini(n[0], t.size()):
+			if not out.has(t[k]):
+				out[t[k]] = [1, str(k + 1)]
+		if more.has(l.land):                                                 # the best one who is not in it yet
+			for k in t.size():
+				if not out.has(t[k]):
+					out[t[k]] = [1, str(k + 1)]
+					break
+		var two: int = n[1]
+		var three: int = n[2]
+		if two > 0 and won.has(l.land) and not out.has(won[l.land]):
+			out[won[l.land]] = [2, "cup"]
+			two -= 1
+		for k in t.size():
+			if two > 0 and not out.has(t[k]):
+				out[t[k]] = [2, str(k + 1)]
+				two -= 1
+		if three > 0 and small.has(l.land) and not out.has(small[l.land]):
+			out[small[l.land]] = [3, "league_cup"]
+			three -= 1
+		for k in t.size():
+			if three > 0 and not out.has(t[k]):
+				out[t[k]] = [3, str(k + 1)]
+				three -= 1
+	if third >= 0 and out.get(third, [9])[0] > 2:                            # who wins the third cup goes up to the second, over and above the others
+		var freed: bool = out.has(third)
+		out[third] = [2, "holders"]
+		if freed:
+			for l in w.leagues:
+				if l.level == 1 and l.land == w.leagues[w.clubs[third].league].land:
+					for c in l.table(w):
+						if not out.has(c.i):
+							out[c.i] = [3, str(l.table(w).find(c) + 1)]
+							break
+	return out
+
+
+## who has earned which European cup: {1: clubs, 2: clubs, 3: clubs}, and who plays for the cups at the start of the season.
+## Called on the last day of a season, while the tables still stand
+static func europe(w: World) -> Dictionary:
+	var out := {1: [], 2: [], 3: [], "super": {}, "big": []}
+	var used := entries(w)
+	for k: int in used:
+		out[used[k][0]].append(k)
+	# the others: from the countries that have no league in this game and from the smaller ones, whoever is strongest. In truth they come through the qualifying rounds of the summer
+	var rest := w.clubs.filter(func(c): return not used.has(c.i) and w.leagues[c.league].land not in BIG_FIVE and (w.leagues[c.league].level == 9 or w.leagues[c.league].level == 1 and PLACES.has(w.leagues[c.league].land)))
 	rest.sort_custom(func(a, b): return a.fame + (4 if w.leagues[a.league].level == 9 else 0) > b.fame + (4 if w.leagues[b.league].level == 9 else 0))
 	for r in [1, 2, 3]:
-		while out[r].size() > 36:
-			out[mini(3, r + 1)].push_front(out[r].pop_back())
-			if r == 3:
-				break
+		while r < 3 and out[r].size() > 36:
+			out[r + 1].push_front(out[r].pop_back())
 		while out[r].size() < 36 and not rest.is_empty():
 			out[r].append(rest.pop_front().i)
+	for c in w.cups:
+		if c.winner >= 0 and c.rank in [1, 2]:
+			out.big.append(c.winner)
+		if c.winner >= 0 and c.rank == 0 and SUPER.has(c.land):
+			for l in w.leagues:
+				if l.level == 1 and l.land == c.land:
+					var t := l.table(w)
+					out.super[c.land] = [t[0].i, c.winner if c.winner != t[0].i else t[1].i]
 	return out
 
 
@@ -219,7 +296,7 @@ static func season(w: World, spring: bool, abroad: Dictionary) -> void:
 			if l.level == 1 and l.land == land_:
 				return (l.start[0] < 7) == spring
 		return false
-	w.cups.assign(w.cups.filter(func(c): return c.rank in [1, 2, 3] and spring or c.rank not in [1, 2, 3] and not mine.call(c.land)))
+	w.cups.assign(w.cups.filter(func(c): return c.rank in [1, 2, 3, 8] and spring or c.rank not in [1, 2, 3, 8] and not mine.call(c.land)))
 	var goes := {}
 	if not spring:
 		for r: int in [1, 2, 3]:
@@ -265,6 +342,24 @@ static func season(w: World, spring: bool, abroad: Dictionary) -> void:
 		if c.rounds[0].left == p:
 			c.rounds[0].join = c.clubs.duplicate()
 		c.rounds[0].draw = w.day
+	var one := {}                                                            # the matches before the season: one evening, one cup
+	if not spring:
+		for land_: String in abroad.super:
+			for l in w.leagues:
+				if l.level == 1 and l.land == land_ and not l.games.is_empty():
+					one[SUPER[land_]] = [land_, 7, abroad.super[land_], maxi(w.day + 25, l.games[0][0] - 6)]
+		if abroad.big.size() == 2 and abroad.big[0] != abroad.big[1]:
+			one[["uefa.super", "UEFA Super Cup"]] = ["", 8, abroad.big, Cup.on(year, 8, 12, 2)]
+		for q: Array in one:
+			var c := Cup.of(q[0], q[1], one[q][0], one[q][1])
+			c.years = keep.call(c.code)
+			w.cups.append(c)
+			c.clubs = PackedInt32Array(one[q][2])
+			c.alive = c.clubs.duplicate()
+			var r := c.add(2, one[q][3])
+			r.drawn = true
+			r.drawn_on = w.day
+			r.games.append(PackedInt32Array([one[q][3], one[q][2][0], one[q][2][1], -1, -1, 0, 0, 0, 0, 0, 0]))
 	for k in w.cups.size():
 		w.cups[k].i = k
 		for r in w.cups[k].rounds.size():
@@ -275,6 +370,14 @@ static func season(w: World, spring: bool, abroad: Dictionary) -> void:
 			c.draw(w)
 	var book := w.diary()
 	for c in w.cups:
+		if c.rank in [7, 8] and not c.over:
+			var g: PackedInt32Array = c.rounds[0].games[0]
+			World._unnote(book, g)
+			g[DAY] = w.room(book, g, g[DAY])
+			World._note(book, g)
+			c.rounds[0].games[0] = g
+			c.rounds[0].day = g[DAY]
+			w.clear_way(book, g)
 		if c.rounds[0].table and c.now == 0:
 			for g in c.rounds[0].games:
 				if g[GH] < 0:
@@ -328,6 +431,8 @@ static func play_places(l: League) -> Array:
 
 ## half an hour more before the penalties?
 func longer(g: PackedInt32Array) -> bool:
+	if rank in [7, 8]:                                                       # there the penalties come at once
+		return false
 	return not code in ["eng.league_cup", "fra.coupe_de_france"] or rounds[g[ROUND]].left == 2
 
 
@@ -751,7 +856,9 @@ func prize(left: int, l: League) -> float:
 		1: return {36: 2.1e6, 24: 1e6, 16: 11e6, 8: 12.5e6, 4: 15e6, 2: 25e6}[left]
 		2: return {36: .45e6, 24: .3e6, 16: 1.75e6, 8: 2.5e6, 4: 4.2e6, 2: 13e6}[left]
 		3: return {36: .4e6, 24: .2e6, 16: .8e6, 8: 1.3e6, 4: 2.5e6, 2: 7e6}[left]
+	if rank == 8:
+		return 4.5e6
 	if rank == 6:
 		return Market.tidy({4: 4e6, 2: 34e6}.get(left, 0.0) * pow(l.rich * 2.5, .8))
 	var x: float = {64: .16e6, 32: .28e6, 16: .45e6, 8: .85e6, 4: 1.6e6, 2: 4.2e6}.get(left, .08e6)
-	return Market.tidy(x * (.45 if rank == 5 else 1.0) * pow(l.rich, .55))
+	return Market.tidy(x * (.45 if rank in [5, 7] else 1.0) * pow(l.rich, .55))

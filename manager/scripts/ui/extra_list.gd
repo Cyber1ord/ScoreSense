@@ -1,19 +1,19 @@
 class_name ExtraList extends Sheet
-## Up to four men stay on after training, each works on one skill.
+## A few men stay on after training, each works on one skill.
 func build() -> void:
-	centre(500, 240)
+	centre(724, 116 + 72 * ceili(g.c.benches() / 3.0) if g.c.benches() <= 9 else 372)
 	title = "Extra work after training"
 	add(Tap.new("Close", "bare").at(box.end.x - 74, box.position.y + 8, 60, 32)).tapped.connect(close)
 
 
 func spot(k: int) -> Rect2:
 	@warning_ignore("integer_division")
-	return Rect2(box.position.x + 18 + (k % 2) * 236, box.position.y + 50 + (k / 2) * 74, 228, 66)
+	return Rect2(box.position.x + 18 + (k % 3) * 232, box.position.y + 48 + (k / 3) * 70, 224, 63)
 
 
 func draw_inside() -> void:
 	var c := g.c
-	for k in 4:
+	for k in c.benches():
 		var r := spot(k)
 		Look.box(self, r, Color(Look.CHALK, .08), 6)
 		if k < c.extra.size():
@@ -27,12 +27,12 @@ func draw_inside() -> void:
 		else:
 			draw_texture_rect(Look.icon("plus"), Rect2(r.position + Vector2(20, 21), Vector2(24, 24)), false, Look.HAZE)
 			Look.put(self, "Choose a man", r.position.x + 68, r.get_center().y, 12.5, Look.HAZE)
-	Look.put(self, "A little every day, at any age. It costs him one point of energy a day.", box.position.x + 18, box.end.y - 20, 11.5, Look.HAZE)
+	Look.put(self, "A little every day, at any age. It costs him one point of energy a day. The training ground makes room for more men.", box.position.x + 18, box.end.y - 20, 11.5, Look.HAZE)
 
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
-		for k in 4:
+		for k in g.c.benches():
 			if spot(k).has_point(e.position):
 				accept_event()
 				g.sheet(ExtraSheet.new().about(mini(k, g.c.extra.size())))
