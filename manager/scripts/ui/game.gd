@@ -253,11 +253,11 @@ func _ready() -> void:
 		go(opt.get("page", "office"), opt.get("arg"))
 	elif Keep.there(SAVE) and not opt.has("start"):
 		if load_game():
-			go("office")
+			go("opening")
 		else:
 			go("start")
 	else:
-		go("start")
+		go("start" if opt.has("start") else "opening")
 	if opt.has("skip"):                                                      # for a film: so many seconds of the match have already gone by
 		var p := pages[now] as Page
 		while p.live == null:
@@ -435,7 +435,7 @@ func go(name: String, what = null) -> void:
 		pages[k].visible = k == name
 	now = name
 	music.wanted = name != "match"
-	var plain := name in ["start", "before", "after", "match", "season"]
+	var plain := name in ["opening", "start", "before", "after", "match", "season"]
 	strip.visible = not plain
 	back.visible = name != "match"
 	shade.visible = name != "match"

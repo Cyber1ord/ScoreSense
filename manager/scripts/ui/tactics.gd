@@ -135,13 +135,20 @@ class Field extends Control:
 		elif worse > 3:
 			ink = Look.LAMP
 		var w := minf(Look.width(name_, 10.8, Look.semi()), 82)
-		var all_ := 20 + 6 + w + 16
+		var all_ := 22 + 5 + w + 16
 		var r := Rect2(at_.x - all_ * .5, at_.y, all_, 15.6)
 		if strong:
 			Look.box(on, r.grow(2), Look.CHALK, 5)
+			Look.box(on, Rect2(r.position.x - 2, r.position.y - 12.5, 26, r.size.y + 14.5), Look.CHALK, 5)
 		Look.box(on, r, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .86), 4)
-		Look.rate(on, Rect2(r.position, Vector2(20, r.size.y)), value, [0, 1, 1, 1, 4, 4, 4, 7, 7, 7][here], 11.8, 4, 9)
-		Look.put(on, name_, r.position.x + 26, r.get_center().y, 10.8, ink, Look.semi(), 0, 82)
+		# the place he plays stands above what he is worth there
+		var tag := Rect2(r.position.x, r.position.y - 10.5, 22, r.size.y + 10.5)
+		var dark := Color("#221800") if here == 0 else Color.WHITE
+		Look.fill(on, tag, Look.tone(here), 4)
+		Look.fill(on, Rect2(tag.position, Vector2(22, 11.5)), Color(0, 0, 0, .30 if here else .12), 4, 3)
+		Look.put(on, Footballer.POS[here], tag.get_center().x, tag.position.y + 6, 9.2, dark, Look.bold(), 1)
+		Look.put(on, str(roundi(value)), tag.get_center().x, tag.position.y + 18.6, 12.2, dark, Look.head(), 1)
+		Look.put(on, name_, r.position.x + 27, r.get_center().y, 10.8, ink, Look.semi(), 0, 82)
 		Look.form(on, Vector2(r.end.x - 8, r.get_center().y), p.form, 8.6)
 		var e := Rect2(at_.x - 22, r.end.y + 2, 44, 3)
 		Look.box(on, e, Color(0.020, 0.060, 0.030, .7), 1.5)
@@ -252,7 +259,8 @@ class Field extends Control:
 		if t:
 			Look.picture(on, t, Rect2(r.end.x - 52, r.position.y + 1, 52, 54), 5, Rect2(0, 0, 1, 1), Color(1, 1, 1, a), 4)
 		Look.rate(on, Rect2(r.position + Vector2(6, 5), Vector2(21, 17)), p.at(here) if here >= 0 and (p.pos == 0) == (here == 0) else p.rating, p.pos, 12.4)
-		Look.form(on, r.position + Vector2(35, 13.5), p.form, 9)
+		var t_ := Look.put(on, Footballer.POS[p.pos], r.position.x + 31, r.position.y + 13.5, 9.6, Look.HAZE if ready else Color(Look.HAZE, .5), Look.bold())
+		Look.form(on, r.position + Vector2(38 + t_, 13.5), p.form, 7.6)
 		var under := p.last()
 		var ink := Look.CHALK
 		if not ready:
