@@ -7,6 +7,7 @@ const LEVELS := [
 	{"msaa": Viewport.MSAA_DISABLED, "shadow": 1024, "scale": .72, "thin": true},
 	{"msaa": Viewport.MSAA_DISABLED, "shadow": 768, "scale": .60, "thin": true}]
 static var level := 0
+static var fps := 60                                                         # pictures a second: 60 as long as the phone keeps up, otherwise 30
 static var _slow := 0
 static var _seen := 0
 
@@ -35,13 +36,17 @@ static func watch(dt: float, view: MatchView) -> bool:
 	if dt > .5:                                                              # he was in another app
 		return false
 	_seen += 1
-	if dt > .043:                                                            # 30 a second are asked for: this one came late
+	if dt > (.043 if fps == 30 else .0235):                                  # this one came late
 		_slow += 1
-	if _seen < 150:
+	if _seen < (150 if fps == 30 else 240):
 		return false
-	var bad := _slow > 13
+	var bad := _slow > (13 if fps == 30 else 60)
 	_slow = 0
 	_seen = 0
+	if bad and fps == 60:                                                    # rather an even 30 than an uneven 45
+		fps = 30
+		Engine.max_fps = 30
+		return true
 	if bad and level < LEVELS.size() - 1:
 		apply(view, level + 1)
 		return true

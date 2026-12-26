@@ -310,5 +310,7 @@ static func _read(path: String) -> Career:
 		s.found = s.found.map(man).filter(func(p): return p != null)
 		c.scouts.append(s)
 	c.hire()
+	if not d.has("cups"):                                                    # cup matches have come in: the training days are planned anew
+		c.week.clear()
 	w.contract_over.connect(c._gone)
 	return c

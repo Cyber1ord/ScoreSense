@@ -3703,6 +3703,9 @@ private:
 				const double x = (s ? 1 : -1) * (1.5 + k * .95), z = 9 + rn(-.06, .06);
 				place(row[k], x, z, rn(-.08, .08));
 				stay(row[k], x, z, rn(-.08, .08));
+				static const char *HOW[5] = {"m_idle_neutral_01", "m_idle_neutral_02", "m_idle_neutral_03", "m_idle_neutral_05", "m_idle_breathe_01"}; // nobody stands there like the man beside him
+				const Clip &c = K(HOW[(k * 2 + s * 3) % 5]);
+				row[k]->M.start(c.a + std::floor(rn(0, std::max(1.0, c.l - 60.0))), 0);
 				row[k]->M.look = Look{Look::NONE, nullptr, nullptr, nullptr, nullptr, 0, 0, false};
 			}
 		}

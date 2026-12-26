@@ -4,6 +4,7 @@ render_mode unshaded, cull_disabled;
 #include "crew.gdshaderinc"
 #include "cloth.gdshaderinc"
 uniform sampler2D relief : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
+global uniform vec4 weather;
 varying float open;
 varying vec3 at;
 
@@ -40,7 +41,18 @@ void fragment() {
 		float print;
 		vec3 a = cloth_colour(UV, print) * 0.88;
 		vec3 r = texture(relief, UV).rgb;
-		vec2 s = (r.xy * 2.0 - 1.0) * 1.35;
+		vec2 s = (r.xy * 2.0 - 1.0) * 1.55;
+		float crease = 0.0;
+		if (part < 1.5) { // a loose shirt: folds that run from the armpits down to the waist, for every man others
+			float own = float(line_) * 1.7, side_ = abs(place.x), down = clamp((1.40 - place.y) / 0.45, 0.0, 1.0);
+			float a1 = place.y * 31.0 - side_ * 24.0 + 1.6 * sin(place.x * 17.0 + own), a2 = place.x * 34.0 + 2.1 * sin(place.y * 13.0 + own * 2.0);
+			float w1 = smoothstep(0.03, 0.15, side_) * (1.0 - 0.5 * down), w2 = down * down;
+			vec2 bow = vec2(-24.0 * sign(place.x), 31.0) * 0.0095 * cos(a1) * w1 + vec2(34.0, 9.0) * 0.0075 * cos(a2) * w2;
+			s += vec2(bow.x, -bow.y);
+			crease = max(0.0, -sin(a1)) * w1 * 0.30 + max(0.0, -sin(a2)) * w2 * 0.26;
+		}
+		// dyed cloth is never as loud as paint; soaked with rain it is darker
+		a = mix(vec3(dot(a, vec3(0.3, 0.59, 0.11))), a, 0.93) * (0.84 - 0.20 * weather.x) * (1.0 - crease);
 		float side = FRONT_FACING ? 1.0 : -1.0;
 		vec3 n0 = normalize(NORMAL) * side, nv = normalize(n0 + TANGENT * s.x + BINORMAL * s.y);
 		mat3 out_of_view = mat3(INV_VIEW_MATRIX);
@@ -52,7 +64,7 @@ void fragment() {
 		vec3 light = C1 * nl.x * sun * mix(vec3(1.0), dim, 0.45) + (C2 * nl.y + C3 * nl.z + C4 * nl.w) * hid + sky_light(n) * dim;
 		float rim = pow(1.0 - max(dot(n, v), 0.0), 3.5);
 		vec3 h = normalize(v + M1);
-		float gleam = pow(max(dot(n, h), 0.0), mix(9.0, 40.0, print)) * mix(0.035, 0.10, print) * sun;
+		float gleam = pow(max(dot(n, h), 0.0), mix(9.0, 40.0, print)) * (mix(0.035, 0.10, print) + 0.10 * weather.x) * sun;
 		vec3 col = a * light + (light * rim * 0.10 + C1 * gleam) * (0.25 + 0.75 * a) * deep;
 		ALBEDO = film(col * (FRONT_FACING ? 1.0 : 0.25));
 	}

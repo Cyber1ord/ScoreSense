@@ -60,7 +60,7 @@ func open(_what = null) -> void:
 
 ## the match of a day, or nothing
 func game(d: int) -> PackedInt32Array:
-	for m in g.c.league().of(g.c.club.i, true):
+	for m in g.c.games(true):
 		if m[0] == d:
 			return m
 	return PackedInt32Array()

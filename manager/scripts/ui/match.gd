@@ -555,6 +555,8 @@ func open(_what = null) -> void:
 	view.start(l.core)
 	noise = MatchSound.new()
 	add_child(noise)
+	if sky == "rain":
+		noise.rain()
 	talk = Talk.of(l, h, a, League.hour(m) >= "18")
 	talk.today = c.w.day
 	add_child(talk)
@@ -565,7 +567,7 @@ func open(_what = null) -> void:
 		var r: Dictionary = cup.rounds[m[Cup.ROUND]]
 		kind = "playoff" if cup.rank == 6 else "cup_final" if r.left == 2 else "cup_table" if r.table else ["cup", "cup_first", "cup_second"][m[Cup.LEG]]
 	talk.hello(rows.find(h) + 1, rows.find(a) + 1, rows.size(), kind)
-	Engine.max_fps = 30
+	Engine.max_fps = Quality.fps
 	live = l
 	loading = ""
 	var d0 := Color(clubs[0].crowd[0])

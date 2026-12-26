@@ -5,6 +5,7 @@ render_mode unshaded, cull_back;
 #include "crew.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable; // slope in red and green, gloss in blue
+global uniform vec4 weather;
 uniform float hairy = 0.0; // 1 on a head: there the fourth channel says how much is hair
 uniform float sweat = 0.35;
 uniform float depth = 1.0;
@@ -78,7 +79,7 @@ void fragment() {
 		float front = step(0.72, UV.y) * step(UV.y, 0.905) * max(step(0.075, UV.x) * (1.0 - smoothstep(0.012, 0.022, upper)), step(UV.x, 0.062) * (1.0 - smoothstep(0.012, 0.022, lower)));
 		light = mix(light, vec3(1.02, 0.98, 0.93) * (0.40 + 0.60 * max(dot(n, v), 0.0)) * mix(0.17, 1.38, front), mouth);
 		vec3 col = a * light;
-		float gloss = mix((0.25 + r.b * 1.1) * (0.55 + sweat), 1.0, eye) * mix(1.0, 0.9, mouth), tight = mix(mix(18.0, 34.0, r.b), 420.0, eye);
+		float gloss = mix((0.25 + r.b * 1.1) * (0.55 + sweat + 0.7 * weather.x), 1.0, eye) * mix(1.0, 0.9, mouth), tight = mix(mix(18.0, 34.0, r.b), 420.0, eye);
 		vec3 spark = C1 * sun * shine(n, v, F1, tight) + (C2 * shine(n, v, F2, tight) + C3 * shine(n, v, F3, tight) + C4 * shine(n, v, F4, tight)) * hid;
 		// the photographer's lamp beside the camera: a small bright window in the eye, a soft shine on brow, nose and cheekbone
 		vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), v)), near_lamp = normalize(v - right * 0.42 + vec3(0.0, 0.40, 0.0));

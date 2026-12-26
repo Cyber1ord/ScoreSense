@@ -2,6 +2,7 @@ class_name MatchSound extends Node
 ## What a match sounds like: the crowd that never stops, and everything that happens on top of it.
 static var on := true
 var crowd := AudioStreamPlayer.new()
+var drops: AudioStreamPlayer                                                 # rain on the roof
 var pool: Array[AudioStreamPlayer] = []
 var glad := 0.0                                                              # how loud the crowd is above its usual murmur, 0 to 1
 var _next := 0
@@ -28,6 +29,16 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		pool.append(p)
+
+
+func rain() -> void:
+	var s := MatchSound.file("rain").duplicate() as AudioStreamOggVorbis
+	s.loop = true
+	drops = AudioStreamPlayer.new()
+	drops.stream = s
+	drops.volume_db = -80
+	add_child(drops)
+	drops.play()
 
 
 func play(name_: String, db := 0.0, pitch := 1.0, after := 0.0) -> void:
@@ -83,6 +94,8 @@ func breathe(dt: float, tension: float, home_ball: bool, voice := 0.0) -> void:
 	var x := maxf(glad, tension * (.55 if home_ball else .3))
 	crowd.volume_db = lerpf(crowd.volume_db if crowd.volume_db > -60 else -40.0, -17 + 11 * x - 3.5 * voice + linear_to_db(maxf(.001, _all)) if on else -80.0, 1 - exp(-dt * 2.2))
 	crowd.pitch_scale = 1.0 + .05 * x
+	if drops:
+		drops.volume_db = -21 + linear_to_db(maxf(.001, _all)) - 2.0 * voice if on else -80.0
 	_claps -= dt
 	if _claps < 0:
 		_claps = randf_range(35, 90)

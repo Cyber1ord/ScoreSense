@@ -619,6 +619,7 @@ func keep_settings() -> void:
 	f.set_value("music", "next", Music.next)
 	f.set_value("match", "look", load("res://scripts/ui/match.gd").look_)
 	f.set_value("match", "quality", Quality.level)
+	f.set_value("match", "fps", Quality.fps)
 	f.set_value("match", "build", _build())
 	f.save("user://settings.cfg")
 
@@ -631,6 +632,7 @@ func read_settings() -> void:
 		Music.on = bool(f.get_value("music", "on", true))
 		Music.next = posmod(int(f.get_value("music", "next", 0)), Music.SONGS.size())
 		load("res://scripts/ui/match.gd").look_ = clampi(int(f.get_value("match", "look", 0)), 0, 2)
+		Quality.fps = int(f.get_value("match", "fps", 60)) if f.get_value("match", "build", "") == _build() else 60
 		Quality.level = int(f.get_value("match", "quality", 0)) if f.get_value("match", "build", "") == _build() else 0  # a new version tries the best picture again
 
 

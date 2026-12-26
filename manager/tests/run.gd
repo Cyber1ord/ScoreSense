@@ -30,7 +30,8 @@ func _init() -> void:
 	knacks()
 	own_shape()
 	cups()
-	ok(ended == 16, "every test came to its end", ended)
+	jobs()
+	ok(ended == 17, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -628,4 +629,47 @@ func cups() -> void:
 			if d[j] - d[j - 1] < 2:
 				close_ += 1
 	ok(close_ == 0 and book.size() > 0, "no club plays on two days running", close_)
+	ended += 1
+
+
+## he leaves for another club: what is his goes with him, the rest stays, and the old club plays on without him
+func jobs() -> void:
+	var w := World.fresh(21)
+	var c := Career.take(w, w.clubs.filter(func(k): return k.name == "Arsenal")[0].i)
+	ok(c.wanted(c.club)[0] == -1, "his own club")
+	var small: Club = w.clubs.filter(func(k): return k.name == "Flamengo")[0]
+	ok(c.wanted(small)[0] == 1, "a club that is not bigger would take him", [c.repute, small.fame])
+	c.stars = 333
+	c.packs = 4
+	c.honours.append([2027, "cup", "FA Cup", "Arsenal"])
+	for d in 40:
+		if not c.match_today().is_empty():
+			var m := c.kick_off(false)
+			m.finish()
+			c.full_time(m)
+		c.next_day()
+	var old := c.club
+	var had := [c.stars, c.packs, c.honours.size(), c.tally[0]]
+	ok(c.tally[0] > 4 and c.tally[0] == c.tally[1] + c.tally[2] + c.tally[3], "his matches are counted", c.tally)
+	c.move_to(small.i)
+	ok(c.club == small and w.me == small.i and c.league().land == "Brazil", "he has moved to Brazil")
+	ok([c.stars, c.packs, c.honours.size(), c.past.back()[4]] == had and c.past.size() == 1 and c.tally[0] == 0, "his points, packs and honours go with him", [c.stars, c.packs, had])
+	ok(c.club.plan.xi.size() == 11 and c.club.plan.xi.all(func(p): return p != null and p.club == small.i), "a new eleven")
+	var before := old.row[0]
+	for d in 60:
+		if not c.match_today().is_empty():
+			var m := c.kick_off(false)
+			m.finish()
+			c.full_time(m)
+		c.next_day()
+	ok(old.row[0] > before and c.tally[0] > 3, "both clubs play on", [before, old.row[0], c.tally])
+	ok(Keep.save("user://test_job.sav", c), "saved")
+	var b := Keep.read("user://test_job.sav")
+	ok(b.club.name == "Flamengo" and b.past == c.past and absf(b.repute - c.repute) < .001 and b.tally == c.tally and b.vacant == c.vacant, "and read again")
+	DirAccess.remove_absolute("user://test_job.sav")
+	c._sack()
+	ok(c.sacked and not c.openings().is_empty(), "after the sack there are clubs who look for him", c.openings().size())
+	var next: Club = c.openings()[0]
+	c.move_to(next.i)
+	ok(not c.sacked and c.past.size() == 2, "and he begins again")
 	ended += 1

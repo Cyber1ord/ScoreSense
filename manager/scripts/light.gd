@@ -49,7 +49,7 @@ static func set_(kind: String, sky := "sun") -> void:
 	RenderingServer.global_shader_parameter_set("below", k[3])
 	var air: Vector4 = k[4]
 	if sky in ["rain", "snow", "fog"] and kind != "studio":
-		air = {"rain": Vector4(.20, .23, .27, 1), "snow": Vector4(.46, .50, .56, 1), "fog": Vector4(.50, .54, .58, 1)}[sky] if kind != "night" else {"rain": Vector4(.012, .022, .040, 1), "snow": Vector4(.050, .064, .092, 1), "fog": Vector4(.105, .125, .155, 1)}[sky]
+		air = {"rain": Vector4(.20, .23, .27, 1), "snow": Vector4(.46, .50, .56, 1), "fog": Vector4(.50, .54, .58, 1)}[sky] if kind != "night" else {"rain": Vector4(.034, .046, .066, 1), "snow": Vector4(.050, .064, .092, 1), "fog": Vector4(.105, .125, .155, 1)}[sky]
 	RenderingServer.global_shader_parameter_set("haze", air)
 	RenderingServer.global_shader_parameter_set("roof", Vector4(64.7, 45.9, 30.5, k[5]))
 	RenderingServer.global_shader_parameter_set("sky_low", k[6])
