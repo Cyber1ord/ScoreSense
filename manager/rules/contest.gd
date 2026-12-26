@@ -45,6 +45,15 @@ var dice: RandomNumberGenerator
 var events: Array[Dictionary] = []                                           # {minute, kind, side, by, help, off, on}
 var length := 90
 var neutral := false
+var ko := false                                                              # a cup match: somebody has to win today
+var longer := true                                                           # half an hour more before the penalties
+var lead := [0, 0]                                                           # goals of the first match, when there are two
+var how := 0                                                                 # 0 in ninety minutes, 1 after extra time, 2 on penalties
+var normal := 0                                                              # how long the ninety minutes were, once extra time has begun
+var pens: Array[Dictionary] = []                                             # the shoot-out: {side, by, kind}
+var spots := [0, 0]                                                          # and how many went in
+var _order := [[], []]
+var _first := 0
 var added := 0
 var wing := PackedFloat32Array([0, 0])
 var old_v := PackedFloat32Array()
@@ -75,6 +84,107 @@ static func of(home: Club, away: Club, day: int, dice_: RandomNumberGenerator) -
 	c.sides[0].expect = c.sides[0].rate
 	c.sides[1].expect = c.sides[1].rate
 	return c
+
+
+# ---------------------------------------------------------------- cups: extra time and penalties
+## the rules of this cup match
+func terms(c: Cup, g: PackedInt32Array) -> void:
+	neutral = c.rounds[g[Cup.ROUND]].neutral
+	ko = c.decides(g)
+	longer = c.longer(g)
+	if g[Cup.LEG] == 2:
+		var f := c.first(g)
+		lead = [f[Cup.GA], f[Cup.GH]]
+	weigh()
+	sides[0].expect = sides[0].rate
+	sides[1].expect = sides[1].rate
+
+
+## goals ahead for side i, both matches together
+func ahead(i: int) -> int:
+	return sides[i].goals + lead[i] - sides[1 - i].goals - lead[1 - i]
+
+
+## the referee has whistled: what comes now? "" = it is over, "extra" = half an hour more, "pens" = penalties
+func then() -> String:
+	if not ko or minute < length or how == 2 or ahead(0) != 0:
+		return ""
+	return "extra" if longer and normal == 0 else "pens"
+
+
+func begin_extra() -> void:
+	normal = length
+	length += 30 + dice.randi_range(1, 2)
+	how = 1
+	for s in sides:
+		s.changes += 1                                                       # one more man may come on
+
+
+func begin_pens() -> void:
+	how = 2
+	_first = dice.randi_range(0, 1)
+	for i in 2:
+		var men := sides[i].on.filter(func(p): return p != null)
+		var one := sides[i].plan.taker(0, sides[i].on)
+		men.sort_custom(func(a, b): return still(a, 0) + (50 if a == one else 0) - (60 if a.pos == 0 else 0) > still(b, 0) + (50 if b == one else 0) - (60 if b.pos == 0 else 0))
+		_order[i] = men
+
+
+## whose turn is it? -1 = it is decided
+func turn() -> int:
+	var n := [0, 0]
+	for p in pens:
+		n[p.side] += 1
+	for i in 2:
+		if n[i] <= 5 and n[1 - i] <= 5 and spots[i] > spots[1 - i] + 5 - n[1 - i]:
+			return -1
+	if n[0] == n[1] and n[0] >= 5 and spots[0] != spots[1]:
+		return -1
+	return _first if n[0] == n[1] else 0 if n[0] < n[1] else 1
+
+
+## one penalty of the shoot-out
+func kick() -> Dictionary:
+	var i := turn()
+	if i < 0:
+		return {}
+	var n := pens.filter(func(p): return p.side == i).size()
+	var who: Footballer = _order[i][n % _order[i].size()]
+	var keeper := sides[1 - i].on[0]
+	var kind := GOAL
+	if dice.randf() < clampf(from_the_spot(who, keeper) - .03, .45, .92):
+		spots[i] += 1
+		sides[i].marks[who] += .06
+	else:
+		kind = SAVE if dice.randf() < .66 and keeper else WIDE
+		sides[i].marks[who] -= .22
+		if kind == SAVE:
+			sides[1 - i].marks[keeper] += .30
+	var k := {"side": i, "by": who, "kind": kind}
+	pens.append(k)
+	return k
+
+
+## the same for a match nobody looks at: how many go in on both sides
+static func lots(p: float, q: float, d: RandomNumberGenerator) -> Array:
+	var s := [0, 0]
+	var n := [0, 0]
+	while true:
+		for i in 2:
+			n[i] += 1
+			if d.randf() < (p if i == 0 else q):
+				s[i] += 1
+			for k in 2:
+				if n[k] <= 5 and n[1 - k] <= 5 and s[k] > s[1 - k] + 5 - n[1 - k]:
+					return s
+		if n[0] >= 5 and s[0] != s[1]:
+			return s
+	return s
+
+
+## the minute as people say it: added time is still the ninetieth
+func clock() -> int:
+	return mini(minute, 90) if normal == 0 or minute <= normal else 90 + clampi(minute - normal, 1, 30)
 
 
 ## chances of home win, draw, away win and the goals to expect, before the match
@@ -306,7 +416,7 @@ func someone(s: Eleven, weights: Array, skill: int, not_him: Footballer = null) 
 
 
 func tell(kind: int, side: int, by: Footballer = null, help: Footballer = null) -> Dictionary:
-	var e := {"minute": mini(minute, 90), "kind": kind, "side": side, "by": by, "help": help, "n": events.size(), "how": OPEN}
+	var e := {"minute": clock(), "kind": kind, "side": side, "by": by, "help": help, "n": events.size(), "how": OPEN}
 	events.append(e)
 	return e
 
@@ -665,10 +775,18 @@ func over() -> bool:
 func finish() -> void:
 	while not over():
 		play()
+	if then() == "extra":
+		begin_extra()
+		while not over():
+			play()
+	if then() == "pens":
+		begin_pens()
+		while turn() >= 0:
+			kick()
 
 
-## after the last whistle: energy, matches, goals, cards and marks go to the men
-func close() -> void:
+## after the last whistle: energy, matches, goals, cards and marks go to the men. cup: they do not count for the league
+func close(cup := false) -> void:
 	for i in 2:
 		var me := sides[i]
 		var it := sides[1 - i]
@@ -684,20 +802,26 @@ func close() -> void:
 			if it.goals == 0 and place <= 3 and me.minutes[p] >= 60:
 				m += .55 if place else .7
 			me.marks[p] = clampf(m, 3.0, 10.0)
-			p.apps += 1
-			p.played += 1
-			p.marks += me.marks[p]
+			if cup:
+				p.cups += 1
+			else:
+				p.apps += 1
+				p.played += 1
+				p.marks += me.marks[p]
 			p.form = clampf(p.form * .72 + (me.marks[p] - 6.45) * .45 * minf(1, share_ * 1.4), -1.6, 1.6)
 			p.banned = maxi(0, p.banned)
-		for p: Footballer in me.yellow:
-			p.yellows += 1
-			if p.yellows % 5 == 0:
-				p.banned = 1
+		if not cup:
+			for p: Footballer in me.yellow:
+				p.yellows += 1
+				if p.yellows % 5 == 0:
+					p.banned = 1
 	for e in events:
 		if e.kind == GOAL:
-			if e.by:
+			if e.by and cup:
+				e.by.cup_goals += 1
+			elif e.by:
 				e.by.goals += 1
-			if e.help:
+			if e.help and not cup:
 				e.help.helps += 1
 		elif e.kind == RED:
 			e.by.banned = 1 if sides[e.side].yellow.has(e.by) else dice.randi_range(2, 3)

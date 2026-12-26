@@ -4,7 +4,8 @@ var day := 0
 var clubs: Array[Club] = []
 var men: Array[Footballer] = []
 var free: Array[Footballer] = []
-var leagues: Array[League] = []
+var leagues: Array[League] = []                                              # level 9: no league, only clubs that are guests in a cup
+var cups: Array[Cup] = []
 var nations := PackedStringArray()
 var names := {}                                                              # nation: [first names, last names]
 var dice := RandomNumberGenerator.new()
@@ -100,12 +101,15 @@ static func fresh(seed_: int, file := "res://data/world.json") -> World:
 	for l in w.leagues:
 		l.sort()
 		l.apart()
-		if l.games.is_empty() and l.code in ["sui.1", "nga.1"]:               # no list there: the rest of the season with a table from nought
+		if l.level == 9:
+			l.over = true
+		elif l.games.is_empty() and l.code in ["sui.1", "nga.1"]:             # no list there: the rest of the season with a table from nought
 			for c in l.clubs:
 				w.clubs[c].clear_row()
 			l.make(w.day + 8, Day.next(l.end[0], l.end[1], w.day), 1 if l.clubs.size() > 14 else 2, w.dice)
 		elif l.games.is_empty():
 			l.over = true
+	Cup.real(w, d.get("cups", []))
 	return w
 
 
@@ -171,6 +175,8 @@ func tick() -> void:
 			l.next += 1
 		if not l.over and l.next >= l.games.size():
 			finish(l)
+	for c in cups:
+		c.tick(self)
 	if me >= 0:
 		for c in leagues[clubs[me].league].clubs:
 			if c != me:
@@ -185,9 +191,9 @@ func tick() -> void:
 	day += 1
 	var p := Day.parts(day)
 	if p[1] == 7 and p[2] == 1:
-		turn(func(l: League): return l.start[0] >= 7)
+		turn(false)
 	elif p[1] == 1 and p[2] == 1:
-		turn(func(l: League): return l.start[0] < 7)
+		turn(true)
 
 
 ## is the transfer window open? 0 = no, otherwise the day it closes
@@ -264,12 +270,157 @@ func quick(l: League, g: PackedInt32Array) -> void:
 				c.due = day
 
 
-static func expect(h: Club, a: Club) -> PackedFloat32Array:
+static func expect(h: Club, a: Club, neutral := false) -> PackedFloat32Array:
 	var x := h.power
 	var y := a.power
 	var u := .62 * (x[0] - (.72 * y[2] + .28 * y[3])) + .38 * (x[1] - y[1])
 	var v := .62 * (y[0] - (.72 * x[2] + .28 * x[3])) + .38 * (y[1] - x[1])
-	return PackedFloat32Array([clampf(Contest.HOME * exp(Contest.STEP * u), .08, 7), clampf(Contest.AWAY * exp(Contest.STEP * v), .08, 7)])
+	var one := (Contest.HOME + Contest.AWAY) * .5
+	return PackedFloat32Array([clampf((one if neutral else Contest.HOME) * exp(Contest.STEP * u), .08, 7), clampf((one if neutral else Contest.AWAY) * exp(Contest.STEP * v), .08, 7)])
+
+
+# ---------------------------------------------------------------- cups
+## a cup match of today that nobody has played yet
+func cup_match(c: Cup, g: PackedInt32Array) -> void:
+	var h := clubs[g[1]]
+	var a := clubs[g[2]]
+	if h.i == me or a.i == me:                                               # his own team, and he was not there
+		for k: Club in [h, a]:
+			if k.i != me:
+				prepare(k, h if k == a else a)
+			else:
+				k.plan.repair(k.men, day)
+		var m := Contest.of(h, a, day, dice)
+		m.terms(c, g)
+		m.finish()
+		done(g, m)
+		return
+	for k: Club in [h, a]:
+		if me >= 0 and k.league == clubs[me].league:                         # the clubs of his league get tired like his own
+			k.plan.pick(k.men, day)
+			k.power = k.plan.numbers()
+			k.due = 0
+			for p in k.plan.xi:
+				if p:
+					p.energy = maxf(20, p.energy - k.plan.burns() * .9)
+		elif day >= k.due:
+			k.look(day)
+		elif k.plan.repair(k.men, day):
+			k.power = k.plan.numbers()
+	var r := World.expect(h, a, c.rounds[g[Cup.ROUND]].neutral)
+	g[3] = World.poisson(r[0], dice)
+	g[4] = World.poisson(r[1], dice)
+	if c.decides(g) and c.through(g) < 0:
+		if c.longer(g):
+			g[3] += World.poisson(r[0] * .34, dice)
+			g[4] += World.poisson(r[1] * .34, dice)
+			g[Cup.HOW] = Cup.EXTRA
+		if c.through(g) < 0:
+			var s := Contest.lots(.75 + (h.power[3] - a.power[3]) * .002, .75 + (a.power[3] - h.power[3]) * .002, dice)
+			g[Cup.HOW] = Cup.SPOT
+			g[Cup.PH] = s[0]
+			g[Cup.PA] = s[1]
+	for k in 2:
+		var x := h if k == 0 else a
+		for p in x.plan.xi:
+			if p:
+				p.cups += 1
+				if p.banned > 0:
+					p.banned -= 1
+		for j in g[3 + k]:
+			var who := scorer(x)
+			if who:
+				who.cup_goals += 1
+		if dice.randf() < .11:
+			var p := x.plan.xi[dice.randi_range(0, 10)]
+			if p:
+				Harm.happens(p, day, dice)
+				x.due = day
+
+
+## who plays on which day, from now on: {club: {day: match}}
+func diary() -> Dictionary:
+	var out := {}
+	for l in leagues:
+		for k in range(l.next, l.games.size()):
+			if l.games[k][3] < 0:
+				_note(out, l.games[k])
+	for c in cups:
+		for r in c.rounds:
+			for g: PackedInt32Array in r.games:
+				if g[3] < 0:
+					_note(out, g)
+	return out
+
+
+static func _note(book: Dictionary, g: PackedInt32Array) -> void:
+	for k in [1, 2]:
+		if not book.has(g[k]):
+			book[g[k]] = {}
+		book[g[k]][g[0]] = g
+
+
+## days between this day and the nearest match of a club, up to 4. but = the match that is looking for a day itself
+static func gap(book: Dictionary, club: int, d: int, but: PackedInt32Array, cups_only := false) -> int:
+	var mine: Dictionary = book.get(club, {})
+	for k in 4:
+		for x: int in ([d] if k == 0 else [d - k, d + k]):
+			if mine.has(x):
+				var m: PackedInt32Array = mine[x]
+				if not is_same(m, but) and (not cups_only or m.size() > 5):
+					return k
+	return 4
+
+
+## the day for a cup match: near the day the cup wants, but not beside another cup match of one of the two
+func room(book: Dictionary, g: PackedInt32Array, want: int) -> int:
+	for least in [3, 2]:
+		for x in [0, 1, -1, 2, -2, 6, 7, 8, -6, -7, -8, 13, 14, 15]:
+			var d: int = want + x
+			if d > day + 1 and World.gap(book, g[1], d, g, true) >= least and World.gap(book, g[2], d, g, true) >= least:
+				return d
+	return want
+
+
+## a cup match has its day: league matches that are too near go to another day
+func clear_way(book: Dictionary, g: PackedInt32Array, least := 3) -> void:
+	for k in [1, 2]:
+		for d in range(g[0] - least + 1, g[0] + least):
+			var mine: Dictionary = book.get(g[k], {})
+			if not mine.has(d):
+				continue
+			var m: PackedInt32Array = mine[d]
+			if m.size() > 5 or is_same(m, g):
+				continue
+			var to := _other_day(book, m)
+			if to != d:
+				book[m[1]].erase(d)
+				book[m[2]].erase(d)
+				m[0] = to
+				_note(book, m)
+
+
+## another day for a league match: a day earlier or later on the same weekend, or else a free evening in the weeks after
+func _other_day(book: Dictionary, m: PackedInt32Array) -> int:
+	var now := m[0]
+	var fits := func(d: int, least: int) -> bool: return d > day + 1 and World.gap(book, m[1], d, m) >= least and World.gap(book, m[2], d, m) >= least
+	if fits.call(now, 3):
+		return now
+	for x in [-1, 1, -2, 2]:
+		if Day.week(now + x) in [0, 4, 5, 6] and fits.call(now + x, 3):
+			return now + x
+	var p := Day.parts(now)
+	var end_ := Day.of(p[0] + (1 if p[1] >= 7 else 0), 5, 27) if leagues[clubs[m[1]].league].start[0] >= 7 else Day.of(p[0], 11, 28)
+	for least in [3, 2]:
+		for d in range(now + 2, end_ + 1):
+			if (Day.week(d) in [1, 2] or least == 2 or Day.week(d) in [5, 6]) and fits.call(d, least):
+				return d
+		if fits.call(now, 2):                                                # two days between are enough if there is nothing better
+			return now
+	for d in range(now - 3, day + 1, -1):                                    # or earlier
+		if fits.call(d, 2):
+			return d
+	return now
 
 
 func scorer(c: Club, weights: Array = Contest.TAKES, skill := 1) -> Footballer:
@@ -343,13 +494,19 @@ func prepare(c: Club, other: Club) -> void:
 func done(g: PackedInt32Array, m: Contest) -> void:
 	g[3] = m.sides[0].goals
 	g[4] = m.sides[1].goals
+	var cup := g.size() > 5
+	if cup:
+		g[Cup.HOW] = m.how
+		g[Cup.PH] = m.spots[0]
+		g[Cup.PA] = m.spots[1]
 	for k in 2:
 		var c := m.sides[k].club
-		c.played(g[3 + k], g[4 - k])
+		if not cup:
+			c.played(g[3 + k], g[4 - k])
 		for p in c.men:                                                      # a ban is served by not playing
 			if p.banned > 0 and not m.sides[k].marks.has(p):
 				p.banned -= 1
-	m.close()
+	m.close(cup)
 
 
 # ---------------------------------------------------------------- years
@@ -406,12 +563,13 @@ func finish(l: League) -> void:
 		t[k].cash += Market.budget(t[k], l) * .25 * (1.0 - k / float(n))
 
 
-## a new year for these leagues
-func turn(which: Callable) -> void:
-	var some := leagues.filter(which)
+## a new year. spring: for the leagues that play from spring to autumn; otherwise for all the others and for Europe
+func turn(spring: bool) -> void:
+	var some := leagues.filter(func(l: League): return (l.start[0] < 7) == spring)
 	for l: League in some:
 		if not l.over:
 			finish(l)
+	var abroad := {} if spring else Cup.europe(self)                         # while the tables still stand
 	# up and down
 	for l: League in some:
 		if l.down > 0:
@@ -442,6 +600,8 @@ func turn(which: Callable) -> void:
 				p.apps = 0
 				p.goals = 0
 				p.helps = 0
+				p.cups = 0
+				p.cup_goals = 0
 				p.marks = 0
 				p.played = 0
 				p.yellows = 0
@@ -458,10 +618,13 @@ func turn(which: Callable) -> void:
 	free = free.filter(func(p: Footballer): return p.club == -1)
 	sort_places()
 	for l: League in some:
+		if l.level == 9:
+			continue
 		var first := Day.next(l.start[0], l.start[1], day)
 		var last := Day.next(l.end[0], l.end[1], first)
 		var n := l.clubs.size()
 		l.make(first, last, 3 if n <= 12 else 1 if n >= 28 else 2, dice)
+	Cup.season(self, spring, abroad)
 
 
 ## contracts that are over: the computer's clubs keep who is good enough; old men stop
