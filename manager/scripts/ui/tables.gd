@@ -61,7 +61,7 @@ func fresh() -> void:
 	var l := c.w.leagues[league]
 	table = l.table(c.w)
 	var h := high()
-	rows.at(68, 66, 420, h - 66)
+	rows.at(68, 66, 420, h - 66 - 26)
 	rows.fill(table.size(), true)
 	rows.chosen = table.find(c.club)
 	if rows.chosen * rows.high > rows.size.y - 30:
@@ -110,8 +110,30 @@ func _draw() -> void:
 	Look.put(self, l.name, 78, 53, 16, Look.CHALK, Look.head(), 0, 150)
 	for k in range(2, 9):
 		Look.put(self, ["Played", "W", "D", "L", "Goals", "+/−", "Points"][k - 2], x[k], 54, 10.8, Look.HAZE, null, 2)
+	x[0] = 78                                                                # what the colours mean, under the table
+	var y := high() - 13
+	for k: Array in zones(g.c.w, l):
+		Look.box(self, Rect2(x[0], y - 5, 10, 10), k[0], 3)
+		x[0] += 16 + Look.put(self, k[1], x[0] + 15, y, 11.2, Look.CHALK) + 18
 	if mode == 0 and games.is_empty():
 		Look.put(self, "The season is over", 508, 100, 12.5, Look.HAZE)
+
+
+## what is at stake in this league: [colour, in words]
+static func zones(w: World, l: League) -> Array:
+	var out := []
+	var other := func(step: int) -> String:
+		for k in w.leagues:
+			if k.land == l.land and k.level == l.level + step:
+				return k.name
+		return ""
+	if l.level == 1:
+		out.append([Look.FIT, "Champions"])
+	elif l.up > 0:
+		out.append([Look.FIT, "First %d go up to the %s" % [l.up, other.call(-1)]])
+	if l.down > 0:
+		out.append([Look.FLARE, "Last %d go down%s" % [l.down, " to " + other.call(1) if other.call(1) else ""]])
+	return out
 
 
 func _club(on: CanvasItem, i: int, r: Rect2) -> void:
@@ -126,11 +148,16 @@ func _club(on: CanvasItem, i: int, r: Rect2) -> void:
 	Look.box(on, b, Skinned.main if mine else Color(.106, .169, .271, .72 if i % 2 == 0 else .42), 4)
 	var ink := Skinned.ink if mine else Look.CHALK
 	var pale := Color(ink, .82) if mine else Look.HAZE
+	var zone := Color.TRANSPARENT                                             # who goes up is green, who goes down red: the whole line, and his place in a box
 	if l.up > 0 and i < l.up or l.level == 1 and i == 0:
-		Look.box(on, Rect2(4, b.position.y, 4, b.size.y), Look.FIT, 2)
+		zone = Look.FIT
 	elif l.down > 0 and i >= table.size() - l.down:
-		Look.box(on, Rect2(4, b.position.y, 4, b.size.y), Look.FLARE, 2)
-	Look.put(on, str(i + 1), o + x[0], y, 13, ink, Look.head(), 1)
+		zone = Look.FLARE
+	if zone.a > 0:
+		if not mine:
+			Look.box(on, b, Color(zone, .16), 4)
+		Look.box(on, Rect2(o + x[0] - 12, y - 10, 24, 20), zone, 4)
+	Look.put(on, str(i + 1), o + x[0], y, 13, Look.INK if zone.a > 0 else ink, Look.head(), 1)
 	Look.shirt(on, c, Vector2(o + 110, y), 17)
 	Look.put(on, c.name if Look.width(c.name, 12.2, f) < 108 else c.short, o + x[1], y, 12.2, ink, f, 0, 110)
 	for k in 7:

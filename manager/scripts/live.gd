@@ -142,7 +142,9 @@ func _tell() -> void:
 func _hear(m: Dictionary) -> void:
 	match m.k:
 		"note":
-			if m.id < 0:
+			if m.id < 0:                                                         # a shot more than the model had in mind: it counted some that found no room in the picture
+				if m.kind == Contest.SAVE and man.get(m.by):
+					news.append({"k": "save", "side": m.side, "man": man[m.by]})
 				return
 			var e := c.events[m.id]
 			var by: Footballer = man.get(m.by)

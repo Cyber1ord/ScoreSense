@@ -5,6 +5,7 @@ render_mode unshaded;
 #include "crew.gdshaderinc"
 varying vec3 at;
 void vertex() {
+	VERTEX = lean(row_of(INSTANCE_CUSTOM.x), VERTEX, NORMAL, CAMERA_POSITION_WORLD, 0.0);
 	bend(row_of(INSTANCE_CUSTOM.x), CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
 	at = VERTEX;
 }

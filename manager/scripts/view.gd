@@ -262,9 +262,9 @@ func _shoot(dt: float) -> void:
 			# The lower fifth of the picture belongs to the buttons: the ball is kept above the middle
 			var n := clampf((absf(eye.x) - 20) / 20, 0, 1)
 			var at := clampf(ahead.call(0.34), -47, 47)
-			p = Vector3(at * 0.62, 22.0, 52 + z * 0.35)
+			p = Vector3(at * 0.62, 25.0, 52 + z * 0.35)
 			l = Vector3(at - signf(at) * n * 1.2, 0.2 + _b.y * 0.12, z * 0.86 + 1.2 if z > 0 else maxf(z * 0.72 + 1.2, -20))
-			wide = (7.5 + 13.4 * minf(a, 1.9)) * (maxf(a, 1.9) / 1.9)
+			wide = (8.5 + 15.0 * minf(a, 1.9)) * (maxf(a, 1.9) / 1.9)
 			slow = 2.8
 			fast = 3.2
 		"close":

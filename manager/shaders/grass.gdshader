@@ -29,7 +29,7 @@ void fragment() {
 	mediump vec3 b = texture(blades, p * 0.93).rgb * 0.62 + texture(again, vec2(p.y, -p.x) * 0.37 + 0.31).rgb * 0.38;
 	vec3 m = textureLod(marks, q * vec2(0.01712329, 0.025), 0.0).rgb;
 	float mown = band(p.x / 10.5 + 0.25 + (fine.g - 0.5) * 0.022) * (0.025 - 0.095 * e.z) + band(p.y / 11.33 + 0.75 + (fine.r - 0.5) * 0.022) * (0.016 + 0.08 * e.x);
-	mediump vec3 g = mix(vec3(0.031, 0.080, 0.014), vec3(0.052, 0.107, 0.020), clamp(wide.r * 1.5 - 0.25 + (fine.r - 0.5) * 0.7, 0.0, 1.0));
+	mediump vec3 g = mix(vec3(0.056, 0.080, 0.032), vec3(0.074, 0.101, 0.040), clamp(wide.r * 1.5 - 0.25 + (fine.r - 0.5) * 0.7, 0.0, 1.0));
 	g *= (1.0 + mown) * (0.86 + 0.28 * wide.g) * (0.90 + 0.20 * fine.b);
 	mediump float worn = smoothstep(0.42, 1.05, m.g + (fine.g - 0.5) * 0.9 + (fine.b - 0.5) * 0.5) * 0.55;
 	g = mix(g, vec3(0.075, 0.070, 0.030), worn) * (0.22 + 1.56 * b);

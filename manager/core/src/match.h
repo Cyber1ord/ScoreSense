@@ -528,6 +528,13 @@ private:
 	}
 	// may he shoot, and how will it end? One of the endings on the list, or none
 	Event *ending(int s, double c, double d) {
+		if (d < 20 && c > (d < 14 ? .012 : .024) && !(tactic[s].shot == 2 && c < .05)) { // in front of the goal: he shoots. Nobody turns round here
+			Event *g = next(s, GOAL);
+			if (g && late(g) > -6) return g;
+			Event *a = next(s, SAVE), *b = next(s, WIDE);
+			if (Event *e = a && (!b || rnd() < .35 + c) ? a : b) return e;
+			return addEvent(rnd() < .45 + c ? SAVE : WIDE, s, clock); // nothing on the list: a shot more. The manager's numbers hear of it
+		}
 		if (late(given(s)) > -.5 && rnd() < .85) return nullptr; // a foul is due: he keeps the ball and goes on
 		Event *g = next(s, GOAL);
 		const double l = late(g), dry = time - shotT;
@@ -1114,7 +1121,7 @@ private:
 		const auto F = filter(men[1 - s], [](Man *f) { return !f->M.act || f->M.act->e->k != "fall"; });
 		const double line = offLine(s) - L, help = edge(s), face = p->M.yaw, bored = cl((time - since - 8) / 14, 0, 1) * (push[1 - s] > .3 ? 1 : .8) * (1 + (tactic[s].tempo - .5) * .8);
 		const Tactic &T = tactic[s];
-		const bool far_ = T.pass == 2;
+		const bool far_ = T.pass == 2, hot_ = dist(closest(F.empty() ? men[1 - s] : F, B.x, B.z), B.x, B.z) < 1.8;
 		std::vector<Pass> o;
 		for (Man *q : men[s]) {
 			if (q == p || q->M.act || q->job || (!q->i && local(s, B.x, B.z).first > 45)) continue;
@@ -1167,7 +1174,10 @@ private:
 					if (ok < .12) continue;
 					double open = 9;
 					for (const Man *f : F) open = std::min(open, H(f->M.x + f->M.vx * t * .5 - X, f->M.z + f->M.vz * t * .5 - Z));
-					const double there = worth(s, X, Z), lose = .002 + .4 * worth(1 - s, X, Z);
+					// back is for a man who is stuck, not for one who sees their goal. A ball back from the line into the box is another matter
+					const double behind = -(X - B.x) * a, uB = B.x * a + L;
+					const double on = behind < 2 || (uB > 88 && std::fabs(Z) < 14 && X * a + L > 82) ? 1 : 1 - cl((behind - 2) / 7, 0, 1) * (uB > 70 ? .8 : uB > 50 ? .5 : .25) * (hot_ ? .6 : 1);
+					const double there = on * worth(s, X, Z), lose = .002 + .4 * worth(1 - s, X, Z);
 					const double val = called(T, s, X, Z, D, high) * (ok * std::sqrt(ok) * there * room(open) * (1 - .05 * turn) * (high ? (far_ ? .52 : .22) * (open < 3 ? .7 : 1) : 1) * (q == p->from ? (q->run ? 1.2 : .85) : 1) * (q->i ? 1 : .7) * (1 - bored * cl((8 - (X - B.x) * a) / 16, 0, .7)) - (1 - ok) * lose) * rn(.93, 1.07);
 					o.push_back({q, X, Z, v, t, high, n, ok, val});
 				}

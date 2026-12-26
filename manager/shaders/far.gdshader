@@ -22,6 +22,7 @@ void vertex() {
 	number = int(floor(b.w + 0.5));
 	tint = part > 5.5 ? a.rgb : b.rgb;
 	float high = VERTEX.y;
+	VERTEX = lean(row, VERTEX, NORMAL, CAMERA_POSITION_WORLD, part < 3.5 ? 0.021 : part > 5.5 ? 0.006 : 0.007);
 	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
 	if (part > 2.5 && part < 3.5) { VERTEX += normalize(VERTEX - CAMERA_POSITION_WORLD) * 0.05 * smoothstep(0.79, 0.86, high); }
 	at = VERTEX;
@@ -36,6 +37,7 @@ void fragment() {
 		vec2 s = vec2(0.0);
 		if (part < 4.5) {
 			a = cloth_colour(UV, print) * 0.88;
+			a = mix(vec3(dot(a, vec3(0.3, 0.59, 0.11))), a, 0.88);
 			s = (texture(relief, UV).xy * 2.0 - 1.0) * 1.35;
 		} else {
 			print = 0.0;

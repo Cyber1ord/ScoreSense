@@ -27,6 +27,15 @@ void express(int row, int id, inout vec3 p, inout vec3 n) {
 	n = normalize(n + dn);
 }
 
+// seen from the stand a loose shirt and a real head look too big for a small man: from there he is a little slimmer. Near by he is as he is
+vec3 lean(int row, vec3 p, vec3 n, vec3 eye, float much) {
+	vec3 him = vec3(texelFetch(crew, ivec2(0, row), 0).w, texelFetch(crew, ivec2(1, row), 0).w, texelFetch(crew, ivec2(2, row), 0).w);
+	float k = smoothstep(16.0, 30.0, distance(him, eye));
+	vec3 neck = vec3(0.0, 1.50, 0.0);
+	float head = smoothstep(1.50, 1.57, p.y);
+	return mix(p - n * much * k * (1.0 - head), neck + (p - neck) * (1.0 - 0.13 * k), head);
+}
+
 // held: for up to four joints the number of the joint, and behind the point how strongly it holds
 void bend(int row, vec4 held, inout vec3 p, inout vec3 n, inout vec3 t, inout vec3 b) {
 	vec4 joint = floor(held), much = (held - joint) * 1.0039216;

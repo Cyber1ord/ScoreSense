@@ -30,6 +30,7 @@ void vertex() {
 	tone = texelFetch(wear, ivec2(hairy > 0.5 ? 3 : 0, row), 0).rgb;
 	hair = texelFetch(wear, ivec2(2, row), 0).rgb;
 	express(row, VERTEX_ID, VERTEX, NORMAL);
+	VERTEX = lean(row, VERTEX, NORMAL, CAMERA_POSITION_WORLD, 0.006);
 	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
 	at = VERTEX;
 }

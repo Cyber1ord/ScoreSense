@@ -11,6 +11,7 @@ void vertex() {
 	int row = row_of(INSTANCE_CUSTOM.x);
 	open = COLOR.r;
 	boot = texelFetch(wear, ivec2(1, row), 0).rgb;
+	VERTEX = lean(row, VERTEX, NORMAL, CAMERA_POSITION_WORLD, 0.007);
 	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
 	at = VERTEX;
 }
