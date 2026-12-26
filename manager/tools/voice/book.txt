@@ -590,3 +590,280 @@ He's been the best man on the pitch.
 He's having a very good game.
 [poor] 0 b
 He's not having his best day.
+
+# ---- the technical part: every one of these is said only when the numbers of the match say so
+[shape433] 0 b
+[shape433] 0 a
+{c} | line up in a four-three-three. Watch the two wide forwards.
+{c} | go with a four-three-three, one man sitting in front of the back four.
+[shape4231] 0 b
+[shape4231] 0 a
+{c} | play a four-two-three-one. Everything goes through the man behind the striker.
+{c} | have two holding midfielders today, so the full backs can go forward.
+[shape442] 0 b
+[shape442] 0 a
+{c} | go with a four-four-two. Two banks of four, and two up front.
+Two strikers for | {c}
+[shape352] 0 b
+[shape352] 0 a
+{c} | have three at the back, and the wing backs have to do all the running.
+A three-five-two for | {c}
+[shape532] 0 b
+[shape532] 0 a
+{c} | start with five at the back. They'll sit in, and look to break.
+Five defenders for | {c}
+[shape343] 0 b
+[shape343] 0 a
+{c} | play a three-four-three. That's brave. There'll be space behind the wing backs.
+A three-four-three for | {c}
+[watch] 0 b
+[watch] 0 a
+Keep an eye on | {n}
+{n} | is the one to watch today.
+[run_good] 0 b
+[run_good] 0 a
+{c} | come into this one in very good form.
+{c} | are full of confidence at the moment.
+[run_bad] 0 b
+[run_bad] 0 a
+{c} | have been struggling lately.
+{c} | need something from this one. The results haven't been good.
+[ready] 0 b
+The team that controls the space between the lines will win this.
+Watch the first pass out of defence. That tells you a lot about a side.
+Set pieces could decide this one.
+Let's see who presses first.
+It'll be interesting to see how high they defend.
+[between] 0 a
+{n} | finds the space between the lines.
+{n} | picks it up in the pocket.
+{n} | receives it on the half turn.
+{n} | between midfield and defence.
+[switch] 0 a
+And they switch the play. | {n}
+A big switch, out to | {n}
+{n} | has all that space on the far side.
+[between_b] 0 b
+Nobody's tracking him there. The holding midfielder has to go with him.
+That's where you hurt teams, between the lines.
+[switch_b] 0 b
+Good thinking. They pulled everybody over, and then went the other way.
+That's how you move a deep block, from side to side.
+[break] 1 a
+They can break here!
+They've won it, and now they go quickly.
+Four against four!
+And suddenly there's space!
+[break_b] 0 b
+It's all about the first pass forward when you win it.
+They lost the ball with both full backs up the pitch. That's always a risk.
+[high_win] 1 a
+Won high up the pitch!
+{n} | wins it in a dangerous place!
+The press works!
+[high_win_b] 0 b
+That's no accident. They wait for the bad touch, and then they all go together.
+When you win the ball there, you're ten seconds from a chance.
+[build] 0 a
+Pass after pass from | {c}
+{c} | work it from side to side.
+{c} | make the other side chase.
+[build_b] 0 b
+They're not just passing for the sake of it. They're waiting for one man to step out.
+Look at the triangles. There's always a free man.
+The other side is chasing shadows here. That costs you in the last half hour.
+[flank_left] 0 b
+[flank_left] 0 a
+{c} | are getting a lot of joy down the left.
+[flank_left] 0 b
+The full back is having a hard time against that left side.
+It's two against one on the left, again and again.
+[flank_right] 0 b
+[flank_right] 0 a
+{c} | are getting a lot of joy down the right.
+[flank_right] 0 b
+The full back is having a hard time against that right side.
+It's two against one on the right, again and again.
+[centre_good] 0 b
+[centre_good] 0 a
+{c} | are winning the battle in the middle of the pitch.
+[centre_good] 0 b
+There's a hole in front of the two centre backs, and they've found it.
+The holding midfielder is all on his own in there.
+[air_good] 0 b
+[air_good] 0 a
+{c} | are stronger in the air. They should put more crosses in.
+[air_good] 0 b
+They win nearly everything with the head.
+[pace_good] 0 b
+There's a real difference in pace up front. One ball over the top could do it.
+Those centre backs don't want to turn and run. You can see it.
+[high_line] 0 b
+[high_line] 0 a
+{c} | hold a very high line. It works until somebody times his run.
+[high_line] 0 b
+There's thirty metres of grass behind that back line.
+[deep_block] 0 b
+[deep_block] 0 a
+{c} | have everybody behind the ball. Two lines, very close together.
+[deep_block] 0 b
+You have to stretch a block like that. Wide players on the touchline, and patience.
+There's no room between those lines at all.
+[press_high] 0 b
+[press_high] 0 a
+{c} | press with four or five men. If you play through that, you're away.
+[press_high] 0 b
+They don't let them play out from the back.
+You can't press like that for ninety minutes.
+[tempo_low] 0 b
+[tempo_low] 0 a
+{c} | are slowing it down. They want to control this.
+[tempo_high] 0 b
+[tempo_high] 0 a
+{c} | want to play at a high tempo. Two touches, and it's gone.
+[shots6] 0 b
+[shots6] 0 a
+{c} | have already had six shots.
+[shots10] 0 b
+[shots10] 0 a
+{c} | have had ten shots now. Sooner or later one of them goes in.
+[shots15] 0 b
+[shots15] 0 a
+Fifteen shots for | {c}
+[poor_shots] 0 b
+Plenty of shots, but look where they come from. Too far out.
+They need to work it into the box, and not shoot at the first chance.
+[clinical] 0 b
+[clinical] 0 a
+{c} | haven't had many chances, but they've taken them.
+[wasteful] 0 b
+[wasteful] 0 a
+{c} | have the shots, but not the goals. That can come back to hurt you.
+[corners_b] 0 b
+[corners_b] 0 a
+{c} | keep winning corners. That's pressure.
+[fouls_b] 0 b
+[fouls_b] 0 a
+{c} | are giving away too many free kicks.
+[fouls_b] 0 b
+It's a lot of small fouls. They break up the rhythm.
+[legs] 0 b
+[legs] 0 a
+{c} | look the fresher side now.
+[legs] 0 b
+The distances between the men are getting bigger. That's what tired legs do.
+Nobody's closing down the way they did in the first half.
+[ten_b] 0 b
+With ten men you give up one of the two forwards, and you defend in two lines of four.
+[lead_b] 0 b
+[lead_b] 0 a
+{c} | don't need to chase this. Let the other side come, and then break.
+[lead_b] 0 b
+One goal is never enough. The next ten minutes are important.
+[behind_b] 0 b
+[behind_b] 0 a
+{c} | have to take more risks. One more man between the lines.
+[behind_b] 0 b
+They'll have to push the full backs up now, and that leaves room at the back.
+[star_n] 0 b
+[star_n] 0 a
+{n} | has been everywhere today.
+{n} | is running this game.
+[poor_n] 0 b
+[poor_n] 0 a
+{n} | isn't in the game at all.
+[poor_n] 0 b
+I'd think about taking him off. It just isn't working for him today.
+[tired_n] 0 b
+[tired_n] 0 a
+{n} | is running on empty.
+[booked_b] 0 b
+He's already on a yellow card. He can't dive into tackles like that.
+[has] 0 a
+{n} | takes a touch.
+{n} | opens up his body.
+{n} | turns away from his man.
+{n} | plays it simple.
+{n} | waits for the run.
+{n} | drops in to get it.
+{n} | sets the tempo.
+[space] 1 a
+{n} | attacks the space.
+{n} | goes at the back line.
+{n} | draws a man in.
+[right] 0 a
+{n} | hugs the touchline.
+{n} | against his full back.
+[left] 0 a
+{n} | comes inside from the left.
+{n} | holds the width.
+[cut] 0 a
+{n} | cuts out the passing lane.
+{n} | reads it early.
+That was never on.
+[won] 0 a
+{n} | times it well.
+{n} | wins the second ball.
+[clear] 0 a
+They're happy just to get it away.
+{n} | takes no chances.
+[nice] 0 a
+Quick combination.
+Third man running.
+Good movement off the ball.
+Give and go.
+[shoots] 2 a
+He lets fly!
+First time!
+He pulls the trigger!
+[save] 2 a
+Strong hand from the keeper!
+{n} | gets down to it!
+[saved_b] 0 b
+He set his feet early. That's why he gets there.
+He came off his line and made the goal small.
+Watch his starting position. He's done half the work before the shot.
+[missed_b] 0 b
+He's off balance when he hits it. His standing foot is too far away.
+He had more time than he thought. One more touch.
+He went across the keeper. Right idea, not enough on it.
+[goal_b] 1 b
+It starts with the turnover. They were open, and they got punished.
+Look at the run before it. He drags the centre back away, and there's your gap.
+Two men went to the ball, and nobody went with the striker.
+He opens up his body, and passes it into the corner. That's technique.
+They've shifted the ball quicker than the defence could shift. Simple as that.
+The holding midfielder was caught too high. Nobody in front of the back four.
+[pass_b] 1 b
+The weight on that pass was perfect. He didn't have to break his stride.
+He waited, and waited, and played it at just the right moment.
+[head_b] 1 b
+He lost his man with one step. Near post, then back.
+Zonal marking, and nobody attacked the ball.
+[corner_b] 0 b
+They're blocking the keeper in. Watch the near post run.
+They leave two men back, in case of the break.
+[offside_b] 0 b
+He's got to hold his run. He was level a moment before.
+The whole back line stepped up together. Very well done.
+[foul_b] 0 b
+That was a clever foul. It stopped the break.
+Wrong side of his man, and then he had to pull him back.
+[half_b] 0 b
+I'd like to see them use the width more after the break.
+The manager will talk about the space between the lines, I'm sure.
+They need a plan against that press in the second half.
+[end_b] 0 b
+They won it in midfield. More legs, and better decisions.
+The changes made the difference in the end.
+[draw_b] 0 b
+Tactically, they cancelled each other out.
+[quiet] 0 b
+The back four is very narrow. There's room on the outside.
+They're too far apart. The midfield has to come up and help.
+He should show for the ball there, not hide behind his man.
+It's too much in front of them. Nobody's running in behind.
+You see how the striker pins both centre backs? That makes room for the others.
+Good cover. One goes, one stays behind him.
+They keep a man on the far side the whole time. That's not by chance.
+It's become a bit stretched. Good for us who watch, bad for the managers.

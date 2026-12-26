@@ -15,6 +15,7 @@ var strip := Strip.new()
 var arc := Arc.new()
 var sheets := Control.new()
 var toast := Toast.new()
+var music := Music.new()
 var opt := {}
 var busy := false
 var _still := 0.0                                                            # seconds since the last touch
@@ -181,6 +182,8 @@ func _ready() -> void:
 	resized.connect(_place)
 	_place()
 	Engine.max_fps = 60
+	add_child(music)
+	music.turned.connect(keep_settings)
 	get_tree().set_auto_accept_quit(false)
 	get_tree().quit_on_go_back = false
 	read_settings()
@@ -385,6 +388,7 @@ func go(name: String, what = null) -> void:
 	for k: String in pages:
 		pages[k].visible = k == name
 	now = name
+	music.wanted = name != "match"
 	var plain := name in ["start", "before", "after", "match", "season"]
 	rail.visible = not plain
 	strip.visible = not plain
@@ -559,6 +563,8 @@ func keep_settings() -> void:
 	var f := ConfigFile.new()
 	f.set_value("match", "sound", MatchSound.on)
 	f.set_value("match", "talk", Talk.on)
+	f.set_value("music", "on", Music.on)
+	f.set_value("music", "next", Music.next)
 	f.set_value("match", "look", load("res://scripts/ui/match.gd").look_)
 	f.set_value("match", "quality", Quality.level)
 	f.set_value("match", "build", _build())
@@ -570,6 +576,8 @@ func read_settings() -> void:
 	if f.load("user://settings.cfg") == OK:
 		MatchSound.on = bool(f.get_value("match", "sound", true))
 		Talk.on = bool(f.get_value("match", "talk", true))
+		Music.on = bool(f.get_value("music", "on", true))
+		Music.next = posmod(int(f.get_value("music", "next", 0)), Music.SONGS.size())
 		load("res://scripts/ui/match.gd").look_ = clampi(int(f.get_value("match", "look", 0)), 0, 2)
 		Quality.level = int(f.get_value("match", "quality", 0)) if f.get_value("match", "build", "") == _build() else 0  # a new version tries the best picture again
 

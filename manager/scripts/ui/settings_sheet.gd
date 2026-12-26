@@ -5,11 +5,16 @@ const STEP := 44.0
 
 
 func build() -> void:
-	centre(410, 316)
+	centre(410, 360)
 	title = "Settings"
 	add(Tap.new("Close", "bare").at(box.end.x - 74, box.position.y + 8, 60, 32)).tapped.connect(close)
 	var x := box.end.x - 138
 	var y := box.position.y + 48
+	_switch(x, y, Music.on, func(v): Music.on = v)
+	add(Tap.new("Next", "bare").at(x - 62, y, 56, 34)).tapped.connect(func():
+		g.music.skip()
+		get_tree().create_timer(.4).timeout.connect(queue_redraw))
+	y += STEP
 	_switch(x, y, MatchSound.on, func(v): MatchSound.on = v)
 	_switch(x, y + STEP, Talk.on, func(v): Talk.on = v)
 	add(Tap.new("Save now").at(x, y + STEP * 2, 120, 34)).tapped.connect(func():
@@ -45,12 +50,12 @@ func _switch(x: float, y: float, now: bool, set_to: Callable) -> void:
 func draw_inside() -> void:
 	var x := box.position.x + 18
 	var y := box.position.y + 65
-	var rows := [["Sound", "Crowd, whistle and ball during\na match."], ["Commentary", "Two people talk about the match. In\nthe 2D view you can also read them."], ["Save", "The game also saves by itself after\nevery match and when you leave it."], ["Speed", "Measures how fast the 3D match runs\non this phone. Takes a minute."],
+	var rows := [["Music", "Three songs, silent in a match.\nNow: %s" % Music.title() if Music.on else "Three songs take turns on these pages.\nSilent during a match."], ["Sound", "Crowd, whistle and ball during\na match."], ["Commentary", "Two people talk about the match. In\nthe 2D view you can also read them."], ["Save", "The game also saves by itself after\nevery match and when you leave it."], ["Speed", "Measures how fast the 3D match runs\non this phone. Takes a minute."],
 		["Begin again", "Another club, a new world. This career\nis lost once you have taken over." if not sure else "This career is lost once you have\ntaken over another club."]]
 	for k in rows.size():
 		var s: PackedStringArray = rows[k][1].split("\n")
 		Look.put(self, rows[k][0], x, y - 9 + k * STEP, 12.5, Look.CHALK, Look.semi())
 		for j in s.size():
-			Look.put(self, s[j], x, y + 5 + j * 12.5 + k * STEP, 11, Look.LAMP if sure and k == 4 else Look.HAZE)
+			Look.put(self, s[j], x, y + 5 + j * 12.5 + k * STEP, 11, Look.LAMP if sure and k == 5 else Look.HAZE)
 	Look.put(self, "Players, clubs and tables: ESPN, 25 December 2026", x, box.end.y - 29, 10, Color(Look.HAZE, .8))
-	Look.put(self, "Figures: Microsoft Rocketbox. Movements: CMU. Voices: Kokoro, Opus", x, box.end.y - 14, 10, Color(Look.HAZE, .8))
+	Look.put(self, "Figures: Rocketbox. Movements: CMU. Voices: Kokoro. Instruments: FluidR3", x, box.end.y - 14, 10, Color(Look.HAZE, .8))

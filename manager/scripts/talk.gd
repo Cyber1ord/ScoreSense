@@ -33,6 +33,14 @@ var _minute := -1
 var _runs := [0.0, 0.0]                                                      # attacks of each side in the last while
 var _marks := {}
 var _out: Tween
+static var _heard := {}                                                      # line: the match in which it was last said. Kept, so that no match sounds like the one before
+static var _game := -1
+var _passes := [0, 0]                                                        # one after the other, without the other side having the ball
+var _with := -1
+var _w := 0.0                                                                # where the ball was across the pitch
+var _won_at := NEVER
+var _won_u := 0.0
+var _since := {}                                                             # a kind of remark: when it came last
 
 
 ## reads the list in the background, so that no page has to wait for it
@@ -61,10 +69,27 @@ func _ready() -> void:
 	prepare()
 	_file = FileAccess.open("res://data/voice.bin", FileAccess.READ)
 	_dice.randomize()
+	if _game < 0:
+		var f := ConfigFile.new()
+		if f.load("user://talk.cfg") == OK:
+			_heard = f.get_value("talk", "heard", {})
+			_game = int(f.get_value("talk", "game", 0))
+		_game = maxi(0, _game)
+	_game += 1
 	for p: AudioStreamPlayer in [a, b]:
 		add_child(p)
 	if ready_():
 		speaker.set_early(int(book.early))
+
+
+func _exit_tree() -> void:
+	for k in _heard.keys():
+		if _game - _heard[k] > 6:
+			_heard.erase(k)
+	var f := ConfigFile.new()
+	f.set_value("talk", "heard", _heard)
+	f.set_value("talk", "game", _game)
+	f.save("user://talk.cfg")
 
 
 # ---------------------------------------------------------------- words
@@ -120,13 +145,17 @@ func _pick(when: String, s: Dictionary) -> Array:
 	var all: Array = book.book[when]
 	var some := []
 	for i in all.size():
-		var key := "%s%d" % [when, i]
-		some.append([now - float(_used.get(key, NEVER)) + _dice.randf() * 60, i, key])
+		if s.has("voice") and all[i][1] != s.voice:
+			continue
+		var key := "%s|%s" % [when, all[i][3]]
+		var ago: int = _game - _heard.get(key, -9)                           # said in one of the last matches: rather another one
+		some.append([now - float(_used.get(key, NEVER)) + _dice.randf() * 60 - (0 if ago > 4 else 90 * (5 - ago)), i, key])
 	some.sort_custom(func(x, y): return x[0] > y[0])
 	for x in some:
 		var p := _pieces(all[x[1]], s)
 		if not p.is_empty():
 			_used[x[2]] = now
+			_heard[x[2]] = _game
 			return p
 	return []
 
@@ -250,6 +279,18 @@ func hear(q: Dictionary, st: Dictionary) -> void:
 	var to: float = st.get("attack", 1) * (1 if side == 0 else -1)
 	var u := ball.x * to + 52.5                                              # metres from their own goal
 	var w := ball.z * to                                                     # and to their right
+	if q.what in ["to", "cut", "won", "loose", "tackle", "slide"] and side >= 0:
+		if side != _with:
+			_with = side
+			_passes[side] = 0
+			_won_at = now
+			_won_u = u
+			if u > 66 and q.what != "to" and _new("high_win", 40):           # won near their goal
+				say("high_win", 2, s, .3)
+				if _dice.randf() < .6 and _new("high_win_b", 150):
+					say("high_win_b", 1, s, 3.0, .4)
+		elif q.what == "to":
+			_passes[side] += 1
 	match q.what:
 		"kickoff":
 			if q.x < .5:
@@ -315,7 +356,9 @@ func hear(q: Dictionary, st: Dictionary) -> void:
 		"foul":
 			if q.x != 1:
 				say("foul", 3, s, 1.0)
-				if _dice.randf() < .35:
+				if p and live.c.sides[side].yellow.has(p) and _new("booked_b", 60):
+					say("booked_b", 1, s, 2.0, .3)
+				elif _dice.randf() < .35:
 					say("foul_b", 1, s, 2.0, .3)
 		"corner":
 			say("corner", 3, s, 1.0)
@@ -343,8 +386,27 @@ func hear(q: Dictionary, st: Dictionary) -> void:
 func _has(p: Footballer, u: float, w: float, open: int, s: Dictionary) -> void:
 	if p == null:
 		return
+	var far := absf(w - _w)
+	_w = w
+	var n: int = _passes[_with] if _with >= 0 else 0
 	if open == 2:                                                            # only the keeper is left
 		say("through", 3, s, .15)
+	elif now - _won_at < 7 and _won_u < 48 and u > 62 and _new("break", 35):
+		say("break", 2, s, .2)
+		if _dice.randf() < .5:
+			say("break_b", 1, s, 5.0, 1.2)
+	elif far > 30 and n > 0 and u > 38 and _new("switch", 18):
+		say("switch", 1, s, .3)
+		if _dice.randf() < .3 and _new("switch_b", 150):
+			say("switch_b", 0, s, 2.0, .4)
+	elif n in [8, 9, 14, 15] and _new("build", 30):
+		say("build", 1, s, .4)
+		if _dice.randf() < .6:
+			say("build_b", 0, s, 2.5, .4)
+	elif u > 58 and u < 80 and absf(w) < 15 and p.pos in [5, 6, 7, 8, 9] and _dice.randf() < .5 and _new("between", 20):
+		say("between", 1, s, .2)
+		if _dice.randf() < .3 and _new("between_b", 150):
+			say("between_b", 0, s, 2.0, .4)
 	elif open == 1 and u > 60 and _dice.randf() < .6:
 		say("space", 2, s, .15)
 	elif u > 89 and absf(w) < 19:
@@ -360,6 +422,14 @@ func _has(p: Footballer, u: float, w: float, open: int, s: Dictionary) -> void:
 		say("space", 1, s, .2)
 	else:
 		_call(p, s)
+
+
+## not twice within so many seconds
+func _new(what: String, pause: float) -> bool:
+	if now - _since.get(what, NEVER) < pause:
+		return false
+	_since[what] = now
+	return true
 
 
 func _call(p: Footballer, s: Dictionary) -> void:
@@ -381,8 +451,24 @@ func hello(place: int, other: int, many: int) -> void:
 		list.append(["low", .3])
 	elif place > 0 and absi(place - other) == 1:
 		list.append(["close", .3])
-	list.append(["ready", .4])
 	chain(list, 2, {"c": home, "o": away})
+	# then the other one: how they play, how they have been playing, or whom to watch. Two of the three, never the same way round
+	var k := _dice.randi_range(0, 1)
+	var c := _club(k)
+	var more := [["shape" + String(c.plan.shape).replace("-", ""), {"c": c}]]
+	var o := _club(1 - k)
+	if o.last.count("W") >= 3 or o.last.count("L") >= 3:
+		more.append(["run_good" if o.last.count("W") >= 3 else "run_bad", {"c": o}])
+	var best: Footballer = null
+	for p in c.plan.xi:
+		if p and p.pos >= 5 and (best == null or p.rating + p.form * 2 > best.rating + best.form * 2):
+			best = p
+	if best:
+		more.append(["watch", {"n": best}])
+	more.append(["ready", {}])
+	more.shuffle()
+	for x: Array in more.slice(0, 2):
+		say(x[0], 1, x[1], 12.0, .35)
 
 
 ## how: 0 in play, 1 a penalty, 2 a free kick. far: from how far out. nod: with the head
@@ -497,7 +583,7 @@ func _remark() -> void:
 					return
 	if _quiet < 2.6:
 		return
-	if now - _b_at > 17 and _dice.randf() < .03:
+	if now - _b_at > 11 and _dice.randf() < .05:
 		_explain()
 	elif _quiet > 6 and _dice.randf() < .02:
 		var side := 0 if _runs[0] > _runs[1] else 1
@@ -532,11 +618,76 @@ func _explain() -> void:
 	if _name and now - _name_at < 4:                                         # about the man who has just been named
 		var mark: float = live.c.sides[0].marks.get(_name, live.c.sides[1].marks.get(_name, 6.5))
 		if mark > 7.9 and m > 25:
-			some = ["star"]
+			some = ["star", "star_n", "star_n"]
 		elif mark < 5.4 and m > 40:
-			some = ["poor"]
+			some = ["poor", "poor_n"]
+		elif m > 65 and _legs_of(_name) < 45:
+			some = ["tired_n"]
 		elif _name.age(today) <= 19 and _dice.randf() < .5:
 			some = ["young"]
 		elif _name.age(today) >= 34 and _dice.randf() < .5:
 			some = ["old"]
-	say(some[_dice.randi() % some.size()], 0, {}, .1)
+	if some[0] == "quiet":
+		some = _facts(some, m, n)
+		some.shuffle()
+		for x: String in some:
+			var k := x.get_slice("/", 0)
+			if k == "quiet" or _new(k, 110):
+				var side := int(x.get_slice("/", 1)) if "/" in x else -1
+				if say(k, 0, {"c": _club(side) if side >= 0 else null, "n": _name}, .1):
+					if said[-1][2] == "a":                                       # he says what he sees, the other one why it is so
+						say(k, 0, {"voice": "b"}, 2.5, .4)
+					return
+		return
+	say(some[_dice.randi() % some.size()], 0, {"n": _name}, .1)
+
+
+## what the model knows about this match: who has the better of whom, and where. "what/side"
+func _facts(some: Array[String], m: int, n: Array) -> Array[String]:
+	var c := live.c
+	var out: Array[String] = some.duplicate()
+	for i in 2:
+		var me := c.sides[i]
+		var it := c.sides[1 - i]
+		var d: int = live.score[i] - live.score[1 - i]
+		var add := func(yes: bool, what: String, times := 2) -> void:
+			if yes:
+				for k in times:
+					out.append("%s/%d" % [what, i])
+		if m > 6:
+			add.call(c.flank(i, -1) > 5, "flank_left")
+			add.call(c.flank(i, 1) > 5, "flank_right")
+			add.call(c.centre(i) > 5, "centre_good")
+			add.call(c.air(i) > 5, "air_good", 1)
+			add.call(c.speed(i) > 5, "pace_good")
+			add.call(me.plan.v[4] > .62, "high_line")
+			add.call(me.plan.v[4] < .36 or me.plan.v[0] < .34, "deep_block")
+			add.call(me.plan.v[1] > .62 or me.plan.calls[3] == 1, "press_high")
+			add.call(me.plan.v[2] < .38, "tempo_low", 1)
+			add.call(me.plan.v[2] > .62, "tempo_high", 1)
+		var shots: int = n[i][1]
+		add.call(shots >= 6 and shots < 9, "shots6")
+		add.call(shots >= 10 and shots < 13, "shots10")
+		add.call(shots >= 15 and shots < 18, "shots15")
+		add.call(shots >= 7 and n[i][2] <= shots * .28, "poor_shots")
+		add.call(live.score[i] >= 2 and shots <= 6, "clinical")
+		add.call(shots >= 10 and live.score[i] == 0, "wasteful")
+		add.call(n[i][4] >= 5, "corners_b", 1)
+		add.call(n[i][6] >= 9, "fouls_b", 1)
+		add.call(it.red > 0 and m > 10, "ten_b", 1)
+		if m > 58:
+			var x := 0.0
+			for j in 11:
+				x += me.energy[j] - it.energy[j]
+			add.call(x / 11 > 5, "legs", 3)
+			add.call(d == 1, "lead_b")
+			add.call(d < 0 and d > -3, "behind_b")
+	return out
+
+
+func _legs_of(p: Footballer) -> float:
+	for s in live.c.sides:
+		var j := s.on.find(p)
+		if j >= 0:
+			return s.energy[j]
+	return 100.0
