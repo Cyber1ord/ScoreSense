@@ -67,6 +67,8 @@ static func forget() -> void:
 
 
 static func worn(p: Footballer) -> Array:
+	if world and p.club == Youth.HERE:
+		return world.clubs[world.me].home_kit if p.pos else Kits.keeper(world.clubs[world.me].home_kit, world.clubs[world.me].away_kit, 0)
 	if world == null or p.club < 0:
 		return ["#59636f", "#59636f", "#59636f", "#59636f", "#dfe4ea", "#59636f", "#ffffff", "#ffffff", "", 0, 0]
 	var c := world.clubs[p.club]

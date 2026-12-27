@@ -17,7 +17,7 @@ func _init() -> void:
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	front.draw.connect(_front)
 	add_child(front)
-	for t: String in ["Change a man", "Line-up", "All numbers", "Drinks: +10 energy"]:
+	for t: String in ["Change a man", "Line-up", "All numbers", "Drinks: +10 energy", "Highlights"]:
 		var q := Tap.new(t, "dark", 12)
 		add_child(q)
 		tools.append(q)
@@ -28,6 +28,8 @@ func of(page: Page) -> HalfBoard:
 	tools[0].tapped.connect(func(): p.g.sheet(MenSheet.new().about(p.live, p.g.fresh_arc)))
 	tools[1].tapped.connect(p.show_board)
 	tools[2].tapped.connect(func(): p.g.sheet(StatsSheet.new().about(p.live.c.sides[0].club, p.live.c.sides[1].club, p.live.numbers())))
+	tools[4].sign_ = "ball"
+	tools[4].tapped.connect(p.watch)
 	tools[3].sign_ = "pack"
 	tools[3].tapped.connect(func():
 		var why := p.g.c.drink(p.live.c, p.live.mine)
@@ -46,7 +48,11 @@ func fresh() -> void:
 	pic.modulate = Color(0.270, 0.290, 0.350)
 	front.size = size
 	var x := 26.0
+	tools[4].visible = not p.clips.is_empty()
 	for t in tools:
+		t.pad = 10
+		if not t.visible:
+			continue
 		t.at(x, size.y - 46, t.wide(), 32)
 		x += t.wide() + 8
 	tools[3].off = drunk or p.g.c.stars < Career.CARE.drink[0]
@@ -83,7 +89,7 @@ func _front() -> void:
 	Look.put(front, "%s, %s" % ["After 90 minutes" if late else "Half time", p.where_], mid, 27, 12.4, Look.CHALK, Look.semi(), 1)
 	var low := Result.board(front, s, mid, 46, 520, 1 - pow(1 - t, 3))
 	Result.numbers(front, s, mid, maxf(low + 14, size.y - 186), came - .25, 166, 25)
-	Look.put(front, "Costs %d points. You have %d" % [Career.CARE.drink[0], p.g.c.stars] if not drunk else "Your eleven has 10 more energy", tools[3].position.x + tools[3].size.x + 10, size.y - 30, 11, Look.HAZE)
+	Look.put(front, "Costs %d points. You have %d" % [Career.CARE.drink[0], p.g.c.stars] if not drunk else "Your eleven has 10 more energy", tools[3].position.x, size.y - 56, 11, Look.HAZE)
 	Look.put(front, "What do you tell them?", X, 44, 19, Look.CHALK, Look.head())
 	var d: int = l.score.x - l.score.y if l.mine == 0 else l.score.y - l.score.x
 	for k in 3:

@@ -269,6 +269,9 @@ func tactic(i: int) -> float:
 	for p in sides[1 - i].on:
 		if p and p.has(Footballer.WINNER):
 			x -= .014 * p.force(Footballer.WINNER)
+	var chief := sides[i].plan.taker(5, sides[i].on)                         # a good captain holds them together
+	if chief:
+		x += clampf((chief.dead_ball(5) - 62) * .0016, -.02, .04) * (1.6 if sides[i].goals < sides[1 - i].goals else 1.0)
 	return x + called(i) + BRAIN * tanh(clash(i) / BRAIN) + ordered(i)
 
 
@@ -1060,12 +1063,13 @@ func penalty(i: int) -> void:
 func free_kick(i: int) -> void:
 	var me := sides[i]
 	var it := sides[1 - i]
-	var who := me.plan.taker(1, me.on)
+	var kind := 1 if dice.randf() < .62 else 4                               # close to the box, or from far out
+	var who := me.plan.taker(kind, me.on)
 	if who == null:
 		return
 	var keeper := it.on[0]
 	me.shots += 1
-	if dice.randf() < clampf(.076 * exp((still(who, 1) - (keeper.at(0) if keeper else 40.0)) * .032), .012, .24):
+	if dice.randf() < clampf(.076 * exp((still(who, kind) - (keeper.at(0) if keeper else 40.0)) * .032), .012, .24):
 		me.on_goal += 1
 		var e := tell(GOAL, i, who)
 		e.how = FREE

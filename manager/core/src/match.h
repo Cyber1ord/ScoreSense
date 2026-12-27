@@ -246,7 +246,7 @@ public:
 	View view = V_TV;
 	Man *star = nullptr, *pal = nullptr, *hero[2] = {nullptr, nullptr}, *press = nullptr, *cover = nullptr, *go_[2] = {nullptr, nullptr}, *starter[2] = {nullptr, nullptr};
 	int mine = 0; // the side the person manages: the camera follows his men off the pitch
-	int cornerMan[2] = {-1, -1}; // who takes the corners: his number in the squad
+	int cornerMan[2][2] = {{-1, -1}, {-1, -1}}; // who takes the corners from the left and from the right: his number in the squad
 	int cardup = 0; // 0 none, CARD, RED
 	int what = 0; // why the play stopped last: 1 + CallKind, 0 while it runs
 	std::optional<std::pair<double, double>> lookAt;
@@ -3681,7 +3681,7 @@ private:
 			post(s, a * 52.1, f * 33.6, 9.2);
 			Man *tk = closest(filter(men[s], [](Man *p) { return p->role == CM || p->role == AM || p->role == HM || p->role == WG || p->role == WM; }), a * 40, f * 30);
 			for (Man *p : men[s])
-				if (p->i && cornerMan[s] >= 0 && p->id == cornerMan[s]) tk = p;
+				if (p->i && cornerMan[s][a * f > 0] >= 0 && p->id == cornerMan[s][a * f > 0]) tk = p;
 			if (!tk) tk = near(s, a * 40, f * 30);
 			S_->tk = tk;
 			tell("cornerman", tk);

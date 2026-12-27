@@ -3,6 +3,7 @@ extends Page
 var man := Figure.new()
 var front := Control.new()
 var back := Tap.new("Back", "bare", 12)
+var loan := Tap.new("Borrow him")
 var fee := Slide.new(.6)
 var wage := Slide.new(.5)
 var years := Slide.new(.75)
@@ -10,6 +11,7 @@ var bonus := Slide.new(.3)
 var who: Footballer
 var says := ""
 var top_fee := 1.0
+var lends := ""                                                              # what his club says about a loan
 var top_wage := 1.0
 
 
@@ -25,6 +27,17 @@ func _ready() -> void:
 			front.queue_redraw()
 			g.fresh_arc())
 	years.step = .25
+	add(loan)
+	loan.tapped.connect(func():
+		var no := g.c.loans.borrow(g.c, who)
+		if no:
+			g.say(no)
+			return
+		Beep.play("level")
+		g.say("%s is with you until %s" % [who.last(), Day.date(Loans.end(g.c))])
+		var p := who
+		who = null
+		g.go("squad", p))
 	add(back)
 	back.sign_ = "back"
 	back.pad = 6
@@ -70,6 +83,14 @@ func fresh() -> void:
 		s.at(410, 96 + k * 31, w - 262 - 86 - 410, 30)
 		s.visible = who != null and not (free and k == 0)
 	back.at(72, 44, back.wide(), 28)
+	loan.visible = who != null and who.club >= 0 and who.club != g.c.club.i
+	if loan.visible:
+		var a := g.c.loans.ask(g.c, who)
+		lends = a[1]
+		loan.off = not a[0]
+		loan.text = "Borrow him, %s" % Money.text(a[2]) if a[0] else "Borrow him"
+		loan.at(w + 18 - 158, h - 98, 158, 30)
+		loan.queue_redraw()
 	front.queue_redraw()
 	super()
 
@@ -174,5 +195,7 @@ func _front() -> void:
 		Look.put(front, str(roundi(v)), w - 14, yy, 14, Look.CHALK, Look.head(), 2)
 	var yy := 108 + order_.size() * 20.5 + 4
 	Look.put(front, "%d %s, %d %s, %d %s" % [who.apps, "match" if who.apps == 1 else "matches", who.goals, "goal" if who.goals == 1 else "goals", who.helps, "assist" if who.helps == 1 else "assists"], x, yy, 11.4, Look.HAZE)
+	if who.club >= 0:
+		Look.put(front, lends, w + 18, h - 108, 10.4, Look.HAZE, null, 2, 230)
 	if who.pos == 0:
 		Look.put(front, "Worth %s" % Money.text(Market.worth(who, c.w.day)), x, yy + 20, 11.4, Look.HAZE)

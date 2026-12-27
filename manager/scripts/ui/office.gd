@@ -17,7 +17,8 @@ var shown := ""
 var new_: Array[Dictionary] = []                                             # messages nobody has read
 var star: Footballer
 var pos := 0.0
-const ORDER := [0, 6, 3, 4, 2, 1, 5, 7, 8, 9]                                      # the tiles from left to right
+const BIG := 7
+const ORDER := [0, 6, 10, 3, 4, 2, 1, 5, 11, 12, 8, 7, 9]                                      # the tiles from left to right
 var gold := Trophy.new()
 const SIDE := 205.0
 const TOP := 48.0
@@ -42,7 +43,7 @@ func _ready() -> void:
 		edge.append(t)
 	belt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add(belt)
-	for t: String in ["Line-up", "Players", "Training", "Transfers", "My club", "Energy", "Cups", "Other clubs", "Free players", "Settings"]:
+	for t: String in ["Line-up", "Players", "Training", "Transfers", "My club", "Condition", "Cups", "Other clubs", "Free players", "Hall of Fame", "Youth team", "Coaches", "Loans"]:
 		var tile := Tile.new(t)
 		belt.add_child(tile)
 		tile.dragged.connect(func(x): _slide(pos - x))
@@ -53,8 +54,12 @@ func _ready() -> void:
 	tiles[6].tapped.connect(func(): g.go("cups"))
 	tiles[7].tapped.connect(func(): g.go("start", "jobs"))
 	tiles[8].tapped.connect(func(): g.go("transfers", "free"))
-	tiles[9].tapped.connect(func(): g.sheet(SettingsSheet.new()))
-	for q: Array in [[5, "pack"], [7, "club"], [8, "squad"], [9, "cog"]]:
+	tiles[9].tapped.connect(func(): g.go("hall"))
+	tiles[10].tapped.connect(func(): g.go("youth"))
+	tiles[10].paint = _boys
+	tiles[11].tapped.connect(func(): g.go("staff"))
+	tiles[12].tapped.connect(func(): g.sheet(LoanSheet.new()))
+	for q: Array in [[11, "training"], [12, "transfers"], [5, "pack"], [7, "club"], [8, "squad"], [9, "cup"]]:
 		tiles[q[0]].half = q[1]
 	tiles[6].paint = _cups
 	little.alive = false
@@ -92,10 +97,10 @@ func soft() -> bool:
 
 
 func _slide(x: float) -> void:
-	pos = clampf(x, 0, maxf(0, 8 * _step() + 24 - wide()))
-	for k in tiles.size():                                                   # six large ones, then two columns of half height
+	pos = clampf(x, 0, maxf(0, (BIG + (tiles.size() - BIG + 1) / 2) * _step() + 24 - wide()))
+	for k in tiles.size():                                                   # the large ones, then columns of half height
 		@warning_ignore("integer_division")
-		tiles[ORDER[k]].position.x = 17 + (k if k < 6 else 6 + (k - 6) / 2) * _step() - pos
+		tiles[ORDER[k]].position.x = 17 + (k if k < BIG else BIG + (k - BIG) / 2) * _step() - pos
 
 
 func _step() -> float:
@@ -149,10 +154,10 @@ func fresh() -> void:
 	var tall := h - 33 - top - 8
 	for t in tiles:
 		var k := ORDER.find(tiles.find(t))
-		if k < 6:
+		if k < BIG:
 			t.at(t.position.x, top, _step() - 10, tall)
 		else:
-			t.at(t.position.x, top + ((k % 2) * (tall + 8) * .5), _step() - 10, (tall - 8) * .5)
+			t.at(t.position.x, top + (((k - BIG) % 2) * (tall + 8) * .5), _step() - 10, (tall - 8) * .5)
 	_slide(pos)
 	little.at(0, 0, _step() - 10, tall)
 	stand.size = Vector2(_step() - 10, tall)
@@ -199,7 +204,12 @@ func _say_tiles() -> void:
 	var ends := c.club.men.filter(func(p): return p.until - day < 200)
 	tiles[1].say("%d men%s" % [c.club.men.size(), ", %d contract%s end" % [ends.size(), "s" if ends.size() != 1 else ""] if not ends.is_empty() else ""])
 	tiles[8].say("%d without a club" % c.w.men.filter(func(p): return p.club == -1).size())
-	tiles[9].say("Difficulty: %s" % Career.LEVELS[c.level].to_lower())
+	var best := c.youth.men.duplicate()
+	best.sort_custom(func(p, q): return p.top > q.top)
+	tiles[10].say("%d boys, place %d" % [best.size(), c.youth.table().find(c.club.i) + 1])
+	tiles[11].say("%d of 5 places taken" % c.coaches.men.filter(func(q): return not q.is_empty()).size())
+	tiles[12].say("%d away, %d with you" % [c.loans.out_(c).size(), c.loans.in_(c).size()])
+	tiles[9].say("%d title%s" % [c.honours.size(), "" if c.honours.size() == 1 else "s"])
 	tiles[5].say("%d pack%s, %d points" % [c.packs, "" if c.packs == 1 else "s", c.stars])
 	var in_ := c.my_cups().filter(func(q): return q.alive.has(c.club.i) and not q.over)
 	tiles[6].say(("Still in the %s" % in_[0].name if in_.size() == 1 else "Still in %s cups" % Look.count(in_.size()).to_lower()) if in_ else "No cup left this season")
@@ -268,6 +278,15 @@ func _men(t: Tile, r: Rect2) -> void:
 			var z := r.size.x * (.66 if k == 0 else .54)
 			var x: float = r.size.x * [.5, .275, .725][k] - z * .5
 			Look.picture(t, Studio.face(some[k]), Rect2(x, r.size.y - 23 - z, z, z), 0)
+
+
+func _boys(t: Tile, r: Rect2) -> void:
+	Look.fade(t, r, Look.hue(Color("#2d7d74"), Color("#4c5560")), Look.hue(Color("#123a3b"), Color("#1e2126")), 7)
+	var some := g.c.youth.men.duplicate()
+	some.sort_custom(func(p, q): return p.top > q.top)
+	for k in mini(2, some.size()):
+		var z := r.size.x * .56
+		Look.picture(t, Studio.face(some[k]), Rect2(r.size.x * [.30, .70][k] - z * .5, r.size.y - 23 - z, z, z), 0)
 
 
 func _cups(t: Tile, r: Rect2) -> void:

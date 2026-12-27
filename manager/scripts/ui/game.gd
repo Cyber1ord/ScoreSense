@@ -1,7 +1,7 @@
 class_name Game extends Control
 ## The shell around all pages: the picture behind, the rail on the left, the strip on top, the big button in the corner, sheets and short messages.
-const HEADS := {"squad": "Players", "tactics": "Line-up", "training": "Training", "transfers": "Transfers", "club": "My club", "tables": "League tables", "ladder": "The way up", "cups": "Cups", "bid": "An offer", "folder": "Star scout"}
-const OLD := ["tactics", "training", "transfers", "club", "tables", "bid"]  # drawn for a rail of 64 on their left: they stand half of it further to the left
+const HEADS := {"youth": "Youth team", "staff": "Coaches", "hall": "Hall of Fame", "squad": "Players", "tactics": "Line-up", "training": "Training", "transfers": "Transfers", "club": "My club", "tables": "League tables", "ladder": "The way up", "cups": "Cups", "bid": "An offer", "folder": "Star scout"}
+const OLD := ["tactics", "training", "transfers", "tables", "bid"]  # drawn for a rail of 64 on their left: they stand half of it further to the left
 const SAVE := "user://career.sav"
 
 var c: Career
@@ -291,6 +291,34 @@ func _ready() -> void:
 	if opt.has("gift"):                                                      # for a picture of the prize
 		c.gift("Premier League", 10)
 		sheet(GiftSheet.new())
+	if opt.has("sheet"):                                                     # pictures of what else lies on top
+		match opt.sheet:
+			"loans", "lend":
+				var n := 0
+				for p in c.club.men.duplicate():
+					if n < 3 and c.loans.stays(c, p) == "" and not c.club.plan.xi.has(p) and p.years(c.w.day) < 26:
+						var o := c.loans.wants(c, p)
+						if o.is_empty():
+							continue
+						if opt.sheet == "lend":
+							sheet(LendSheet.new().about(p, o))
+							break
+						c.loans.send(c, p, o[0])
+						n += 1
+				if opt.sheet == "loans":
+					sheet(LoanSheet.new())
+			"takers": sheet(TakersSheet.new().about(c.club.plan))
+			"care": sheet(CareSheet.new())
+			"saved":
+				c.saved[0] = c.club.plan.kept("Normal")
+				c.club.plan.calls = PackedInt32Array([2, 0, 2, 2, 0])
+				c.saved[1] = c.club.plan.kept("Protect the lead")
+				sheet(SavedSheet.new().about(pages[now]))
+			"bid":
+				for p in c.w.men:
+					if c.loans.ask(c, p)[0]:
+						go("bid", p)
+						break
 	if opt.has("do"):
 		await get_tree().process_frame
 		for step: String in opt["do"].split("+"):
@@ -316,6 +344,9 @@ func _ready() -> void:
 			p.live.step(1 / 30.0)
 			var st: Dictionary = p.live.core.state()
 			if st.film:
+				p.view.st = st
+				if opt.has("scene") and not p.goals_.is_empty():
+					p._take(p.goals_[-1][1], p.goals_[-1][3], "Goal", p.goals_[-1][0])
 				p.live.core.film_over()
 			p.live.look(st)
 			p.view.st = st
@@ -345,6 +376,12 @@ func _ready() -> void:
 			p.show_half()
 			p.half_.came = 2
 			p.view.visible = false
+		if opt.has("scene"):                                                 # one of the highlights, so many seconds into it
+			print("clips ", p.clips.map(func(q): return [q.name, q.minute, q.film.size() * 4 / 1000]))
+			p.watch()
+			for k in int(float(opt.scene) * 30):
+				p.view.show_match(1 / 30.0)
+			fresh_arc()
 		p.view.far = float(opt.get("far", "0"))
 		p.view.show_match(.001)
 		p.minute = int(p.live.clock)

@@ -37,13 +37,13 @@ class Seats extends Control:
 class Rail extends Control:
 	var page: Page
 	var _down := -1
-	const TOOLS := [["pack", "Energy"], ["ways", "Best"], ["aim", "Set piece"], ["shape", "Style"], ["counter", "Changes"], ["squad", ""]]
+	const TOOLS := [["pack", "Condition"], ["ways", "Best"], ["aim", "Set piece"], ["shape", "Style"], ["counter", "Changes"], ["squad", ""], ["tactics", "Saved"]]
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 	func some() -> Array:
-		return range(6) if page.live == null else [2, 3, 4]
+		return [0, 1, 2, 3, 6, 4, 5] if page.live == null else [2, 3, 6, 4]
 	func box_(k: int) -> Rect2:
-		var h := (size.y + 5) / 6.0
+		var h := (size.y + 5) / 7.0
 		return Rect2(0, k * h, size.x, h - 5)
 	func _draw() -> void:
 		var f = page.field
@@ -74,7 +74,7 @@ class Rail extends Control:
 				Look.put(self, "2nd" if on else "1st", r.get_center().x, r.get_center().y - 5, 15, Look.go_ink() if on else Look.CHALK, Look.head(), 1)
 				Look.put(self, "eleven", r.get_center().x, r.end.y - 9, 8.6, Look.go_ink() if on else Look.CHALK, Look.semi(), 1)
 				continue
-			draw_texture_rect(Look.icon(TOOLS[k][0]), Rect2(r.get_center().x - 10, r.get_center().y - 16, 20, 20), false, Look.CHALK)
+			draw_texture_rect(Look.icon(TOOLS[k][0]), Rect2(r.get_center().x - 9, r.get_center().y - 15, 18, 18), false, Look.CHALK)
 			Look.put(self, TOOLS[k][1], r.get_center().x, r.end.y - 9, 8.6, Look.CHALK, Look.semi(), 1)
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -224,6 +224,10 @@ class Field extends Control:
 			var b := Rect2(o.x - z - 5, o.y + z - 13, 14, 14)
 			Look.box(on, b, Look.LAMP, 4)
 			on.draw_texture_rect(Look.icon(Plan.JOBS[plan().job(p)][1]), b.grow(-2), false, Color("#221800"))
+		if plan().taker(5, plan().xi) == p:                                  # the captain
+			var b := Rect2(o.x + z - 8, o.y + z - 11, 13, 13)
+			Look.box(on, b, Color.WHITE, 3)
+			Look.put(on, "C", b.get_center().x, b.get_center().y - .3, 9.6, Color("#15181c"), Look.bold(), 1)
 		if not p.knacks().is_empty():                                        # small yellow points: his special skills
 			for k in p.knacks().size():
 				on.draw_circle(o + Vector2(-z - 1.0, -7.5 + k * 5.4), 2.0, Color(Look.LAMP, al), true, -1, true)
@@ -569,6 +573,7 @@ func tool(k: int) -> void:
 		2: dead.tapped.emit()
 		3: style.tapped.emit()
 		4: soon.tapped.emit()
+		6: g.sheet(SavedSheet.new().about(self))
 		5:
 			g.c.switch_eleven(1 - g.c.eleven)
 			field.sel = []
@@ -576,6 +581,24 @@ func tool(k: int) -> void:
 			open()
 			changed()
 			g.say("%s plays" % Career.TWO[g.c.eleven])
+
+
+## one of the saved strategies
+func use(d: Dictionary) -> void:
+	var p := plan()
+	var men := p.shape
+	if live:
+		p.back_to(d)
+		p.shape = men
+		live.me().plan.calls = p.calls
+		_reshape(d.shape)
+	else:
+		p.back_to(d)
+		p.reshape(d.shape, g.c.w.day)
+		p.repair(g.c.club.men, g.c.w.day)
+	field.sel = []
+	top.marked = -1
+	changed()
 
 
 func plan() -> Plan:

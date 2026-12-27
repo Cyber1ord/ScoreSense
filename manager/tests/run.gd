@@ -34,7 +34,8 @@ func _init() -> void:
 	newest()
 	jobs()
 	orders()
-	ok(ended == 19, "every test came to its end", ended)
+	club_life()
+	ok(ended == 20, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -956,4 +957,94 @@ func newest() -> void:
 	ok(d.level == 3 and d.gifts.size() == 1 and int(d.gifts[0][1]) == 5, "level and prizes are kept")
 	ok(d.men_of(1).size() == 11 and d.men_of(1)[4].id == second[4].id, "the second eleven too")
 	ok(d.w.men.filter(func(p): return p.club == -1).size() == w.men.filter(func(p): return p.club == -1).size(), "and the men without a club")
+	ended += 1
+
+
+## coaches, the youth team, loans, the captain, saved strategies, the Hall of Fame: and all of it comes back from the file
+func club_life() -> void:
+	var w := World.fresh(7)
+	var c := Career.take(w, 3)
+	ok(c.coaches.helps("Shooting", false) >= 1.0, "a coach never does harm")
+	c.club.cash = 5e8
+	c.coaches.look(c)
+	ok(not c.coaches.seeking.is_empty(), "coaches look for work")
+	var place: int = c.coaches.seeking[0][0]
+	var who: String = c.coaches.seeking[0][1].name
+	c.coaches.hire(c, 0)
+	ok(c.coaches.men[place].name == who and c.coaches.wages() > 0, "he is hired, and costs a wage")
+	# the youth team
+	ok(c.youth.men.size() >= 11 and c.youth.men.all(func(p): return p.club == Youth.HERE and p.age(w.day) < 19), "a youth team", c.youth.men.size())
+	var kid := c.youth.men[0]
+	var other := c.youth.men[1]
+	c.youth.watch(kid, 2)
+	ok(c.youth.gain(c, kid) > 0 and c.youth.talents.has(kid.id), "a talent learns")
+	var before := c.club.men.size()
+	c.youth.promote(c, other)
+	ok(other.club == c.club.i and c.club.men.has(other) and not c.youth.men.has(other) and c.club.men.size() == before + 1, "a boy comes up")
+	# loans
+	while World.window(w.day) == 0:
+		c.next_day()
+	var gone: Footballer
+	for p in c.club.men.duplicate():
+		if gone == null and not c.club.plan.xi.has(p) and c.loans.stays(c, p) == "":
+			var some := c.loans.wants(c, p)
+			if not some.is_empty():
+				c.loans.send(c, p, some[0])
+				gone = p
+	ok(gone != null and gone.club != c.club.i and not c.club.men.has(gone) and w.clubs[gone.club].men.has(gone), "lent, he plays for the other club")
+	var guest: Footballer
+	for p in w.men:
+		if guest == null and p.club >= 0 and p.club != c.club.i and absf(p.rating - c.club.level) < 5 and c.loans.ask(c, p)[0]:
+			if c.loans.borrow(c, p) == "" or p.club == c.club.i:
+				guest = p
+	ok(guest != null and c.club.men.has(guest) and c.loans.in_(c).size() == 1, "one is borrowed")
+	# captain and dead balls
+	var plan := c.club.plan
+	ok(plan.xi.map(func(p): return p.dead_ball(5)).max() < 100 and plan.xi.all(func(p): return p.dead_ball(4) > 0), "everybody has a value for every task")
+	var d: Dictionary = plan.kept("Mine")
+	var shape: String = plan.shape
+	plan.shape = "3-5-2" if shape != "3-5-2" else "4-4-2"
+	plan.v[0] = .9
+	plan.back_to(d)
+	ok(plan.shape == shape and plan.v[0] < .9, "a saved strategy comes back")
+	c.saved = [d]
+	# a few matches: the book fills
+	var played := 0
+	for k in 60:
+		if not c.match_today().is_empty():
+			var m := c.kick_off(false)
+			m.finish()
+			c.full_time(m)
+			played += 1
+		c.next_day()
+	var some := c.hall.book(c)
+	ok(played > 3 and some.size() >= 11, "the Hall of Fame knows who has played", [played, some.size()])
+	ok(Hall.points(some[0][1]) >= Hall.points(some[-1][1]), "the best first")
+	var xi := c.hall.eleven(c)
+	ok(xi.size() == 11 and xi.all(func(x): return not x.is_empty()) and xi[0][1].pos == 0, "a best eleven with a keeper")
+	ok(c.hall.records.has("Most people") and c.hall.records.has("Biggest win") or c.hall.records.has("Heaviest defeat"), "records")
+	var star := c.club.men.filter(func(p): return p.apps > 0 and c.loans.of(p).is_empty())[0] as Footballer
+	var was: Dictionary = c.hall._with(c, star)
+	c.hall.note(c, star)
+	c.hall.note(c, star)
+	ok(c.hall.men[star.id].apps == was.apps and c.hall._with(c, star).apps == was.apps, "a season is written down once")
+	# the file
+	ok(Keep.save("user://club_life.sav", c), "saved")
+	var q := Keep.read("user://club_life.sav")
+	ok(q.youth.men.size() == c.youth.men.size() and q.youth.talents.size() == c.youth.talents.size(), "the youth team comes back")
+	ok(q.coaches.men[place].name == who, "the coach comes back")
+	ok(q.loans.some.size() == c.loans.some.size() and q.loans.some.all(func(x): return x.man is Footballer), "the loans come back")
+	ok(q.hall.men.size() == c.hall.men.size() and q.hall.records.size() == c.hall.records.size() and q.hall.book(q).size() == some.size(), "the Hall of Fame comes back")
+	ok(q.saved.size() == 1 and q.w.men.size() == w.men.size(), "the saved strategy and every man come back")
+	# until the summer: everybody goes home
+	for k in 400:
+		if c.loans.some.is_empty():
+			break
+		if not c.match_today().is_empty():
+			var m := c.kick_off(false)
+			m.finish()
+			c.full_time(m)
+		c.next_day()
+	ok(c.loans.some.is_empty() and not c.club.men.has(guest), "the borrowed man goes home")
+	ok(gone.club == c.club.i or gone.club == -1, "the lent man comes home", gone.club)
 	ended += 1

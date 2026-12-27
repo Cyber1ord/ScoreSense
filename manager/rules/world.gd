@@ -661,7 +661,7 @@ static func fall(a: float, keeper: bool) -> float:
 
 ## time passes for one man of the computer's clubs. t in years
 func grow(p: Footballer, t: float) -> void:
-	if p.club == me and me >= 0:
+	if p.club == me and me >= 0 or p.club == Youth.HERE:
 		return                                                               # his own men train: Career
 	var a := p.years(day)
 	var x := 0.0
@@ -747,7 +747,7 @@ func turn(spring: bool) -> void:
 			if c.i != me:
 				c.cash = minf(c.cash * .6 + Market.budget(c, l) * dice.randf_range(.8, 1.2), Market.budget(c, l) * 3.0)
 			c.clear_row()
-	men = men.filter(func(p: Footballer): return p.club >= -1)
+	men = men.filter(func(p: Footballer): return p.club >= -1 or p.club == Youth.HERE)
 	free = free.filter(func(p: Footballer): return p.club == -1)
 	sort_places()
 	for l: League in some:
@@ -772,6 +772,7 @@ func contracts(c: Club) -> void:
 		if stop:
 			out.append(p)
 			p.club = -2                                                      # gone
+			moved.erase(p)
 			if c.i == me:
 				contract_over.emit(p)
 		elif p.until <= day:

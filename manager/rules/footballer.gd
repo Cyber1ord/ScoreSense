@@ -211,12 +211,14 @@ func at(p: int) -> float:
 	return _at[p]
 
 
-## a dead ball: 0 a penalty, 1 a free kick at the goal, 2 a corner. Shooting or passing, and something of his own that never changes
+## a dead ball: 0 a penalty, 1 a free kick at the goal, 2 a corner from the left, 3 from the right, 4 a free kick from far out, 5 how good a captain he is. Shooting or passing, and something of his own that never changes
 func dead_ball(kind: int) -> float:
 	var own := (hash([id, kind]) % 1000) / 1000.0 * 2.0 - 1.0 + .8 * force(STILL)
 	match kind:
 		0: return .78 * s[SHOOT] + .22 * s[PASS] + own * 6
 		1: return .44 * s[SHOOT] + .42 * s[PASS] + .14 * s[DRIB] + own * 7
+		4: return .50 * s[SHOOT] + .24 * s[PASS] + .26 * s[STR] + own * 7
+		5: return 50.0 + .22 * (rating - 60) + (own - .8 * force(STILL)) * 9 + 14.0 * force(LEADER) + clampf(played * .05, 0, 2)
 	return .78 * s[PASS] + .22 * s[DRIB] + own * 4
 
 

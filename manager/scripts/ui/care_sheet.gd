@@ -16,8 +16,8 @@ func about(p: Footballer) -> CareSheet:
 
 
 func build() -> void:
-	title = "Energy and care"
-	centre(700, 356)
+	title = "Condition of the players"
+	centre(816, 366)
 	add(Tap.new("Close", "bare").at(box.end.x - 74, box.position.y + 8, 60, 32)).tapped.connect(close)
 	for k in 2:
 		var t := add(Tap.new("", "line", 12)) as Tap
@@ -90,9 +90,11 @@ func _press(i: int) -> void:
 	var p := men[i]
 	var x := list.get_local_mouse_position().x
 	var w := list.size.x - 8
-	if x > w - 66:
+	if x > w - 128 and x <= w - 66:
+		_do("mood", p, "%s is happier" % p.last())
+	elif x > w - 66:
 		_do("form", p, "%s feels better" % p.last())
-	elif x > w - 158:
+	elif x > w - 220 and x <= w - 128:
 		if p.hurt > g.c.w.day:
 			_do("heal", p, "%s is back sooner" % p.last())
 		else:
@@ -125,7 +127,8 @@ func draw_inside() -> void:
 	Look.lines(self, "Again within a week costs more.", x, y + 228, L - 34, 11, Look.HAZE)
 	var e := box.end.x - 20
 	Look.put(self, "Energy", x + L + 160, y + 54, 11, Look.HAZE)
-	Look.put(self, "Give him energy", e - 106, y + 54, 11, Look.HAZE, null, 1)
+	Look.put(self, "Motivation", e - 96, y + 54, 11, Look.HAZE, null, 1)
+	Look.put(self, "Energy, doctor", e - 170, y + 54, 11, Look.HAZE, null, 1)
 	Look.put(self, "Form", e - 33, y + 54, 11, Look.HAZE, null, 1)
 	Look.put(self, "Your packs", x, y + 262, 14.5, Look.CHALK, Look.head())
 	draw_texture_rect(Look.icon("pack"), Rect2(x, y + 276, 20, 20), false, Look.LAMP)
@@ -150,7 +153,11 @@ func _row(on: CanvasItem, i: int, q: Rect2) -> void:
 		Look.bar(on, Rect2(x, y - 3.5, 74, 7), p.energy / 100.0, Look.level(p.energy))
 		Look.put(on, str(roundi(p.energy)), x + 100, y, 14.5, Look.level(p.energy), Look.head(), 2)
 	# energy or the doctor
-	var a := Rect2(r.end.x - 154, r.position.y + 4, 88, r.size.y - 8)
+	var o := Rect2(r.end.x - 122, r.position.y + 4, 54, r.size.y - 8)        # his mood
+	Look.box(on, o, Color(Look.CHALK, .10), 5, Color(Look.CHALK, .38), 1.2)
+	Look.put(on, str(roundi(p.mood)), o.get_center().x, o.get_center().y - 7, 13, Look.FIT if p.mood > 70 else Look.CHALK if p.mood > 45 else Look.FLARE, Look.head(), 1)
+	Look.put(on, _price("mood").replace(" points", " pts"), o.get_center().x, o.get_center().y + 8, 9.8, Look.HAZE, null, 1)
+	var a := Rect2(r.end.x - 216, r.position.y + 4, 88, r.size.y - 8)
 	var kind := "heal" if hurt else "man"
 	var free := kind == "man" and c.packs > 0
 	Look.box(on, a, Color(Look.CHALK, .10), 5, Color(Look.CHALK, .38), 1.2)

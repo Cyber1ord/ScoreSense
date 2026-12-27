@@ -137,6 +137,8 @@ protected:
 		ClassDB::bind_method(D_METHOD("sheet", "faces"), &MatchCore::sheet);
 		ClassDB::bind_method(D_METHOD("joint", "man", "joint", "beside"), &MatchCore::joint);
 		ClassDB::bind_method(D_METHOD("film_span"), &MatchCore::film_span);
+		ClassDB::bind_method(D_METHOD("keep_film", "from", "to"), &MatchCore::keep_film);
+		ClassDB::bind_method(D_METHOD("load_film", "clip"), &MatchCore::load_film);
 		ClassDB::bind_method(D_METHOD("film_over"), &MatchCore::film_over);
 		ClassDB::bind_method(D_METHOD("state"), &MatchCore::state);
 		ClassDB::bind_method(D_METHOD("man", "index"), &MatchCore::man);
@@ -145,7 +147,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("set_tactic", "side", "values"), &MatchCore::set_tactic);
 		ClassDB::bind_method(D_METHOD("set_calls", "side", "calls"), &MatchCore::set_calls);
 		ClassDB::bind_method(D_METHOD("set_orders", "side", "orders"), &MatchCore::set_orders);
-		ClassDB::bind_method(D_METHOD("set_corner_man", "side", "id"), &MatchCore::set_corner_man);
+		ClassDB::bind_method(D_METHOD("set_corner_man", "side", "right", "id"), &MatchCore::set_corner_man);
 		ClassDB::bind_method(D_METHOD("set_formation", "side", "name"), &MatchCore::set_formation);
 		ClassDB::bind_method(D_METHOD("set_places", "side", "places"), &MatchCore::set_places);
 		ClassDB::bind_method(D_METHOD("change", "side", "slot", "man"), &MatchCore::change);
@@ -262,6 +264,27 @@ public:
 		return Vector3(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u);
 	}
 	Vector2 film_span() const { return film.empty() ? Vector2() : Vector2(film.front().back(), film.back().back()); }
+	// a piece of the film to keep, every second picture of it: the place between two of them is worked out anyway
+	PackedFloat32Array keep_film(double from, double to) const {
+		PackedFloat32Array out;
+		if (film.empty()) return out;
+		const size_t n = film.front().size();
+		std::vector<size_t> some;
+		for (size_t k = 0; k < film.size(); k++)
+			if (film[k].size() == n && film[k].back() >= from && film[k].back() <= to && (some.empty() || k - some.back() >= 2)) some.push_back(k);
+		out.resize(int64_t(n * some.size()));
+		float *p = out.ptrw();
+		for (size_t k : some) {
+			std::copy(film[k].begin(), film[k].end(), p);
+			p += n;
+		}
+		return out;
+	}
+	void load_film(const PackedFloat32Array &a) {
+		const size_t n = m->G_all.size() * PER + 4;
+		film.clear();
+		for (size_t k = 0; (k + 1) * n <= size_t(a.size()); k++) film.emplace_back(a.ptr() + k * n, a.ptr() + (k + 1) * n);
+	}
 	void film_over() {
 		m->rp = false;
 		film.clear();
@@ -361,7 +384,7 @@ public:
 			m->P[s][i]->prey = int(q[1]);
 		}
 	}
-	void set_corner_man(int s, int id) { m->cornerMan[s] = id; }
+	void set_corner_man(int s, int right, int id) { m->cornerMan[s][right != 0] = id; }
 	void set_formation(int s, const String &f) {
 		const std::string n = f.utf8().get_data();
 		m->formation[s] = n;

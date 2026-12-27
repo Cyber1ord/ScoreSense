@@ -10,13 +10,18 @@ func about(who: Footballer) -> LeaveSheet:
 
 
 func build() -> void:
-	centre(420, 214)
+	centre(480, 214)
 	title = p.name
 	var x := box.position.x + 18
 	var y := box.end.y - 48
-	var a := add(Tap.new("Take him off the list" if p.sale else "Put him up for sale", "club").at(x, y, 150, 34)) as Tap
-	var b := add(Tap.new("End his contract").at(x + 160, y, 128, 34)) as Tap
-	var d := add(Tap.new("Keep him").at(x + 298, y, 86, 34)) as Tap
+	var a := add(Tap.new("Take him off the list" if p.sale else "Put him up for sale", "club").at(x, y, 138, 34)) as Tap
+	var b := add(Tap.new("End his contract").at(x + 146, y, 118, 34)) as Tap
+	var d := add(Tap.new("Keep him").at(x + 372, y, 74, 34)) as Tap
+	var e := add(Tap.new("Send on loan").at(x + 270, y, 96, 34)) as Tap
+	e.tapped.connect(func():
+		var game := g
+		close()
+		LoanSheet.lend(game, p))
 	a.tapped.connect(func():
 		p.sale = not p.sale
 		if p.sale:

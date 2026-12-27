@@ -19,7 +19,8 @@ var shape := "4-3-3"
 var v := PackedFloat32Array([.5, .5, .5, .5, .5])                            # attitude, pressing, tempo, width, back line
 var xi: Array[Footballer] = []
 var bench: Array[Footballer] = []
-var takes: Array = [null, null, null]                                        # who takes penalties, free kicks, corners; null = the best man for it
+const TAKES := 6
+var takes: Array = [null, null, null, null, null, null]                      # who takes penalties, close free kicks, corners from the left and from the right, far free kicks, and the captain; null = the best man for it
 var known := {"4-3-3": 80.0}                                                 # how well the team knows a formation: 0 to 100
 
 
@@ -270,13 +271,27 @@ func reshape(to: String, today: int) -> void:
 	bench = spare
 
 
+## all but the men: what a saved strategy holds
+func kept(name_: String) -> Dictionary:
+	return {"name": name_, "shape": shape, "own": own.duplicate(true), "v": v.duplicate(), "calls": calls.duplicate()}
+
+
+func back_to(d: Dictionary) -> void:
+	shape = d.shape
+	own = d.own.duplicate(true)
+	v = d.v.duplicate()
+	calls = d.calls.duplicate()
+
+
 ## who takes it: the man he has named, if he is on the pitch, or the best of the others
 func taker(kind: int, on: Array = xi, not_these := []) -> Footballer:
+	if takes.size() <= kind:
+		takes.resize(TAKES)
 	if takes[kind] and on.has(takes[kind]) and not not_these.has(takes[kind]):
 		return takes[kind]
 	var best: Footballer = null
 	for p: Footballer in on:
-		if p and p.pos != 0 and not not_these.has(p) and (best == null or p.dead_ball(kind) > best.dead_ball(kind)):
+		if p and (p.pos != 0 or kind == 5) and not not_these.has(p) and (best == null or p.dead_ball(kind) > best.dead_ball(kind)):
 			best = p
 	return best
 

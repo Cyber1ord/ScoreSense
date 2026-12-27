@@ -34,6 +34,12 @@ var said := {}                                                               # w
 var scored := {}                                                             # man: goals in this match, as far as it has been seen
 var last_goal := {}
 var goals_ := []                                                             # [minute, who, pass, side, how]
+var clips: Array[Dictionary] = []                                            # the scenes of this match: {film, shot, from, to, minute, name, side, score, what}
+var showing := -1                                                            # which of them is on
+var shown_of := []
+var strip_ := ClipBar.new()
+var scenes := Tap.new("Highlights", "dark")
+var _took := false
 var half_: HalfBoard                                                         # the page of the dressing room
 var pause_t := -1.0                                                          # seconds since the whistle for half time
 var minute := -1
@@ -237,6 +243,31 @@ class Plate extends Control:
 						draw_arc(at, 5.5, 0, TAU, 20, Color(Look.CHALK, .4), 1.4, true)
 					else:
 						draw_circle(at, 6.4, Look.FIT if mine[j].kind == Contest.GOAL else Look.FLARE, true, -1, true)
+
+
+## while the highlights are on: which scene, and on to the next
+class ClipBar extends Control:
+	var p: Page
+	var next := Tap.new("Next scene", "dark")
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		visible = false
+		add_child(next)
+	func _draw() -> void:
+		if p.showing < 0:
+			return
+		var q: Dictionary = p.shown_of[p.showing]
+		draw_rect(Rect2(-60, 0, size.x + 120, 26), Color(0, 0, 0, .88))
+		draw_rect(Rect2(-60, size.y - 26, size.x + 120, 40), Color(0, 0, 0, .88))
+		Look.put(self, "Highlights, %d of %d" % [p.showing + 1, p.shown_of.size()], size.x * .5, 13, 12, Look.CHALK, Look.semi(), 1)
+		var w := Look.width(q.name, 20, Look.head()) + 150
+		var r := Rect2(24, size.y - 86, maxf(w, 230), 48)
+		Look.box(self, r, Color(.02, .03, .045, .90), 5)
+		Look.box(self, Rect2(r.position, Vector2(6, r.size.y)), Color(p.clubs[q.side].crowd[0]), 2)
+		Look.put(self, "%d'" % q.minute, r.position.x + 18, r.get_center().y, 20, Look.LAMP, Look.head())
+		Look.put(self, q.name, r.position.x + 62, r.position.y + 17, 18, Look.CHALK, Look.head())
+		Look.put(self, q.what, r.position.x + 62, r.position.y + 36, 11.4, Look.HAZE, Look.semi())
+		Look.put(self, "%d–%d" % [q.score.x, q.score.y], r.end.x - 14, r.get_center().y, 21, Look.CHALK, Look.heavy(), 2)
 
 
 ## how he watches: three buttons on top of each other
@@ -522,6 +553,12 @@ func _ready() -> void:
 	tools[4].tapped.connect(func():
 		speed = 1.0 if speed == 3.0 else speed + 1
 		_tools())
+	strip_.p = self
+	add(strip_)
+	strip_.next.tapped.connect(func(): _next_scene())
+	add(scenes)
+	scenes.sign_ = "ball"
+	scenes.tapped.connect(watch)
 	add(ways)
 	add(fold)
 	fold.sign_ = "back"
@@ -664,6 +701,9 @@ func _clear() -> void:
 	_tools()
 	skills.clear()
 	folded = false
+	clips.clear()
+	showing = -1
+	_took = false
 	asked = {}
 	said = {}
 	scored = {}
@@ -683,11 +723,13 @@ func _clear() -> void:
 func fresh() -> void:
 	var w := wide()
 	var h := high()
-	var on := live != null and board == null and not goal.visible and not opening and half_ == null
-	over.visible = board == null and not goal.visible and half_ == null
+	var on := live != null and board == null and not goal.visible and not opening and half_ == null and showing < 0
+	over.visible = board == null and not goal.visible and half_ == null and showing < 0
+	scenes.visible = on and live.over and not clips.is_empty()
+	scenes.at(14, 48, scenes.wide(), 30)
 	if half_:
 		half_.fresh()
-		half_.visible = board == null
+		half_.visible = board == null and showing < 0
 	over.position = Vector2.ZERO
 	over.size = size
 	plate.position = Vector2(14, 10)
@@ -754,13 +796,15 @@ func _step_aside() -> void:
 		c.visible = live != null and panels() and scene < 1 and half_ == null
 	for k in tools.size():
 		tools[k].position.y = 10 - e * 48
-		tools[k].visible = live != null and board == null and not goal.visible and not opening and half_ == null and scene < 1 and (k != 0 or not live.over)
+		tools[k].visible = live != null and board == null and not goal.visible and not opening and half_ == null and showing < 0 and scene < 1 and (k != 0 or not live.over)
 	over.queue_redraw()
 
 
 func arc() -> Array:
 	if live == null:
 		return ["", ""]
+	if showing >= 0:
+		return ["Skip", "highlights"]
 	if board:
 		return board.arc()
 	if goal.visible:
@@ -777,7 +821,9 @@ func arc() -> Array:
 func arc_tapped() -> void:
 	if live == null:
 		return
-	if board:
+	if showing >= 0:
+		_scenes_over()
+	elif board:
 		board.arc_tapped()
 	elif opening:
 		paused = false                                                       # a call or a look away can have stopped it during the walk-out
@@ -897,6 +943,12 @@ func finish() -> void:
 func _process(dt: float) -> void:
 	if live == null or view == null:
 		return
+	if showing >= 0:
+		noise.hush(false)
+		view.show_match(minf(dt, .05))
+		if not view.clip_plays():
+			_next_scene()
+		return
 	var stop := paused or board != null or g.sheets.get_child_count() > 0 or goal.visible or half_ != null
 	_look_from(dt, stop)
 	noise.hush(stop and not goal.visible)
@@ -916,6 +968,10 @@ func _process(dt: float) -> void:
 				show_half()
 				return
 		view.show_match(d)
+		if view.st.film and not _took and not goals_.is_empty():
+			var last: Array = goals_[-1]
+			_take(last[1], last[3], ["Goal", "Goal from the penalty spot", "Goal from a free kick"][last[4]] + (", pass by %s" % last[2] if last[2] and last[4] == 0 else ""), last[0])
+		_took = view.st.film
 		var dark: bool = view.st.get("fade", 0) > 0
 		blink.color.a = move_toward(blink.color.a, 1.0 if dark else 0.0, d * (9.0 if dark else 4.0))
 		blink.visible = blink.color.a > .004
@@ -1050,6 +1106,8 @@ func _news() -> void:
 						talk.change(q["in"], q.out, side)
 			"woke":
 				skills.add_(q.side, q.man, q.skill, q.n, q.energy)
+			"save":
+				_take(q.man.last(), q.side, "Chance for %s, the keeper holds it" % clubs[q.side].short, int(live.clock) + 1)
 			"mind":
 				caption(q.side, "%s change their plan" % clubs[q.side].short, q.words, 6.0)
 				Beep.play("page")
@@ -1147,6 +1205,56 @@ func _offer(p: Footballer, _place: int, title_: String, hurt: bool) -> void:
 			g.fresh_arc(), func():
 		if hurt and live.me().on.has(p):
 			g.sheet(ChangeSheet.new().about(live, live.me().on.find(p), g.fresh_arc)), 18.0 if not hurt else 40.0)
+
+
+## a scene is kept. Goals always, saves as long as there is room
+func _take(name_: String, side: int, what: String, at: int) -> void:
+	var c: Dictionary = view.keep_clip()
+	if c.is_empty() or c.film.is_empty():
+		return
+	c.merge({"name": name_, "side": side, "what": what, "minute": at, "score": live.score, "goal": what.begins_with("Goal")})
+	clips.append(c)
+	if clips.size() > 10:
+		for k in clips.size():
+			if not clips[k].goal or k == clips.size() - 1:
+				clips.remove_at(k)
+				break
+
+
+func watch() -> void:
+	if clips.is_empty() or showing >= 0:
+		return
+	shown_of = clips
+	showing = -1
+	strip_.visible = true
+	strip_.position = Vector2.ZERO
+	strip_.size = size
+	move_child(strip_, -1)
+	strip_.next.at(size.x - 258, size.y - 78, 112, 32)
+	flat.visible = false
+	view.rest = false
+	view.visible = true
+	scenes.visible = false
+	_next_scene()
+	fresh()
+	g.fresh_arc()
+
+
+func _next_scene() -> void:
+	showing += 1
+	if showing >= shown_of.size():
+		_scenes_over()
+		return
+	view.play_clip(shown_of[showing])
+	strip_.queue_redraw()
+
+
+func _scenes_over() -> void:
+	showing = -1
+	strip_.visible = false
+	view.stop_clip()
+	fresh()
+	g.fresh_arc()
 
 
 ## the dressing room: the score, the numbers, what he tells them

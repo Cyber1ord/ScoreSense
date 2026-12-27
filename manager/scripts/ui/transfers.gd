@@ -116,11 +116,12 @@ func _levels() -> Array:
 
 
 func open(what = null) -> void:
-	if what is String and what == "free":
+	if what is String and what in ["free", "all"]:
+		var to: String = what
 		what = null
 		who = null
 		day = g.c.w.day
-		show_tab(2)
+		show_tab(2 if to == "free" else 1)
 		return
 	if day < 0:
 		least = int(g.c.club.level / 5.0) * 5 - 5

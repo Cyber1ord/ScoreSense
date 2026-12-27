@@ -6,6 +6,9 @@ var dice := RandomNumberGenerator.new()
 var wrong := 0
 
 
+var seen_ := 0
+
+
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		var k := a.split("=", true, 1)
@@ -64,6 +67,7 @@ func run() -> void:
 					continue
 				p.arc_tapped()
 				if p.half_:
+					await scenes_(p)
 					for k in 2:
 						p._process(.05)
 					if dice.randf() < .7:                                    # he tells them something
@@ -124,6 +128,7 @@ func run() -> void:
 		ok(live.score == Vector2i(live.c.sides[0].goals, live.c.sides[1].goals), "the picture shows the score of the model", [live.score, live.c.sides[0].goals, live.c.sides[1].goals])
 		for k in 40:
 			p._process(.05)
+		await scenes_(p)
 		p.arc_tapped()
 		for k in 5:
 			await process_frame
@@ -139,5 +144,27 @@ func run() -> void:
 			for j in 2:
 				await process_frame
 		ok(g.now == "office", "and then the office", g.now)
+	print("highlights ", seen_)
 	print("%d wrong" % wrong)
 	quit(1 if wrong else 0)
+
+
+## the highlights run through, or he breaks them off; the picture is the match again afterwards
+func scenes_(p: Page) -> void:
+	if p.clips.is_empty():
+		return
+	var n: int = p.clips.size()
+	p.watch()
+	ok(p.showing == 0 and p.arc()[0] == "Skip", "the highlights begin", n)
+	var most := 0
+	var k := 0
+	while p.showing >= 0 and k < 30 * 30 * (n + 1):
+		p._process(1 / 30.0)
+		most = maxi(most, p.showing)
+		k += 1
+		if k == 200 and dice.randf() < .3:
+			p.arc_tapped()
+			most = n - 1
+	seen_ += n
+	ok(p.showing < 0 and most == n - 1, "all of them, then back", [most, n, k])
+	ok(not p.strip_.visible, "and nothing stays on the screen")

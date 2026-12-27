@@ -123,7 +123,7 @@ static func shop(c: Club, world: World) -> void:
 	var pool: Array = world.by_place[where]
 	for k in 46:
 		var p: Footballer = pool[world.dice.randi_range(0, pool.size() - 1)]
-		if p.club == c.i or p.club == world.me or p.rating > top or p.rating < c.fame - 9 or p.hurt > world.day + 30:
+		if p.club == c.i or p.club == world.me or p.club < -1 or p.rating > top or p.rating < c.fame - 9 or p.hurt > world.day + 30:
 			continue
 		var a := p.years(world.day)
 		if a > 33 or world.moved.has(p):
@@ -154,7 +154,7 @@ static func let_go(c: Club, world: World) -> void:
 		if p.pos == 0 and c.men.filter(func(q: Footballer): return q.pos == 0).size() <= 2:
 			continue
 		var x := p.rating + maxf(0, p.top - p.rating) * .6
-		if x < least and not c.plan.xi.has(p):
+		if x < least and not c.plan.xi.has(p) and not world.moved.has(p):
 			least = x
 			worst = p
 	if worst:

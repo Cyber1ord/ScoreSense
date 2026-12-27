@@ -28,7 +28,7 @@ static func draw_message(on: CanvasItem, q: Dictionary, r: Rect2, c: Career, sma
 		Look.face(on, b, q.man)
 	else:
 		Look.box(on, b, Color(0.933, 0.945, 0.918, .12), 4)
-		on.draw_texture_rect(Look.icon({"window": "transfers", "gift": "cup", "built": "club", "sponsor": "club", "money": "club", "title": "cup", "news": "transfers", "gone": "squad", "boys": "squad", "ending": "squad", "season": "tables", "scout": "scout", "job": "office", "draw": "cup"}.get(q.kind, "mail")), b.grow(-z * .22), false, Look.CHALK)
+		on.draw_texture_rect(Look.icon({"window": "transfers", "gift": "cup", "youth": "squad", "loan": "transfers", "built": "club", "sponsor": "club", "money": "club", "title": "cup", "news": "transfers", "gone": "squad", "boys": "squad", "ending": "squad", "season": "tables", "scout": "scout", "job": "office", "draw": "cup"}.get(q.kind, "mail")), b.grow(-z * .22), false, Look.CHALK)
 	if not q.seen and not small:
 		on.draw_circle(b.position + Vector2(z, 0), 3.2, Look.LAMP, true, -1, true)
 	x += z + 9
@@ -53,6 +53,10 @@ static func open_(g: Game, q: Dictionary) -> void:
 				if q.text.contains(c.gifts[k][0]):
 					n = k
 			g.sheet(GiftSheet.new().about(n))
+		"youth":
+			g.go("youth")
+		"loan":
+			g.sheet(LoanSheet.new())
 		"contract", "mood":
 			g.sheet(TalkSheet.new().about(q.man))
 		"ending":

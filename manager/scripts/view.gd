@@ -116,7 +116,7 @@ func show_match(dt: float) -> void:
 	st = core.state()
 	if st.snap:
 		_snap = true
-	if st.film:
+	if st.film or _film.has("clip"):
 		_play_film(dt)
 	elif not _film.is_empty() and st.fade > 0:
 		pass # the last picture stays until everybody stands at his place again
@@ -167,19 +167,48 @@ func _roll(p: Vector3) -> void: # it rolls as far as it moves
 	ball.position = p
 
 
+## a scene for the highlights: the last seconds around the shot
+func keep_clip() -> Dictionary:
+	var s: Vector4 = st.shot
+	var span := core.film_span()
+	if s.w < span.x or s.w > span.y + .1:
+		return {}
+	var to := minf(span.y, s.w + 1.9)
+	return {"film": core.keep_film(s.w - 2.7, to), "shot": s, "from": maxf(span.x, s.w - 2.7), "to": to}
+
+
+func play_clip(c: Dictionary) -> void:
+	core.load_film(c.film)
+	_film = {"t": c.from, "end": c.to, "shot": c.shot, "cam": "side" if int(c.shot.w) % 2 else "behind", "hit": false, "clip": true}
+	_snap = true
+
+
+func clip_plays() -> bool:
+	return _film.has("clip")
+
+
+func stop_clip() -> void:
+	core.film_over()
+	_film = {}
+	_snap = true
+
+
 func _play_film(dt: float) -> void:
 	if _film.is_empty():
 		var s: Vector4 = st.shot
 		_film = {"t": s.w - 1.9, "end": s.w + 1.75, "shot": s, "cam": "behind" if _dice.randf() < 0.5 else "side", "hit": false}
 		_snap = true
-	_film.t += dt * 0.52
+	_film.t += dt * (0.62 if _film.has("clip") else 0.52)
 	var span := core.film_span()
 	_roll(core.place_film(clampf(_film.t, span.x, span.y), dt))
 	if not _film.hit and absf(_b.x) > 53.7: # in the replay the net moves again when the ball gets there
 		_film.hit = true
 		stadium.dent(1 if _b.x > 0 else 0, clampf(_b.y, 0.3, 2.2), _b.z, 0.75)
 	if _film.t >= _film.end:
-		skip_film()
+		if _film.has("clip"):
+			stop_clip()
+		else:
+			skip_film()
 
 
 func skip_film() -> void:

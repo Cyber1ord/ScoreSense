@@ -28,7 +28,7 @@ func _ready() -> void:
 		t.modulate.a = 0
 		t.tapped.connect(func(): g.sheet(KnackSheet.new().about(who)))
 		knack.append(t)
-	for t: String in ["Previous", "Next", "Extra training", "Give energy", "Sell", "Change look"]:
+	for t: String in ["Previous", "Next", "Extra training", "Give energy", "Sell or lend", "Change look"]:
 		var b := add(Tap.new(t, "blue", 12.8)) as Tap
 		b.face = "Head"
 		foot.append(b)
@@ -124,7 +124,7 @@ func fresh() -> void:
 	for k in 5:
 		if k == 2:
 			x = e
-		foot[k].at(x, h - 43, [92, 92, 112, 100, 78][k], 32)
+		foot[k].at(x, h - 43, [92, 92, 106, 92, 100][k], 32)
 		x += foot[k].size.x + 7
 	foot[5].at(17, h - FOOT - 98, 104, 28)
 	front.queue_redraw()

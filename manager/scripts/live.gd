@@ -92,7 +92,8 @@ func orders() -> void:
 ## who takes the corners of each side
 func corner_men() -> void:
 	for i in 2:
-		core.set_corner_man(i, number.get(c.sides[i].plan.taker(2, c.sides[i].on), -1))
+		for right in 2:
+			core.set_corner_man(i, right, number.get(c.sides[i].plan.taker(2 + right, c.sides[i].on), -1))
 
 
 ## what a man brings into the 3D match, beside the others on this pitch. Tired legs are slower.
