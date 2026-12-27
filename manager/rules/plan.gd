@@ -118,6 +118,14 @@ func give(p: Footballer, what: int, whom := -1) -> void:
 		jobs[p.id] = [what, whom]
 
 
+## who has come to another place drops a task that this place does not know
+func fitting() -> void:
+	var at := places()
+	for i in mini(11, xi.size()):
+		if xi[i] and not JOBS[job(xi[i])][3].has(at[i][0]):
+			give(xi[i], PLACE)
+
+
 static func want(p: Footballer, place: int, today: int, care: float) -> float:
 	if not p.can_play(today):
 		return -99.0 + p.rating * .01

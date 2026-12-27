@@ -90,6 +90,13 @@ func role_card() -> void:
 		if mate:
 			ok(s.shape == shape and s.places()[s.xi.find(mate)][0] == from and Plan.JOBS[s.job(mate)][3].has(from), "his mate has his place, the formation stays")
 	var s := c.club.plan
+	s.reshape("4-2-3-1", c.w.day)
+	s.give(s.xi[9], Plan.STAY)
+	var one := s.xi[9]
+	s.xi[9] = s.xi[5]
+	s.xi[5] = one
+	s.fitting()
+	ok(s.job(one) == Plan.PLACE, "a midfielder does not stay up front", s.job(one))
 	var p := s.xi[4]
 	RoleSheet.apply(s, 4, s.places()[4][0], -1, Plan.TRACK if Plan.JOBS[Plan.TRACK][3].has(s.places()[4][0]) else Plan.FORWARD, -1)
 	var job := s.job(p)

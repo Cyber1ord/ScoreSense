@@ -767,6 +767,8 @@ func _reshape(s: String) -> void:
 
 
 func changed() -> void:
+	if live == null:
+		plan().fitting()
 	fresh()
 	g.fresh_arc()
 
