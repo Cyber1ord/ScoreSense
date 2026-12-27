@@ -403,9 +403,9 @@ func _ready() -> void:
 		p.minute = int(p.live.clock)
 		p.over.queue_redraw()
 		fresh_arc()
-		if opt.has("then"):
-			for step: String in opt["then"].split("+"):
-				await press(Vector2(float(step.get_slice(",", 0)), float(step.get_slice(",", 1))), Vector2(float(step.get_slice(",", 0)), float(step.get_slice(",", 1))))
+	if opt.has("then"):
+		for step: String in opt["then"].split("+"):
+			await press(Vector2(float(step.get_slice(",", 0)), float(step.get_slice(",", 1))), Vector2(float(step.get_slice(",", 0)), float(step.get_slice(",", 1))))
 	if opt.has("out"):
 		for i in int(opt.get("wait", "8")):
 			await RenderingServer.frame_post_draw

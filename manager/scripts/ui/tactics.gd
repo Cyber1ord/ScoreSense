@@ -400,7 +400,9 @@ class Field extends Control:
 					elif grab[0] and at.x + position.x < page.seats.position.x - 10:
 						page.g.say("Drop him on the man he shall replace")
 				elif not roll and not grab.is_empty():
-					if sel.is_empty():
+					if sel.is_empty() and not grab[0] and page.live == null:  # a man on the pitch: his card
+						page.card.call_deferred(grab[1])
+					elif sel.is_empty():
 						sel = grab
 					elif sel == grab:
 						sel = []
@@ -605,6 +607,25 @@ func plan() -> Plan:
 	return now_ if live else g.c.club.plan
 
 
+## the card of one man: position, task, somebody from the bench for him
+func card(j: int) -> void:
+	if plan().xi[j] == null:
+		field.sel = [false, j]
+		top.marked = j
+		fresh()
+		return
+	Beep.play("tap")
+	g.sheet(RoleSheet.new().about(self, j, field.get_global_transform() * (field.spot(j) - Vector2(0, 8)), _them()))
+
+
+## from his card: now he chooses who comes in for him
+func bench_for(j: int) -> void:
+	field.sel = [false, j]
+	top.marked = j
+	fresh()
+	g.say("Now touch the man who comes in for %s" % plan().xi[j].last())
+
+
 ## the eleven of the opponent: those on the pitch, or those of the next match
 func _them() -> Array:
 	if live:
@@ -651,7 +672,7 @@ func open(_what = null) -> void:
 	field.scroll = 0
 	top.marked = -1
 	was = numbers()
-	kept = {"shape": p.shape, "own": p.own.duplicate(true), "v": p.v.duplicate(), "xi": p.xi.duplicate(), "bench": p.bench.duplicate()}
+	kept = {"shape": p.shape, "own": p.own.duplicate(true), "v": p.v.duplicate(), "xi": p.xi.duplicate(), "bench": p.bench.duplicate(), "jobs": p.jobs.duplicate(true)}
 	on_day = g.c.w.day
 
 
@@ -705,6 +726,8 @@ func _undo() -> void:
 	p.v = kept.v.duplicate()
 	p.xi.assign(kept.xi)
 	p.bench.assign(kept.bench)
+	if live == null:
+		p.jobs = kept.jobs.duplicate(true)
 	field.sel = []
 	top.marked = -1
 	changed()
@@ -712,7 +735,7 @@ func _undo() -> void:
 
 func _same() -> bool:
 	var p := plan()
-	return p.shape == kept.shape and (p.shape != Plan.OWN or p.own == kept.own) and p.v == kept.v and p.xi == kept.xi and p.bench == kept.bench
+	return p.shape == kept.shape and (p.shape != Plan.OWN or p.own == kept.own) and p.v == kept.v and p.xi == kept.xi and p.bench == kept.bench and (live != null or p.jobs == kept.jobs)
 
 
 func _shape(s: String) -> void:
@@ -792,6 +815,7 @@ func fresh() -> void:
 	order.text = "Orders: %s" % he.last() if on else "Orders"
 	order.kind = "full" if on else "blue"
 	order.at(x + 6, 45, order.wide(), 26)
+	order.visible = live != null                                             # before a match that is on his card
 	order.queue_redraw()
 	seats.size.y = h - 68 - (56 if live == null else 92)
 	super()

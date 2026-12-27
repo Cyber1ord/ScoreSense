@@ -374,28 +374,6 @@ func arrange(shape: String, on: Array, own := []) -> void:
 	c.stale = true
 
 
-## men change places, or one goes somewhere else, while the match runs: nobody jumps, they run there. For two who swap the team knows it as before
-func move(places: Array, swapped: bool) -> void:
-	var s := me()
-	s.plan.known[Plan.OWN] = maxf(s.plan.known.get(Plan.OWN, 0.0), s.plan.known.get(s.plan.shape, 0.0) * (1.0 if swapped else .8))
-	s.plan.own = places
-	s.plan.shape = Plan.OWN
-	core.set_places(mine, places)
-	orders()
-	legs()
-
-
-## a task for one man, now. What it was before the match comes back afterwards
-var before := {}
-
-
-func ask_of(p: Footballer, what: int, whom := -1) -> void:
-	if not before.has(p.id):
-		before[p.id] = me().plan.jobs.get(p.id, [])
-	me().plan.give(p, what, whom)
-	orders()
-
-
 func second_half() -> void:
 	core.hold_half(false)
 

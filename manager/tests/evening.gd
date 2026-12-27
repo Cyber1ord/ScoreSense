@@ -48,7 +48,7 @@ func run() -> void:
 		while p.live == null:
 			await process_frame
 		var live: LiveMatch = p.live
-		var did := {"swaps": 0, "boards": 0, "moods": 0, "cards": 0, "goals": 0, "calls": 0, "views": 0, "roles": 0}
+		var did := {"swaps": 0, "boards": 0, "moods": 0, "cards": 0, "goals": 0, "calls": 0, "views": 0}
 		var steps := 0
 		var t := Time.get_ticks_msec()
 		p.speed = 2.0
@@ -121,9 +121,6 @@ func run() -> void:
 				p.tools[3].tapped.emit()
 			elif r < .0039:
 				p.tools[4].tapped.emit()
-			elif r < .0062 and not p.break_ and not p.opening and not p.goal.visible and p.board == null and live.core.state().get("play", false):
-				did.roles += 1
-				card_(p, live)
 			for s in g.sheets.get_children():
 				s.free()
 			if steps % 400 == 0:
@@ -154,66 +151,6 @@ func run() -> void:
 	print("highlights ", seen_)
 	print("%d wrong" % wrong)
 	quit(1 if wrong else 0)
-
-
-## the card of one man: another position, alone or with somebody, another task
-func card_(p: Page, live: LiveMatch) -> void:
-	var g := p.g
-	var j := dice.randi_range(0, 10)
-	if live.me().on[j] == null:
-		return
-	var was: bool = p.from_above
-	p.from_above = true                                                      # from above every man of his is under his own disc
-	for k in 11:
-		var at: Vector2 = p.spot_of(k)
-		if at != Vector2.INF:
-			var hit: int = p.man_at(at)
-			ok(hit >= 0 and p.spot_of(hit).distance_to(at) < 1.0, "the man under the finger, from above", [k, hit])
-			ok(at.x > 0 and at.x < p.size.x and at.y > 0 and at.y < p.size.y, "and he is on the screen", at)
-	p.from_above = was
-	var where := live.me().on.duplicate()
-	var men := []
-	for i in 22:
-		men.append(p.view.men[i].position)
-	g.sheet(RoleSheet.new().about(live, j, Vector2(dice.randf() * g.size.x, dice.randf() * g.size.y)))
-	var s := g.sheets.get_child(-1) as RoleSheet
-	ok(s.box.position.x >= 0 and s.box.end.x <= s.size.x and s.box.position.y >= 0 and s.box.end.y <= maxf(s.size.y, 330), "the card is on the screen", [s.box, s.size])
-	var before := live.me().plan.places().duplicate(true)
-	if not s.rows.is_empty():
-		var had := []
-		for x in s.rows:
-			ok(not had.has(x[0]) and x[0] in range(1, 10), "every position once", s.rows)
-			had.append(x[0])
-		s.pick = dice.randi() % s.rows.size()
-		s.swap = dice.randf() < .6
-	s._look()
-	var to := s._to()
-	var with: int = s.partner if s.swap else -1
-	var chip: Array = s.chips[dice.randi() % s.chips.size()]
-	var e := InputEventMouseButton.new()
-	e.button_index = MOUSE_BUTTON_LEFT
-	e.pressed = true
-	e.position = (chip[1] as Rect2).get_center()
-	s._gui_input(e)
-	ok(s.task == chip[0], "the task under the finger", [s.task, chip[0]])
-	var task := s.task
-	var picked := s.pick
-	s._go()
-	var now_ := live.me().plan.places()
-	ok(now_.size() == 11 and now_[j][0] == to, "he plays there now", [now_[j], to])
-	ok(live.me().plan.job(live.me().on[j]) == task, "and has his task", task)
-	if picked and with >= 0:
-		ok(now_[with][0] == before[j][0] and now_[j][1] == float(before[with][1]), "two have changed places", [before[j], before[with], now_[j], now_[with]])
-	for k in range(1, 11):
-		var who: Footballer = live.me().on[k]
-		if who:
-			ok(Plan.JOBS[live.me().plan.job(who)][3].has(now_[k][0]) or k != j and k != with, "nobody has a task that his place does not know", [k, now_[k]])
-	ok(live.me().on == where, "nobody has left the pitch")
-	p._process(.05)
-	var far := 0.0
-	for i in 22:
-		far = maxf(far, p.view.men[i].position.distance_to(men[i]))
-	ok(far < 3 or p.view.st.get("snap", false) or not p.view.st.get("play", false), "nobody jumps", far)
 
 
 ## the highlights run through, or he breaks them off; the picture is the match again afterwards

@@ -63,6 +63,49 @@ func full_groups() -> void:
 	ended += 1
 
 
+## the card in the line-up: every position and every task, alone or with a mate, and it stays after saving and after a match
+func role_card() -> void:
+	var c := Career.take(World.fresh(12), 1)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 4
+	for k in 400:
+		var s := c.club.plan
+		if k % 50 == 0:
+			s.reshape(Plan.NAMES[dice.randi() % 6], c.w.day)
+		var j := dice.randi_range(1, 10)
+		var p := s.xi[j]
+		var rows := RoleSheet.choices(p, s.places()[j][0])
+		var to: int = rows[dice.randi() % rows.size()][0]
+		var with := RoleSheet.other(s, j, to) if dice.randf() < .6 and to != s.places()[j][0] else -1
+		var mate: Footballer = s.xi[with] if with >= 0 else null
+		var tasks := range(Plan.JOBS.size()).filter(func(q): return Plan.JOBS[q][3].has(to))
+		var task: int = tasks[dice.randi() % tasks.size()]
+		var men := s.xi.duplicate()
+		var shape := s.shape
+		var from: int = s.places()[j][0]
+		RoleSheet.apply(s, j, to, with, task, 77)
+		var at := s.xi.find(p)
+		ok(s.places()[at][0] == to and s.job(p) == task, "he plays there with this task", [s.places()[at], to, s.job(p), task])
+		ok(s.xi.size() == 11 and men.all(func(q): return s.xi.count(q) == 1), "the same eleven men")
+		if mate:
+			ok(s.shape == shape and s.places()[s.xi.find(mate)][0] == from and Plan.JOBS[s.job(mate)][3].has(from), "his mate has his place, the formation stays")
+	var s := c.club.plan
+	var p := s.xi[4]
+	RoleSheet.apply(s, 4, s.places()[4][0], -1, Plan.TRACK if Plan.JOBS[Plan.TRACK][3].has(s.places()[4][0]) else Plan.FORWARD, -1)
+	var job := s.job(p)
+	Keep.save("user://role.sav", c)
+	var e := Keep.read("user://role.sav")
+	ok(job > 0 and e.club.plan.job(e.club.plan.xi[4]) == job and e.club.plan.places() == s.places(), "it stays after saving", job)
+	while c.match_today().is_empty():
+		c.next_day()
+	s.repair(c.club.men, c.w.day)
+	var m := c.kick_off(false)
+	m.finish()
+	c.full_time(m)
+	ok(s.job(p) == job, "and after a match", [s.job(p), job])
+	ended += 1
+
+
 ## the speed test works out the true cost, also on a phone that shows nothing but 60 a second
 func spare_room() -> void:
 	var b = load("res://tools/bench.gd")
@@ -104,7 +147,8 @@ func _init() -> void:
 	gift()
 	full_groups()
 	spare_room()
-	ok(ended == 24, "every test came to its end", ended)
+	role_card()
+	ok(ended == 25, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 

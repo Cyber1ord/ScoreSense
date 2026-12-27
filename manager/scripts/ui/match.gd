@@ -956,11 +956,6 @@ func finish() -> void:
 	c.club.plan.shape = shape
 	c.club.plan.own = own_
 	c.club.plan.known = known_
-	for id: int in live.before:                                              # tasks from the card were for this match
-		if live.before[id].is_empty():
-			c.club.plan.jobs.erase(id)
-		else:
-			c.club.plan.jobs[id] = live.before[id]
 	c.full_time(live.c)
 	Quality.rest(get_viewport())
 	g.keep_settings()
@@ -1323,37 +1318,3 @@ func _gui_input(e: InputEvent) -> void:
 	if view.st.get("film", false):
 		view.skip_film()
 		return
-	var j := man_at(e.position)
-	if j >= 0 and not live.pens:
-		open_role(j)
-
-
-## where one of his men is in the picture, 3D or from above. INF: not to be seen
-func spot_of(j: int) -> Vector2:
-	var i: int = live.mine * 11 + j
-	var m: Man = view.men[i]
-	if live.me().on[j] == null or not m.visible:
-		return Vector2.INF
-	if from_above:
-		return flat.at(m.position.x, m.position.z)
-	if view.cam.is_position_behind(m.position):
-		return Vector2.INF
-	return view.cam.unproject_position(m.position + Vector3.UP * .9) - global_position
-
-
-## which of his men is under the finger: they are small and they run, so the nearest one counts
-func man_at(at: Vector2) -> int:
-	var best := -1
-	var near := 46.0
-	for j in 11:
-		var d := spot_of(j).distance_to(at)
-		if d < near:
-			near = d
-			best = j
-	return best
-
-
-func open_role(j: int) -> void:
-	Beep.play("tap")
-	var at := spot_of(j)
-	g.sheet(RoleSheet.new().about(live, j, at + (Vector2.ZERO if from_above else Vector2(0, 12))))
