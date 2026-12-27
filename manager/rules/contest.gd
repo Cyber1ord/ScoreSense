@@ -732,7 +732,7 @@ func win_ball(i: int, share_: float) -> void:
 	var me := sides[i]
 	for x: Array in me.alert:
 		var p := me.on[x[0]]
-		if p == null:
+		if p == null or live and x[1] != Footballer.BEAT:                    # what can be seen on the pitch is counted there
 			continue
 		if x[1] == Footballer.WINNER:
 			if dice.randf() < .030:
@@ -992,7 +992,6 @@ func seen(kind: int, i: int, by: Footballer, help: Footballer, at: float, e := {
 				e.help = help
 				if how_ == OPEN:
 					used(i, by, Footballer.FINISH, e.n)
-					used(i, help, Footballer.THROUGH, e.n)
 				score(e)
 			elif how_ == PENALTY:
 				if me.marks.has(e.by):

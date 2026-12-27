@@ -16,6 +16,7 @@ var cam := Camera3D.new()
 var ring := MeshInstance3D.new()
 var card := MeshInstance3D.new()
 var st := {} ## the state of the match in this picture
+const SMALL := 1.24 ## how much more of the pitch the picture shows: the men are smaller by as much
 var near := false ## the closer camera
 var calm := false ## no flight at the end
 var far := 1.0 ## 1 under the roof, 0 at the camera's own place
@@ -293,14 +294,14 @@ func _shoot(dt: float) -> void:
 			var at := clampf(ahead.call(0.34), -47, 47)
 			p = Vector3(at * 0.62, 25.0, 52 + z * 0.35)
 			l = Vector3(at - signf(at) * n * 1.2, 0.2 + _b.y * 0.12, z * 0.86 + 1.2 if z > 0 else maxf(z * 0.72 + 1.2, -20))
-			wide = (8.5 + 15.0 * minf(a, 1.9)) * (maxf(a, 1.9) / 1.9)
+			wide = (8.5 + 15.0 * minf(a, 1.9)) * (maxf(a, 1.9) / 1.9) * SMALL
 			slow = 2.8
 			fast = 3.2
 		"close":
 			var at := clampf(ahead.call(0.3), -49, 49)
 			p = Vector3(at * 0.93, 9.6, z * 0.82 + 33)
 			l = Vector3(at, 0.9 + _b.y * 0.15, clampf(z - 2.2, -26, 27.5))
-			wide = 7 + 9.4 * minf(a, 1.9)
+			wide = (7 + 9.4 * minf(a, 1.9)) * SMALL
 		"man": # one man, for a card or an injury. The lens closes in on him and the referee when the card goes up
 			var f := men[star].position
 			if st.card == 0:

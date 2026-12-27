@@ -1,6 +1,7 @@
 class_name LiveMatch extends RefCounted
 ## Ties the 3D match to the model. The model goes along minute by minute and says how strong both sides are now; what happens, happens on the pitch.
 ## Nobody knows a goal before the ball is hit.
+const SKILLS := [Footballer.THROUGH, Footballer.LONG, Footballer.SPEED, Footballer.THIEF, Footballer.WINNER, Footballer.SHADOW, Footballer.AIR, Footballer.HUNGRY]   # those that change how he plays, in the order of the core
 static var row := true                                                       # both teams stand in a row before the kick-off
 const RATE := .27                                                            # minutes of the match in a second
 
@@ -103,7 +104,7 @@ func values(p: Footballer, e: float) -> Dictionary:
 		return {"id": -1, "num": 0}
 	var by := func(k: int, wide: float) -> float: return clampf((p.s[k] - _mean[k]) / wide, -1.0, 1.0)
 	return {"id": number.get(p, -1), "num": p.num, "top": (7.75 + by.call(Footballer.PACE, 22.0) * .7) * lerpf(.84, 1.0, clampf((e - 15) / 50.0, 0, 1)), "pass": by.call(Footballer.PASS, 16.0),
-		"shoot": by.call(Footballer.SHOOT, 18.0), "trick": by.call(Footballer.DRIB, 16.0), "stop": by.call(Footballer.DEF, 20.0), "sure": by.call(Footballer.KEEP, 14.0) if p.pos == 0 else 0.0, "air": by.call(Footballer.HEAD, 14.0) + .35 * p.force(Footballer.AIR), "eye": _eye.get(p, 1.0), "energy": e, "face": Looks._seen.get(p.id, {}).get("head", -1)}
+		"shoot": by.call(Footballer.SHOOT, 18.0), "trick": by.call(Footballer.DRIB, 16.0), "stop": by.call(Footballer.DEF, 20.0), "sure": by.call(Footballer.KEEP, 14.0) if p.pos == 0 else 0.0, "air": by.call(Footballer.HEAD, 14.0) + .35 * p.force(Footballer.AIR), "eye": _eye.get(p, 1.0), "skills": SKILLS.map(func(k): return p.force(k)), "energy": e, "face": Looks._seen.get(p.id, {}).get("head", -1)}
 
 
 ## the match goes on by dt seconds. After it the page shows the picture and then calls look() with the state of it.
@@ -282,6 +283,13 @@ func _hear(m: Dictionary) -> void:
 				news.append({"k": "penalty", "side": m.side})
 		"sound":
 			news.append({"k": "sound", "what": m.text})
+		"skill":                                                             # it has just been seen on the pitch
+			var who: Footballer = man.get(m.a)
+			if who:
+				if SKILLS[m.b] == Footballer.THIEF:
+					c.wake(m.side, who, Footballer.THIEF, 2.2, .5, c.minute + 15)
+				else:
+					_skill(m.side, who, SKILLS[m.b])
 		"talk":
 			word = m.text
 			if m.text == "foul" and m.side >= 0:

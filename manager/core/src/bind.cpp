@@ -49,6 +49,8 @@ class MatchCore : public RefCounted {
 		p.sure = num(d, "sure", 0);
 		p.air = num(d, "air", 0);
 		p.eye = num(d, "eye", 1);
+		const Array k = d.get("skills", Array());
+		for (int i = 0; i < pm::Man::K_ALL; i++) p.sk[i] = i < k.size() ? double(k[i]) : 0;
 		p.energy = num(d, "energy", 100);
 		p.face = int(num(d, "face", -1));
 		if (d.has("left")) p.left = bool(d["left"]);
@@ -368,7 +370,7 @@ public:
 			d["k"] = String(x.k.c_str());
 			d["text"] = String(x.text.c_str());
 			d["side"] = x.s;
-			if (x.k == "talk") {
+			if (x.k == "talk" || x.k == "skill") {
 				d["a"] = x.a;
 				d["b"] = x.b;
 				d["x"] = x.x;

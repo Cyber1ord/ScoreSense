@@ -909,7 +909,7 @@ struct Mover {
 		az = p[5];
 		const double sp = std::hypot(vx, vz), dir = std::atan2(vx, vz), v2 = std::max(1.0, sp * sp);
 		// the hips point where he runs, a little towards what he watches, and turn as quickly as his way bends
-		const double turn = cl((vz * ax - vx * az) / v2, -5, 5), lim = cl(.42 - sp * .045, .05, .32), goal = dir + cl(wrap(gyaw - dir), -lim, lim);
+		const double turn = cl((vz * ax - vx * az) / v2, -5, 5), lim = cl(.34 - sp * .075, .0, .14), goal = dir + cl(wrap(gyaw - dir), -lim, lim);
 		yaw += turn * dt + wrap(goal - yaw) * (1 - std::exp(-dt * 8));
 		syaw = yaw;
 		sw = turn;
@@ -1044,7 +1044,7 @@ struct Mover {
 			const double k = run ? 1 : .45 * cl((sp - 1) / 1.5, 0, 1);
 			P = cl(std::atan(uz / 9.81) * .8, -.27, .34) * k;
 			S = cl(std::atan(ux / 9.81) * .95, -.42, .42) * k;
-			if (run) tw = cl(wrap(gyaw - yaw), -.8, .8) * .6 * cl(1.35 - sp * .1, .35, 1);
+			if (run) tw = cl(wrap(gyaw - yaw), -.8, .8) * .6 * cl(1.35 - sp * .1, .30, 1);
 		}
 		const double e = 1 - std::exp(-dt * 9);
 		pitch += (P - pitch) * e;

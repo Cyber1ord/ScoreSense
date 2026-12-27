@@ -9,10 +9,14 @@ func build() -> void:
 	add(Tap.new("Close", "bare").at(box.end.x - 74, box.position.y + 8, 60, 32)).tapped.connect(close)
 	add(list.at(box.position.x + 14, box.position.y + 46, box.size.x - 28, box.size.y - 56))
 	list.high = 40
-	list.draw_row = func(on: CanvasItem, i: int, r: Rect2): DeskSheet.draw_message(on, g.c.desk[i], r, g.c)
-	list.fill(g.c.desk.size())
+	var there: Array = g.c.desk.duplicate()                                    # the desk may change while the page is still open
+	list.draw_row = func(on: CanvasItem, i: int, r: Rect2): DeskSheet.draw_message(on, there[i], r, g.c)
+	list.fill(there.size())
 	list.picked.connect(func(i):
-		var q: Dictionary = g.c.desk[i]
+		var q: Dictionary = there[i]
+		if not g.c.desk.has(q):
+			close()
+			return
 		var game := g
 		close()
 		DeskSheet.open_(game, q))
