@@ -35,6 +35,7 @@ func build() -> void:
 	bench.picked.connect(func(i):
 		bench.chosen = i
 		_look())
+	on.chosen = out                                                          # the man on whose card he pressed "Take him off"
 	add(go)
 	go.tapped.connect(_go)
 	_look()

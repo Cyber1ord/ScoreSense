@@ -396,6 +396,10 @@ func _ready() -> void:
 				p.view.show_match(1 / 30.0)
 			fresh_arc()
 		p.view.far = float(opt.get("far", "0"))
+		if opt.has("lens"):                                                  # one of the five cameras
+			MatchView.camera = int(opt.lens)
+			p.lens_t = 2.0
+			p.view._snap = true
 		p.view.show_match(.001)
 		p.minute = int(p.live.clock)
 		p.over.queue_redraw()
@@ -705,6 +709,7 @@ func keep_settings() -> void:
 	f.set_value("match", "talk", Talk.on)
 	f.set_value("music", "on", Music.on)
 	f.set_value("music", "next", Music.next)
+	f.set_value("match", "camera", MatchView.camera)
 	f.set_value("match", "look", load("res://scripts/ui/match.gd").look_)
 	f.set_value("match", "quality", Quality.level)
 	f.set_value("menus", "gold", Look.gold)
@@ -716,6 +721,7 @@ func read_settings() -> void:
 	var f := ConfigFile.new()
 	if f.load("user://settings.cfg") == OK:
 		MatchSound.on = bool(f.get_value("match", "sound", true))
+		MatchView.camera = clampi(int(f.get_value("match", "camera", 3)), 0, 4)
 		Talk.on = bool(f.get_value("match", "talk", true))
 		Look.gold = bool(f.get_value("menus", "gold", false))
 		Music.on = bool(f.get_value("music", "on", true))

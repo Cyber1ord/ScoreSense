@@ -54,6 +54,9 @@ var skills := SkillBars.new()
 var ways := Ways.new()                                                        # 2D, 3D or by itself: three buttons on top of each other
 var fold := Tap.new("", "dark")                                              # puts the buttons away and brings them back
 var folded := false
+var lens := Tap.new("", "dark")                                              # the next of his five cameras
+var lens_t := 0.0                                                            # so long its name stays beside it
+var known_ := {}                                                             # how well the team knew its formations before the match
 var opening := false                                                         # both teams stand in a row, the match has not begun
 var shown_for := 0.0
 var time_ := ""
@@ -88,6 +91,13 @@ class Over extends Control:
 			Look.fade(self, Rect2(-60, size.y - 80, size.x + 120, 81), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), 0), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), .72 * (1 - p.scene)))
 		if p.said and p.said.left > 0:                                       # what has just happened
 			_said(p.said)
+		if p.lens.visible and p.lens_t > 0:                                  # which camera it is now
+			var al := clampf(p.lens_t * 3, 0, 1)
+			var b: Rect2 = Rect2(p.lens.position + Vector2(-89, 4), Vector2(83, 24))
+			Look.box(self, b, Look.hue(Color(0.043, 0.059, 0.075), Color(0.068, 0.073, 0.080), .8 * al), 5)
+			Look.put(self, MatchView.CAMERAS[MatchView.camera][0], b.get_center().x, b.position.y + 9, 10.4, Color(Look.CHALK, al), Look.bold(), 1)
+			for k in 5:
+				draw_circle(Vector2(b.get_center().x + (k - 2) * 9, b.position.y + 18.5), 2.1, Color(Look.LAMP if k == MatchView.camera else Color(.5, .53, .56), al), true, -1, true)
 		if film:
 			Look.box(self, Rect2(size.x * .5 - 42, 12, 84, 24), Look.hue(Color(0.043, 0.059, 0.075), Color(0.068, 0.073, 0.080), .8), 5)
 			Look.put(self, "Replay", size.x * .5, 24, 12.5, Look.CHALK, Look.semi(), 1)
@@ -185,7 +195,8 @@ class Over extends Control:
 		var z := 11.6 if big else 10.4
 		var f := Look.bold() if big else Look.semi()
 		var w := Look.width(who.last(), z, f) + 12
-		var r := Rect2(at.x - w * .5, at.y - 19, w, 17)
+		var mine: bool = big and (0 if i < 11 else 1) == p.live.mine
+		var r := Rect2(at.x - w * .5, at.y - (24 if mine else 19), w, 17)
 		if not_here.size.x > 0 and r.grow(2).intersects(not_here):           # two names never lie on each other: his goes to the side he comes from
 			r.position.x = not_here.position.x - w - 4 if at.x < not_here.get_center().x else not_here.end.x + 4
 		if r.position.y < 42 or r.end.y > size.y - (66 if p.panels() else 4) or r.position.x < 2 or r.end.x > size.x - 2:
@@ -193,6 +204,10 @@ class Over extends Control:
 		Look.box(self, r, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .74 if big else .62), 3)
 		draw_rect(Rect2(r.position.x + 1.5, r.end.y - 2, r.size.x - 3, 2), Color(p.clubs[0 if i < 11 else 1].crowd[0]))
 		Look.put(self, who.last(), r.get_center().x, r.get_center().y - .6, z, Look.CHALK if big else Color(Look.CHALK, .9), f, 1)
+		if mine:                                                             # how much he has left in his legs
+			var e: float = p.live.me().energy[i % 11]
+			Look.box(self, Rect2(r.position.x, r.end.y + 1, r.size.x, 5), Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .74), 2)
+			Look.bar(self, Rect2(r.position.x + 1.5, r.end.y + 2, r.size.x - 3, 3), e / 100.0, Look.FIT if e > 60 else Look.LAMP if e > 40 else Look.FLARE)
 		return r
 
 
@@ -566,6 +581,14 @@ func _ready() -> void:
 	fold.tapped.connect(func():
 		folded = not folded
 		fresh())
+	add(lens)
+	lens.sign_ = "camera"
+	lens.pad = 11
+	lens.tapped.connect(func():
+		MatchView.camera = (MatchView.camera + 1) % MatchView.CAMERAS.size()
+		lens_t = 2.4
+		g.keep_settings()
+		view.show_match(0.0) if paused else null)
 	add(calls)
 	calls.chosen.connect(call_out)
 	add(lean)
@@ -613,6 +636,7 @@ func open(_what = null) -> void:
 	calls.plan = c.club.plan
 	shape = c.club.plan.shape
 	own_ = c.club.plan.own.duplicate(true)
+	known_ = c.club.plan.known.duplicate()
 	var contest := c.kick_off(true)
 	MatchCore.load_moves(FileAccess.get_file_as_bytes("res://data/motion.bin"))
 	clubs = [_dress(contest.sides[0], h.home_kit, a, 0), _dress(contest.sides[1], Kits.away(h, a), h, 1)]
@@ -791,6 +815,8 @@ func _step_aside() -> void:
 	fold.rotation = PI if folded else 0.0
 	ways.position.y = h - 138 + e * 150
 	ways.visible = fold.visible and not folded
+	lens.at(wide() - 14 - 40, h - 137 + e * 150, 40, 32)
+	lens.visible = fold.visible and not from_above
 	for c: Control in [calls, lean, chart]:
 		c.position.y = h - 54 + e * 66
 		c.visible = live != null and panels() and scene < 1 and half_ == null
@@ -929,6 +955,12 @@ func finish() -> void:
 	live.c.sides[live.mine].plan.calls = kept_calls
 	c.club.plan.shape = shape
 	c.club.plan.own = own_
+	c.club.plan.known = known_
+	for id: int in live.before:                                              # tasks from the card were for this match
+		if live.before[id].is_empty():
+			c.club.plan.jobs.erase(id)
+		else:
+			c.club.plan.jobs[id] = live.before[id]
 	c.full_time(live.c)
 	Quality.rest(get_viewport())
 	g.keep_settings()
@@ -1007,6 +1039,7 @@ func _process(dt: float) -> void:
 				caption(live.mine, "+%d" % more, "%d minutes more" % more, 4)
 	if said and said.left > 0:
 		said.left -= dt
+	lens_t = maxf(0, lens_t - dt)
 	if live.over:
 		ended += dt
 	over.queue_redraw()
@@ -1290,5 +1323,37 @@ func _gui_input(e: InputEvent) -> void:
 	if view.st.get("film", false):
 		view.skip_film()
 		return
-	view.near = not view.near
-	view._snap = true
+	var j := man_at(e.position)
+	if j >= 0 and not live.pens:
+		open_role(j)
+
+
+## where one of his men is in the picture, 3D or from above. INF: not to be seen
+func spot_of(j: int) -> Vector2:
+	var i: int = live.mine * 11 + j
+	var m: Man = view.men[i]
+	if live.me().on[j] == null or not m.visible:
+		return Vector2.INF
+	if from_above:
+		return flat.at(m.position.x, m.position.z)
+	if view.cam.is_position_behind(m.position):
+		return Vector2.INF
+	return view.cam.unproject_position(m.position + Vector3.UP * .9) - global_position
+
+
+## which of his men is under the finger: they are small and they run, so the nearest one counts
+func man_at(at: Vector2) -> int:
+	var best := -1
+	var near := 46.0
+	for j in 11:
+		var d := spot_of(j).distance_to(at)
+		if d < near:
+			near = d
+			best = j
+	return best
+
+
+func open_role(j: int) -> void:
+	Beep.play("tap")
+	var at := spot_of(j)
+	g.sheet(RoleSheet.new().about(live, j, at + (Vector2.ZERO if from_above else Vector2(0, 12))))
