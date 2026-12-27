@@ -32,12 +32,14 @@ float hump(float x, float wide) { x /= wide; return exp(-x * x); }
 // where a beard grows, on the picture that all heads share. kind: 1 all of it, 2 chin and lip, 3 lip only
 float beard_at(vec2 uv, float kind) {
 	float x = abs(uv.x - 0.5), y = uv.y;
-	float top = mix(0.374, 0.402 - 0.088 * smoothstep(0.105, 0.185, x), smoothstep(0.050, 0.068, x));
+	float lip = 1.0 - smoothstep(0.050, 0.070, x); // the moustache has a clear line below the nose, the cheeks a softer one
+	float top = mix(0.400 - 0.118 * smoothstep(0.100, 0.192, x), 0.3755 + 0.10 * max(0.012 - x, 0.0), lip);
 	float foot = 0.505 - 0.052 * smoothstep(0.06, 0.20, x);
-	float on = smoothstep(top - 0.014, top + mix(0.046, 0.058, smoothstep(0.07, 0.13, x)), y) * (1.0 - smoothstep(foot - 0.034, foot + 0.014, y)) * (1.0 - smoothstep(0.166, 0.210, x));
-	float lips = 1.0 - smoothstep(0.80, 1.20, length(vec2(x / 0.052, (y - 0.4045) / 0.0150)));
+	float on = smoothstep(top - mix(0.022, 0.006, lip), top + mix(0.044, 0.015, lip), y) * (1.0 - smoothstep(foot - 0.030, foot + 0.012, y)) * (1.0 - smoothstep(0.196, 0.232, x));
+	float lips = 1.0 - smoothstep(0.90, 1.34, length(vec2(x / 0.048, (y - 0.4062) / 0.0118)));
 	on *= 1.0 - lips;
-	on *= 1.0 - 0.55 * (1.0 - smoothstep(0.010, 0.020, abs(x - 0.028))) * (1.0 - smoothstep(0.004, 0.012, abs(y - 0.427))); // thinner beside the tuft under the lip
+	on *= 1.0 - lip * (1.0 - smoothstep(0.398, 0.412, y)) * (0.06 + 0.16 * (1.0 - smoothstep(0.002, 0.008, x))); // above the lip it is thinner than on the chin, most of all in the middle
+	on *= 1.0 - 0.45 * (1.0 - smoothstep(0.010, 0.020, abs(x - 0.028))) * (1.0 - smoothstep(0.004, 0.012, abs(y - 0.427))); // thinner beside the tuft under the lip
 	if (kind > 1.5) {
 		// chin and lip: round below, and a thin bridge on both sides of the mouth
 		float chin = 1.0 - smoothstep(0.62, 1.22, length(vec2(x / 0.058, (y - 0.452) / 0.050)));

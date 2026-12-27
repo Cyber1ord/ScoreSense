@@ -63,6 +63,20 @@ func full_groups() -> void:
 	ended += 1
 
 
+## the speed test works out the true cost, also on a phone that shows nothing but 60 a second
+func spare_room() -> void:
+	var b = load("res://tools/bench.gd")
+	var r: Array = b.room([1, 2, 3, 4], [16.7, 16.7, 20.0, 26.0], 16.67)     # 2 + 6 for every time the dots
+	ok(absf(r[0] - 8.0) < .1 and absf(r[1] - 2.44) < .05, "the true cost under the limit of the screen", r)
+	r = b.room([1, 2, 3, 4], [16.7, 16.7, 16.7, 16.8], 16.67)
+	ok(r[0] == 0 and r[1] == 4, "nothing slows it down", r)
+	r = b.room([1, 2, 3, 4], [30.0, 50.0, 70.0, 90.0], 16.67)
+	ok(absf(r[0] - 30) < .1 and r[1] < 1, "a slow phone", r)
+	r = b.room([1, 2, 3, 4], [16.7, 16.7, 16.7, 24.0], 16.67)
+	ok(r[0] > 5.9 and r[0] < 6.1, "only the last one is slow", r)
+	ended += 1
+
+
 func _init() -> void:
 	var t := Time.get_ticks_msec()
 	days()
@@ -89,7 +103,8 @@ func _init() -> void:
 	unknown()
 	gift()
 	full_groups()
-	ok(ended == 23, "every test came to its end", ended)
+	spare_room()
+	ok(ended == 24, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 

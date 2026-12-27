@@ -1,6 +1,7 @@
 extends Control
 ## The speed test: the same seconds of the same match again and again, each time with one thing left out. So it shows what costs how much.
-const RUNS := [["As in the match", ""], ["Without the crowd", "crowd"], ["Without the players", "men"], ["Without shadows", "shade"], ["Without the pitch", "grass"], ["Picture at half size", "half"], ["Everything at its simplest", "low"]]
+## A phone never shows more than its screen can, 60 a second as a rule, so a quick one gives the same number for everything. That is why the last three draw more and more, until it gets slow: from there the true cost can be worked out.
+const RUNS := [["As in the match", ""], ["Without the crowd", "crowd"], ["Without the players", "men"], ["Without shadows", "shade"], ["Twice as many dots", "2"], ["Three times as many", "3"], ["Four times as many", "4"]]
 const SECONDS := 6.0
 var view: MatchView
 var core: MatchCore
@@ -67,14 +68,14 @@ func _next() -> void:
 	run += 1
 	done = run >= RUNS.size()
 	var what: String = RUNS[run][1] if not done else ""
-	Quality.apply(view, 4 if what == "low" else was)                      # as his own match is drawn
+	Quality.apply(view, was)                                                 # as his own match is drawn
 	for c in view.stadium.crowd:
 		c.set_meta("off", what == "crowd")
 	view.visible = true
-	view.stadium.lawn.visible = what != "grass"
+	view.crew.visible = what != "men"
 	view.shade.render_target_update_mode = SubViewport.UPDATE_DISABLED if what == "shade" else SubViewport.UPDATE_ALWAYS
-	if what == "half":
-		get_viewport().scaling_3d_scale = .5
+	if what.is_valid_int():
+		get_viewport().scaling_3d_scale = minf(2.0, get_viewport().scaling_3d_scale * sqrt(float(what)))
 	_match()
 	t = -1.0
 	times.clear()
@@ -112,6 +113,37 @@ func _process(dt: float) -> void:
 	paper.queue_redraw()
 
 
+## what one picture costs the phone in truth. more: how many times the dots, cost: thousandths of a second for each. least: quicker than this the screen cannot show it.
+## Gives [cost of a picture as in the match, how many times the dots would still go at the screen's speed]; the first is 0 where nothing made it slow
+static func room(more: Array, cost: Array, least: float) -> Array:
+	var x := []
+	var y := []
+	for i in more.size():
+		if cost[i] > least * 1.06:
+			x.append(float(more[i]))
+			y.append(float(cost[i]))
+	if x.is_empty():
+		return [0.0, float(more[-1])]
+	var a := 0.0                                                             # what does not grow with the dots
+	var b: float = y[0] / x[0]
+	if x.size() > 1 and y[-1] > y[0]:
+		b = (y[-1] - y[0]) / (x[-1] - x[0])
+		a = maxf(0.0, y[0] - b * x[0])
+		if a == 0.0:
+			b = y[0] / x[0]
+	return [a + b, maxf(0.0, (least - a) / b)]
+
+
+func _verdict() -> String:
+	var rate := DisplayServer.screen_get_refresh_rate()
+	var least := 1000.0 / (rate if is_finite(rate) and rate > 29 and rate < 241 else 60.0)
+	var r := room([1, 2, 3, 4], [rows[0][1], rows[4][1], rows[5][1], rows[6][1]], least)
+	var now_ := "Sharpness now %d%%. " % roundi(100 * float(Quality.LEVELS[was].scale))
+	if r[0] == 0:
+		return now_ + "Four times as many dots are no trouble: there is a lot of room"
+	return now_ + "One picture really costs about %.1f of the %.1f. Room for %.1f times the dots" % [r[0], least, r[1]]
+
+
 func _table() -> void:
 	paper.draw_rect(Rect2(0, 0, 560, paper.size.y), Color(Look.NIGHT, .86))
 	if core == null:
@@ -130,5 +162,6 @@ func _table() -> void:
 		for k in 4:
 			Look.put(paper, "%.1f" % q[1 + k], [300, 372, 444, 524][k], y, 14, Look.CHALK if k < 2 else Look.HAZE, Look.head(), 2)
 	if done:
-		Look.put(paper, "Loading %.1f s, %s, %d × %d" % [loading, RenderingServer.get_video_adapter_name(), get_window().size.x, get_window().size.y], 24, 104 + RUNS.size() * 27.0 + 6, 11.5, Look.HAZE)
+		Look.put(paper, "Loading %.1f s, %s, %d × %d" % [loading, RenderingServer.get_video_adapter_name(), get_window().size.x, get_window().size.y], 24, 104 + RUNS.size() * 27.0 + 26, 11.5, Look.HAZE)
+		Look.put(paper, _verdict(), 24, 104 + RUNS.size() * 27.0 + 4, 11.5, Look.CHALK)
 	back.at(24, paper.size.y - 50, 0, 34)

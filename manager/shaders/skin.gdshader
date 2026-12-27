@@ -134,12 +134,17 @@ void fragment() {
 			float near = clamp(1.7 - fwidth(g.x) * 1.3, 0.0, 1.0);
 			float h1 = grain(g), h2 = grain(g2), patchy = grain(UV * 74.0);
 			float hairs = mix(0.5, h1 * 0.6 + h2 * 0.4, near);
-			float on = beard_at(UV, kind);
+			// locks: the hairs stand together in small bunches, and the edge is as ragged as they are
+			float lock = grain(g * vec2(0.17, 0.34) + 9.0), fray = grain(UV * vec2(150.0, 105.0) + 3.0) - 0.5;
+			float on = beard_at(UV + vec2(0.0, 0.007 * fray * smoothstep(0.045, 0.080, abs(UV.x - 0.5))), kind);
 			// the edge is where fewer hairs grow, not a line: a hair stands wherever its own number is below how dense it is here
 			float dense = on * mix(0.55 + 0.62 * patchy, 1.05, smoothstep(0.35, 0.9, beard.a)) * (0.55 + 0.75 * beard.a);
-			float stands = mix(dense, smoothstep(-0.20, 0.20, dense - hairs), 0.88 * near + 0.0);
+			float stands = mix(dense, smoothstep(-0.32, 0.26, dense - hairs), 0.88 * near + 0.0);
 			bristle = clamp(stands * mix(0.42, 0.82, smoothstep(0.10, 0.85, beard.a)), 0.0, 1.0);
-			vec3 stub = mix(a * vec3(0.44, 0.44, 0.48), mix(max(beard.rgb, vec3(0.040, 0.030, 0.024)) * (0.60 + 1.7 * h1 * h1) + 0.020 * h2, a, 0.10), smoothstep(0.15, 0.60, beard.a));
+			// a hair shows its light side or its dark one; between the locks it is dark, and black hair is never quite black
+			float shown = mix(0.36, h1 * h1, near), body = mix(0.62, 1.25, lock);
+			vec3 tint = max(beard.rgb, vec3(0.050, 0.038, 0.030));
+			vec3 stub = mix(a * vec3(0.44, 0.44, 0.48), mix(tint * (0.45 + 2.1 * shown) * body + vec3(0.062, 0.054, 0.048) * shown * h2 * near * body, a, 0.10), smoothstep(0.15, 0.60, beard.a));
 			a = mix(a, stub, bristle);
 		}
 		vec3 bleed = mix(vec3(0.27, 0.13, 0.08), vec3(0.02), max(eye, mouth));

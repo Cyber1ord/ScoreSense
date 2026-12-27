@@ -1474,6 +1474,22 @@ private:
 	// two bodies cannot be in one place: whoever gets too close is eased away
 	void apart(double dt) {
 		constexpr double WIDE_ = .66;
+		for (Man *a : G_all) { // a man who slides is as long as he is tall: the others go round him
+			if (a->off || !a->M.act || a->M.act->e->k != "slide") continue;
+			const double sx = std::sin(a->M.yaw), sz = std::cos(a->M.yaw);
+			for (Man *b : G_all) {
+				if (b == a || b->off || (b->M.act && b->M.act->e->k != "kick")) continue;
+				const double dx = b->M.x - a->M.x, dz = b->M.z - a->M.z, u = dx * sx + dz * sz, w = dx * sz - dz * sx;
+				if (u > 1.35 || u < -.95) continue;
+				const double r = .56 * std::sqrt(cl(1 - std::pow(std::max({0.0, u - .95, -.55 - u}) / .4, 2), 0, 1)), in = r - std::fabs(w);
+				if (in <= 0) continue;
+				const double m = std::min(in, dt * (1.2 + 5.5 * in)) * (w < 0 ? -1 : 1);
+				b->M.x += sz * m;
+				b->M.sx += sz * m;
+				b->M.z -= sx * m;
+				b->M.sz -= sx * m;
+			}
+		}
 		for (size_t i = 0; i < G_all.size(); i++) {
 			Man *a = G_all[i];
 			if (a->off) continue;
@@ -2648,7 +2664,9 @@ private:
 	Go slide(Man *t, Man *p, bool win, bool bad, Event *card) {
 		Mover &M = t->M;
 		const Clip &e = *DB.slide[0];
-		const double tw = e.hit / 30.0, X = B.x + p->M.vx * tw, Z = B.z + p->M.vz * tw, wd = wrap(std::atan2(X - M.x, Z - M.z) - M.yaw), y = M.yaw + wd, k = carry(DB, e, 0, e.hit, 0, 0)[1] + e.ball[1];
+		const double tw = e.hit / 30.0, X = B.x + p->M.vx * tw, Z = B.z + p->M.vz * tw, wd = wrap(std::atan2(X - M.x, Z - M.z) - M.yaw), y = M.yaw + wd;
+		// who misses comes up short: the other one runs past his foot, not through his legs
+		const double k = carry(DB, e, 0, e.hit, 0, 0)[1] + e.ball[1] + (win || bad ? 0 : .95);
 		t->out = time + 1.9;
 		M.arms = A_NONE;
 		Play o;
@@ -2676,6 +2694,18 @@ private:
 		B.why = W_TACKLE;
 		p->out = time + .6;
 		p->busy = false;
+		// his legs lie across the way of the other one: over them he goes, and gets up again
+		const double pv = H(p->M.vx, p->M.vz);
+		if (pv > 2.2 && !p->M.act && std::fabs(std::sin(std::atan2(p->M.vx, p->M.vz) - y)) > .5) {
+			co_yield .07;
+			if (playing && !p->M.act && B.p != p && dist(p, M.x, M.z) < 1.9) {
+				static const char *F[3] = {"fall_127_23", "fall_127_24", "fall_128_10"};
+				p->C.reset();
+				p->busy = false;
+				p->out = time + 1.9;
+				p->M.play(K(F[pick(3)]), {});
+			}
+		}
 		co_return true;
 	}
 	// foot out for the ball. Won: it is loose. Missed: he is out of it for a moment
