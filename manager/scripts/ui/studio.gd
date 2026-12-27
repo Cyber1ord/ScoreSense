@@ -1,10 +1,9 @@
 class_name Studio extends SubViewport
-## Takes the pictures for cards and tiles, unseen: faces, kits without a man, men in the middle of a movement. Up to six stand beside each other,
+## Takes the pictures for cards and tiles, unseen: faces, kits without a man, men in the middle of a movement. Up to six stand beside each other (men in a movement: two, they need a lot of memory),
 ## one photograph is taken of them all and cut into pieces. Every picture is taken once and kept for a while.
 signal taken
-const ROOM := 6
-## metres: how broad, how high, where the middle is, from man to man; then dots for a metre and how many pictures are kept
-const SORTS := {"face": [.47, .47, 0.0, .84, 360.0, 170], "kit": [.74, 1.10, 1.035, .86, 470.0, 54], "act": [2.0, 2.5, 1.12, 2.3, 270.0, 14]}
+## metres: how broad, how high, where the middle is, from man to man; then dots for a metre, how many pictures are kept, and how many are taken at once
+const SORTS := {"face": [.47, .47, 0.0, .84, 360.0, 170, 6], "kit": [.74, 1.10, 1.035, .86, 470.0, 54, 4], "act": [2.0, 2.5, 1.12, 2.3, 270.0, 14, 2]}
 static var world: World
 static var _have := {}                                                       # name of the picture: [picture, when somebody last looked at it]
 static var _want: Array = []                                                 # [name, sort, player, kit, pose, turned]
@@ -95,6 +94,7 @@ func _shoot() -> void:
 	var sort: String = _want[-1][1]
 	var some := []
 	var suits := []
+	var room: int = SORTS[sort][6]
 	for k in range(_want.size() - 1, -1, -1):                                # what was asked for last is seen now
 		var q: Array = _want[k]
 		if q[1] != sort:
@@ -108,7 +108,7 @@ func _shoot() -> void:
 			suits.append(kit_)
 		some.append([q, s])
 		_want.remove_at(k)
-		if some.size() >= ROOM:
+		if some.size() >= room:
 			break
 	var z: Array = SORTS[sort]
 	crew.only_cloth = sort == "kit"
@@ -128,7 +128,7 @@ func _shoot() -> void:
 		var m := crew.men[i]
 		m.visible = true
 		m.px = 1000
-		m.position = Vector3((i - (ROOM - 1) * .5) * z[3], 0, 0)
+		m.position = Vector3((i - (room - 1) * .5) * z[3], 0, 0)
 		m.yaw = 0.0
 		for f in 12:
 			m.face[f] = 0
@@ -157,7 +157,7 @@ func _shoot() -> void:
 	crew._shown.clear()
 	crew.sort_men()
 	var dots: float = z[4]
-	var want := Vector2i(roundi(ROOM * z[3] * dots), roundi(z[1] * dots))
+	var want := Vector2i(roundi(room * z[3] * dots), roundi(z[1] * dots))
 	if size != want:
 		size = want
 	cam.size = z[1]

@@ -225,15 +225,14 @@ func _ready() -> void:
 	add_child(beep)
 	music.turned.connect(keep_settings)
 	get_tree().set_auto_accept_quit(false)
-	var broke := Trail.broken()
-	if broke != "":                                                          # last time it closed by itself: he can send a picture of where
-		say.call_deferred("Closed by itself last time. " + broke)
-		toast.set_deferred("left", 14.0)
+	_broke = Trail.broken()                                                  # last time it closed by itself: the office shows where
 	var pulse := Timer.new()
 	pulse.wait_time = 6
 	pulse.timeout.connect(func():
 		if now == "match" and pages[now].live:
-			Trail.mark("Match, minute %d" % int(pages[now].live.clock)))
+			Trail.mark("Match, minute %d" % int(pages[now].live.clock))
+		elif now != "":
+			Trail.mark("Still on page %s" % now))
 	add_child(pulse)
 	pulse.start()
 	get_tree().quit_on_go_back = false
@@ -494,6 +493,9 @@ func page(name: String) -> Page:
 	return pages[name]
 
 
+var _broke := ""
+
+
 func go(name: String, what = null) -> void:
 	close_sheets()
 	if name == now and what == null:
@@ -515,6 +517,9 @@ func go(name: String, what = null) -> void:
 	shade.queue_redraw()
 	p.open(what)
 	fresh()
+	if name == "office" and _broke != "":
+		sheet(FaultSheet.new().about(_broke))
+		_broke = ""
 	if from != "" and from != name and not opt.has("out") and name != "match":  # the new page comes in from the side
 		Beep.play("page", -3.0)
 		var home := -32.0 if name in OLD else 0.0
@@ -602,7 +607,9 @@ func next_day() -> void:
 	arc.queue_redraw()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	Trail.mark("The day after %s begins" % Day.brief(c.w.day))
 	c.next_day()
+	Trail.mark("It is over, page %s" % now)
 	busy = false
 	days_since_save += 1
 	if days_since_save >= 5:
@@ -623,6 +630,7 @@ func quiet_day() -> bool:
 	if not c.match_today().is_empty() or c.sacked:
 		return false
 	var before := c.desk.duplicate()
+	Trail.mark("Days run on, page %s" % now)
 	c.next_day()
 	days_since_save += 1
 	fresh()
@@ -648,6 +656,7 @@ func quick_result() -> void:
 
 # ---------------------------------------------------------------- sheets
 func sheet(s: Sheet) -> Sheet:
+	Trail.mark("Sheet %s on page %s" % [s.get_script().resource_path.get_file().get_basename(), now])
 	s.g = self
 	s.size = sheets.size
 	sheets.add_child(s)
@@ -694,6 +703,7 @@ func _notification(what: int) -> void:
 		if now == "match" and pages[now].live and not pages[now].live.over:
 			pages[now].paused = true
 			fresh_arc()
+		Trail.mark("Put aside, saving")
 		save_game()
 		Trail.ok()
 		if what == NOTIFICATION_WM_CLOSE_REQUEST:

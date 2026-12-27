@@ -14,5 +14,7 @@ voice.Append(CPPPATH=['opus/include', 'opus/celt', 'opus/silk', 'opus/silk/float
 out = 'build/' + env['platform'] + env['arch'] + '/opus'
 voice.VariantDir(out, 'opus', duplicate=0)
 opus = [voice.SharedObject(out + f[4:]) for f in sorted(glob('opus/*/*.c'))]
+if env['platform'] in ('linux', 'android'):
+    env.Append(LIBS=['dl'])
 lib = env.SharedLibrary('../bin/libpmcore' + env['suffix'].replace('.template_release', '').replace('.template_debug', '') + env['SHLIBSUFFIX'], ['build/' + env['platform'] + env['arch'] + '/bind.cpp'] + opus)
 Default(lib)

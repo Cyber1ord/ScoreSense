@@ -1,4 +1,5 @@
 // The door between the engine and the match: the engine asks for a step, gets the men into their places and hears what happened.
+#include "fault.h"
 #include "match.h"
 #include "speak.h"
 #include <gdextension_interface.h>
@@ -129,6 +130,8 @@ class MatchCore : public RefCounted {
 
 protected:
 	static void _bind_methods() {
+		ClassDB::bind_static_method("MatchCore", D_METHOD("watch", "file"), &MatchCore::watch);
+		ClassDB::bind_static_method("MatchCore", D_METHOD("memory"), &MatchCore::memory);
 		ClassDB::bind_static_method("MatchCore", D_METHOD("load_moves", "bytes"), &MatchCore::load_moves);
 		ClassDB::bind_method(D_METHOD("start", "seed", "setup"), &MatchCore::start);
 		ClassDB::bind_method(D_METHOD("add_event", "kind", "side", "minute", "id", "how", "who", "chance", "held"), &MatchCore::add_event, DEFVAL(0), DEFVAL(-1), DEFVAL(0.0), DEFVAL(0.0));
@@ -167,6 +170,12 @@ protected:
 	}
 
 public:
+	static bool watch(const String &file) { return fault::watch(file.utf8().get_data()); }
+	static Array memory() {
+		int m[2];
+		fault::memory(m);
+		return Array::make(m[0], m[1]);
+	}
 	static bool load_moves(const PackedByteArray &b) { return moves().n > 0 || moves().load(b.ptr(), size_t(b.size())); }
 
 	void start(int64_t seed, const Dictionary &d) {
