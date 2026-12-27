@@ -528,6 +528,12 @@ func _begin_groups(list: Array) -> void:
 func _draw_groups(w: World, pool: Array) -> void:
 	var r := round_()
 	var n: int = r.many
+	while pool.size() < n * 4:                                               # nobody holds a cup yet, or a country sends too few
+		var k := _one_more(w, pool)
+		if k < 0:
+			break
+		pool.append(k)
+		clubs.append(k)
 	pool.sort_custom(func(a, b): return w.clubs[a].fame > w.clubs[b].fame)
 	var least := 999
 	for t in 60:
@@ -557,11 +563,14 @@ func _draw_groups(w: World, pool: Array) -> void:
 			r.groups = list.map(func(q): return PackedInt32Array(q))
 		if bad == 0:
 			break
+	pool = pool.slice(0, n * 4)
 	var spring := land == SOUTH
 	var year := Day.year(w.day)
 	var book := w.diary()
 	r.games = []
 	for q: PackedInt32Array in r.groups:
+		if q.size() < 4:
+			continue
 		var o := [q[0], q[1], q[2], q[3]]
 		_mix(o, w.dice)
 		var plan := [[0, 3, 1, 2], [2, 0, 3, 1], [0, 1, 2, 3], [1, 0, 3, 2], [0, 2, 1, 3], [3, 0, 2, 1]]
@@ -585,6 +594,42 @@ func _draw_groups(w: World, pool: Array) -> void:
 				some[w.clubs[g[k]].league] = true
 		for k: int in some:
 			w.leagues[k].sort()
+
+
+## the best club from this part of the world that plays in neither of its two cups, or -1
+func _one_more(w: World, but: Array) -> int:
+	var busy := {}
+	for c in w.cups:
+		if c != self and c.rank in ABROAD and c.land == land and not c.over:
+			for k in c.clubs:
+				busy[k] = true
+	var best := -1
+	for c in w.clubs:
+		if Cup.part(w.leagues[c.league].land) == land and not busy.has(c.i) and not but.has(c.i) and not clubs.has(c.i) and (best < 0 or c.fame > w.clubs[best].fame):
+			best = c.i
+	return best
+
+
+## careers from before 0.42: a group had three clubs, and the phone put any number in the place of the fourth. A real club takes that place
+func mend(w: World) -> void:
+	for r in rounds:
+		var groups: Array = r.get("groups", [])
+		for j in groups.size():
+			var q: PackedInt32Array = groups[j]
+			if q.size() != 3:
+				continue
+			var k := _one_more(w, [])
+			if k < 0:
+				continue
+			for g: PackedInt32Array in r.games:                              # everybody plays only inside his group: whoever else is there is wrong
+				if q.has(g[HOME]) and not q.has(g[AWAY]):
+					g[AWAY] = k
+				elif q.has(g[AWAY]) and not q.has(g[HOME]):
+					g[HOME] = k
+			q.append(k)
+			groups[j] = q
+			clubs.append(k)
+			alive.append(k)
 
 
 ## some go on in the smaller cup of South America

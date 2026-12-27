@@ -24,6 +24,45 @@ func gift() -> void:
 	ended += 1
 
 
+## a group draw with too few clubs is filled up, and a career that was saved with a broken group is mended when it is read
+func full_groups() -> void:
+	var c := Career.take(World.fresh(8), 1)
+	var w := c.w
+	var there := w.clubs.filter(func(q): return Cup.part(w.leagues[q.league].land) == Cup.SOUTH).map(func(q): return q.i)
+	var q := Cup.of("conmebol.sudamericana", "Sudamericana", Cup.SOUTH, 12)
+	w.cups = w.cups.filter(func(x): return not x.rank in [11, 12]) as Array[Cup]
+	q.i = w.cups.size()
+	w.cups.append(q)
+	q._add_groups(there.slice(0, 29), 8, w.day, 0)
+	q.clubs = PackedInt32Array(there.slice(0, 29))
+	q.draw(w)
+	var seen := {}
+	for g: PackedInt32Array in q.rounds[0].groups:
+		for k in g:
+			seen[k] = true
+	ok(q.rounds[0].groups.all(func(g): return g.size() == 4) and seen.size() == 32, "29 clubs still make eight full groups", seen.size())
+	ok(seen.keys().all(func(k): return Cup.part(w.leagues[w.clubs[k].league].land) == Cup.SOUTH and q.clubs.has(k) and q.alive.has(k)), "who comes in is from there, and is in the cup")
+	ok(q.rounds[0].games.size() == 96, "96 matches", q.rounds[0].games.size())
+	var out: int = q.rounds[0].groups[2][3]                                  # what the phone has made of a group of three
+	q.rounds[0].groups[2] = q.rounds[0].groups[2].slice(0, 3)
+	for wrong: int in [7000000, -7000000, 0]:
+		for g: PackedInt32Array in q.rounds[0].games:
+			for z in [Cup.HOME, Cup.AWAY]:
+				if g[z] == out:
+					g[z] = wrong
+		Keep.save("user://groups.sav", c)
+		var k := Keep.read("user://groups.sav")
+		var e := k.w.cups[q.i]
+		var own: PackedInt32Array = e.rounds[0].groups[2]
+		ok(own.size() == 4 and own[3] != wrong and e.clubs.has(own[3]) and e.alive.has(own[3]), "the group is whole again", own)
+		ok(e.rounds[0].games.filter(func(g): return own.has(g[Cup.HOME]) or own.has(g[Cup.AWAY])).size() == 12 and e.rounds[0].games.all(func(g): return own.has(g[Cup.HOME]) == own.has(g[Cup.AWAY])), "and plays its twelve matches among itself")
+		for g: PackedInt32Array in q.rounds[0].games:
+			for z in [Cup.HOME, Cup.AWAY]:
+				if g[z] == wrong:
+					g[z] = out
+	ended += 1
+
+
 func _init() -> void:
 	var t := Time.get_ticks_msec()
 	days()
@@ -49,7 +88,8 @@ func _init() -> void:
 	club_life()
 	unknown()
 	gift()
-	ok(ended == 22, "every test came to its end", ended)
+	full_groups()
+	ok(ended == 23, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 

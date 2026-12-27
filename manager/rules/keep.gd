@@ -269,6 +269,8 @@ static func _read(path: String) -> Career:
 		w.men[i]._seen = true
 	for i: int in d.get("levels", {}):
 		w.men[i]._level = d.levels[i]
+	for q in w.cups:
+		q.mend(w)
 	w.sort_places()
 	var c := Career.new()
 	c.w = w
