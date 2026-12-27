@@ -33,12 +33,18 @@ float hump(float x, float wide) { x /= wide; return exp(-x * x); }
 float beard_at(vec2 uv, float kind) {
 	float x = abs(uv.x - 0.5), y = uv.y;
 	float top = mix(0.374, 0.402 - 0.088 * smoothstep(0.105, 0.185, x), smoothstep(0.050, 0.068, x));
-	float foot = 0.500 - 0.070 * smoothstep(0.05, 0.19, x);
-	float on = smoothstep(top - 0.010, top + 0.020, y) * (1.0 - smoothstep(foot - 0.022, foot + 0.012, y)) * (1.0 - smoothstep(0.172, 0.205, x));
+	float foot = 0.505 - 0.052 * smoothstep(0.06, 0.20, x);
+	float on = smoothstep(top - 0.014, top + mix(0.046, 0.058, smoothstep(0.07, 0.13, x)), y) * (1.0 - smoothstep(foot - 0.034, foot + 0.014, y)) * (1.0 - smoothstep(0.166, 0.210, x));
 	float lips = 1.0 - smoothstep(0.80, 1.20, length(vec2(x / 0.052, (y - 0.4045) / 0.0150)));
 	on *= 1.0 - lips;
 	on *= 1.0 - 0.55 * (1.0 - smoothstep(0.010, 0.020, abs(x - 0.028))) * (1.0 - smoothstep(0.004, 0.012, abs(y - 0.427))); // thinner beside the tuft under the lip
-	if (kind > 1.5) { on *= 1.0 - smoothstep(0.046, 0.074, x); }
+	if (kind > 1.5) {
+		// chin and lip: round below, and a thin bridge on both sides of the mouth
+		float chin = 1.0 - smoothstep(0.62, 1.22, length(vec2(x / 0.058, (y - 0.452) / 0.050)));
+		float above_ = (1.0 - smoothstep(0.040, 0.070, x)) * (1.0 - smoothstep(0.396, 0.420, y));
+		float bridge = 0.75 * hump(x - 0.056, 0.012) * hump(y - 0.408, 0.026);
+		on *= clamp(max(chin, above_) + bridge, 0.0, 1.0);
+	}
 	if (kind > 2.5) { on *= 1.0 - smoothstep(0.394, 0.404, y); }
 	return on;
 }

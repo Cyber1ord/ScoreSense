@@ -611,7 +611,7 @@ struct Mover {
 	double ready = 0, set = 0, sway = 0; // how much he waits for a shot, knees bent: wished, and how it is now
 	struct Lock {
 		bool on = false;
-		double x = 0, z = 0, ox = 0, oz = 0, tx = 0, ty = 0, tz = 0, gy = 0, flat = 0;
+		double x = 0, z = 0, ox = 0, oz = 0, tx = 0, ty = 0, tz = 0, gy = 0, flat = 0, roll = 0; // roll: how far the heel is up
 	} lk[2];
 	struct Soft {
 		const Clip *e;
@@ -1382,8 +1382,30 @@ struct Mover {
 			const double gap = rest - double(P[10]), low_ = run && on && w < .05 ? cl(gap, -.16, .2) : std::max(0.0, gap);
 			L.gy += (low_ - L.gy) * (1 - std::exp(-dt * 40));
 			const double gx_ = L.ox + L.tx, gz_ = L.oz + L.tz, up = L.ty + (run ? L.gy : 0), dx = gx_ * c - gz_ * s, dz = gx_ * s + gz_ * c, lo = double(P[10]) + up - rest, dy = (lo < 0 ? -lo : 0) + up;
-			if (std::fabs(dx) + std::fabs(dz) + std::fabs(dy) < .002) continue;
-			reach(W, P, st, P[6] + dx, P[7] + dy, P[8] + dz); // bend hip and knee so the ankle moves by that much
+			// the body goes on over the standing foot: before the leg is stretched the heel comes up and he rolls over his toes
+			double want_ = 0, tx_ = P[6] + dx, ty_ = P[7] + dy, tz_ = P[8] + dz;
+			if (run && on && w < .05) {
+				const double full = .982 * (std::hypot(std::hypot(P[3] - P[0], P[4] - P[1]), P[5] - P[2]) + std::hypot(std::hypot(P[6] - P[3], P[7] - P[4]), P[8] - P[5]));
+				const double fx = P[6] - P[9], fy = P[7] - P[10], fz = P[8] - P[11];
+				for (; want_ < .85; want_ += .03) {
+					const double cs = std::cos(want_), sn = std::sin(want_), hx = tx_ - fx + fx - P[0], hy = ty_ - fy + (fy * cs - fz * sn) - P[1], hz = tz_ - fz + (fy * sn + fz * cs) - P[2];
+					if (hx * hx + hy * hy + hz * hz <= full * full) break;
+				}
+			}
+			L.roll += (want_ - L.roll) * (1 - std::exp(-dt * (want_ > L.roll ? 30 : 12)));
+			if (L.roll > .004) {
+				const double cs = std::cos(L.roll), sn = std::sin(L.roll), fy = P[7] - P[10], fz = P[8] - P[11];
+				if (on) {
+					ty_ += fy * cs - fz * sn - fy;
+					tz_ += fy * sn + fz * cs - fz;
+				}
+				const float r_[4] = {float(std::cos(L.roll / 2)), float(std::sin(L.roll / 2)), 0, 0};
+				float t[4];
+				qm(t, r_, W + 12);
+				std::memcpy(W + 12, t, 16);
+			} else if (std::fabs(dx) + std::fabs(dz) + std::fabs(dy) < .002)
+				continue;
+			reach(W, P, st, tx_, ty_, tz_); // bend hip and knee so the ankle moves by that much
 		}
 	}
 	void reach(const float *W, const float *P, int st, double tx, double ty, double tz, double front = 0) { // front: a nearly straight knee bends forward

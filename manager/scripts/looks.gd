@@ -1,6 +1,6 @@
 class_name Looks
 ## Which stock figure stands for a player: a head, a skin and a hair colour that suit him. No likeness of anybody is meant.
-const TONES := [Vector3(1.34, 1.42, 1.40), Vector3(1.10, 1.14, 1.09), Vector3(.93, .90, .83), Vector3(.75, .71, .60), Vector3(.52, .485, .41), Vector3(.405, .365, .31), Vector3(.325, .285, .24)]
+const TONES := [Vector3(1.20, 1.24, 1.21), Vector3(1.04, 1.06, 1.01), Vector3(.93, .90, .83), Vector3(.75, .71, .60), Vector3(.52, .485, .41), Vector3(.405, .365, .31), Vector3(.325, .285, .24)]
 const HAIRS := {"b": Color("#a8824e"), "l": Color("#6e4e30"), "n": Color("#3d281a"), "k": Color("#17110d"), "r": Color("#86401d")}
 const LIGHT := {"pale": 0, "light": 1, "olive": 2, "tan": 3, "brown": 4, "dark": 5, "deep": 6}
 ## how often a skin is seen among the footballers of a country, from the palest to the darkest
@@ -46,7 +46,7 @@ const PARTS := [["Face and hair", ["1", "2", "3", "4", "5", "6", "7", "8", "9", 
 	["Boots", ["White", "Black", "Lime", "Orange", "Blue", "Silver", "Pink", "Yellow"]]]
 const HAIR_KEYS := ["b", "l", "n", "k", "r"]
 const BOOTS := ["#ffffff", "#161616", "#d8ff3e", "#ff5a1f", "#19c3ff", "#c9d0d8", "#ff2d6f", "#ffd21f"]
-const BEARDS := [[0, 0.0], [1, .22], [1, .58], [1, .95], [2, .62], [3, .70]]  # [where, how much]
+const BEARDS := [[0, 0.0], [1, .22], [1, .58], [1, .80], [2, .62], [3, .70]]  # [where, how much]
 static var _seen := {}
 
 
