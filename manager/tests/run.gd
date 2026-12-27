@@ -12,6 +12,18 @@ func ok(what: bool, name_: String, more = "") -> void:
 		print("  WRONG  ", name_, "  ", more)
 
 
+## a present of points comes once, also when the game is saved and read again
+func gift() -> void:
+	var c := Career.take(World.fresh(5), 1)
+	var had := c.stars
+	ok(c.present() == Career.BONUS[1] and c.stars == had + Career.BONUS[1], "the present comes")
+	ok(c.present() == 0 and c.stars == had + Career.BONUS[1], "and only once")
+	ok(Keep.save("user://gift.sav", c), "saved with a present")
+	var k := Keep.read("user://gift.sav")
+	ok(k != null and k.present() == 0 and k.stars == c.stars, "nor after reading", k.stars if k else -1)
+	ended += 1
+
+
 func _init() -> void:
 	var t := Time.get_ticks_msec()
 	days()
@@ -36,7 +48,8 @@ func _init() -> void:
 	orders()
 	club_life()
 	unknown()
-	ok(ended == 21, "every test came to its end", ended)
+	gift()
+	ok(ended == 22, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 

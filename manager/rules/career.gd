@@ -560,6 +560,20 @@ func sharpen(p: Footballer, k: int) -> String:
 
 
 var stars := 100
+var bonus := 0                                                               # the last present of points he has had
+const BONUS := [1, 5000]                                                     # which present it is, and how many points
+
+
+## a present of points, once for every manager. How many he got
+func present() -> int:
+	if bonus >= BONUS[0]:
+		return 0
+	bonus = BONUS[0]
+	stars += BONUS[1]
+	say("bonus", null, "%d bonus points" % BONUS[1], "For energy, training and special skills", w.day + 14)
+	return BONUS[1]
+
+
 var treats := []                                                             # [day, what]: whoever does it again within a week pays more
 var treated := {}                                                            # man's id: the day a doctor looked at him
 

@@ -304,7 +304,7 @@ func hear(q: Dictionary, st: Dictionary) -> void:
 		"pass":
 			if q.x == 2 and _dice.randf() < .5:
 				say("ball", 2, {"n": m}, .1)
-			elif u < 60 and _quiet > 2.2 and _dice.randf() < .12:
+			elif u < 60 and _quiet > 1.3 and _dice.randf() < .3:
 				say("nice" if _dice.randf() < .6 else "patient", 1, s)
 		"cut":
 			if u < 82:
@@ -416,9 +416,9 @@ func _has(p: Footballer, u: float, w: float, open: int, s: Dictionary) -> void:
 	elif p.pos == 0:
 		if _dice.randf() < .5:
 			say("keeper", 1, s, .3)
-	elif absf(w) > 19 and u > 48 and _dice.randf() < .35:
+	elif absf(w) > 19 and u > 48 and _dice.randf() < .2:
 		say("right" if w > 0 else "left", 1, s, .2)
-	elif u > 55 and _dice.randf() < .14:
+	elif u > 55 and _dice.randf() < .07:
 		say("space", 1, s, .2)
 	else:
 		_call(p, s)
@@ -433,11 +433,11 @@ func _new(what: String, pause: float) -> bool:
 
 
 func _call(p: Footballer, s: Dictionary) -> void:
-	if p == null or _name == p and now - _name_at < 6 and _dice.randf() < .7:
+	if p == null or _name == p and now - _name_at < 4 and _dice.randf() < .6:
 		return
-	if now < _until + .12 or not _wait.is_empty():
+	if now < _until + .06 or not _wait.is_empty():
 		return                                                               # no room: names are never said late
-	if say("has" if _dice.randf() < .24 else "name", 1, s, .1):
+	if say("has" if _dice.randf() < .38 else "name", 1, s, .1):
 		_name = p
 		_name_at = now
 
@@ -606,11 +606,11 @@ func _remark() -> void:
 						else:
 							_score(live.score, .15, 2.0)
 					return
-	if _quiet < 2.6:
+	if _quiet < 1.5:
 		return
-	if now - _b_at > 11 and _dice.randf() < .05:
+	if now - _b_at > 10 and _dice.randf() < .05:
 		_explain()
-	elif _quiet > 6 and _dice.randf() < .02:
+	elif _quiet > 4 and _dice.randf() < .04:
 		var side := 0 if _runs[0] > _runs[1] else 1
 		if _runs[side] > 3:
 			say("wave", 1, {"c": _club(side)})

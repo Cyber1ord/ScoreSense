@@ -16,7 +16,7 @@ dest_files=["res://.godot/imported/sponsor.webp-49fd64324f873473a31e0b2e53434e37
 [params]
 
 compress/mode=0
-compress/high_quality=false
+compress/high_quality=true
 compress/lossy_quality=0.9
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

@@ -225,6 +225,17 @@ func _ready() -> void:
 	add_child(beep)
 	music.turned.connect(keep_settings)
 	get_tree().set_auto_accept_quit(false)
+	var broke := Trail.broken()
+	if broke != "":                                                          # last time it closed by itself: he can send a picture of where
+		say.call_deferred("Closed by itself last time. " + broke)
+		toast.set_deferred("left", 14.0)
+	var pulse := Timer.new()
+	pulse.wait_time = 6
+	pulse.timeout.connect(func():
+		if now == "match" and pages[now].live:
+			Trail.mark("Match, minute %d" % int(pages[now].live.clock)))
+	add_child(pulse)
+	pulse.start()
 	get_tree().quit_on_go_back = false
 	read_settings()
 	if opt.has("gold"):
@@ -451,6 +462,7 @@ func _place() -> void:
 
 func begin(w: World, club: int) -> void:
 	c = Career.take(w, club)
+	c.present()
 	_dress()
 
 
@@ -483,6 +495,7 @@ func go(name: String, what = null) -> void:
 	if name == now and what == null:
 		pages[now].fresh()
 		return
+	Trail.mark("Page %s" % name)
 	var p := page(name)
 	var from := now
 	for k: String in pages:
@@ -668,12 +681,17 @@ func _notification(what: int) -> void:
 			step_back()
 		else:
 			save_game()
+			Trail.ok()
 			get_tree().quit()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		if now != "":
+			Trail.mark("Back again on page %s" % now)
 	elif what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
 		if now == "match" and pages[now].live and not pages[now].live.over:
 			pages[now].paused = true
 			fresh_arc()
 		save_game()
+		Trail.ok()
 		if what == NOTIFICATION_WM_CLOSE_REQUEST:
 			get_tree().quit()
 
@@ -723,4 +741,6 @@ func load_game() -> bool:
 		return false
 	c = k
 	_dress()
+	if c.present() > 0:
+		save_game()
 	return true

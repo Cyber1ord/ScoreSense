@@ -20,7 +20,21 @@ static func file(name_: String) -> AudioStream:
 	return _files[name_]
 
 
+## the crowd without its rumble: a phone cannot play it, and it covers the voices
+static func _bus() -> StringName:
+	if AudioServer.get_bus_index(&"Crowd") < 0:
+		var k := AudioServer.bus_count
+		AudioServer.add_bus(k)
+		AudioServer.set_bus_name(k, &"Crowd")
+		var f := AudioEffectHighPassFilter.new()
+		f.cutoff_hz = 240
+		f.db = AudioEffectFilter.FILTER_12DB
+		AudioServer.add_bus_effect(k, f)
+	return &"Crowd"
+
+
 func _ready() -> void:
+	crowd.bus = MatchSound._bus()
 	var s := MatchSound.file("crowd").duplicate() as AudioStreamOggVorbis
 	s.loop = true
 	crowd.stream = s
@@ -78,22 +92,23 @@ func hear(what: String, home := true) -> void:
 	match what:
 		"kick": play("kick", -15 + randf_range(-3, 2), randf_range(.9, 1.15))
 		"shot": play("shot", -7, randf_range(.92, 1.08))
-		"whistle": play("whistle", -11)
+		"whistle": play("whistle", -11, 1.32)
 		"post":
 			play("post", -5, randf_range(.97, 1.03))
 			play("ooh", -4 if home else -10, 1.0, .12)
 			glad = maxf(glad, .7)
 		"end":
-			play("whistle", -10)
-			play("whistle", -10, 1.0, .55)
-			play("whistle_long", -10, 1.0, 1.1)
+			play("whistle", -10, 1.32)
+			play("whistle", -10, 1.32, .55)
+			play("whistle_long", -10, 1.32, 1.1)
 		"ooh":
 			play("ooh", -5 if home else -13, randf_range(.95, 1.05))
 			glad = maxf(glad, .6)
 		"goal":
 			play("net", -14)
 			if home:
-				play("goal", 0, 1.0, .1)
+				play("goal", 2.5, 1.0, .06)
+				play("ooh", -8, 1.12, .0)
 				glad = 1.0
 			else:
 				play("goal", -15, 1.03, .15)
@@ -108,9 +123,9 @@ func hush(yes: bool) -> void:
 ## tension: how close the ball is to a goal, 0 to 1
 func breathe(dt: float, tension: float, home_ball: bool, voice := 0.0) -> void:
 	_all = move_toward(_all, _want, dt * .8)
-	glad = maxf(0, glad - dt * .11)
+	glad = maxf(0, glad - dt * (.07 if glad > .5 else .11))
 	var x := maxf(glad, tension * (.55 if home_ball else .3))
-	crowd.volume_db = lerpf(crowd.volume_db if crowd.volume_db > -60 else -40.0, -17 + 11 * x - 3.5 * voice + linear_to_db(maxf(.001, _all)) if on else -80.0, 1 - exp(-dt * 2.2))
+	crowd.volume_db = lerpf(crowd.volume_db if crowd.volume_db > -60 else -40.0, -15.5 + 12 * x - 3.5 * voice + linear_to_db(maxf(.001, _all)) if on else -80.0, 1 - exp(-dt * 2.2))
 	crowd.pitch_scale = 1.0 + .05 * x
 	if drops:
 		drops.volume_db = -21 + linear_to_db(maxf(.001, _all)) - 2.0 * voice if on else -80.0

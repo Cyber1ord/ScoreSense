@@ -33,7 +33,7 @@ void fragment() {
 	mediump vec2 wide = texture(blots, p * 0.0173).rg;
 	mediump vec3 b = texture(blades, p * 0.93).rgb * 0.62 + texture(again, vec2(p.y, -p.x) * 0.37 + 0.31).rgb * 0.38;
 	vec3 m = textureLod(marks, q * vec2(0.01712329, 0.025), 0.0).rgb;
-	mediump vec3 g = mix(vec3(0.056, 0.080, 0.032), vec3(0.074, 0.101, 0.040), clamp(wide.r * 1.5 - 0.25 + (fine.r - 0.5) * 0.7, 0.0, 1.0));
+	mediump vec3 g = mix(vec3(0.104, 0.122, 0.046), vec3(0.134, 0.154, 0.058), clamp(wide.r * 1.5 - 0.25 + (fine.r - 0.5) * 0.7, 0.0, 1.0));
 #if CUT == 0
 	float mown = band(p.x / 10.5 + 0.25 + (fine.g - 0.5) * 0.022) * (0.025 - 0.095 * e.z) + band(p.y / 11.33 + 0.75 + (fine.r - 0.5) * 0.022) * (0.016 + 0.08 * e.x);
 #elif CUT == 1
@@ -49,10 +49,10 @@ void fragment() {
 #endif
 	g *= (1.0 + mown) * (0.86 + 0.28 * wide.g) * (0.90 + 0.20 * fine.b) * green * (1.0 - 0.16 * weather.x);
 	mediump float worn = smoothstep(0.42, 1.05, m.g + (fine.g - 0.5) * 0.9 + (fine.b - 0.5) * 0.5) * 0.55;
-	g = mix(g, vec3(0.075, 0.070, 0.030), worn) * (0.22 + 1.56 * b);
+	g = mix(g, vec3(0.150, 0.138, 0.060), worn) * (0.22 + 1.56 * b);
 	float d = m.r * 0.5, w = dot(fwidth(p), vec2(m.b, sqrt(max(0.0, 1.0 - m.b * m.b)))) + 0.001; // how broad a point of the screen is across the line
 	mediump float white = clamp((0.062 - d) / w + 0.5, 0.0, 1.0) * min(1.0, 0.13 / w + 0.22);
-	g = mix(g, vec3(0.60, 0.64, 0.61) * (0.50 + b.g), white * (0.93 - 0.35 * smoothstep(0.55, 0.95, fine.b) - worn * 0.4));
+	g = mix(g, vec3(0.80, 0.83, 0.78) * (0.50 + b.g), white * (0.93 - 0.35 * smoothstep(0.55, 0.95, fine.b) - worn * 0.4));
 	mediump float low = 1.0 - abs(e.y);
 	low *= low;
 	g += low * low * vec3(0.012, 0.020, 0.011) * (0.3 + 1.4 * b.g);

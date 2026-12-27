@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://de878oc4ju10i"
-path="res://.godot/imported/h19_n.webp-cf8fd6e456da4091e6d86480afdaa181.ctex"
+path.bptc="res://.godot/imported/h19_n.webp-cf8fd6e456da4091e6d86480afdaa181.bptc.ctex"
+path.astc="res://.godot/imported/h19_n.webp-cf8fd6e456da4091e6d86480afdaa181.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://people/h19_n.webp"
-dest_files=["res://.godot/imported/h19_n.webp-cf8fd6e456da4091e6d86480afdaa181.ctex"]
+dest_files=["res://.godot/imported/h19_n.webp-cf8fd6e456da4091e6d86480afdaa181.bptc.ctex", "res://.godot/imported/h19_n.webp-cf8fd6e456da4091e6d86480afdaa181.astc.ctex"]
 
 [params]
 
-compress/mode=1
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.9
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
