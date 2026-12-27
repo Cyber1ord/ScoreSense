@@ -338,7 +338,7 @@ func _ready() -> void:
 		p.skills.begin()
 		var t := 0.0
 		var sign_: String = opt.get("until", "")
-		while t < until and not (sign_ and (p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "half" and p.break_ or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible or sign_ == "pens" and p.live.shoot.size() >= int(opt.get("many", "0")) and p.live.pens or sign_.begins_with("view") and int(p.view.st.get("view", 0)) == int(sign_.substr(4)))):
+		while t < until and not (sign_ and (sign_ == p.live.word or p.said and p.said.title.begins_with(sign_) or sign_ == "card" and p.card.visible or sign_ == "half" and p.break_ or sign_ == "end" and p.live.over or sign_ == "goal" and p.goal.visible or sign_ == "pens" and p.live.shoot.size() >= int(opt.get("many", "0")) and p.live.pens or sign_.begins_with("view") and int(p.view.st.get("view", 0)) == int(sign_.substr(4)))):
 			if opt.has("level") and p.live.clock > 88 and (p.live.c.normal == 0 or p.live.clock > 118):   # for a picture of the penalties
 				p.live.c.lead = [-p.live.c.sides[0].goals, -p.live.c.sides[1].goals]
 			p.live.step(1 / 30.0)
@@ -364,6 +364,8 @@ func _ready() -> void:
 				p.minute = int(p.live.clock)
 				p._legs()
 			t += 1 / 30.0
+		if sign_ == p.live.word:
+			print("moment ", snappedf(t, .01), " minute ", p.live.clock)
 		for k in int(opt.get("more", "20")):
 			p.live.step(1 / 30.0)
 			p.view.show_match(1 / 30.0)

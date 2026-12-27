@@ -1,6 +1,6 @@
 class_name LiveMatch extends RefCounted
-## Ties the 3D match to the model. The model runs a few minutes ahead and says what has to happen; the picture says who did it.
-const LEAD := 3
+## Ties the 3D match to the model. The model goes along minute by minute and says how strong both sides are now; what happens, happens on the pitch.
+## Nobody knows a goal before the ball is hit.
 static var row := true                                                       # both teams stand in a row before the kick-off
 const RATE := .27                                                            # minutes of the match in a second
 
@@ -17,12 +17,12 @@ var clock := 0.0
 var half := 1
 var score := Vector2i.ZERO
 var over := false
+var word := ""                                                              # the last thing the people at the microphone heard of
 var news: Array[Dictionary] = []                                             # for the page: goal, card, red, hurt, in, half, end
-var sheet := []                                                              # for every minute of the model: the numbers of both sides
+var _eye := {}                                                               # man: how good he is in front of the goal, beside his team
 var shoot: Array[Dictionary] = []                                            # the penalties that have been seen: {side, by, kind}
 var pens := false                                                            # it is the time of the penalties
 var _told := 0
-var _last := -9.0
 var _mean := PackedFloat32Array()
 var _mind := PackedFloat32Array()                                            # the other manager's sliders as last told
 
@@ -31,6 +31,7 @@ static func of(contest: Contest, my_side: int) -> LiveMatch:
 	var l := LiveMatch.new()
 	l.c = contest
 	l.mine = my_side
+	contest.live = true
 	l._begin()
 	return l
 
@@ -58,7 +59,7 @@ func _begin() -> void:
 			a.append(values(s.on[j], s.energy[j]))
 			shown.append(s.on[j])
 		sides.append(a)
-	core.start(c.dice.randi() % 1000000, {"rate": RATE, "replay": true, "live": true, "show": row, "mine": mine, "share": c.share(), "sides": sides,
+	core.start(c.dice.randi() % 1000000, {"rate": RATE, "replay": true, "live": true, "open": true, "added": c.length - 90, "show": row, "mine": mine, "share": c.share(), "sides": sides,
 		"formations": [c.sides[0].plan.shape, c.sides[1].plan.shape], "tactics": [Array(c.sides[0].plan.v), Array(c.sides[1].plan.v)]})
 	for i in 2:
 		core.set_calls(i, Array(c.sides[i].plan.calls))
@@ -70,7 +71,7 @@ func _begin() -> void:
 	core.ask_end(c.ko)
 	corner_men()
 	_mind = c.sides[1 - mine].plan.v.duplicate()
-	_ahead()
+	_strong()
 
 
 ## what single men have been asked to do goes to the pitch
@@ -102,7 +103,7 @@ func values(p: Footballer, e: float) -> Dictionary:
 		return {"id": -1, "num": 0}
 	var by := func(k: int, wide: float) -> float: return clampf((p.s[k] - _mean[k]) / wide, -1.0, 1.0)
 	return {"id": number.get(p, -1), "num": p.num, "top": (7.75 + by.call(Footballer.PACE, 22.0) * .7) * lerpf(.84, 1.0, clampf((e - 15) / 50.0, 0, 1)), "pass": by.call(Footballer.PASS, 16.0),
-		"shoot": by.call(Footballer.SHOOT, 18.0), "trick": by.call(Footballer.DRIB, 16.0), "stop": by.call(Footballer.DEF, 20.0), "sure": by.call(Footballer.KEEP, 14.0) if p.pos == 0 else 0.0, "energy": e, "face": Looks._seen.get(p.id, {}).get("head", -1)}
+		"shoot": by.call(Footballer.SHOOT, 18.0), "trick": by.call(Footballer.DRIB, 16.0), "stop": by.call(Footballer.DEF, 20.0), "sure": by.call(Footballer.KEEP, 14.0) if p.pos == 0 else 0.0, "air": by.call(Footballer.HEAD, 14.0) + .35 * p.force(Footballer.AIR), "eye": _eye.get(p, 1.0), "energy": e, "face": Looks._seen.get(p.id, {}).get("head", -1)}
 
 
 ## the match goes on by dt seconds. After it the page shows the picture and then calls look() with the state of it.
@@ -150,13 +151,23 @@ func _shown(n: int, who: Array) -> void:
 			x.event = -2                                                     # told, or never to be told
 
 
-## the model plays on until it is a few minutes ahead of the picture
+## how strong both sides are now
+func _strong() -> void:
+	core.set_strength(c.strength(0), c.strength(1), c.share())
+	for i in 2:
+		var mean := c.mean_eye(i)
+		for p in c.sides[i].on:
+			if p:
+				_eye[p] = clampf(c.eye(i, p) / mean, .5, 2.0)
+
+
+## the model goes along with the clock of the picture
 func _ahead() -> void:
 	var limit := 45 if half == 1 else c.normal if half == 2 and c.normal else c.normal + 15 if half == 3 else c.length
-	while c.minute < limit and (_at(c.minute) < clock + LEAD or half == 2 and clock > 86 or half == 4 and clock > 116) and not pens:
+	while c.minute < limit and _at(c.minute + 1) <= clock and not pens:
 		c.play()
 		_tell()
-		sheet.append([c.numbers(0), c.numbers(1)])
+		_strong()
 		for i in 2:
 			for j in 11:
 				var p := c.sides[i].on[j]
@@ -178,7 +189,6 @@ func _ask() -> void:
 	while c.minute < c.length:
 		c.play()
 		_tell()
-		sheet.append([c.numbers(0), c.numbers(1)])
 	match c.then():
 		"extra":
 			c.begin_extra()
@@ -211,24 +221,18 @@ func spots() -> Vector2i:
 	return v
 
 
-## hands the model's new events to the picture
+## what the model announces goes to the picture: a foul in the box, a card, a change. How a penalty ends is decided when it is taken
 func _tell() -> void:
 	while _told < c.events.size():
 		var e := c.events[_told]
 		_told += 1
-		var at: float = e.minute - c.dice.randf()
+		if e.has("seen"):
+			continue
 		match e.kind:
-			Contest.GOAL, Contest.RED, Contest.CARD:
-				core.add_event(e.kind, e.side, at, e.n, e.how, number.get(e.by, -1) if e.how else -1)
-				if e.how:
-					_last = at + 1.5
-			Contest.SAVE, Contest.WIDE, Contest.OFFSIDE:
-				if at - _last >= 1.1 or e.how == Contest.PENALTY:            # the picture has about five minutes for ninety: not everything finds room
-					_last = at + (1.5 if e.how else 0.0)
-					core.add_event(e.kind, e.side, at, e.n, e.how, number.get(e.by, -1) if e.how else -1)
-			Contest.CORNER:
-				if at - _last < 1.1 or c.dice.randf() < .4:
-					core.add_event(e.kind, e.side, at + .4, e.n)
+			Contest.CARD, Contest.RED, Contest.OFFSIDE:
+				core.add_event(e.kind, e.side, clock, e.n)
+			Contest.GOAL, Contest.SAVE, Contest.WIDE:
+				core.add_event(e.kind, e.side, clock, e.n, e.how, number.get(e.by, -1), e.q, e.held)
 			Contest.HURT:
 				if e.side == mine:
 					news.append({"k": "hurt", "man": e.by, "place": e.place, "at": e.minute})
@@ -250,32 +254,27 @@ func _hear(m: Dictionary) -> void:
 				shoot.append(k)
 				news.append({"k": "pen", "side": k.side, "man": k.by, "kind": k.kind})
 				return
-			if m.id < 0:                                                         # a shot more than the model had in mind: it counted some that found no room in the picture
-				if m.kind == Contest.SAVE and man.get(m.by):
-					news.append({"k": "save", "side": m.side, "man": man[m.by]})
-				return
-			var e := c.events[m.id]
 			var by: Footballer = man.get(m.by)
 			var help: Footballer = man.get(m.help)
-			if m.kind == Contest.GOAL:
-				if by:
-					c.credit(e, by, help if help != by else null)
-				e.minute = clampi(ceili(m.minute), 1, 90)
-				if e.has("rush"):
-					_skill(e.side, e.by, Footballer.RUSH, e.rush[1])
-				_shown(m.id, [e.by, e.help])
-				news.append({"k": "goal", "side": e.side, "man": e.by, "help": e.help, "minute": e.minute, "how": e.how})
-			elif m.kind == Contest.CARD or m.kind == Contest.RED:
-				c.card_for(e, by)
-				e.minute = clampi(ceili(m.minute), 1, 90)
-				news.append({"k": "card" if m.kind == Contest.CARD else "red", "side": e.side, "man": e.by, "second": c.sides[e.side].yellow.has(e.by), "minute": e.minute})
-			elif e.how == Contest.PENALTY:
-				e.minute = clampi(ceili(m.minute), 1, 90)
-				news.append({"k": "missed", "side": e.side, "man": e.by, "saved": m.kind == Contest.SAVE})
-			elif m.kind == Contest.SAVE:
-				_shown(m.id, c.sides[0].on + c.sides[1].on)
-				if by:
-					news.append({"k": "save", "side": e.side, "man": by})
+			var second: bool = c.sides[m.side].yellow.has(by)
+			var e := c.seen(m.kind, m.side, by, help if help != by else null, m.minute, c.events[m.id] if m.id >= 0 else {})
+			match m.kind:
+				Contest.GOAL:
+					if e.has("rush"):
+						_skill(e.side, e.by, Footballer.RUSH, e.rush[1])
+					_shown(e.n, [e.by, e.help])
+					news.append({"k": "goal", "side": e.side, "man": e.by, "help": e.help, "minute": e.minute, "how": e.how})
+				Contest.CARD, Contest.RED:
+					news.append({"k": "card" if m.kind == Contest.CARD else "red", "side": e.side, "man": e.by, "second": second, "minute": e.minute})
+				Contest.SAVE, Contest.WIDE:
+					if e.how == Contest.PENALTY:
+						news.append({"k": "missed", "side": e.side, "man": e.by, "saved": m.kind == Contest.SAVE})
+					elif m.kind == Contest.SAVE:
+						_shown(e.n, c.sides[0].on + c.sides[1].on)
+						if by:
+							news.append({"k": "save", "side": e.side, "man": by})
+			c.stale = true
+			_strong()
 		"cap":
 			if m.text == "Half time":
 				news.append({"k": "half"})
@@ -284,8 +283,13 @@ func _hear(m: Dictionary) -> void:
 		"sound":
 			news.append({"k": "sound", "what": m.text})
 		"talk":
+			word = m.text
+			if m.text == "foul" and m.side >= 0:
+				c.sides[m.side].fouls += 1
 			news.append({"k": "talk", "what": m.text, "side": m.side, "a": man.get(m.a), "b": man.get(m.b), "x": m.x})
 		"end":
+			while c.minute < c.length and not pens:                             # the last seconds of the model
+				c.play()
 			over = true
 			news.append({"k": "end"})
 		"replay":
@@ -370,6 +374,7 @@ func second_half() -> void:
 func skip() -> void:
 	c.sides[mine].auto = true
 	c.sides[mine].hand = false
+	c.live = false                                                           # from here on the model plays alone, with its own dice
 	c.finish()
 	core.finish()
 	shoot = c.pens.duplicate()
@@ -379,12 +384,7 @@ func skip() -> void:
 
 ## the numbers of the match as far as the picture is
 func numbers() -> Array:
-	if sheet.is_empty():
-		return [c.numbers(0), c.numbers(1)]
-	var n := int(clock) if clock <= 90 or c.normal == 0 else c.normal + int(clock) - 90
-	var a: Array = sheet[clampi(n - 1, 0, sheet.size() - 1)].duplicate(true)
-	if over:
-		a = sheet[-1].duplicate(true)
+	var a := [c.numbers(0), c.numbers(1)]
 	for i in 2:
 		a[i][0] = score[i]
 	return a

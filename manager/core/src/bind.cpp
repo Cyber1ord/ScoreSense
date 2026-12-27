@@ -47,6 +47,8 @@ class MatchCore : public RefCounted {
 		p.trick = num(d, "trick", 0);
 		p.stop = num(d, "stop", 0);
 		p.sure = num(d, "sure", 0);
+		p.air = num(d, "air", 0);
+		p.eye = num(d, "eye", 1);
 		p.energy = num(d, "energy", 100);
 		p.face = int(num(d, "face", -1));
 		if (d.has("left")) p.left = bool(d["left"]);
@@ -127,7 +129,8 @@ protected:
 	static void _bind_methods() {
 		ClassDB::bind_static_method("MatchCore", D_METHOD("load_moves", "bytes"), &MatchCore::load_moves);
 		ClassDB::bind_method(D_METHOD("start", "seed", "setup"), &MatchCore::start);
-		ClassDB::bind_method(D_METHOD("add_event", "kind", "side", "minute", "id", "how", "who"), &MatchCore::add_event, DEFVAL(0), DEFVAL(-1));
+		ClassDB::bind_method(D_METHOD("add_event", "kind", "side", "minute", "id", "how", "who", "chance", "held"), &MatchCore::add_event, DEFVAL(0), DEFVAL(-1), DEFVAL(0.0), DEFVAL(0.0));
+		ClassDB::bind_method(D_METHOD("set_strength", "home", "away", "share"), &MatchCore::set_strength);
 		ClassDB::bind_method(D_METHOD("open_events"), &MatchCore::open_events);
 		ClassDB::bind_method(D_METHOD("step", "dt"), &MatchCore::step);
 		ClassDB::bind_method(D_METHOD("build", "index", "broad", "tall"), &MatchCore::build);
@@ -173,6 +176,8 @@ public:
 		m->rate = num(d, "rate", .32);
 		m->share = num(d, "share", .5);
 		m->live_list = bool(d.get("live", false));
+		m->open = bool(d.get("open", false));
+		m->added = num(d, "added", 0);
 		m->wantReplay = bool(d.get("replay", false));
 		m->wantShow = bool(d.get("show", false));
 		m->mine = int(d.get("mine", 0));
@@ -184,7 +189,17 @@ public:
 			for (int i = 0; i < 11 && i < a.size(); i++) dress(*m->P[s][i], a[i]);
 		}
 	}
-	void add_event(int kind, int side, double minute, int id, int how, int who) { m->addEvent(pm::Kind(kind), side, minute, id, how, who); }
+	void add_event(int kind, int side, double minute, int id, int how, int who, double q, double held) {
+		pm::Event *e = m->addEvent(pm::Kind(kind), side, minute, id, how, who);
+		e->q = q;
+		e->held = held;
+	}
+	// an open match: how strong both sides are now, as goals in ninety minutes, and how much of the ball the first one has
+	void set_strength(double a, double b, double share) {
+		m->goalsIn90[0] = std::max(.05, a);
+		m->goalsIn90[1] = std::max(.05, b);
+		m->share = share;
+	}
 	int open_events() const {
 		int n = 0;
 		for (auto &e : m->ev) n += !e->done;
@@ -297,6 +312,7 @@ public:
 		d["clock"] = m->clock;
 		d["time"] = m->time;
 		d["half"] = m->half;
+		d["xg"] = Vector2(real_t(m->xg[0]), real_t(m->xg[1]));
 		d["score"] = Vector2i(m->sc[0], m->sc[1]);
 		d["fade"] = m->fade;
 		d["view"] = int(m->view);

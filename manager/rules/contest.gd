@@ -67,6 +67,7 @@ var wing := PackedFloat32Array([0, 0])
 var old_v := PackedFloat32Array()
 var stale := true
 var cup := false
+var live := false                                                            # somebody watches: goals, shots and corners come from the pitch, nobody knows them before
 var brain := -1                                                              # the side whose manager thinks during the match, -1 = nobody
 var wit := 0.0                                                               # and how good he is at it: 0 to 1
 var when: Array = []                                                         # the minutes in which he does
@@ -861,10 +862,10 @@ func play() -> Array[Dictionary]:
 		elif me.plan.calls[4] == 2:                                          # fewer, from better places: only worth it for men who find the gap
 			chance *= .80
 			p *= clampf(1.22 + (feet(i) - sides[i].power[1]) * .008, 1.12, 1.34)
-		if dice.randf() < chance:
+		if dice.randf() < chance and not live:
 			shot(i, p)
 		if dice.randf() < 1.75 / 93.0 * (1 + .3 * it.plan.t(4)):
-			me.offsides += 1
+			me.offsides += 0 if live else 1
 			tell(OFFSIDE, i, someone(me, TAKES, 0))
 		if dice.randf() < 10.8 / 93.0 * (1 + .18 * me.plan.t(1)):
 			foul(i)
@@ -926,6 +927,94 @@ func shot(i: int, p: float) -> void:
 		if dice.randf() < .42:
 			corner(i)
 		me.marks[who] -= .03
+
+
+# ---------------------------------------------------------------- a match that somebody watches
+## how good he is in front of the goal now, beside the average of his team
+func eye(i: int, p: Footballer) -> float:
+	var x := exp(((p.at(9) + p.lift) * p.fresh() - sides[i].power[0]) * .012) * float(hunger(sides[i], p)[1])
+	return x * (.6 * .47 * (1 + .18 * p.force(Footballer.LONG)) + (.3 * 1.22 + .1 * 3.6) * (1 + .10 * p.force(Footballer.FINISH))) / 1.008
+
+
+## goals from open play in ninety minutes, as things are now: the same sum as in play() and shot(), without the dice
+func strength(i: int) -> float:
+	if stale:
+		weigh()
+	var me := sides[i]
+	var x := me.rate / 1.335
+	var g := SHOTS * pow(x, .62) / 93.0 * 90.0 * .095 * pow(x, .38)
+	if me.goals < sides[1 - i].goals and minute > 60:
+		g *= 1.08
+	if me.plan.calls[4] == 1:
+		g *= 1.32 * clampf(.76 + (aim(i) - me.power[0]) * .008, .60, .88)
+	elif me.plan.calls[4] == 2:
+		g *= .80 * clampf(1.22 + (feet(i) - me.power[1]) * .008, 1.12, 1.34)
+	var keeper := sides[1 - i].on[0]
+	if keeper and keeper.has(Footballer.HANDS):
+		g *= 1 - .05 * keeper.force(Footballer.HANDS)
+	return g * mean_eye(i)
+
+
+func mean_eye(i: int) -> float:
+	var me := sides[i]
+	var slots := me.plan.places()
+	var sum := 0.0
+	var all := 0.0
+	for j in 11:
+		var p := me.on[j]
+		if p:
+			var w: float = TAKES[slots[j][0]] * exp((p.s[Footballer.SHOOT] + p.lift - 70) * .032) * float(hunger(me, p)[0])
+			sum += w * eye(i, p)
+			all += w
+	return sum / all if all > 0 else 1.0
+
+
+## the picture has shown it, so it has happened. e: what the rules had announced (a penalty, a free kick, a card), or nothing
+func seen(kind: int, i: int, by: Footballer, help: Footballer, at: float, e := {}) -> Dictionary:
+	var me := sides[i]
+	var it := sides[1 - i]
+	if e.is_empty():
+		e = tell(kind, i, by, help)
+	e.kind = kind
+	e.seen = true
+	e.minute = clampi(ceili(at), 1, 90 if normal == 0 else 120)
+	if by:
+		e.by = by
+	var how_: int = e.how
+	var keeper := it.on[0]
+	match kind:
+		GOAL, SAVE, WIDE:
+			me.shots += 1
+			me.on_goal += 0 if kind == WIDE else 1
+			if how_ == OPEN and by:
+				wake(i, by, Footballer.HUNGRY, 1.8, .7, minute + 20)
+			if kind == GOAL:
+				e.help = help
+				if how_ == OPEN:
+					used(i, by, Footballer.FINISH, e.n)
+					used(i, help, Footballer.THROUGH, e.n)
+				score(e)
+			elif how_ == PENALTY:
+				if me.marks.has(e.by):
+					me.marks[e.by] -= .55
+			elif kind == WIDE and me.marks.has(e.by):
+				me.marks[e.by] -= .03
+			if kind == SAVE and keeper:
+				it.marks[keeper] += .75 if how_ == PENALTY else .20
+				if how_ == OPEN:
+					wake(1 - i, keeper, Footballer.WALL, 2.2, 1.0, 200)
+					used(1 - i, keeper, Footballer.HANDS, e.n)
+		CORNER: me.corners += 1
+		OFFSIDE: me.offsides += 1
+		CARD:
+			if by and me.marks.has(by) and not me.yellow.has(by):
+				me.yellow[by] = minute
+				me.marks[by] -= .25
+		RED:
+			if by and me.on.has(by):
+				e.place = me.on.find(by)
+				off(i, by)
+	return e
 
 
 func score(e: Dictionary) -> void:
@@ -1006,6 +1095,8 @@ func corner(i: int) -> void:
 func foul(i: int) -> void:
 	var me := sides[i]
 	me.fouls += 1
+	if live:
+		me.fouls -= 1                                                        # counted when it is seen
 	var x := sides[1 - i].rate / 1.335                                       # who attacks more is fouled more often near the goal
 	var where := dice.randf()
 	if where < .0125 * x:
@@ -1016,6 +1107,9 @@ func foul(i: int) -> void:
 		return
 	var who := someone(me, [.12, 1, 1.05, 1, 1.35, 1, .7, .65, .65, .75], 5)
 	if who == null:
+		return
+	if live:                                                                 # the referee is about to reach for a card. Whom it hits the pitch will say
+		tell(RED if me.yellow.has(who) and dice.randf() < .42 or dice.randf() < .022 else CARD, i, who).place = -1
 		return
 	if me.yellow.has(who) and dice.randf() < .42 or dice.randf() < .022:
 		tell(RED, i, who).place = me.on.find(who)
@@ -1043,6 +1137,12 @@ func penalty(i: int) -> void:
 	if who == null:
 		return
 	var keeper := it.on[0]
+	if live:
+		var e := tell(WIDE, i, who)
+		e.how = PENALTY
+		e.q = from_the_spot(who, keeper)
+		e.held = .68
+		return
 	me.shots += 1
 	if dice.randf() < from_the_spot(who, keeper):
 		me.on_goal += 1
@@ -1068,6 +1168,12 @@ func free_kick(i: int) -> void:
 	if who == null:
 		return
 	var keeper := it.on[0]
+	if live:
+		var e := tell(WIDE, i, who)
+		e.how = FREE
+		e.q = clampf(.076 * exp((still(who, kind) - (keeper.at(0) if keeper else 40.0)) * .032), .012, .24)
+		e.held = .40
+		return
 	me.shots += 1
 	if dice.randf() < clampf(.076 * exp((still(who, kind) - (keeper.at(0) if keeper else 40.0)) * .032), .012, .24):
 		me.on_goal += 1

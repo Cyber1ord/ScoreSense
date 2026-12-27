@@ -1002,6 +1002,9 @@ func _process(dt: float) -> void:
 			tools[3].say("Plan: %s" % PlanSheet.word(live.c.balance(live.mine)))
 			if minute % 5 == 0:
 				fresh()
+			if minute == 90 and live.half == 2 and not live.over:            # the fourth man holds up his board
+				var more := live.c.length - 90
+				caption(live.mine, "+%d" % more, "%d minutes more" % more, 4)
 	if said and said.left > 0:
 		said.left -= dt
 	if live.over:
