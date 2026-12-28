@@ -21,6 +21,7 @@ struct Cloth {
 	std::vector<V> out;					  // the way out of the goal, for every knot
 	std::vector<int> of;				  // the knot of every corner of the picture's mesh
 	std::vector<Tie> ties;
+	std::vector<uint8_t> seam; // where two sheets meet: a rope runs through there, tied to the frame behind the goal
 	std::vector<V> base;
 	bool moves = false;
 	double quiet = 0;
@@ -54,6 +55,11 @@ struct Cloth {
 				const V &A = home[size_t(a)], &B = home[size_t(b)];
 				ties.push_back({a, b, std::sqrt((A.x - B.x) * (A.x - B.x) + (A.y - B.y) * (A.y - B.y) + (A.z - B.z) * (A.z - B.z))});
 			}
+		seam.assign(home.size(), 0);
+		for (const Tie &t : ties) {
+			const V &a = out[size_t(t.a)], &b = out[size_t(t.b)];
+			if (a.x != b.x || a.y != b.y || a.z != b.z) seam[size_t(t.a)] = seam[size_t(t.b)] = 1;
+		}
 		now = was = home;
 		moves = false;
 	}
@@ -63,7 +69,7 @@ struct Cloth {
 		if (dt <= 0) return;
 		dt = std::min(dt, .1);
 		const int n = std::max(1, int(std::ceil(dt * 120)));
-		const float h = float(dt / n), keep = std::exp(-.95f * h), back = 15 * h * h;
+		const float h = float(dt / n), keep = std::exp(-3.2f * h), sheet = 40 * h * h, rope = 620 * h * h;
 		bool hit = false;
 		for (int s = 1; s <= n; s++) {
 			const float u = float(s) / float(n);
@@ -72,6 +78,7 @@ struct Cloth {
 				if (held[i]) continue;
 				const V p = now[i], &g = home[i];
 				V &q = now[i];
+				const float back = seam[i] ? rope : sheet;
 				q.x += (p.x - was[i].x) * keep + (g.x - p.x) * back;
 				q.y += (p.y - was[i].y) * keep + (g.y - p.y) * back;
 				q.z += (p.z - was[i].z) * keep + (g.z - p.z) * back;
@@ -91,6 +98,12 @@ struct Cloth {
 				}
 			}
 			if (side) press(b, side);
+			for (size_t i = 0; i < home.size(); i++) { // the ropes hardly give, the sheets only as far as they are long
+				const float most = seam[i] ? .07f : .62f, x = now[i].x - home[i].x, y = now[i].y - home[i].y, z = now[i].z - home[i].z, l = std::sqrt(x * x + y * y + z * z);
+				if (l <= most) continue;
+				const float k = most / l;
+				now[i] = V{home[i].x + x * k, home[i].y + y * k, home[i].z + z * k};
+			}
 		}
 		float fast = 0;
 		for (size_t i = 0; i < home.size(); i++) fast = std::max({fast, std::fabs(now[i].x - was[i].x), std::fabs(now[i].y - was[i].y), std::fabs(now[i].z - was[i].z)});

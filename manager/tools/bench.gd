@@ -139,6 +139,8 @@ func _verdict() -> String:
 	var least := 1000.0 / (rate if is_finite(rate) and rate > 29 and rate < 241 else 60.0)
 	var r := room([1, 2, 3, 4], [rows[0][1], rows[4][1], rows[5][1], rows[6][1]], least)
 	var now_ := "Your matches: %d pictures a second, sharpness %d%%. " % [Quality.LEVELS[was].fps, roundi(100 * float(Quality.LEVELS[was].scale))]
+	if Quality.story:
+		now_ += "Last match: " + Quality.story
 	if r[0] == 0:
 		return now_ + "Four times as many dots are no trouble: there is a lot of room"
 	return now_ + "One picture really costs about %.1f of the %.1f. Room for %.1f times the dots" % [r[0], least, r[1]]
@@ -162,6 +164,6 @@ func _table() -> void:
 		for k in 4:
 			Look.put(paper, "%.1f" % q[1 + k], [300, 372, 444, 524][k], y, 14, Look.CHALK if k < 2 else Look.HAZE, Look.head(), 2)
 	if done:
-		Look.put(paper, "Loading %.1f s, %s, %d × %d" % [loading, RenderingServer.get_video_adapter_name(), get_window().size.x, get_window().size.y], 24, 104 + RUNS.size() * 27.0 + 38, 11.5, Look.HAZE)
-		Look.lines(paper, _verdict(), 24, 104 + RUNS.size() * 27.0 + 2, 505, 11.5, Look.CHALK)
+		Look.put(paper, "Loading %.1f s, %s, %d × %d" % [loading, RenderingServer.get_video_adapter_name(), get_window().size.x, get_window().size.y], 24, 104 + RUNS.size() * 27.0 + (38 if Quality.story == "" else 53), 10, Look.HAZE)
+		Look.lines(paper, _verdict(), 24, 104 + RUNS.size() * 27.0 + 2, 515, 11.5 if Quality.story == "" else 10.0, Look.CHALK)
 	back.at(24, paper.size.y - 50, 0, 34)

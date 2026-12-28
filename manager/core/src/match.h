@@ -456,7 +456,7 @@ public:
 
 private:
 	std::vector<std::unique_ptr<Thread>> TK;
-	int beat = 0, tid = 0;
+	int beat = 0, tid = 0, odd_ = 0;
 	double tick = 0;
 
 	Man *add() {
@@ -632,7 +632,7 @@ private:
 		const double r = rnd();
 		return addEvent(r < q ? GOAL : r < q + (1 - q) * cl(.36 + like * .8, .36, .62) ? SAVE : WIDE, s, clock);
 	}
-	static constexpr double FLOW = .0093; // the usual sum of chances of one side in a minute, measured over many matches
+	static constexpr double FLOW = .0110; // the usual sum of chances of one side in a minute, measured over many matches
 	void settle(Event *e) { // a penalty or a free kick: the same, as the boot comes to the ball
 		if (e->q <= 0) return;
 		const double r = rnd();
@@ -896,6 +896,10 @@ private:
 				p->aim.reset();
 			}
 		}
+		if (playing && (view == V_CORNER || view == V_SPOT || view == V_NEAR) && !B.lies) { // whoever forgot it: in open play the picture belongs to the camera in the stand
+			if (++odd_ > 25) view = V_TV;
+		} else
+			odd_ = 0;
 		if (beat++ % 3 == 0) direct();
 		for (int s = 0; s < 2; s++) roam(s);
 		if (!playing) return;
@@ -4414,6 +4418,7 @@ private:
 			m->job.reset();
 			own = s;
 			const double T1 = .8;
+			run(box_(a, f)); // the picture goes back to the stand
 			co_await runup(tk, m->M.x, m->M.z, 2.2, .5, [=, this] {
 				playing = true;
 				B.vx = (m->M.x - B.x) / T1;

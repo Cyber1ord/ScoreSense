@@ -73,6 +73,8 @@ var stop_t := 0.0
 var lens := Tap.new("", "dark")                                              # the next of his five cameras
 var lens_t := 0.0                                                            # so long its name stays beside it
 var known_ := {}                                                             # how well the team knew its formations before the match
+const BRISK := 1.25                                                          # open play beside the true time: the picture shows much of the pitch, so everything in it looks slower than it is
+var brisk := 1.0
 var opening := false                                                         # both teams stand in a row, the match has not begun
 var shown_for := 0.0
 var time_ := ""
@@ -685,7 +687,7 @@ func _ready() -> void:
 	tools[2].tapped.connect(func(): g.sheet(StatsSheet.new().about(live.c.sides[0].club, live.c.sides[1].club, live.numbers())))
 	tools[3].tapped.connect(func(): g.sheet(PlanSheet.new().about(live)))
 	tools[4].tapped.connect(func():
-		speed = 1.0 if speed > 1 else 1.4
+		speed = 1.0 if speed > 1 else 1.25
 		_tools())
 	strip_.p = self
 	add(strip_)
@@ -945,7 +947,7 @@ func fresh() -> void:
 
 
 func _tools() -> void:
-	tools[4].text = "1×" if speed == 1 else "1.4×"
+	tools[4].text = "1×" if speed == 1 else "1.25×"
 	tools[4].kind = "full" if speed > 1 else "dark"
 	for k in [3, 4]:
 		tools[k].queue_redraw()
@@ -1192,8 +1194,11 @@ func _process(real: float) -> void:
 		if not stop or goal.visible:
 			talk.tick(dt, bool(view.st.get("play", false)) and absf(b.x) < 32 and not goal.visible)
 	if not stop:
-		Quality.watch(real, view)
-		var d := minf(dt, .05) * speed * (1.5 if look_ == 2 and from_above and not break_ else 1.0)  # quick through midfield
+		var plays: bool = int(view.st.get("view", 0)) == 0 and not view.st.get("film", false) and glad == 0 and not opening and not break_ and not live.over
+		if plays:
+			Quality.watch(real, view, int(live.clock))
+		brisk = move_toward(brisk, BRISK if plays else 1.0, dt * .8)         # open play is quick; a goal, a card and a scene take their time
+		var d := minf(dt, .05) * speed * brisk * (1.5 if look_ == 2 and from_above and not break_ else 1.0)  # quick through midfield
 		live.step(d)
 		if break_:                                                           # they walk off; then the dressing room
 			pause_t += dt

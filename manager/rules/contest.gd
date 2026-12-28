@@ -572,7 +572,7 @@ func decide(t: Dictionary) -> bool:
 func muse() -> void:
 	if thought.is_empty():
 		return
-	ponder(thought, 2)
+	ponder(thought, 1)
 	if thought.at >= thought.list.size():
 		var t := thought
 		thought = {}
