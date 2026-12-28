@@ -392,16 +392,32 @@ const CALLS := [
 	["Attack through", [["Anywhere", "ways", []], ["The left", "left", []], ["The middle", "middle", [.0, .0, .0, -.22, .0]], ["The right", "right", []], ["Both wings", "wide", [.0, .0, .0, .36, .0]]]],
 	["With the ball", [["Normal", "ball", []], ["Keep it", "hold", [-.03, .0, -.30, .0, .0]], ["Quick counter", "counter", [-.06, -.05, .24, .0, -.10]]]],
 	["Without the ball", [["Normal", "shape", []], ["Press high", "press", [.0, .36, .05, .0, .08]], ["Stand deep", "deep", [-.10, -.22, .0, -.06, -.34]]]],
-	["Shooting", [["Normal", "aim", []], ["On sight", "shoot", [.0, .0, .06, .0, .0]], ["Good chances", "patient", [.0, .0, -.05, .0, .0]]]]]
-const NOTHING := [0, 0, 0, 0, 0]
-var calls := PackedInt32Array(NOTHING)
+	["Shooting", [["Normal", "aim", []], ["On sight", "shoot", [.0, .0, .06, .0, .0]], ["Good chances", "patient", [.0, .0, -.05, .0, .0]]]],
+	# the tactical options: they stand on a page of their own. The first of each is how a team plays that has been told nothing
+	["Positioning", [["Keep formation", "shape", []], ["Flexible", "ways", []]]],
+	["Support range", [["Medium", "short", []], ["Short", "short", []], ["Long", "long", []]]],
+	["Numbers in attack", [["Medium", "ball", []], ["Few", "deep", []], ["Many", "press", []]]],
+	["Short corners", [["Off", "aim", []], ["On", "short", []]]],
+	["Where to win the ball", [["Anywhere", "ways", []], ["Middle", "middle", []], ["Wide", "wide", []]]],
+	["Compactness", [["Medium", "shape", []], ["Tight", "hold", []], ["Loose", "wide", []]]],
+	["Numbers in defence", [["Medium", "shape", []], ["Few", "press", []], ["Many", "deep", []]]],
+	["Offside trap", [["Off", "shape", []], ["On", "press", []]]]]
+enum {PASSES, THROUGH, BALL, WITHOUT, SHOTS, FREEDOM, RANGE, FORWARDS, CORNERS, WIN, TIGHT, BACKS, TRAP}
+const NOTHING := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+var calls := PackedInt32Array(NOTHING):
+	set(x):                                                                  # an old save, or a list with the first five: the rest is as it was
+		calls = x
+		if calls.size() != NOTHING.size():
+			calls.resize(NOTHING.size())
+const LINES := [.22, .5, .78]                                                # the back line as an option: deep, normal, high
+const LINE_NAMES := ["Deep", "Normal", "High"]
 var base := []                                                               # another manager's own idea of football: [calls, sliders]. He does not throw it away for every little thing
 
 
 ## a slider with his calls on top
 func now(i: int) -> float:
 	var x := v[i]
-	for k in 5:
+	for k in FREEDOM:
 		var does: Array = CALLS[k][1][calls[k]][2]
 		if not does.is_empty():
 			x += does[i]
@@ -451,6 +467,9 @@ func words() -> String:
 		out.append("wide")
 	elif t(3) < -.3 and not calls[1]:
 		out.append("narrow")
+	for q: Array in [[TRAP, 1, "offside trap"], [FORWARDS, 2, "many men forward"], [BACKS, 2, "many men behind the ball"], [TIGHT, 1, "tight together"], [WIN, 1, "closes the middle"], [WIN, 2, "closes the wings"], [FREEDOM, 1, "men change places"]]:
+		if calls[q[0]] == q[1] and out.size() < 3:
+			out.append(q[2])
 	if out.is_empty():
 		out.append("all attack" if t(0) > .4 else "careful" if t(0) < -.4 else "nothing special")
 	return ", ".join(out.slice(0, 3))
@@ -458,7 +477,53 @@ func words() -> String:
 
 ## energy a man of 27 with ordinary stamina leaves on the pitch in 90 minutes
 func burns() -> float:
-	return 36.0 * (1.0 + t(1) * .19 + t(2) * .09 + t(0) * .04)
+	return 36.0 * (1.0 + t(1) * .19 + t(2) * .09 + t(0) * .04 + extra(3))
+
+
+## what the tactical options give and take whoever the opponent is: 0 our goals, 1 the ball, 2 their goals (both as a power of e), 3 energy
+func extra(k: int) -> float:
+	var x := 0.0
+	for q: Array in [[FORWARDS, 1, [-.080, .0, -.078, -.03]], [FORWARDS, 2, [.085, .0, .083, .03]], [BACKS, 1, [.060, .0, .062, -.02]], [BACKS, 2, [-.072, .0, -.075, .02]],
+		[TIGHT, 1, [-.012, .8, -.014, .03]], [TIGHT, 2, [.014, -.8, .016, -.02]], [FREEDOM, 1, [.024, .4, .026, .025]], [RANGE, 1, [-.004, 1.2, -.004, .01]], [RANGE, 2, [.004, -1.2, .004, .0]]]:
+		if calls[q[0]] == q[1]:
+			x += q[2][k]
+	return x
+
+
+## the back line as one of three
+func line_() -> int:
+	return 0 if v[4] < .38 else 2 if v[4] > .62 else 1
+
+
+## one sentence about how the options go together: what bites most comes first
+func advice() -> String:
+	if calls[TRAP] == 1 and now(4) < .42:
+		return "An offside trap needs a high line. Yours stands deep, so forwards run through it."
+	if calls[FORWARDS] == 2 and calls[BACKS] == 1:
+		return "Many forward and few behind: goals at both ends. Good when you are behind, risky when you lead."
+	if calls[FORWARDS] == 2 and now(4) < .42:
+		return "Many men forward and a deep line leave a hole in the middle. Bring the lines closer, or send fewer men up."
+	if calls[FORWARDS] == 1 and calls[BACKS] == 2:
+		return "Almost everybody stays behind the ball. Hard to beat, and you will hardly score."
+	if calls[TIGHT] == 1 and calls[WIN] == 2:
+		return "Tight together and winning the ball on the wings do not fit: nobody is out there."
+	if calls[TIGHT] == 2 and calls[WIN] == 1:
+		return "Loose lines leave room in the middle, just where you want to win the ball."
+	if calls[RANGE] == 1 and calls[PASSES] == 2:
+		return "Your men come close and you ask for long balls. Take a long support range, or short passes."
+	if calls[RANGE] == 2 and calls[PASSES] == 1:
+		return "Your men stand far apart and you ask for short passes. Take a short support range."
+	if calls[FREEDOM] == 1 and known.get(shape, 0.0) < 60:
+		return "The team does not know this formation well yet. If they leave their places now, they get lost."
+	if calls[TRAP] == 1:
+		return "The trap works against slow forwards. Quick ones only need to get it right once."
+	if calls[FORWARDS] == 2:
+		return "More men in their box, and more grass behind them for a counter."
+	if calls[BACKS] == 2:
+		return "Many men behind the ball: fewer goals against you, and longer ways to their goal."
+	if now(1) > .68 and now(4) < .4:
+		return "You hunt in front and stand deep behind. They play in the hole between."
+	return "Nothing here works against itself. Look at what the next opponent does well."
 
 
 ## the same four numbers with what the sliders do to them: attack, midfield, defence, energy used. For the tactics page; one point here is one point of rating.
@@ -467,5 +532,8 @@ func shown() -> PackedFloat32Array:
 	n[0] += (.17 * t(0) + .05 * t(2) + .085 * t(1) + .03 * t(4)) / .0285
 	n[1] += (2.6 * t(1) - 2.0 * t(2) + 1.6 * t(4)) / 1.25
 	n[2] -= (.15 * t(0) + .05 * t(2) - .02 * t(1) + .045 * t(4)) / .0205
+	n[0] += extra(0) / .0285
+	n[1] += extra(1)
+	n[2] -= extra(2) / .0205
 	n[3] = burns()
 	return n

@@ -26,7 +26,6 @@ var pens := false                                                            # i
 var _told := 0
 var _mean := PackedFloat32Array()
 var _turns := 0
-var _mind := PackedFloat32Array()                                            # the other manager's sliders as last told
 
 
 static func of(contest: Contest, my_side: int) -> LiveMatch:
@@ -62,7 +61,7 @@ func _begin() -> void:
 			shown.append(s.on[j])
 		sides.append(a)
 	core.start(c.dice.randi() % 1000000, {"rate": RATE, "replay": true, "live": true, "open": true, "added": c.length - 90, "show": row, "mine": mine, "share": c.share(), "sides": sides,
-		"formations": [c.sides[0].plan.shape, c.sides[1].plan.shape], "tactics": [Array(c.sides[0].plan.v), Array(c.sides[1].plan.v)]})
+		"formations": [c.sides[0].plan.shape, c.sides[1].plan.shape], "tactics": [c.sides[0].plan.values(), c.sides[1].plan.values()]})
 	for i in 2:
 		core.set_calls(i, Array(c.sides[i].plan.calls))
 		if c.sides[i].plan.shape == Plan.OWN:
@@ -72,7 +71,6 @@ func _begin() -> void:
 	core.hold_half(true)
 	core.ask_end(c.ko)
 	corner_men()
-	_mind = c.sides[1 - mine].plan.v.duplicate()
 	_strong()
 
 
@@ -181,9 +179,7 @@ func _ahead() -> void:
 				var p := c.sides[i].on[j]
 				if p and shown[i * 11 + j] == p:
 					core.set_values(i, j, values(p, c.sides[i].energy[j]))
-		if c.sides[1 - mine].plan.v != _mind:
-			_mind = c.sides[1 - mine].plan.v.duplicate()
-			core.set_tactic(1 - mine, Array(_mind))
+		core.set_tactic(1 - mine, c.sides[1 - mine].plan.values())
 		core.set_calls(1 - mine, Array(c.sides[1 - mine].plan.calls))
 		if c.sides[1 - mine].turns != _turns:                                # another formation over there
 			_turns = c.sides[1 - mine].turns
@@ -356,7 +352,7 @@ func sliders() -> void:
 	c.stale = true
 
 
-## something he calls from the bench: k = which of the five things of Plan.CALLS, way = what he wants there, 0 = nothing special
+## something he calls from the bench: k = which of the things of Plan.CALLS, way = what he wants there, 0 = nothing special
 func call_out(k: int, way: int) -> void:
 	me().plan.calls[k] = way
 	sliders()

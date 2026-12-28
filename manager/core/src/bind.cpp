@@ -433,8 +433,8 @@ public:
 	void set_tactic(int s, const Array &v) { tactic_(m->tactic[s], v); }
 	void set_calls(int s, const Array &a) {
 		pm::Tactic &t = m->tactic[s];
-		int *to[5] = {&t.pass, &t.way, &t.ball, &t.stand, &t.shot};
-		for (int k = 0; k < 5 && k < a.size(); k++) *to[k] = int(a[k]);
+		int *to[13] = {&t.pass, &t.way, &t.ball, &t.stand, &t.shot, &t.loose, &t.range, &t.forwards, &t.shorts, &t.win, &t.tight, &t.backs, &t.trap};
+		for (int k = 0; k < 13 && k < a.size(); k++) *to[k] = int(a[k]);
 	}
 	// for each of the eleven: [what he is asked to do, the number of the man he follows]
 	void set_orders(int s, const Array &a) {
@@ -448,6 +448,7 @@ public:
 	void set_formation(int s, const String &f) {
 		const std::string n = f.utf8().get_data();
 		m->formation[s] = n;
+		m->homeAgain(s);
 		const auto &p = pm::Match::plan(n);
 		for (int i = 0; i < 11; i++) {
 			m->P[s][i]->role = m->P[s][i]->i == 0 ? pm::GK : p[i].r;
@@ -458,6 +459,7 @@ public:
 	// the manager's own formation: for every man his position and where he stands, in percent of the pitch. The role that comes nearest, and how far he is from where it stands
 	void set_places(int s, const Array &a) {
 		m->formation[s] = "Own";
+		m->homeAgain(s);
 		int strikers = 0;
 		for (int i = 1; i < 11 && i < a.size(); i++) strikers += int(Array(a[i])[0]) == 9;
 		int nth = 0;

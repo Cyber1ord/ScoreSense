@@ -5,6 +5,8 @@ var field := Field.new()
 var seats := Seats.new()
 var above := Above.new()
 var chips: Array[Tap] = []
+var more := Tap.new("Strategies", "full", 12.5)                              # opens the menu above it
+var menu := Strategies.new()
 var style := Tap.new("Style of play")
 var dead := Tap.new("Set pieces")
 var best := Tap.new("Best eleven")
@@ -548,8 +550,14 @@ func _ready() -> void:
 		if live:
 			live.corner_men()
 		changed())))
+	add(more)
+	more.tapped.connect(func():
+		menu.visible = not menu.visible
+		fresh())
 	add(above)
 	above.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add(menu)
+	menu.chosen.connect(strategy)
 	best.tapped.connect(func():
 		plan().pick(g.c.club.men, g.c.w.day)
 		field.sel = []
@@ -585,6 +593,20 @@ func tool(k: int) -> void:
 			g.say("%s plays" % Career.TWO[g.c.eleven])
 
 
+## the four of the menu
+func strategy(k: int) -> void:
+	menu.visible = false
+	fresh()
+	match k:
+		0: g.sheet(OptionsSheet.new().about(plan(), changed))
+		1: dead.tapped.emit()
+		2: g.sheet(ShapeSheet.new().about(self))
+		3: g.sheet(MarkSheet.new().about(plan(), _them(), func():
+			if live:
+				live.orders()
+			changed()))
+
+
 ## one of the saved strategies
 func use(d: Dictionary) -> void:
 	var p := plan()
@@ -592,7 +614,6 @@ func use(d: Dictionary) -> void:
 	if live:
 		p.back_to(d)
 		p.shape = men
-		live.me().plan.calls = p.calls
 		_reshape(d.shape)
 	else:
 		p.back_to(d)
@@ -662,7 +683,7 @@ func open(_what = null) -> void:
 		now_.takes = m.plan.takes
 		now_.jobs = m.plan.jobs
 		now_.later = m.plan.later
-		now_.calls = m.plan.calls
+		now_.calls = m.plan.calls.duplicate()
 		now_.xi.assign(m.on)
 		now_.bench.assign(m.bench)
 	else:
@@ -672,7 +693,7 @@ func open(_what = null) -> void:
 	field.scroll = 0
 	top.marked = -1
 	was = numbers()
-	kept = {"shape": p.shape, "own": p.own.duplicate(true), "v": p.v.duplicate(), "xi": p.xi.duplicate(), "bench": p.bench.duplicate(), "jobs": p.jobs.duplicate(true)}
+	kept = {"shape": p.shape, "own": p.own.duplicate(true), "v": p.v.duplicate(), "calls": p.calls.duplicate(), "xi": p.xi.duplicate(), "bench": p.bench.duplicate(), "jobs": p.jobs.duplicate(true)}
 	on_day = g.c.w.day
 
 
@@ -716,6 +737,7 @@ func _to_the_pitch() -> void:
 			live.swap(m.on.find(out), p)
 	live.arrange(now_.shape, now_.xi, now_.own)
 	m.plan.v = now_.v.duplicate()
+	m.plan.calls = now_.calls.duplicate()
 	live.sliders()
 
 
@@ -724,6 +746,7 @@ func _undo() -> void:
 	p.shape = kept.shape
 	p.own = kept.own.duplicate(true)
 	p.v = kept.v.duplicate()
+	p.calls = kept.calls.duplicate()
 	p.xi.assign(kept.xi)
 	p.bench.assign(kept.bench)
 	if live == null:
@@ -735,7 +758,7 @@ func _undo() -> void:
 
 func _same() -> bool:
 	var p := plan()
-	return p.shape == kept.shape and (p.shape != Plan.OWN or p.own == kept.own) and p.v == kept.v and p.xi == kept.xi and p.bench == kept.bench and (live != null or p.jobs == kept.jobs)
+	return p.shape == kept.shape and (p.shape != Plan.OWN or p.own == kept.own) and p.v == kept.v and p.calls == kept.calls and p.xi == kept.xi and p.bench == kept.bench and (live != null or p.jobs == kept.jobs)
 
 
 func _shape(s: String) -> void:
@@ -806,6 +829,10 @@ func fresh() -> void:
 		t.kind = "full" if (k == chips.size() - 1 if p.shape == Plan.OWN else t.text == p.shape) else "line"
 		t.queue_redraw()
 		x += t.wide() + 5
+	more.at(top.position.x + top.size.x - 112, h - 40, 112, 30)
+	more.text = "Close" if menu.visible else "Strategies"
+	more.queue_redraw()
+	menu.position = Vector2(top.position.x + top.size.x - menu.size.x, h - 48 - menu.size.y)
 	style.visible = false
 	dead.visible = false
 	best.visible = false
@@ -865,7 +892,7 @@ func _draw() -> void:
 		Look.put(self, "%d change%s left" % [n, "" if n == 1 else "s"], w - 12, 24, 12.5, Look.HAZE, null, 2)
 	Look.put(self, "Bench", side(), 56, 15.5, Look.CHALK, Look.head())
 	Look.put(self, "Hold a man and pull him", w - 10, 56, 10.6, Look.HAZE, null, 2)
-	_foot(p, Rect2(top.position.x, h - 42, top.size.x, 34))
+	_foot(p, Rect2(top.position.x, h - 42, top.size.x - more.size.x - 8, 34))
 
 
 ## under the pitch: the five numbers of the team, or what the chosen man can do
@@ -877,10 +904,10 @@ func _foot(p: Plan, r: Rect2) -> void:
 		for k in 5:
 			var b := Rect2(r.position.x + k * (w + 8), r.position.y + 2, w, 30)
 			Look.box(self, b, Look.CARD, 5)
-			Look.put(self, NUMBERS[k], b.position.x + 9, b.get_center().y, 11, Look.HAZE)
+			Look.put(self, NUMBERS[k], b.position.x + 6, b.get_center().y, 9.2, Look.HAZE)
 			var d := roundi(now[k]) - roundi(was[k])
-			var x := b.end.x - 8
-			x -= Look.put(self, str(roundi(now[k])), x, b.get_center().y, 18, Look.CHALK if d == 0 else Look.FIT if d > 0 else Look.FLARE, Look.head(), 2)
+			var x := b.end.x - 5
+			x -= Look.put(self, str(roundi(now[k])), x, b.get_center().y, 16, Look.CHALK if d == 0 else Look.FIT if d > 0 else Look.FLARE, Look.head(), 2)
 		return
 	var c := g.c
 	Look.box(self, r.grow_individual(0, 3, 0, 1), Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .96), 5)
@@ -895,7 +922,7 @@ func _foot(p: Plan, r: Rect2) -> void:
 	Look.put(self, t, x, r.position.y + 25, 10.8, Look.HAZE if q.hurt <= c.w.day else Look.FLARE, null, 0, 126)
 	var list := [0, 1, 2, 3, 4, 5, 6, 8] if q.pos else [7, 0, 2, 5, 8]
 	x = r.position.x + 176
-	var step := (r.end.x - x - 6) / 8.0
+	var step := (r.end.x - x - 4) / 8.0
 	for k: int in list:
 		Look.put(self, ["Pace", "Shot", "Pass", "Touch", "Defend", "Power", "Air", "Keep", "Legs"][k], x + step * .5, r.position.y + 8, 9.8, Look.HAZE, null, 1)
 		var v := q.s[k]

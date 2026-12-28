@@ -66,6 +66,10 @@ var ways := Ways.new()                                                        # 
 var fold := Tap.new("", "dark")                                              # puts the buttons away and brings them back
 var folded := false
 var leave := Tap.new("Leave the match", "dark", 12)                          # only for a phone without a back button
+var strat := Strategies.new(true)                                            # what he can change while the match stands still
+var stop_why := ""                                                           # why it stands still, if he has not stopped it himself
+var stop_next := ""                                                          # it stops as soon as the scene is over
+var stop_t := 0.0
 var lens := Tap.new("", "dark")                                              # the next of his five cameras
 var lens_t := 0.0                                                            # so long its name stays beside it
 var known_ := {}                                                             # how well the team knew its formations before the match
@@ -721,6 +725,8 @@ func _ready() -> void:
 	calls.chosen.connect(call_out)
 	add(lean)
 	add(chart)
+	add(strat)
+	strat.chosen.connect(strategy)
 	add(card)
 	add(goal)
 
@@ -872,6 +878,8 @@ func _clear() -> void:
 	last_goal = {}
 	goals_ = []
 	pause_t = -1
+	stop_why = ""
+	stop_next = ""
 	_half_away()
 	goal.visible = false
 	goal.man.wear(null, null, [])
@@ -1015,8 +1023,53 @@ func arc_tapped() -> void:
 	g.fresh_arc()
 
 
+## the match stops by itself at a goal kick, an injury or a red card, if he wants that. dt = seconds of the picture
+func _stops(dt: float) -> void:
+	if stop_next == "":
+		return
+	stop_t += dt
+	if live.over or break_ or live.pens or opening:
+		stop_next = ""
+	elif stop_t > .7 and glad == 0 and scene == 0 and int(view.st.get("view", 0)) == 0 and not view.st.get("film", false):
+		stop_why = stop_next
+		stop_next = ""
+		paused = true
+		Beep.play("page")
+		g.fresh_arc()
+
+
+func _stop_for(what: String, why: String) -> void:
+	if g.c.stops.get(what, false) and not live.over:
+		stop_next = why
+		stop_t = 0
+
+
+## the menu of a match that stands still
+func strategy(k: int) -> void:
+	if k == 4:
+		paused = false
+		g.fresh_arc()
+	elif k == 0:
+		g.sheet(OptionsSheet.new().about(live.me().plan, func():
+			own[4] = live.me().plan.v[4]
+			live.sliders()
+			calls.queue_redraw()
+			tools[3].say("Plan: %s" % PlanSheet.word(live.c.balance(live.mine)))))
+	else:
+		show_board()
+		board.strategy(k)
+
+
 ## paused: the way out, for a phone without a back button
 func _way_out() -> void:
+	if not paused:
+		stop_why = ""
+	strat.title = "Stopped: %s" % stop_why if stop_why else "The match is paused"
+	var was_ := strat.visible
+	strat.visible = paused and live != null and board == null and not live.over and not break_ and not opening and not goal.visible and (not card.visible or stop_why != "")
+	if strat.visible and not was_:
+		strat.position = Vector2((wide() - strat.size.x) * .5, 92)
+		strat.queue_redraw()
 	leave.at((wide() - leave.wide()) * .5, 58)
 	leave.visible = paused and tools[1].visible and not live.over and not break_ and not card.visible and not OS.has_feature("android")
 
@@ -1190,6 +1243,7 @@ func _process(real: float) -> void:
 			if view.walk >= 1 and (talk == null or not talk.busy() or shown_for > 16):
 				live.core.end_show()
 		_news()
+		_stops(dt)
 		skills.tick(dt)
 		if int(live.clock) != minute:
 			minute = int(live.clock)
@@ -1243,6 +1297,8 @@ func _news() -> void:
 	for q in live.news:
 		match q.k:
 			"talk":
+				if q.what == "goalkick":
+					_stop_for("goalkick", "goal kick")
 				if q.what == "shoots" or q.what == "header":
 					shot = [q.x, q.what == "header"]
 				if q.what == "goal":
@@ -1296,6 +1352,7 @@ func _news() -> void:
 				caption(q.side, "Red card", "%s, %s" % [q.man.last(), "his second yellow" if q.second else clubs[q.side].short], 5.0)
 				if q.side == live.mine:
 					g.fresh_arc()
+				_stop_for("red", "red card")
 				if talk:
 					talk.booked(q.man, q.side, true)
 			"in":
@@ -1325,6 +1382,7 @@ func _news() -> void:
 				if g.c.coach.on and _coach_helps(q.man):
 					continue
 				_offer(q.man, q.place, "%s is hurt" % q.man.last(), true)
+				_stop_for("hurt", "injury")
 			"half":
 				break_ = true
 				pause_t = 0

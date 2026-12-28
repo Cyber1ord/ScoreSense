@@ -354,7 +354,7 @@ func care() -> void:
 	var m := Contest.of(w.clubs[1], w.clubs[2], w.day, w.dice)
 	var plain := m.sides[0].rate
 	var seen := {}
-	for k in 5:
+	for k in Plan.CALLS.size():
 		for way in Plan.CALLS[k][1].size():
 			m.sides[0].plan.calls = PackedInt32Array(Plan.NOTHING)
 			m.sides[0].plan.calls[k] = way
@@ -505,6 +505,40 @@ func tactics() -> void:
 	var calm := c.plan.burns()
 	c.plan.v[1] = 1.0
 	ok(c.plan.burns() > calm * 1.1, "pressing costs energy")
+	# the tactical options: each does something, none is always right, and what is old still fits
+	c.plan.v.fill(.5)
+	c.plan.calls = PackedInt32Array([1, 0, 1, 0, 2])
+	ok(c.plan.calls.size() == Plan.CALLS.size() and c.plan.calls[4] == 2 and c.plan.calls[Plan.TRAP] == 0, "an old save knows five calls")
+	c.plan.calls = PackedInt32Array(Plan.NOTHING)
+	for k in 4:
+		ok(absf(c.plan.extra(k)) < .0001, "nothing chosen, nothing changed")
+	var quiet := Contest.of(c, a, w.day, w.dice)
+	for k in range(Plan.FREEDOM, Plan.CALLS.size()):
+		for way in range(1, Plan.CALLS[k][1].size()):
+			c.plan.calls[k] = way
+			quiet.weigh()
+			ok(absf(quiet.sides[0].rate - base.sides[0].rate) + absf(quiet.sides[1].rate - base.sides[1].rate) > .001, "an option does something", [k, way])
+			ok(c.plan.advice().length() > 20, "a word about it")
+			ok(OptionsSheet.WORDS[k][way].length() > 20, "it is explained")
+			c.plan.calls[k] = 0
+	c.plan.calls[Plan.FORWARDS] = 2
+	quiet.weigh()
+	ok(quiet.sides[0].rate > base.sides[0].rate and quiet.sides[1].rate > base.sides[1].rate, "many forward: goals at both ends")
+	c.plan.calls[Plan.FORWARDS] = 0
+	c.plan.calls[Plan.BACKS] = 2
+	quiet.weigh()
+	ok(quiet.sides[0].rate < base.sides[0].rate and quiet.sides[1].rate < base.sides[1].rate, "many behind the ball: few goals")
+	for i in 2:
+		quiet.clash(i, [])
+	var said_ := []
+	for k in range(Plan.FREEDOM, Plan.CALLS.size()):
+		for way in Plan.CALLS[k][1].size():
+			c.plan.calls[k] = way
+			for v1: float in [.2, .5, .8]:
+				c.plan.v.fill(v1)
+				quiet.clash(0, said_)
+				quiet.clash(1, said_)
+	ok(said_.all(func(q): return Contest.SEEN.has(q[1])), "every reason can be told from the other bench", said_.filter(func(q): return not Contest.SEEN.has(q[1])))
 	ended += 1
 
 

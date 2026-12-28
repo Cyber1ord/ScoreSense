@@ -1,14 +1,14 @@
 class_name Manner
 ## How the other clubs play. Each has a manager with an idea of football that he keeps the whole year, so that there is somebody to beat and not only a number.
-## [name, what he wants, what hurts him, attitude pressing tempo width line, his five calls]
+## [name, what he wants, what hurts him, attitude pressing tempo width line, what he calls: the list of Plan.CALLS]
 const ALL := [
-	["Possession", "They want the ball all day: short passes, patience, a high line", "Press them high, or let them come and counter", [.56, .60, .36, .52, .62], [1, 0, 1, 0, 2]],
-	["High press", "They hunt you from the first minute, right up to your goal", "Long balls over their press, and fresh legs late in the match", [.60, .72, .62, .52, .66], [0, 0, 0, 1, 0]],
-	["Counter-attack", "They give you the ball, wait, and are gone when you lose it", "Do not rush forward: patience, and nobody caught in front", [.40, .36, .62, .52, .36], [0, 0, 2, 0, 0]],
-	["Long ball", "High balls to big men, and a fight for every second ball", "Stand deep and win the headers, then keep the ball", [.52, .52, .66, .52, .44], [2, 0, 0, 0, 0]],
-	["Wing play", "Everything goes down the sides and into your box", "Go through the middle: they are stretched there", [.58, .52, .56, .72, .54], [0, 4, 0, 0, 0]],
-	["Deep wall", "Ten men behind the ball. A draw is a good day for them", "Width, and shots from far away", [.30, .32, .44, .34, .26], [0, 0, 0, 0, 0]],
-	["All attack", "They want one goal more than you, never mind how many", "Quick counters into the room they leave", [.74, .60, .62, .60, .62], [0, 0, 0, 0, 1]]]
+	["Possession", "They want the ball all day: short passes, patience, a high line", "Press them high, or let them come and counter", [.56, .60, .36, .52, .62], [1, 0, 1, 0, 2, 1, 1, 0, 1, 1, 0, 0, 0]],
+	["High press", "They hunt you from the first minute, right up to your goal", "Long balls over their press, and fresh legs late in the match", [.60, .72, .62, .52, .66], [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1]],
+	["Counter-attack", "They give you the ball, wait, and are gone when you lose it", "Do not rush forward: patience, and nobody caught in front", [.40, .36, .62, .52, .36], [0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0]],
+	["Long ball", "High balls to big men, and a fight for every second ball", "Stand deep and win the headers, then keep the ball", [.52, .52, .66, .52, .44], [2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0]],
+	["Wing play", "Everything goes down the sides and into your box", "Go through the middle: they are stretched there", [.58, .52, .56, .72, .54], [0, 4, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0]],
+	["Deep wall", "Ten men behind the ball. A draw is a good day for them", "Width, and shots from far away", [.30, .32, .44, .34, .26], [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 2, 0]],
+	["All attack", "They want one goal more than you, never mind how many", "Quick counters into the room they leave", [.74, .60, .62, .60, .62], [0, 0, 0, 0, 1, 1, 0, 2, 0, 0, 0, 1, 0]]]
 enum {HOLD, PRESS, COUNTER, LONG, WINGS, WALL, STORM}
 
 

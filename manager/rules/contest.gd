@@ -277,6 +277,7 @@ func tactic(i: int) -> float:
 	var chief := sides[i].plan.taker(5, sides[i].on)                         # a good captain holds them together
 	if chief:
 		x += clampf((chief.dead_ball(5) - 62) * .0016, -.02, .04) * (1.6 if sides[i].goals < sides[1 - i].goals else 1.0)
+	x += me.extra(0) + it.extra(2)
 	return x + called(i) + BRAIN * tanh(clash(i) / BRAIN) + ordered(i)
 
 
@@ -296,6 +297,13 @@ func called(i: int) -> float:
 		4: x += clampf((flank(i, 1) + flank(i, -1)) * .004, -.06, .07)
 	if k[2] == 2:
 		x += clampf(speed(i) * .009, -.07, .10) - .03
+	match k[Plan.RANGE]:
+		1: x += clampf((feet(i) - 73) * .004, -.04, .045)                    # close together: for good passers
+		2: x += clampf((feet(i) - 73) * -.002, -.02, .02) + clampf(speed(i) * .003, -.02, .02)   # far apart: for runners
+	if k[Plan.FREEDOM] == 1:                                                 # they leave their places: good when they know the formation and can play
+		x += clampf((feet(i) - 72) * .004, -.03, .04) - .07 * (1.0 - clampf(sides[i].plan.known.get(sides[i].plan.shape, 0.0), 0, 100) * .01)
+	if k[Plan.CORNERS] == 1:                                                 # for small men with good feet; who is strong in the air gives something away
+		x += clampf((feet(i) - 73) * .002 - air(i) * .004, -.035, .035)
 	return x
 
 
@@ -354,6 +362,39 @@ func clash(i: int, say = null) -> float:
 		a = .10 * shut + .07 * deep - .08 * open_
 		if say != null: say.append([a, "Shots from far away surprise a team that sits back" if a > 0 else "Bad shots give the ball away"])
 		x += a
+	# the tactical options of the others
+	if j[Plan.WIN] == 1:
+		a = .20 * wide_ - .22 * mid - .012
+		x += a
+		if say != null: say.append([a, "They close the middle and you go round it" if a > 0 else "They close the middle, just where you want to go"])
+	elif j[Plan.WIN] == 2:
+		a = .24 * mid - .20 * wide_ - .008
+		x += a
+		if say != null: say.append([a, "They wait on the wings and you go through the middle" if a > 0 else "They wait on the wings, just where you want to go"])
+	if j[Plan.TIGHT] == 1:
+		a = .20 * wide_ - .16 * mid + (.05 if k[0] == 2 else 0.0)
+		x += a
+		if say != null: say.append([a, "They stand tight and your wings are free" if a > 0 else "They stand tight and you find no gap in the middle"])
+	elif j[Plan.TIGHT] == 2:
+		a = .18 * mid - .14 * wide_ + (.04 if k[0] == 1 else 0.0)
+		x += a
+		if say != null: say.append([a, "Their lines are far apart and you play between them" if a > 0 else "They are spread out and close your wings"])
+	if j[Plan.TRAP] == 1:
+		a = clampf(speed(i) * .011, -.09, .11) - .035 + .16 * deep - .05 * high + (.05 if k[2] == 2 else 0.0)
+		x += a
+		if say != null: say.append([a, "Your quick men run through their offside trap" if a > 0 else "Their offside trap catches your forwards"])
+	if j[Plan.FORWARDS] == 2 and k[2] == 2:
+		a = .10
+		x += a
+		if say != null: say.append([a, "They send many men forward and you counter into the gaps"])
+	if j[Plan.BACKS] == 2 and k[2] == 2:
+		a = -.06
+		x += a
+		if say != null: say.append([a, "Too many men behind the ball for a counter"])
+	if k[Plan.RANGE] == 1 or k[Plan.RANGE] == 2:                             # a short way to the next man dies in a press, a long one flies over it
+		a = (.12 * wait_ - .15 * press) if k[Plan.RANGE] == 1 else (.13 * press - .10 * deep)
+		x += a
+		if say != null: say.append([a, ("Your men come close and play round them" if a > 0 else "Your men come close, and their press has them all at once") if k[Plan.RANGE] == 1 else ("Your men stand far apart and their press runs into nothing" if a > 0 else "Your men stand far apart and never get through their deep line")])
 	# a plan that does not hold together: hunting in front and standing deep behind leaves a hole between
 	var mine_ := maxf(0, me.t(1)) * maxf(0, -me.t(4))
 	var theirs := press * deep
@@ -437,7 +478,15 @@ const SEEN := {"Short passes die in their press": "Your press eats their short p
 	"They come forward and your counters hurt them": "You come forward and their counters hurt you", "They stay back, there is nothing to counter": "You stay back, they have nothing to counter", "They let you keep the ball": "You let them keep the ball",
 	"Keeping the ball under their press costs you": "Your press hurts their long spells on the ball", "Patience opens their deep line": "Their patience opens your deep line", "With so much room, shoot sooner": "They wait too long with their shots",
 	"Shots from far away surprise a team that sits back": "Their shots from far away are a danger", "Bad shots give the ball away": "Their bad shots give you the ball", "They hunt in front and stand deep behind: you play in the hole between": "You hunt in front and stand deep behind: they play in the hole between",
-	"You find no way through their deep line": "They find no way through your deep line"}
+	"You find no way through their deep line": "They find no way through your deep line",
+	"They close the middle and you go round it": "You close the middle and they go round it", "They close the middle, just where you want to go": "You close the middle, just where they want to go",
+	"They wait on the wings and you go through the middle": "You wait on the wings and they go through the middle", "They wait on the wings, just where you want to go": "You wait on the wings, just where they want to go",
+	"They stand tight and your wings are free": "You stand tight and their wings are free", "They stand tight and you find no gap in the middle": "You stand tight and they find no gap in the middle",
+	"Their lines are far apart and you play between them": "Your lines are far apart and they play between them", "They are spread out and close your wings": "You are spread out and close their wings",
+	"Your quick men run through their offside trap": "Their quick men run through your offside trap", "Their offside trap catches your forwards": "Your offside trap catches their forwards",
+	"They send many men forward and you counter into the gaps": "You send many men forward and they counter into the gaps", "Too many men behind the ball for a counter": "You keep so many men behind the ball that they cannot counter",
+	"Your men come close and play round them": "Their men come close and play round you", "Your men come close, and their press has them all at once": "Their men come close, and your press has them all at once",
+	"Your men stand far apart and their press runs into nothing": "Their men stand far apart and your press runs into nothing", "Your men stand far apart and never get through their deep line": "Their men stand far apart and never get through your deep line"}
 
 
 # ---------------------------------------------------------------- a manager who thinks
@@ -452,7 +501,7 @@ func begin_thought(i: int, wit: float) -> Dictionary:
 	var p := sides[i].plan
 	var list := []
 	for turn in 2:
-		for k in 5:
+		for k in Plan.CALLS.size():
 			for c in Plan.CALLS[k][1].size():
 				list.append([true, k, c])
 		for k in 5:
@@ -479,7 +528,9 @@ func ponder(t: Dictionary, n: int) -> void:
 		var far := 0.0                                                       # how far from his own idea
 		if p.base.size() == 2:
 			for k in 5:
-				far += absf(p.v[k] - p.base[1][k]) * .10 + (.022 if p.calls[k] != p.base[0][k] else 0.0)
+				far += absf(p.v[k] - p.base[1][k]) * .10
+			for k in p.base[0].size():
+				far += .022 if p.calls[k] != p.base[0][k] else 0.0
 		return (a - b) + want * (a + b) - far - maxf(0, p.t(1)) * .06 + dice.randfn(0, .20 * (1.0 - t.wit))
 	if t.best == -INF:
 		t.best = value.call()
@@ -656,7 +707,7 @@ func share() -> float:
 	var x := sides[0].power[1] - sides[1].power[1] + (1.5 if not neutral else 0.0)
 	for i in 2:                                                              # short passes and patience keep the ball, long balls and counters lose it
 		var k := sides[i].plan.calls
-		x += ([0.0, 2.0, -3.2][k[0]] + [0.0, 3.4, -3.4][k[2]]) * (1 - 2 * i)
+		x += ([0.0, 2.0, -3.2][k[0]] + [0.0, 3.4, -3.4][k[2]] + sides[i].plan.extra(1)) * (1 - 2 * i)
 	x += 2.6 * (sides[0].plan.t(1) - sides[1].plan.t(1)) - 2.0 * (sides[0].plan.t(2) - sides[1].plan.t(2)) + 1.6 * (sides[0].plan.t(4) - sides[1].plan.t(4))
 	return clampf(.5 + x * .0125, .24, .76)
 
@@ -1008,7 +1059,7 @@ func play() -> Array[Dictionary]:
 			p *= clampf(1.22 + (feet(i) - sides[i].power[1]) * .008, 1.12, 1.34)
 		if dice.randf() < chance and not live:
 			shot(i, p)
-		if dice.randf() < 1.75 / 93.0 * (1 + .3 * it.plan.t(4)):
+		if dice.randf() < 1.75 / 93.0 * (1 + .3 * it.plan.t(4)) * (1.9 if it.plan.calls[Plan.TRAP] == 1 else 1.0):
 			me.offsides += 0 if live else 1
 			tell(OFFSIDE, i, someone(me, TAKES, 0))
 		if dice.randf() < 10.8 / 93.0 * (1 + .18 * me.plan.t(1)):

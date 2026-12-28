@@ -227,6 +227,15 @@ struct Tactic {
 	int ball = 0;  // 1 keep it, 2 forward at once
 	int stand = 0; // 1 press high, 2 stand deep
 	int shot = 0;  // 1 on sight, 2 only from good places
+	// the tactical options. 0 = nothing special
+	int loose = 0;	  // 1 they leave their places and look for the gap
+	int range = 0;	  // how close they come to the man on the ball: 1 near, 2 far
+	int forwards = 0; // how many go along when they attack: 1 few, 2 many
+	int shorts = 0;	  // 1 corners are played short
+	int win = 0;	  // where they go for the ball: 1 in the middle, 2 on the wings
+	int tight = 0;	  // the lines without the ball: 1 close together, 2 far apart
+	int backs = 0;	  // how many help behind the ball: 1 few, 2 many
+	int trap = 0;	  // 1 the back line steps up as one man
 };
 struct Msg {
 	std::string k; // note, sound, cap, replay, end
@@ -283,7 +292,7 @@ public:
 	} shot_;
 	std::vector<std::array<double, 3>> path_;
 	struct Count {
-		double pass = 0, passOk = 0, once = 0, tried = 0, chest = 0, trick = 0, over = 0, volley = 0, shot = 0, tackle = 0, cut = 0, throwin = 0, goalkick = 0, foul = 0, turn = 0, play = 0, own[2] = {0, 0}, head = 0, cross = 0, slide = 0;
+		double pass = 0, passOk = 0, once = 0, tried = 0, chest = 0, trick = 0, shortc = 0, over = 0, volley = 0, shot = 0, tackle = 0, cut = 0, throwin = 0, goalkick = 0, foul = 0, turn = 0, play = 0, own[2] = {0, 0}, head = 0, cross = 0, slide = 0;
 	} N;
 	// changes the bench has asked for: done at the next moment the ball is dead
 	struct Change {
@@ -682,6 +691,11 @@ private:
 		if (p->att) {
 			o.first += (t.attitude - .5) * (p->role == CB ? 8 : p->role == FB || p->role == WB || p->role == DM || p->role == HM ? 14 : 9);
 			o.second *= (open ? 1.07 : 1) + (t.width - .5) * (open ? .74 : .34);
+			if (t.forwards && b > 34 && p->role != CB) { // the men behind the ball come along, or stay at home
+				const bool rear = p->role == FB || p->role == WB || p->role == DM || p->role == HM;
+				const double k = cl((b - 34) / 22, 0, 1);
+				o.first += k * (t.forwards == 2 ? (rear ? 11 : p->role == CM ? 8 : 3) : (rear ? -11 : p->role == CM ? -9 : -3));
+			}
 			o.first += p->duty == 3 ? 13 * cl((b - 20) / 25, 0, 1) : p->duty == 4 ? -11 : p->duty == 5 ? 5 : p->duty == 2 ? -3 : 0; // goes forward, holds, waits up front, tracks back
 			if ((t.way == 1 || t.way == 3) && b > 34 && p->role != CB) { // everybody a few steps towards the side he wants, and its full back comes along
 				const double d = t.way == 3 ? 1 : -1, k = cl((b - 34) / 22, 0, 1);
@@ -692,6 +706,15 @@ private:
 			o.first += p->duty == 2 ? -8 : p->duty == 5 ? 13 : p->duty == 4 ? -3 : 0; // tracks back, stays up front, holds his place
 			o.first += (t.line - .5) * 13 * cl((b - 14) / 26, 0, 1) + (t.attitude - .5) * 5 * cl((b - 20) / 30, 0, 1);
 			o.second *= 1 + (t.width - .5) * (open ? .30 : .14);
+			const bool last_ = p->role == CB || p->role == FB || p->role == WB, front = p->role == ST || p->role == S2 || p->role == AM || p->role == WG || p->role == WM;
+			if (t.tight) { // the lines and the men in them move together, or apart
+				const double k = t.tight == 1 ? -1 : 1, l = back(b);
+				if (!last_) o.first += (o.first - l) * .26 * k;
+				o.second *= 1 + .15 * k;
+			}
+			if (t.win) o.second *= t.win == 1 ? .86 : p->role == CB ? 1.04 : 1.16; // they shut the middle, or the wings
+			if (t.backs && front) o.first += (t.backs == 2 ? -9 : 9) * cl((62 - b) / 20, 0, 1);
+			if (t.trap && last_ && b > 20) o.first = back(b) + 3 + (t.line - .5) * 13 * cl((b - 14) / 26, 0, 1); // one line, a step further up
 		}
 		return o;
 	}
@@ -743,6 +766,11 @@ private:
 			const bool behind_ = p->role == CB || p->role == FB || p->role == WB || p->role == DM || p->role == HM || p->role == CM;
 			const double b1 = open && behind_ ? 50 + (b - 50) * (b < 50 ? .85 : .72) : b; // the team is long: the men behind the ball do not go up and down with every pass
 			std::tie(u, v) = shaped(p, attack(p->role, b1, w * (open ? .85 : 1), p->side, l, p->low), b);
+			if (tactic[s].range && p->role != CB) { // everybody comes a little closer to the ball, or keeps away from it
+				const double k = (tactic[s].range == 1 ? .56 : -.48) * cl((42 - H(u - b, v - w)) / 14, 0, 1);
+				u += (b - u) * k;
+				v += (w - v) * k;
+			}
 			u = std::min(std::max(u + p->ou, 8.0), l - .7);
 			v = cl(v + p->ov, -31, 31);
 			if (playing && time > p->aimT) {
@@ -760,15 +788,17 @@ private:
 			}
 		} else {
 			std::tie(u, v) = shaped(p, defend(p->role, b, w, p->side), b);
-			if (open && b > 30) u += (p->role == ST ? 7 : p->role == S2 || p->role == AM ? 5 : p->role == WG || p->role == WM ? 3 : 0) * cl((b - 30) / 15, 0, 1); // the front men stay higher and save their legs
-			u = std::max(u + p->ou * .6, 3.0);
+			if (open && b > 30 && tactic[s].backs != 2) u += (p->role == ST ? 7 : p->role == S2 || p->role == AM ? 5 : p->role == WG || p->role == WM ? 3 : 0) * cl((b - 30) / 15, 0, 1); // the front men stay higher and save their legs
+			const bool inLine = tactic[s].trap && b > 22 && (p->role == CB || p->role == FB || p->role == WB);
+			u = std::max(u + p->ou * (inLine ? 0 : .6), 3.0);
 			v = cl(v + p->ov * .7, -31, 31);
 			if (const Man *q = p->mark) { // goal side of his man, tighter the nearer our goal is
 				const auto [mu, mv] = local(s, q->M.x, q->M.z);
 				const double g0 = H(mu, mv), g = g0 ? g0 : 1, gap = cl(mu * .05, .9, 3) * (1 + push[1 - s]), tu = mu - (mu / g) * gap, tv = mv - (mv / g) * gap * .9,
 							 k = p->duty == 1 ? cl(1.6 - mu / 80, .55, .96) * (1 - .3 * push[1 - s]) : cl(1.25 - mu / 62, .25, .95) * cl(1.5 - H(tu - u, tv - v) / 13, 0, 1) * (1 - .3 * push[1 - s]);
 				const double k1 = std::min(.98, k * (1 + .3 * p->sk[Man::K_SHADOW]));
-				u += (tu - u) * k1;
+				const bool step_ = tactic[s].trap && p->duty != 1 && (p->role == CB || p->role == FB || p->role == WB) && b > 22; // nobody leaves the line for one man
+				u += (tu - u) * k1 * (step_ ? .15 : 1);
 				v += (tv - v) * k1;
 			}
 		}
@@ -780,7 +810,7 @@ private:
 		const Man *p = B.p;
 		if (!p || !p->i || p->s != s) return;
 		const auto [bu, bw] = local(s, B.x, B.z);
-		const double cp = cl((.5 - tactic[s].width) * 2, -1, 1), d = 12.6 - 2.7 * cp + (tactic[s].pass == 1 ? -1.5 : tactic[s].pass == 2 ? 2 : 0), off = offLine(s) - .8;
+		const double cp = cl((.5 - tactic[s].width) * 2, -1, 1), d = 12.6 - 2.7 * cp + (tactic[s].pass == 1 ? -1.5 : tactic[s].pass == 2 ? 2 : 0) + (tactic[s].range == 1 ? -5 : tactic[s].range == 2 ? 8 : 0), off = offLine(s) - .8;
 		auto l = filter(men[s], [&](Man *q) { return q != p && q->i && !q->run && !q->job && !q->M.act && (q->role != CB || bu < 45); });
 		auto far_ = [&](const Man *q) { return dist(q, B.x, B.z) - (q->helpT > time ? 3 : 0) + (local(s, q->M.x, 0).first < bu - 14 ? 6 : 0); };
 		std::stable_sort(l.begin(), l.end(), [&](Man *x, Man *y) { return far_(x) < far_(y); });
@@ -830,7 +860,7 @@ private:
 		for (Man *f : men[1 - s]) F.push_back(local(s, f->M.x, f->M.z));
 		for (Man *q : men[s])
 			if (q != p) M_.push_back(local(s, q->M.x, q->M.z));
-		const double far = p->role == CB ? 3.5 : p->duty == 6 ? 13 : 6.5, off = offLine(s) - .5, turn = rn(0, 1);
+		const double far = p->role == CB ? 3.5 : p->duty == 6 ? 13 : tactic[s].loose ? 11 : 6.5, off = offLine(s) - .5, turn = rn(0, 1);
 		auto best = now;
 		double top = -9;
 		for (int k = -1; k < 8; k++) {
@@ -867,6 +897,7 @@ private:
 			}
 		}
 		if (beat++ % 3 == 0) direct();
+		for (int s = 0; s < 2; s++) roam(s);
 		if (!playing) return;
 		// a ball that lies still in play and nobody fetches: whoever ought to is freed of what he was told before
 		lying = B.st == FREE && B.y < .3 && H(B.vx, B.vz) < .3 ? lying + .1 : 0;
@@ -930,7 +961,7 @@ private:
 					cover = v[i].second;
 					break;
 				}
-			hard = bu < (open ? 44 : 80) + (tactic[d].press - .5) * (open ? 62 : 46) || push[d] > .2 || time - lostT < 3.5 + (tactic[d].press - .5) * 5;
+			hard = bu < (open ? 44 : 80) + (tactic[d].press - .5) * (open ? 62 : 46) || push[d] > .2 || time - lostT < 3.5 + (tactic[d].press - .5) * 5 || (tactic[d].win && bu < 80 && (tactic[d].win == 1 ? std::fabs(B.z) < 13 : std::fabs(B.z) > 17)); // where they want to win it they go in
 		} else
 			press = cover = nullptr;
 		if (B.p && B.p->i && B.st == FEET) {
@@ -938,6 +969,39 @@ private:
 			if (open && beat % 3 == 0) support(own);
 		}
 		tackles();
+	}
+	// men who may leave their places: now and then two of those in front change over, and later back again
+	struct Pair {
+		Man *a = nullptr, *b = nullptr;
+		double t = 0;
+	} roam_[2];
+	void roam(int s) {
+		Pair &r = roam_[s];
+		if (!playing || !open || time < r.t || own != s) return;
+		auto over = [&] {
+			std::swap(r.a->role, r.b->role);
+			std::swap(r.a->side, r.b->side);
+			std::swap(r.a->ou, r.b->ou);
+			std::swap(r.a->ov, r.b->ov);
+			r.a->aim.reset();
+			r.b->aim.reset();
+		};
+		r.t = time + rn(16, 28);
+		if (r.a) {
+			if (!r.a->off && !r.b->off) over();
+			r.a = r.b = nullptr;
+			return;
+		}
+		if (!tactic[s].loose) return;
+		auto l = filter(men[s], [](Man *p) { return p->i && (p->role == CM || p->role == AM || p->role == WG || p->role == WM || p->role == ST || p->role == S2); });
+		if (l.size() < 2) return;
+		r.a = l[size_t(pick(int(l.size())))];
+		r.b = closest(filter(l, [&](Man *p) { return p != r.a && (p->role != r.a->role || p->side != r.a->side); }), r.a->M.x, r.a->M.z);
+		if (!r.b) {
+			r.a = nullptr;
+			return;
+		}
+		over();
 	}
 	// a run: behind the last line, past the man on the wing, or into the box
 	void runs(int s) {
@@ -4289,10 +4353,11 @@ private:
 		Event *e = c.e;
 		co_yield .6;
 		struct Set {
-			Man *tk = nullptr;
+			Man *tk = nullptr, *mate = nullptr;
 			double Z[2] = {0, 0};
 		};
 		auto S_ = std::make_shared<Set>();
+		const bool shorts = open && tactic[s].shorts && rnd() < .85;
 		co_await cut([=, this] {
 			post(s, a * 52.1, f * 33.6, 9.2);
 			Man *tk = closest(filter(men[s], [](Man *p) { return p->role == CM || p->role == AM || p->role == HM || p->role == WG || p->role == WM; }), a * 40, f * 30);
@@ -4304,6 +4369,13 @@ private:
 			place(tk, a * rn(53.6, 54.6), f * rn(36.4, 37.2));
 			static const double S[5][2] = {{46.8, 1}, {45, -3.2}, {43, 2.8}, {41.5, -1}, {47.5, -4.6}}, E[4][2] = {{50.8, 3.2}, {44.5, .2}, {39, 5}, {38, -4}};
 			auto up = filter(men[s], [&](Man *p) { return p != tk && p->i && p->role != FB && p->role != HM && p->role != DM && p->role != WB; });
+			if (shorts) { // one comes close: he gets it to his feet
+				S_->mate = closest(filter(men[s], [&](Man *p) { return p != tk && p->i && p->role != CB && p->role != ST; }), a * 43, f * 27);
+				if (S_->mate) {
+					up = filter(up, [&](Man *p) { return p != S_->mate; });
+					place(S_->mate, a * rn(43.5, 45.5), f * rn(25.5, 27.5));
+				}
+			}
 			if (up.size() > 5) up.erase(up.begin(), up.end() - 5);
 			for (size_t i = 0; i < up.size(); i++) place(up[i], a * S[i][0], S[i][1] * f);
 			const auto D = filter(men[1 - s], [](Man *p) { return p->i && p->role != ST; });
@@ -4337,6 +4409,23 @@ private:
 		co_yield 1.1;
 		Man *tk = S_->tk;
 		Event *end = open ? nullptr : ending(s, .15, 9);
+		if (Man *m = S_->mate) {
+			N.shortc++;
+			m->job.reset();
+			own = s;
+			const double T1 = .8;
+			co_await runup(tk, m->M.x, m->M.z, 2.2, .5, [=, this] {
+				playing = true;
+				B.vx = (m->M.x - B.x) / T1;
+				B.vz = (m->M.z - B.z) / T1;
+				B.vy = .4;
+				B.to = m;
+				B.aim = std::pair{m->M.x, m->M.z};
+				B.why = W_PASS;
+				run(cornerFree(T1));
+			});
+			co_return true;
+		}
 		if (open) {
 			const auto up = filter(men[s], [&](Man *p) { return p->i && p != tk && p->M.x * a > 37 && std::fabs(p->M.z) < 12; });
 			double x = S_->Z[0], z = S_->Z[1];
@@ -4404,6 +4493,7 @@ private:
 		// a red card: he leaves, and the holding midfielder or the second striker covers the gap
 		const int s = t->s;
 		t->off = true;
+		homeAgain(s);
 		t->job.reset();
 		t->run.reset();
 		t->mark = nullptr;
@@ -5007,6 +5097,7 @@ private:
 	}
 
 public:
+	void homeAgain(int s) { roam_[s] = Pair{}; } // they have been given new places
 	static void ground(int kind) { // 0 dry, 1 wet, 2 snow
 		C0 = kind == 1 ? .44 : kind == 2 ? 1.25 : .6;
 		C1 = kind == 1 ? .15 : kind == 2 ? .26 : .18;

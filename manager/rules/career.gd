@@ -569,6 +569,7 @@ func sharpen(p: Footballer, k: int) -> String:
 
 var awards := Awards.new()
 var coach := {"on": false, "at": [60, 72, 82], "many": [2, 2, 1], "who": 2}  # the assistant coach and his changes
+var stops := {"goalkick": false, "hurt": true, "red": true}                  # when a match stops by itself, so that he can change something
 var stars := 100
 var bonus := 0                                                               # the last present of points he has had
 const BONUS := [1, 5000]                                                     # which present it is, and how many points
