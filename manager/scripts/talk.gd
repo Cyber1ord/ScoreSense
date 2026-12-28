@@ -38,6 +38,8 @@ var _with := -1
 var _w := 0.0                                                                # where the ball was across the pitch
 var _won_at := NEVER
 var _won_u := 0.0
+var _air := NEVER                                                           # when somebody last hit it out of the air
+var _from := Vector2i.ZERO                                                   # how far each side has been behind
 var _since := {}                                                             # a kind of remark: when it came last
 
 
@@ -352,7 +354,22 @@ func hear(q: Dictionary, st: Dictionary) -> void:
 		"slide":
 			say("slide", 2, s, .4)
 		"past":
-			say("past", 2, s, .2)
+			if q.x == 1 and _new("skill", 14):                               # a step-over or a sharp cut
+				say("skill", 3, s, .25)
+				if _dice.randf() < .5:
+					say("skill_b", 1, s, 3.0, .3)
+			else:
+				say("past", 2, s, .2)
+		"chest":
+			if _dice.randf() < .4 and _new("chest", 40):
+				say("chest", 1, s, .2)
+		"once":
+			if _dice.randf() < .25 and _new("once", 25):
+				say("once", 1, s, .15)
+		"overhead", "volley":
+			_runs[side] += 1.5
+			_air = now
+			say(q.what, 6, s, .02)
 		"gathers":
 			if _dice.randf() < .5:
 				say("keeper", 1, s, .4)
@@ -375,12 +392,18 @@ func hear(q: Dictionary, st: Dictionary) -> void:
 		"save":
 			var how := int(q.x) % 10
 			say("over_save" if how == 2 else "great" if q.x >= 10 and _dice.randf() < .7 else "save" if how == 1 or q.x >= 10 else "held", 5, {"n": p, "m": m, "c": s.c}, .3)
-			if _dice.randf() < .5:
+			if now - _air < 4:
+				say("air_miss_b", 2, s, 3.0, .35)
+			elif _dice.randf() < .5:
 				say("saved_b", 1, s, 2.5, .35)
 		"miss":
 			say(["wide", "over", "post"][int(q.x)], 5, s, .3)
 			if int(q.x) == 2:
 				say("post_b", 1, s, 2.5, .3)
+			elif now - _air < 4:
+				say("air_miss_b", 2, s, 3.0, .35)
+			elif int(q.x) == 1 and _dice.randf() < .4:
+				say("high_b", 1, s, 3.0, .4)
 			elif _dice.randf() < .5:
 				say("missed_b", 1, s, 3.0, .4)
 		"block":
@@ -529,7 +552,16 @@ func goal(q: Dictionary, score: Vector2i, count: int, far: float, nod: bool) -> 
 		list.append(["late", .2])
 	chain(list, 9, s)
 	var b_ := "spot_b" if q.how == 1 else "free_b" if q.how == 2 else "head_b" if nod else "far_b" if far > 21 else "pass_b" if q.help and _dice.randf() < .4 else "goal_b"
+	if now - _air < 5:
+		b_ = "air_goal_b"
 	chain([[b_, .5]], 2, s)
+	# and then what this goal means: the same goal is something else at one-nil and at three-nil
+	var lead := mine - theirs
+	_from[side] = maxi(_from[side], theirs - mine + 1)
+	_from[1 - side] = maxi(_from[1 - side], lead)
+	var means := "first_b" if mine == 1 and theirs == 0 else "equal_b" if lead == 0 else "two_up_b" if lead == 2 else "three_up_b" if lead >= 3 else "pulled_b" if lead < 0 else ""
+	if means:
+		say(means, 2, s, 12.0, .6)
 	if in_match in [2, 3, 4]:
 		say(["two", "three", "four"][in_match - 2], 2, s, 9.0, .4)
 	elif count > 1 and count <= 40:
@@ -600,7 +632,9 @@ func half(score: Vector2i) -> void:
 		say("noscore", 2, {}, 9.0, .3)
 	else:
 		_score(score, .3)
-	say("half_b", 1, {}, 9.0, .6)
+	var d := absi(score.x - score.y)
+	say("half_big_b" if d >= 2 else "half_narrow_b" if d == 1 else "half_level_b", 1, {}, 12.0, .6)
+	say("half_b", 1, {}, 16.0, .5)
 
 
 func full(score: Vector2i) -> void:
@@ -610,7 +644,7 @@ func full(score: Vector2i) -> void:
 	var list := [["full", 0]]
 	list.append(["draw" if d == 0 else "bigwin" if absi(d) >= 3 else "win", .3])
 	list.append(["final", .4])
-	list.append(["draw_b" if d == 0 else "end_b", .6])
+	list.append(["draw_b" if d == 0 else "full_big_b" if absi(d) >= 3 else "full_turn_b" if _from[0 if d > 0 else 1] > 0 else "full_narrow_b" if absi(d) == 1 and _dice.randf() < .7 else "end_b", .6])
 	chain(list, 8, s)
 
 
@@ -645,11 +679,46 @@ func _remark() -> void:
 	if _quiet < 1.5:
 		return
 	if now - _b_at > 10 and _dice.randf() < .05:
-		_explain()
+		if not _ask():
+			_explain()
 	elif _quiet > 4 and _dice.randf() < .04:
 		var side := 0 if _runs[0] > _runs[1] else 1
 		if _runs[side] > 3:
 			say("wave", 1, {"c": _club(side)})
+
+
+## one asks, the other answers: about a man with two goals, about the bench, about who stands out
+func _ask() -> bool:
+	if _dice.randf() > .35 or not _new("ask", 45):
+		return false
+	var m := int(live.clock)
+	var two: Footballer = null
+	for p: Footballer in scored:
+		if scored[p] == 2 and live.number.has(p):
+			two = p
+	var d := live.score.x - live.score.y
+	if two and m < 88 and _new("ask_hat", 999):
+		return _both("ask_hat", "ans_hat", {"n": two})
+	if m > 55 and m < 84 and d != 0 and _new("ask_change", 999):
+		return _both("ask_change", "ans_change_ahead" if _dice.randf() < .4 else "ans_change_behind", {})
+	if m > 24 and m < 75 and _new("ask_who", 999):
+		var best: Footballer = null
+		var most := 7.0
+		for k in 2:
+			for p: Footballer in live.c.sides[k].marks:
+				if live.c.sides[k].marks[p] > most and p.pos != 0:
+					most = live.c.sides[k].marks[p]
+					best = p
+		if best:
+			return _both("ask_who", "ans_who", {"n": best})
+	return false
+
+
+func _both(ask: String, answer: String, s: Dictionary) -> bool:
+	if not book.book.has(ask) or not say(ask, 1, s, .1):
+		return false
+	say(answer, 1, s, 6.0, .35)
+	return true
 
 
 func _explain() -> void:

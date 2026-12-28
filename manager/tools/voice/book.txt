@@ -927,3 +927,110 @@ It's decided! What a shoot-out that was!
 [champions] 3 a
 {c} | have won the cup!
 The cup belongs to | {c}
+
+# ---- what the score means, right after the goal: the second voice
+[first_b] 1 b
+That changes the whole evening. Now somebody has to come out and play.
+The first goal matters more than any other. You could feel both benches waiting for it.
+Good reward. They asked the questions, and nobody had an answer.
+[two_up_b] 1 b
+Two in front, and suddenly every pass looks easier. That's what a lead does to your legs.
+At one-nil you can still tell yourself a story. At two-nil you need a plan.
+Now the danger is that they stop doing what got them here.
+[three_up_b] 1 b
+Three. That's a long way back from there, and they know it.
+Look at the body language. Heads are down, and nobody is talking.
+You start to think about the next match at this point. Save some legs.
+[equal_b] 1 b
+All square, and now watch who wants it more in the next five minutes.
+They never panicked. That's the difference between hoping and believing.
+The other side sat back too early, and they've paid for it.
+[pulled_b] 1 b
+One goal back, and the whole ground wakes up again.
+Now the nerves change sides.
+
+# ---- they talk to each other
+[ask_hat] 0 a
+Two already. Do you see him getting a third?
+What would a hat-trick mean to him today?
+He's on two goals. Would you leave him on the pitch?
+[ans_hat] 0 b
+The way he's moving, I wouldn't bet against it. He arrives in the box at the right second, every time.
+He wants it, you can see that. He's shouting for every single ball.
+Leave him on. A striker in this mood wins you matches for a month.
+[ask_change] 0 a
+If this was your team, what would you change now?
+The manager is up on his feet. What's he seeing?
+[ans_change_behind] 0 b
+I'd put another body in the box. You can't score from forty metres.
+Go wider. They're running into the same wall every time.
+Fresh legs in midfield. That's where they're losing it.
+[ans_change_ahead] 0 b
+Nothing. Not a thing. Let the other bench worry.
+Maybe one pair of fresh legs, but keep the shape as it is.
+[ask_who] 0 a
+Who do you like the look of out there?
+Anybody caught your eye so far?
+[ans_who] 0 b
+{n} | He's always a second ahead of the others.
+{n} | He never stops offering himself.
+
+# ---- half-time and the end, with an opinion
+[half_big_b] 0 b
+I don't see a way back for them, not if they come out the same.
+The best way to defend is to keep the ball up there, and that's exactly what they've done.
+The only question is how long they can keep up that tempo.
+[half_narrow_b] 0 b
+One goal in it. That's nothing. The next one decides a lot.
+They have the lead, but they haven't had the comfort.
+[half_level_b] 0 b
+You couldn't put a sheet of paper between them.
+Both managers will tell them the same thing. Be brave with the ball.
+[full_big_b] 0 b
+That wasn't a contest, that was a lesson.
+They were better in every part of the pitch, and the score doesn't flatter them.
+From the first minute they did everything a bit quicker.
+[full_narrow_b] 0 b
+It was tight, it was nervous, and those are the three points that count at the end of a season.
+They suffered at the end, and good teams know how to suffer.
+[full_turn_b] 0 b
+From behind to in front. That tells you all about the dressing room.
+
+# ---- in the air
+[overhead] 3 a
+Overhead kick!
+Oh, he's upside down!
+The scissors!
+[volley] 2 a
+On the volley!
+He hits it out of the air!
+First time, before it drops!
+[air_goal_b] 1 b
+You can practise that for ten years, and it comes off once. What a day to do it.
+Never mind the keeper. The whole ground was looking up.
+[air_miss_b] 0 b
+You have to try it. If it goes in, they show it for twenty years.
+Brave. The ball was a bit behind him, and he made something out of it.
+
+# ---- on the ground
+[skill] 1 a
+Step-over, and he's gone!
+{n} | sends him the wrong way!
+Oh, he's sold him there!
+{n} | with a bit of magic!
+He left him standing!
+[skill_b] 0 b
+Watch the hips. The defender looks at the hips, and that's his mistake.
+You can't teach that. You can only give him the ball.
+The defender went for the foot. It was never about the foot.
+[chest] 0 a
+Down on the chest.
+{n} | takes it on the chest.
+Lovely control.
+[once] 0 a
+First time.
+One touch.
+Quick, quick.
+[high_b] 0 b
+He leaned back, and it was always going up.
+Too much under the ball. He'll want that one again.

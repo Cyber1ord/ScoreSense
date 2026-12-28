@@ -142,7 +142,12 @@ func build(clubs: Array, place := {}) -> void:
 	for side in [1, -1]:
 		var g := _mesh("goal", Crew.look("frame"), 3)
 		var n := _mesh("net", Crew.look("net"))
-		hits[0 if side < 0 else 1] = {"was": Vector3(-50, 0, 0), "within": false, "dents": [[Vector3.ZERO, Vector3.ZERO, Vector3.ZERO], [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]], "swing": 0.0, "clock": 0.0, "moves": false}
+		var a0: Array = n.mesh.surface_get_arrays(0)
+		var cloth_ := Net.new()
+		cloth_.weave(a0[Mesh.ARRAY_VERTEX], a0[Mesh.ARRAY_INDEX])
+		var pic := ImageTexture.create_from_image(Image.create_from_data(64, 24, false, Image.FORMAT_RGBF, cloth_.sheet(64, 24)))
+		n.material_override.set_shader_parameter("moved", pic)
+		hits[0 if side < 0 else 1] = {"was": Vector3(-50, 0, 0), "within": false, "cloth": cloth_, "pic": pic, "deep": 0.0, "moves": false}
 		for o in [g, n]:
 			o.position.x = side * 52.5
 			o.rotation.y = 0.0 if side > 0 else PI
@@ -249,58 +254,21 @@ func netting(b: Vector3, dt: float) -> float:
 			h.within = absf(p.z) < 4 and p.y < 2.6 and p.x < back + .3
 		elif was.x <= 0:
 			h.within = absf(p.z) < 3.72 and p.y < 2.5
-		var a := Vector3.ZERO
-		var c := Vector3.ZERO
-		if p.x > 0 and p.x < 3.4 and absf(p.z) < 4.8 and p.y < 3.4:
-			var out := signf(p.z)
-			if h.within:
-				a.x = maxf(0, p.x + .112 - back)
-				c.z = out * maxf(0, absf(p.z) + .112 - 3.72)
-				if p.x < 1.45:
-					c.y = maxf(0, p.y + .112 - 2.5)
-			else:
-				var beside := 3.832 - absf(p.z)
-				var above := 2.612 - p.y
-				var behind := back + .112 - p.x
-				if beside > 0 and above > 0 and behind > 0:
-					if above < beside and above < behind and p.x < 1.45:
-						c.y = -above
-					elif beside < behind:
-						c.z = -out * beside
-					else:
-						a.x = -behind
-		var some := false
-		for k in 2:
-			var d: Array = h.dents[k]                                          # where, how far, how fast
-			var want := (a if k == 0 else c).limit_length(.9)
-			if want.length() > .004:
-				if dt > 0:
-					var v: Vector3 = (want - d[1]) / dt
-					if d[1].length() < .05 and v.length() > 4:
-						hard = maxf(hard, v.length())
-						h.swing = maxf(h.swing, minf(.05, v.length() * .003))
-					d[2] = v.limit_length(9)
-				d[0] = p
-				d[1] = want
-			else:                                                              # let go: it swings back and out again a few times
-				var left := minf(dt, .1)
-				while left > 0:
-					var t := minf(left, .01)
-					left -= t
-					d[2] += (d[1] * -190.0 - d[2] * 5.5) * t
-					d[1] += d[2] * t
-			some = some or d[1].length() > .003 or d[2].length() > .03
-		h.swing *= exp(-dt * 1.7)
-		h.clock += dt
-		some = some or h.swing > .002
-		if some or h.moves:
-			var m := nets[0 if g else 1].material_override as ShaderMaterial
-			m.set_shader_parameter("at_a", h.dents[0][0])
-			m.set_shader_parameter("push_a", h.dents[0][1])
-			m.set_shader_parameter("at_b", h.dents[1][0])
-			m.set_shader_parameter("push_b", h.dents[1][1])
-			m.set_shader_parameter("swing", h.swing * sin(h.clock * 9.0) if some else 0.0)
-		h.moves = some
+		var close := p.x > -.5 and p.x < 3.4 and absf(p.z) < 4.8 and p.y < 3.4
+		var side_ := 0
+		if close and p.x > 0:
+			side_ = 1 if h.within else -1 if p.x < 3.2 else 0
+		var cut := was.distance_to(p) > 3
+		if cut and h.moves:
+			h.cloth.still()
+		if dt > 0 and (close or h.moves or cut):
+			# how far it is through the sheet it has met: the first moment of that is what one hears
+			var deep := maxf(p.x + .112 - back, absf(p.z) + .112 - 3.72) if h.within else 0.0
+			if deep > 0 and h.deep <= 0 and not cut:
+				hard = maxf(hard, was.distance_to(p) / dt)
+			h.deep = deep
+			h.moves = h.cloth.step(p if cut else was, p, side_, dt)
+			h.pic.update(Image.create_from_data(64, 24, false, Image.FORMAT_RGBF, h.cloth.sheet(64, 24)))
 	return hard
 
 

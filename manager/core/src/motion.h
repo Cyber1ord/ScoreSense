@@ -539,7 +539,7 @@ inline std::array<double, 3> carry(const Moves &D, const Clip &e, int a, int b, 
 	return {x, z, y + turn};
 }
 
-enum Arms : uint8_t { A_NONE, A_OUT, A_UP, A_ONE, A_CARD, A_HOLD, A_SET, A_OVER, A_THROW, A_CATCH, A_BACK, A_BOWL, A_WALL, A_SPOT, A_SHOULDER, A_ROUND, A_WAIST, A_SHOW, A_LIFT };
+enum Arms : uint8_t { A_NONE, A_OUT, A_UP, A_ONE, A_CARD, A_HOLD, A_SET, A_OVER, A_THROW, A_CATCH, A_BACK, A_BOWL, A_WALL, A_SPOT, A_SHOULDER, A_ROUND, A_WAIST, A_SHOW, A_LIFT, A_HUG };
 struct ArmPose {
 	bool on[2];
 	double d[2][2][3];
@@ -563,7 +563,8 @@ inline const ArmPose ARM[] = {
 	{{true, false}, {{{.82, .02, -.50}, {.88, -.26, .34}}, {{0, 0, 0}, {0, 0, 0}}}}, // his left arm around the shoulders of the man beside him
 	{{false, true}, {{{0, 0, 0}, {0, 0, 0}}, {{-.70, -.55, -.46}, {-.93, -.20, .10}}}}, // and that man's right arm around his back
 	{{true, true}, {{{.40, -.80, .45}, {.02, .30, .95}}, {{-.40, -.80, .45}, {-.02, .30, .95}}}}, // the cup in front of his chest
-	{{true, true}, {{{.22, .95, .22}, {.04, 1, .10}}, {{-.22, .95, .22}, {-.04, 1, .10}}}}}; // and up with it
+	{{true, true}, {{{.22, .95, .22}, {.04, 1, .10}}, {{-.22, .95, .22}, {-.04, 1, .10}}}}, // and up with it
+	{{true, true}, {{{.62, -.02, .78}, {-.10, .06, .99}}, {{-.62, -.02, .78}, {.10, .06, .99}}}}}; // both arms around the man before him
 
 struct Mover;
 // what a man looks at: the ball, another man, or a place in front of somebody
@@ -1045,7 +1046,7 @@ struct Mover {
 		if (!act) {
 			const double k = run ? 1 : .45 * cl((sp - 1) / 1.5, 0, 1);
 			P = cl(std::atan(uz / 9.81) * .8, -.27, .34) * k;
-			S = cl(std::atan(ux / 9.81) * .95, -.42, .42) * k;
+			S = cl(std::atan(ux / 9.81) * .95, -.42, .42) * k + tilt;
 			if (run) tw = cl(wrap(gyaw - yaw), -.8, .8) * .6 * cl(1.35 - sp * .1, .30, 1);
 		}
 		const double e = 1 - std::exp(-dt * 9);
@@ -1122,6 +1123,68 @@ struct Mover {
 			reach(W, P, st, double(ankle[sd][0]) + (sd ? -.07 : .07) * set, ankle[sd][1], ankle[sd][2], .25);
 		}
 	}
+	// the ball on his chest: he goes under it, leans back with his arms out, gives way as it comes, and is upright again when it drops to his feet
+	double bust = 0, busts = 0;
+	void breast() {
+		bust = .62;
+		if (arms == A_NONE) arms = A_OUT;
+	}
+	void swell(double dt) {
+		if (bust > 0 && (bust -= dt) <= 0 && arms == A_OUT) arms = A_NONE;
+		const double want = bust > .18 && !(act && act->e->k == "fall") ? 1 : 0;
+		busts += (want - busts) * (1 - std::exp(-dt * (want > busts ? 22 : 9)));
+		if (busts < .01) return;
+		auto back = [&](int j, double deg) {
+			const double a = -deg * PI / 360 * busts;
+			const float x_[4] = {float(std::cos(a)), float(std::sin(a)), 0, 0};
+			float t_[4];
+			qm(t_, x_, q + j * 4);
+			std::memcpy(q + j * 4, t_, 16);
+		};
+		for (int j = 1; j < 4; j++) back(j, 8.5);
+	}
+	// on his knees: he slides over the grass with his shins under him, upright or leaning back. kneel = how far he is down
+	double kneel = 0;
+	double tilt = 0; // he throws his weight to one side to send a defender the wrong way
+	bool knees = false;
+	void down(double dt) {
+		kneel += ((knees && !act ? 1 : 0) - kneel) * (1 - std::exp(-dt * (knees ? 9 : 5)));
+		if (kneel < .01) return;
+		const double w = kneel * kneel * (3 - 2 * kneel);
+		float W[2][20], P[2][15], v[3];
+		double at[2][3];
+		for (int sd = 0; sd < 2; sd++) {
+			chain(14 + sd * 4, W[sd], P[sd]);
+			for (int k = 0; k < 3; k++) at[sd][k] = P[sd][6 + k];
+		}
+		const double legs = std::hypot(std::hypot(P[0][3] - P[0][0], P[0][4] - P[0][1]), P[0][5] - P[0][2]); // his thigh
+		h[1] += float((legs * .93 + .10 - h[1]) * w);
+		const double a = -13 * PI / 360 * w;
+		const float x_[4] = {float(std::cos(a)), float(std::sin(a)), 0, 0};
+		float t_[4];
+		for (int j = 1; j < 4; j++) {
+			qm(t_, x_, q + j * 4);
+			std::memcpy(q + j * 4, t_, 16);
+		}
+		for (int sd = 0; sd < 2; sd++) {
+			const int st = 14 + sd * 4;
+			float U[20], Q[15];
+			chain(st, U, Q);
+			const double out = sd ? -1 : 1, tx = Q[0] + out * .07, ty = .085, tz = Q[2] - .36;
+			// the foot lies on its back, the toes behind him
+			const double b = 1.75 / 2;
+			const float r_[4] = {float(std::cos(b)), float(std::sin(b)), 0, 0};
+			float flat[4], g[4];
+			qm(flat, r_, D_IDENT);
+			const double k = W[sd][12] * flat[0] + W[sd][13] * flat[1] + W[sd][14] * flat[2] + W[sd][15] * flat[3] < 0 ? -1 : 1;
+			for (int i = 0; i < 4; i++) g[i] = float(W[sd][12 + i] * k * (1 - w) + flat[i] * w);
+			qn(g);
+			std::memcpy(U + 12, g, 16);
+			(void)v;
+			reach(U, Q, st, at[sd][0] + (tx - at[sd][0]) * w, at[sd][1] + (ty - at[sd][1]) * w, at[sd][2] + (tz - at[sd][2]) * w, .35);
+		}
+	}
+	static constexpr float D_IDENT[4] = {1, 0, 0, 0};
 	void shape(double dt) {
 		if (run)
 			D->stride(style, rv, ph, q, h);
@@ -1149,10 +1212,12 @@ struct Mover {
 		}
 		bend(dt);
 		crouch(dt);
+		swell(dt);
 		head(dt);
 		wave(dt);
 		if (tch && (tch->t += dt) > tch->d) tch.reset();
 		plant(dt, !act || act->e->k == "kick" || act->e->k == "head");
+		down(dt);
 		std::memcpy(was, foot, sizeof was);
 		const auto l = joint(16), r = joint(20);
 		for (int k = 0; k < 3; k++) {

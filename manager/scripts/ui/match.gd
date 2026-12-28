@@ -57,6 +57,9 @@ var flat := Flat.new()
 static var look_ := 0                                                        # how he watches: 0 in 3D, 1 from straight above, 2 from above until it gets dangerous
 var from_above := false                                                      # the picture is the one from straight above now
 var hot := 0.0                                                               # so many seconds more in 3D
+var glad := 0                                                                # a goal: 1 the ball is in, 2 they celebrate; until they stand for the kick-off
+var fold_ := 0.0                                                             # 1 = the score is folded away
+var plate_t := 0.0                                                           # so long his name has been there
 var scene := 0.0                                                             # 1 while the picture shows a scene and not the play: the buttons leave it alone
 var skills := SkillBars.new()
 var ways := Ways.new()                                                        # 2D, 3D or by itself: three buttons on top of each other
@@ -102,7 +105,10 @@ class Over extends Control:
 			Look.fade(self, Rect2(-60, size.y - 80, size.x + 120, 81), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), 0), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), .72 * (1 - p.scene)))
 		if p.view and p.view.st.get("view", 0) == 9 and p.ended > 9:
 			_star(56)
-		if p.said and p.said.left > 0:                                       # what has just happened
+		var see := int(p.view.st.get("view", 0)) if p.view else 0
+		if p.glad and see in [3, 4, 10] and not p.goals_.is_empty():
+			_scorer()
+		elif p.said and p.said.left > 0 and not (p.glad and not p.said.title.begins_with("Goal")):  # what has just happened
 			_said(p.said)
 		if p.lens.visible and p.lens_t > 0:                                  # which camera it is now
 			var al := clampf(p.lens_t * 3, 0, 1)
@@ -114,6 +120,33 @@ class Over extends Control:
 		if film:
 			Look.box(self, Rect2(size.x * .5 - 42, 12, 84, 24), Look.hue(Color(0.043, 0.059, 0.075), Color(0.068, 0.073, 0.080), .8), 5)
 			Look.put(self, "Replay", size.x * .5, 24, 12.5, Look.CHALK, Look.semi(), 1)
+
+	## who has scored: his club's crest, his number and name, and what it means to him. It runs out from the crest
+	func _scorer() -> void:
+		var q: Array = p.goals_[-1]
+		var man: Footballer = q[5]
+		var n: int = p.scored.get(man, 1)
+		var name_ := "%d  %s" % [int(p.live.number.get(man, p.live.number.get(man.id, 9))), man.last()]
+		var under: String = ["", "His first goal of the day", "Two goals today", "Three goals today", "Four goals today"][mini(n, 4)] if n < 5 else "%d goals today" % n
+		if man.goals + man.cup_goals + n > n:
+			under += ", %d this season" % (man.goals + man.cup_goals + n)
+		var wd := maxf(230, maxf(Look.width(name_, 19, Look.head()), Look.width(under, 12)) + 78)
+		var out := smoothstep(0.0, 1.0, clampf(p.plate_t / .45, 0, 1))
+		var ink := clampf((p.plate_t - .3) * 4, 0, 1)
+		var x := size.x * .5 - wd * .5
+		var y := size.y - 74
+		var edge := x + 22 + (wd - 22) * out
+		var top := Look.hue(Color("#3c5f7e"), Color("#565c66"), .97)
+		var low := Look.hue(Color("#142435"), Color("#1d2025"), .97)
+		draw_polygon(PackedVector2Array([Vector2(x + 22, y), Vector2(edge + 9, y), Vector2(edge, y + 28), Vector2(x + 22, y + 28)]), PackedColorArray([top, top, low, low]))
+		if out > .6:
+			Look.box(self, Rect2(x + 40, y + 29, (wd - 70) * out, 20), Look.hue(Color(0.043, 0.059, 0.075), Color(0.068, 0.073, 0.080), .82 * ink), 3)
+		draw_line(Vector2(x + 30, y + 27.4), Vector2(edge, y + 27.4), Color(p.clubs[q[3]].crowd[0]), 2.0, true)
+		Look.put(self, name_, x + 56, y + 14, 19, Color(Look.CHALK, ink), Look.head())
+		Look.put(self, under, x + 56, y + 39, 12, Color(Look.CHALK, ink), Look.semi())
+		draw_circle(Vector2(x + 24, y + 19), 25, Look.hue(Color("#24394c"), Color("#2c3036")), true, -1, true)
+		draw_circle(Vector2(x + 24, y + 19), 25, Look.CHALK, false, 1.6, true)
+		Crest.paint(self, p.clubs[q[3]], Vector2(x + 24, y + 19), 34)
 
 	func _flat() -> void:
 		if p.said and p.said.left > 0:
@@ -271,27 +304,48 @@ class Plate extends Control:
 		var c := l.c
 		var f := Look.head()
 		var z := 15.0
-		var x := 0.0
-		var t := "Full time" if l.over else "Half time" if p.break_ else "%02d:%02d" % [int(l.clock), int(fmod(l.clock, 1.0) * 60)] if l.clock < 90 or l.half > 2 else "90+%d" % maxi(1, ceili(l.clock - 90))
+		var more := l.half == 2 and l.clock >= 90 and not l.over and not l.pens  # added time: the clock is red, and beside it how much there is
+		var t := "Full time" if l.over else "Half time" if p.break_ else "%d:%02d" % [int(l.clock), int(fmod(l.clock, 1.0) * 60)]
 		if l.pens:
 			t = "Penalties %d–%d" % [l.spots().x, l.spots().y]
-		var wt := maxf(Look.width("88:88", z, f), Look.width(t, z, f)) + 20
+		var wt := maxf(Look.width("88:88", z, f), Look.width(t, z, f)) + 26
 		var s := "%d – %d" % [l.score.x, l.score.y]
-		var ws := Look.width(s, z, f) + 20
-		var w := [Look.width(c.sides[0].club.code, z, f) + 22 + 9 * c.sides[0].red, Look.width(c.sides[1].club.code, z, f) + 22 + 9 * c.sides[1].red]
-		Look.box(self, Rect2(0, 0, w[0] + ws + w[1] + wt, 28), Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .90), 5)
+		var ws := Look.width(s, z, f) + 26
+		var w := [Look.width(c.sides[0].club.code, z, f) + 26 + 9 * c.sides[0].red, Look.width(c.sides[1].club.code, z, f) + 24 + 9 * c.sides[1].red]
+		var all: float = w[0] + ws + w[1] + wt
+		size = Vector2(all, 28)
+		# at a goal the letters go first, then the bar folds away from the right to the left; with the kick-off it comes back
+		var ink := clampf(1 - p.fold_ * 3, 0, 1)
+		var to := all * (1 - smoothstep(.25, 1.0, p.fold_))
+		if to < 2:
+			return
+		var part := func(a: float, b: float, col: Color, col2: Color) -> void:   # a piece with leaning ends
+			a = minf(a, to)
+			b = minf(b, to)
+			if b - a < 1:
+				return
+			var la := 0.0 if a == 0 else 9.0
+			var lb := 0.0 if b == all else 9.0
+			draw_polygon(PackedVector2Array([Vector2(a + la, 0), Vector2(b + lb, 0), Vector2(b, 28), Vector2(a, 28)]), PackedColorArray([col, col, col2, col2]))
+		var top := Look.hue(Color("#3c5f7e"), Color("#565c66"), .97)
+		var low := Look.hue(Color("#142435"), Color("#1d2025"), .97)
+		var x0: float = w[0]
+		var x1: float = x0 + ws
+		var x2: float = x1 + w[1]
+		part.call(0, x2, top, low)
+		part.call(x0 - 2, x0 + 5, Color(p.clubs[0].crowd[0]).lightened(.15), Color(p.clubs[0].crowd[0]).darkened(.1))
+		part.call(x1 - 2, x1 + 5, Color(p.clubs[1].crowd[0]).lightened(.15), Color(p.clubs[1].crowd[0]).darkened(.1))
+		part.call(x2, all, Color("#e2403c") if more else Color("#ffffff"), Color("#b81d1d") if more else Color("#c3cbd3"))
 		for k in 2:
-			Look.box(self, Rect2(x + (0 if k == 0 else 1), 3 if k else 0, 5, 22 if k else 28), Color(p.clubs[k].crowd[0]), 2)
-			var e := x + 12 + Look.put(self, c.sides[k].club.code, x + 12, 14, z, Look.CHALK, f)
+			var from: float = 12.0 if k == 0 else x1 + 17
+			var e := from + Look.put(self, c.sides[k].club.code, from, 14, z, Color(Look.CHALK, ink), f)
 			for j in c.sides[k].red:
-				draw_rect(Rect2(e + 4 + j * 9, 9, 6, 9), Color("#e0242b"))
-			x += w[k]
-			if k == 0:
-				draw_rect(Rect2(x, 0, ws, 28), Look.CHALK)
-				Look.put(self, s, x + ws * .5, 14, z, Look.INK, f, 1)
-				x += ws
-		Look.put(self, t, x + wt - 11, 14, z, Look.HAZE, f, 2)
-		size = Vector2(x + wt, 28)
+				draw_rect(Rect2(e + 4 + j * 9, 9, 6, 9), Color(Color("#e0242b"), ink))
+		Look.put(self, s, (x0 + x1) * .5 + 5, 14, z, Color(Look.CHALK, ink), f, 1)
+		Look.put(self, t, all - 9, 14, z, Color(Color.WHITE if more else Color("#1a222b"), ink), f, 2)
+		if more and p.fold_ == 0:
+			Look.box(self, Rect2(all + 2, 3, 27, 22), Color("#e6eaee"), 3)
+			Look.put(self, "+%d" % maxi(1, roundi(l.c.length - 90)), all + 15.5, 14, 13, Color("#1a222b"), f, 1)
 		if p.leg and not l.pens:                                             # which of two matches, and how it stands over both
 			var both := "First leg" if p.leg == 1 else "Second leg"
 			var sum := "" if p.leg == 1 else "%d–%d on aggregate" % [l.score.x + c.lead[0], l.score.y + c.lead[1]]
@@ -625,7 +679,7 @@ func _ready() -> void:
 	tools[2].tapped.connect(func(): g.sheet(StatsSheet.new().about(live.c.sides[0].club, live.c.sides[1].club, live.numbers())))
 	tools[3].tapped.connect(func(): g.sheet(PlanSheet.new().about(live)))
 	tools[4].tapped.connect(func():
-		speed = 1.0 if speed == 3.0 else speed + 1
+		speed = 1.0 if speed > 1 else 1.4
 		_tools())
 	strip_.p = self
 	add(strip_)
@@ -810,6 +864,8 @@ func _clear() -> void:
 	_took = false
 	asked = {}
 	said = {}
+	glad = 0
+	fold_ = 0
 	scored = {}
 	last_goal = {}
 	goals_ = []
@@ -879,7 +935,7 @@ func fresh() -> void:
 
 
 func _tools() -> void:
-	tools[4].text = "%d×" % int(speed)
+	tools[4].text = "1×" if speed == 1 else "1.4×"
 	tools[4].kind = "full" if speed > 1 else "dark"
 	for k in [3, 4]:
 		tools[k].queue_redraw()
@@ -1114,9 +1170,16 @@ func _process(real: float) -> void:
 				skills.begin()
 			fresh()
 			g.fresh_arc()
-		var far := 1.0 if not from_above and (int(view.st.get("view", 0)) in [2, 3, 4, 5, 6, 8, 9] or view.st.get("film", false)) or live.over else 0.0
+		var far := 1.0 if not from_above and (int(view.st.get("view", 0)) in [2, 3, 4, 5, 6, 8, 9, 10] or view.st.get("film", false) or glad > 0) or live.over else 0.0
 		if look_ == 1 and flat.visible and view.st.get("film", false):       # from above there is nothing to show again
 			view.skip_film()
+		var see := int(view.st.get("view", 0))
+		if see in [3, 4, 10] and glad == 1:
+			glad = 2
+		elif glad == 2 and see == 0 and not view.st.get("film", false) and not dark:
+			glad = 0
+		plate_t = plate_t + dt if glad == 2 else 0.0
+		fold_ = move_toward(fold_, 1.0 if glad else 0.0, dt * (2.0 if glad else 5.0))
 		if far != scene:
 			scene = move_toward(scene, far, dt * 3.2)
 			_step_aside()
@@ -1196,10 +1259,11 @@ func _news() -> void:
 				caption(q.side, "Goal! %s" % q.man.last(), s, 7.5)
 				scored[q.man] = scored.get(q.man, 0) + 1
 				last_goal = q
+				glad = 1
 				q.count = q.man.goals + q.man.cup_goals + scored[q.man]
 				q.score = live.score
 				view.stadium.cheer(1.0, q.side)
-				goals_.append([q.minute, q.man.last(), q.help.last() if q.help else "", q.side, q.how])
+				goals_.append([q.minute, q.man.last(), q.help.last() if q.help else "", q.side, q.how, q.man])
 				noise.hear("goal", q.side == 0)
 				view.stadium.write("%d - %d" % [live.score.x, live.score.y], "%d'" % int(live.clock))
 				if talk:

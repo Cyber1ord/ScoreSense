@@ -3,7 +3,7 @@ class_name LiveMatch extends RefCounted
 ## Nobody knows a goal before the ball is hit.
 const SKILLS := [Footballer.THROUGH, Footballer.LONG, Footballer.SPEED, Footballer.THIEF, Footballer.WINNER, Footballer.SHADOW, Footballer.AIR, Footballer.HUNGRY]   # those that change how he plays, in the order of the core
 static var row := true                                                       # both teams stand in a row before the kick-off
-const RATE := .27                                                            # minutes of the match in a second
+const RATE := .26                                                            # minutes of the match in a second
 
 var _woke := 0
 var _minds := 0

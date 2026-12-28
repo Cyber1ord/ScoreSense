@@ -1,6 +1,7 @@
 // The door between the engine and the match: the engine asks for a step, gets the men into their places and hears what happened.
 #include "fault.h"
 #include "match.h"
+#include "net.h"
 #include "speak.h"
 #include <gdextension_interface.h>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -11,6 +12,8 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
 
 using namespace godot;
 
@@ -521,6 +524,40 @@ public:
 };
 
 // Sets recorded pieces to one sentence. parts: [piece, seconds of silence before it (less than 0: they overlap), pitch, loudness]
+// one goal net
+class Net : public RefCounted {
+	GDCLASS(Net, RefCounted)
+	pm::Cloth c;
+
+protected:
+	static void _bind_methods() {
+		ClassDB::bind_method(D_METHOD("weave", "places", "corners"), &Net::weave);
+		ClassDB::bind_method(D_METHOD("step", "from", "to", "side", "dt"), &Net::step);
+		ClassDB::bind_method(D_METHOD("still"), &Net::still);
+		ClassDB::bind_method(D_METHOD("sheet", "wide", "high"), &Net::sheet);
+	}
+
+public:
+	void weave(const PackedVector3Array &p, const PackedInt32Array &ix) {
+		std::vector<float> v;
+		for (int64_t i = 0; i < p.size(); i++) v.push_back(float(p[i].x)), v.push_back(float(p[i].y)), v.push_back(float(p[i].z));
+		c.set(v.data(), size_t(p.size()), ix.ptr(), size_t(ix.size()));
+	}
+	// true while it moves
+	bool step(const Vector3 &a, const Vector3 &b, int side, double dt) {
+		c.step({float(a.x), float(a.y), float(a.z)}, {float(b.x), float(b.y), float(b.z)}, side, dt);
+		return c.moves;
+	}
+	void still() { c.still(); }
+	PackedByteArray sheet(int w, int h) const {
+		PackedByteArray o;
+		o.resize(int64_t(w) * h * 12);
+		if (size_t(w) * size_t(h) < c.of.size()) return PackedByteArray();
+		std::memset(o.ptrw(), 0, size_t(o.size()));
+		c.write(reinterpret_cast<float *>(o.ptrw()));
+		return o;
+	}
+};
 class Speaker : public RefCounted {
 	GDCLASS(Speaker, RefCounted)
 	pm::Mouth mouth;
@@ -565,6 +602,7 @@ static void init_core(ModuleInitializationLevel l) {
 	if (l != MODULE_INITIALIZATION_LEVEL_SCENE) return;
 	ClassDB::register_class<MatchCore>();
 	ClassDB::register_class<Speaker>();
+	ClassDB::register_class<Net>();
 }
 static void end_core(ModuleInitializationLevel) {}
 

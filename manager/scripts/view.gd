@@ -336,7 +336,7 @@ func skip_film() -> void:
 func _feel(dt: float) -> void:
 	_clock += dt
 	var star := int(st.star)
-	var party: bool = _film.is_empty() and star >= 0 and (st.view == 3 or st.view == 4)
+	var party: bool = _film.is_empty() and star >= 0 and (st.view == 3 or st.view == 4 or st.view == 10)
 	var glad := -1
 	if party:
 		glad = 0 if star < 11 else 1
@@ -392,6 +392,8 @@ func _shoot(dt: float) -> void:
 		m = "off"
 	elif st.view == 9 and star >= 0:
 		m = "feast"
+	elif st.view == 10 and star >= 0:
+		m = "pile"
 	elif star >= 0 and st.view >= 2:
 		m = ["", "", "corner", "party", "hero", "spot", "face"][st.view]
 	elif st.view == 1 and star >= 0:
@@ -439,10 +441,22 @@ func _shoot(dt: float) -> void:
 			p = Vector3(clampf(g.position.x + sin(e) * 6.4, -56.4, 56.4), 1.15, clampf(g.position.z + cos(e) * 6.4, -37.6, 60))
 			if absf(p.z) < 6.5 and absf(p.x) > 51.4: # not from behind the net
 				p.x = signf(p.x) * 51.4
-			l = Vector3(g.position.x, 1.56, g.position.z)
-			wide = 2.4 + 3.1 * a
+			var top_: float = core.joint(star, 5, Vector3.ZERO).y                  # his face, whether he runs or slides on his knees
+			l = Vector3(g.position.x, clampf(top_ - .52, .55, 1.2), g.position.z)
+			wide = 1.7 + 2.0 * a
 			slow = 3.2
 			fast = 4.0
+		"pile": # all of them on top of him: low from the pitch, the boards and the stand behind them
+			var g := men[star].position
+			if _last != "pile" or _snap:
+				_way = -_way
+				_turn = atan2(-g.x, -g.z) + _way * .30
+			_turn += dt * .05 * _way
+			p = Vector3(g.x + sin(_turn) * 6.4, .62, g.z + cos(_turn) * 6.4)
+			l = Vector3(g.x, .98, g.z)
+			wide = 1.6 + 2.1 * a
+			slow = 5.0
+			fast = 5.0
 		"row": # both teams stand in a row: the camera comes down from under the roof and goes along them, face by face
 			if _last != "row":
 				walk = 0.0
@@ -565,9 +579,9 @@ func _shoot(dt: float) -> void:
 				l = Vector3(g - s.z * clampf(away * 0.62, 0, 13), 0.7 + _b.y * 0.2, clampf(_b.z * 0.72 - c * 0.6, -7.5, 7.5))
 				wide = 7 + 6.5 * a
 			fast = 6.0
-	ball.scale = Vector3.ONE * (1.5 if m == "tv" else 1.25 if m == "corner" or m == "close" else 1.0)
+	ball.scale = Vector3.ONE * (1.08 if m == "tv" else 1.0)
 	var f := minf(66, rad_to_deg(atan(wide / a / 2 / p.distance_to(l)) * 2))
-	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row", "off", "feast"]
+	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row", "off", "feast", "pile"]
 	if _snap or (_last != "" and _last != m and (m in hard or _last in hard)):
 		_p = p
 		_t = l
