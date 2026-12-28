@@ -58,8 +58,10 @@ func fresh() -> void:
 	if m.is_empty():
 		return
 	today = m[0] <= c.w.day
-	odds = c.odds(m)
 	sides = [c.w.clubs[m[1]], c.w.clubs[m[2]]]
+	if today:
+		c.meet(sides[1] if sides[0] == c.club else sides[0])
+	odds = c.odds(m)
 	kits = [sides[0].home_kit, Kits.away(sides[0], sides[1])]
 	numbers.clear()
 	for s: Club in sides:
@@ -72,7 +74,7 @@ func fresh() -> void:
 			if p:
 				e += p.energy
 				k += 1
-		numbers.append([n[0], n[1], n[2], s.plan.known.get(s.plan.shape, 70.0), e / maxi(1, k)])
+		numbers.append([n[0], n[1], n[2], s.plan.unity(), e / maxi(1, k)])
 	a.wear(_star(sides[0]), c.w, kits[0])
 	b.wear(_star(sides[1]), c.w, kits[1])
 	var h := high()
@@ -206,7 +208,7 @@ func _front() -> void:
 		var x := mid - 199.0 if k == 0 else mid + 51
 		var p := sides[k].plan
 		Look.put(front, p.label(), x, 218, 12.2, Look.CHALK, Look.bold())
-		Look.put(front, p.style(), x + 148, 218, 11.6, Look.HAZE, null, 2)
+		Look.put(front, p.style() if sides[k] == c.club else Manner.name_(sides[k], c.w), x + 148, 218, 11.6, Look.HAZE, null, 2)
 		_pitch(Rect2(x, 228, 148, 95), p, k == 1, ink[k], Kits.keeper(kits[0], kits[1], k))
 	Look.put(front, "My model", mid, 252, 11, Look.HAZE, null, 1)
 	Look.put(front, "%d%%" % roundi(odds[0] * 100 * grow), mid, 275, 27, Look.CHALK, Look.head(), 1)

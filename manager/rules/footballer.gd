@@ -56,6 +56,7 @@ var rating := 0.0
 var club := -1
 var energy := 92.0
 var mood := 70.0
+var settled := 1.0                                                           # how well he and the others know each other: .2 on his first day, 1 after ten matches
 var form := 0.0                                                              # about -1.5 to 1.5
 var hurt := 0                                                                # back on this day
 var what := ""                                                               # what he has
@@ -224,7 +225,7 @@ func dead_ball(kind: int) -> float:
 
 ## how much of it is there today: tired legs, form and mood
 func fresh() -> float:
-	return tired(energy) * (1.0 + form * .012 + (mood - 65) * .0004)
+	return tired(energy) * (1.0 + form * .012 + (mood - 65) * (.0005 if mood > 65 else .0014))   # an unhappy man costs more than a happy one brings
 
 
 static func tired(e: float) -> float:

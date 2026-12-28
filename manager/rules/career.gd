@@ -530,6 +530,8 @@ func night(played: bool) -> void:
 		known[k] = maxf(known[k] - .05, 0.0)
 	for x: String in s:
 		if x == "Team shape":
+			for p in club.men:
+				p.settled = minf(1, p.settled + .02)
 			known[club.plan.shape] = minf(100, known.get(club.plan.shape, 20.0) + 3.2)
 		elif x == "Set pieces":
 			piece = minf(100, piece + 3.0 * coaches.helps(x, false))
@@ -917,13 +919,24 @@ func half_words(k: int, m: Contest, side: int) -> String:
 	return HALF[k][1]
 
 
+var _met := [-1, -1]
+
+
+## on the day of the match the other team is known: what the scouts see before it is what comes out of the tunnel
+func meet(other: Club) -> void:
+	if _met == [w.day, other.i] and other.plan.xi.size() == 11 and other.plan.xi.all(func(p): return p != null and p.can_play(w.day)):
+		return
+	w.prepare(other, club)
+	_met = [w.day, other.i]
+
+
 ## the two teams and the model for today's match
 func kick_off(watched: bool) -> Contest:
 	var g := match_today()
 	var h := w.clubs[g[1]]
 	var a := w.clubs[g[2]]
 	var other := a if h == club else h
-	w.prepare(other, club)
+	meet(other)
 	club.plan.repair(club.men, w.day)
 	var c := Contest.of(h, a, w.day, w.dice)
 	c.brain = 1 if h == club else 0
@@ -997,6 +1010,7 @@ func full_time(c: Contest) -> Dictionary:
 	var hoped := (o[0] if i == 0 else o[2]) * 3 + o[1]
 	var head_ := title(g)
 	var where := ground(g)
+	var why := c.why(i)                                                      # before the plans are put away
 	w.done(g, c)
 	var points := 3 if me.goals > it.goals else 1 if me.goals == it.goals else 0
 	var cup := cup_of(g)
@@ -1095,6 +1109,7 @@ func full_time(c: Contest) -> Dictionary:
 		best[0].mood = minf(100, best[0].mood + 3)
 	slip.merge({"home": c.sides[0].club, "away": c.sides[1].club, "score": [c.sides[0].goals, c.sides[1].goals], "points": points, "rows": rows, "sum": sum, "packs": more, "trust": [roundi(was), roundi(trust)], "mood": "Up" if up > 1 else "Down" if up < -1 else "Same", "goals": goals, "best": best,
 		"stars": bright, "men": me.marks.keys().map(func(p): return [p, me.marks[p], p.energy, gains[p]]), "theirs": it.marks.keys().map(func(p): return [p, it.marks[p], p.energy]), "stats": [c.numbers(0), c.numbers(1)], "day": w.day, "ground": c.sides[0].club.ground})
+	slip.why = why
 	for k: String in ["men", "theirs"]:
 		slip[k].sort_custom(func(a, b): return a[1] > b[1])
 	slip.merge({"title": head_, "ground": where, "through": on_, "how": c.how, "pens": c.spots, "lead": c.lead if cup else [0, 0], "legs": cup != null and g[Cup.LEG] == 2, "leg_one": cup != null and g[Cup.LEG] == 1}, true)
@@ -1532,7 +1547,7 @@ func bid(p: Footballer, fee: float, wage: float, years: int, bonus: float) -> Di
 	trust = clampf(trust + (1.5 if p.rating > club.level else 0.0), 0, 100)
 	grown[p.id] = p.rating
 	club.plan.repair(club.men, w.day)
-	say("news", p, "%s is here" % p.last(), "He signed until %d" % Day.year(p.until), w.day + 4)
+	say("news", p, "%s is here" % p.last(), "He signed until %d. It takes him about ten matches, or Team shape in training, to know the others" % Day.year(p.until), w.day + 4)
 	return {"club": true, "man": true, "says": "“I am happy to be here.”"}
 
 

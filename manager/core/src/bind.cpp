@@ -152,6 +152,7 @@ class MatchCore : public RefCounted {
 protected:
 	static void _bind_methods() {
 		ClassDB::bind_static_method("MatchCore", D_METHOD("watch", "file"), &MatchCore::watch);
+		ClassDB::bind_static_method("MatchCore", D_METHOD("leave"), &MatchCore::leave);
 		ClassDB::bind_static_method("MatchCore", D_METHOD("memory"), &MatchCore::memory);
 		ClassDB::bind_static_method("MatchCore", D_METHOD("load_moves", "bytes"), &MatchCore::load_moves);
 		ClassDB::bind_method(D_METHOD("start", "seed", "setup"), &MatchCore::start);
@@ -192,6 +193,7 @@ protected:
 	}
 
 public:
+	static void leave() { fault::leave(); }
 	static bool watch(const String &file) { return fault::watch(file.utf8().get_data()); }
 	static Array memory() {
 		int m[2];

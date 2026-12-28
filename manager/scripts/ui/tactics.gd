@@ -648,7 +648,7 @@ func numbers() -> PackedFloat32Array:
 		if q:
 			e += q.energy
 			k += 1
-	return PackedFloat32Array([n[0], n[1], n[2], p.known.get(p.shape, 0.0), e / maxi(1, k), n[3]])
+	return PackedFloat32Array([n[0], n[1], n[2], p.unity(), e / maxi(1, k), n[3]])
 
 
 func open(_what = null) -> void:

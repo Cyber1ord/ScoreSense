@@ -19,7 +19,10 @@ func build() -> void:
 
 func draw_inside() -> void:
 	var c := g.c
-	if o.plan.xi.size() != 11:
+	var next_ := c.next_match()
+	if not next_.is_empty() and next_[0] <= c.w.day and g.other(next_) == o:
+		c.meet(o)                                                            # today: this is what comes out of the tunnel
+	elif o.plan.xi.size() != 11:
 		o.look(c.w.day)
 	var x := box.position.x + 18
 	var y := box.position.y
@@ -46,9 +49,12 @@ func draw_inside() -> void:
 		Look.put(self, Footballer.POS[p.pos], x + 372, yy, 12.5, Look.HAZE)
 		Look.put(self, str(p.goals), x + 420, yy, 12.5, Look.HAZE, null, 2)
 		Look.put(self, str(roundi(p.rating)), x + 450, yy, 14.5, Look.CHALK, Look.head(), 2)
-	Look.put(self, "Your plan against theirs", x, y + 206, 14, Look.CHALK, Look.head())
-	Look.put(self, "They play: %s" % o.plan.words(), box.end.x - 18, y + 206, 11.6, Look.LAMP, Look.semi(), 2, 320)
-	var yy := y + 228
+	var way: Array = Manner.ALL[Manner.of(o, c.w)]
+	Look.put(self, way[0], x, y + 206, 16, Look.LAMP, Look.head())
+	Look.put(self, "Today: %s" % o.plan.words() if o.plan.base.size() else "", box.end.x - 18, y + 206, 11.6, Look.HAZE, Look.semi(), 2, 330)
+	var yy := y + 226
+	yy += Look.lines(self, way[1] + ".", x, yy, box.size.x - 40, 12.5, Look.CHALK) + 2
+	yy += Look.lines(self, "How to hurt them: %s%s." % [way[2].left(1).to_lower(), way[2].substr(1)], x, yy, box.size.x - 40, 12.5, Look.FIT) + 7
 	for t: String in advice(o, a, b):
 		yy += Look.lines(self, t, x, yy, box.size.x - 40, 12.5, Look.CHALK) + 3
 
@@ -77,7 +83,7 @@ func advice(o: Club, a: PackedFloat32Array, b: PackedFloat32Array) -> Array:
 		out.append("You are better through the middle. Play narrow.")
 	if out.is_empty():
 		out.append("The two teams are much alike. Fresh legs will decide.")
-	return out.slice(0, 3)
+	return out.slice(0, 2)
 
 
 func _gui_input(e: InputEvent) -> void:                                      # a press on one of their men shows him

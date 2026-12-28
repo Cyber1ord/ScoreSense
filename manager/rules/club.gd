@@ -19,6 +19,7 @@ var level := 60.0                                                            # o
 var due := 0                                                                 # when its best eleven is looked for again
 var row := PackedInt32Array([0, 0, 0, 0, 0, 0, 0])                           # played, won, drawn, lost, goals for, against, points
 var last := ""                                                               # the last results: WWDLW
+var manner := -1                                                             # how its manager plays, a number of Manner; -1 = not looked at yet
 var titles := []                                                             # years
 
 

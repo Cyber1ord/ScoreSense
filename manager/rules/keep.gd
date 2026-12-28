@@ -58,7 +58,7 @@ static func save(path: String, c: Career) -> bool:
 		sale.append(1 if p.sale else 0)
 	var clubs := []
 	for x in w.clubs:
-		clubs.append([x.id, x.name, x.short, x.code, x.league, x.seats, x.ground, x.home_kit, x.away_kit, x.fame, x.fans, x.cash, x.power, x.level, x.due, x.row, x.last, x.titles, x.plan.shape, x.plan.v, x.plan.known, x.plan.xi.map(func(p): return index.get(p, -1)), x.plan.bench.map(func(p): return index.get(p, -1)), x.plan.takes.map(func(p): return index.get(p, -1)), x.plan.calls, x.plan.own, x.plan.jobs, x.plan.later])
+		clubs.append([x.id, x.name, x.short, x.code, x.league, x.seats, x.ground, x.home_kit, x.away_kit, x.fame, x.fans, x.cash, x.power, x.level, x.due, x.row, x.last, x.titles, x.plan.shape, x.plan.v, x.plan.known, x.plan.xi.map(func(p): return index.get(p, -1)), x.plan.bench.map(func(p): return index.get(p, -1)), x.plan.takes.map(func(p): return index.get(p, -1)), x.plan.calls, x.plan.own, x.plan.jobs, x.plan.later, x.manner])
 	var leagues := []
 	for l in w.leagues:
 		leagues.append([l.code, l.name, l.land, l.level, l.start, l.end, l.up, l.down, l.rich, l.clubs, l.games, l.next, l.over, l.years])
@@ -76,7 +76,11 @@ static func save(path: String, c: Career) -> bool:
 			knacks[i] = w.men[i]._own
 		if not w.men[i]._level.is_empty():
 			levels[i] = w.men[i]._level
-	var data := {"v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man), "knacks": knacks, "levels": levels, "cups": cups, "in_cups": in_cups,
+	var new_ := {}
+	for p in w.men:
+		if p.settled < 1:
+			new_[index[p]] = p.settled
+	var data := {"strangers": new_, "v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man), "knacks": knacks, "levels": levels, "cups": cups, "in_cups": in_cups,
 		"job": {"trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown, "told": c.told, "known": c.known, "honours": c.honours, "stars": c.stars, "bonus": c.bonus, "lessons": c.lessons, "treats": c.treats, "treated": c.treated, "kits": c.kits, "coach": c.coach, "awards": c.awards.pack(), "level": c.level, "habit": c.habit, "gifts": c.gifts, "saved": c.saved, "eleven": c.eleven, "other": {} if c.other.is_empty() else c.other.merged({"xi": c.other.xi.map(man), "bench": c.other.bench.map(man)}, true), "drilled": c.drilled, "star": {"until": c.star.until, "found": c.star.found.map(man), "seen": c.star.seen, "yes": c.star.yes}, "gala": _plain(c.gala, index), "scouts": c.scouts.map(func(s): return {"name": s.name, "task": s.task, "until": s.until, "found": s.found.map(man), "seen": s.seen}),
 			"extra": c.extra.map(func(x): return [index.get(x[0], -1), x[1]]), "bids": c.bids.map(func(x): return [index.get(x.man, -1), x.club, x.fee, x.until, x.asked]), "desk": c.desk.map(func(m): return [m.kind, index.get(m.man, -1), m.title, m.text, m.day, m.until, m.data, m.seen]), "slip_day": c.slip.get("day", 0), "repute": c.repute, "past": c.past, "since": c.since, "tally": c.tally, "left": c.left, "vacant": c.vacant, "invited": c.invited, "hall": c.hall.pack(), "coaches": c.coaches.pack(), "youth": c.youth.pack(index), "loans": c.loans.pack(index)}}
 	# first beside the old one, then in its place; the one before stays as well, in case the phone dies while it writes
@@ -256,6 +260,13 @@ static func _read(path: String) -> Career:
 		if d.clubs[i].size() > 27:
 			w.clubs[i].plan.jobs = d.clubs[i][26]
 			w.clubs[i].plan.later = d.clubs[i][27]
+	for i in d.clubs.size():
+		if d.clubs[i].size() > 28:
+			w.clubs[i].manner = d.clubs[i][28]
+	var new_: Dictionary = d.get("strangers", {})
+	for i: int in new_:
+		w.men[i].settled = new_[i]
+		w.strangers[w.men[i]] = true
 	for i: int in d.moved:
 		if i >= 0:
 			w.moved[w.men[i]] = true

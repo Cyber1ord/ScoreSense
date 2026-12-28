@@ -43,6 +43,8 @@ class Eleven:
 	var space := {}                                                          # man: how much room he has with somebody at his heels, 1 = nobody
 	var alert: Array = []                                                    # [place, skill] of those who win balls or live from keeping it
 	var came := {}                                                           # man: the minute he came on
+	var before: Array = []                                                   # his formation at kick-off, if he has changed it during the match
+	var turns := 0
 	var hand := false                                                        # his planned changes are made by the 3D match, when the picture gets there
 
 
@@ -385,6 +387,45 @@ func reasons(i: int) -> Array:
 	return good
 
 
+## three things that explain the result: [good or bad for him, words]
+func why(i: int) -> Array:
+	var me := sides[i]
+	var it := sides[1 - i]
+	var d := me.goals - it.goals
+	var out := []
+	for q: Array in reasons(i):
+		out.append([q[0], q[1] + "."])
+	var team := Plan.together(me.on.filter(func(p): return p != null))
+	if team < .86:
+		out.append([-(1 - team) * 5.0 * STEP * 1.6, "Your new men and the others do not know each other yet: teamwork %d%%." % roundi(team * 100)])
+	var legs_ := [0.0, 0.0]
+	for k in 2:
+		var n := 0
+		for j in range(1, 11):
+			if sides[k].on[j]:
+				legs_[k] += sides[k].energy[j]
+				n += 1
+		legs_[k] /= maxi(1, n)
+	if absf(legs_[i] - legs_[1 - i]) > 6:
+		out.append([(legs_[i] - legs_[1 - i]) * .010, "Fresher legs at the end: %d%% against %d%%." % [roundi(legs_[i]), roundi(legs_[1 - i])] if legs_[i] > legs_[1 - i] else "Tired legs at the end: %d%% against %d%%." % [roundi(legs_[i]), roundi(legs_[1 - i])]])
+	var sad := me.marks.keys().filter(func(p): return p.mood < 48)
+	if sad.size():
+		out.append([-.05 * sad.size(), "%s played with no joy." % (sad[0].last() if sad.size() == 1 else "%s and %d others" % [sad[0].last(), sad.size() - 1])])
+	if absf(me.power[1] - it.power[1]) > 2.5:
+		out.append([(me.power[1] - it.power[1]) * .02, "Your midfield was the better one." if me.power[1] > it.power[1] else "Their midfield was the better one."])
+	if me.shots > it.shots + 5 and d <= 0:
+		out.append([-.16 if d < 0 else -.12, "%d shots to %d, but their keeper and bad luck stood in the way." % [me.shots, it.shots]])
+	elif it.shots > me.shots + 5 and d >= 0:
+		out.append([.14, "%d shots against you, and %s held it." % [it.shots, me.on[0].last() if me.on[0] else "your keeper"]])
+	if me.red > it.red:
+		out.append([-.4, "A man short."])
+	elif it.red > me.red:
+		out.append([.4, "One man more than they had."])
+	# what fits the result comes first
+	out.sort_custom(func(a, b): return absf(a[0]) * (1.6 if a[0] * d > 0 else 1.0) > absf(b[0]) * (1.6 if b[0] * d > 0 else 1.0))
+	return out.slice(0, 3)
+
+
 ## -1 to 1: whose plan is better, only the plans, not the men
 func balance(i: int) -> float:
 	return clampf((clash(i) - clash(1 - i)) * 2.0, -1, 1)
@@ -435,7 +476,11 @@ func ponder(t: Dictionary, n: int) -> void:
 	var value := func() -> float:
 		var a := tactic(i)
 		var b := tactic(1 - i)
-		return (a - b) + want * (a + b) - maxf(0, p.t(1)) * .06 + dice.randfn(0, .20 * (1.0 - t.wit))
+		var far := 0.0                                                       # how far from his own idea
+		if p.base.size() == 2:
+			for k in 5:
+				far += absf(p.v[k] - p.base[1][k]) * .10 + (.022 if p.calls[k] != p.base[0][k] else 0.0)
+		return (a - b) + want * (a + b) - far - maxf(0, p.t(1)) * .06 + dice.randfn(0, .20 * (1.0 - t.wit))
 	if t.best == -INF:
 		t.best = value.call()
 	while n > 0 and t.at < t.list.size():
@@ -1408,6 +1453,16 @@ func manage(i: int) -> void:
 			thought = begin_thought(i, wit)
 		elif think(i, wit):
 			minds.append({"minute": clock(), "side": i, "words": me.plan.words()})
+	if i == brain and wit > 0 and me.turns < 2 and minute in [66, 79]:        # and another formation, when the score asks for it
+		var d := ahead(i) if ko else me.goals - it.goals
+		var to := "3-4-3" if d < 0 else "5-3-2" if d > 0 and minute == 79 else ""
+		if to and me.red == 0 and me.plan.shape != to and not (me.before.size() and me.before[3] == to):
+			var first_: Array = me.before if me.before.size() else [me.plan.shape, me.plan.own, me.plan.known.duplicate(), to]
+			me.plan.turn_to(to)
+			me.before = [first_[0], first_[1], first_[2], to]
+			me.turns += 1
+			stale = true
+			minds.append({"minute": clock(), "side": i, "words": "three at the back, everybody goes forward" if d < 0 else "five at the back, they want to keep this"})
 	if minute == 60 or minute == 75 or minute == 84:
 		var d := me.goals - it.goals
 		var was := me.plan.v[0]
@@ -1481,6 +1536,11 @@ func close(cup := false) -> void:
 			if me.plan.jobs[id][0] == Plan.MARK:
 				me.plan.jobs.erase(id)
 		me.plan.later.clear()
+		if me.before.size():
+			me.plan.shape = me.before[0]
+			me.plan.own = me.before[1]
+			me.plan.known = me.before[2]
+			me.before = []
 		var win := me.goals - it.goals
 		for p: Footballer in me.marks:
 			var place := p.pos
@@ -1490,6 +1550,7 @@ func close(cup := false) -> void:
 			if it.goals == 0 and place <= 3 and me.minutes[p] >= 60:
 				m += .55 if place else .7
 			me.marks[p] = clampf(m, 3.0, 10.0)
+			p.settled = minf(1, p.settled + .085 * clampf(share_ * 1.4, .25, 1))
 			if cup:
 				p.cups += 1
 			else:

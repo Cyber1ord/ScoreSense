@@ -181,7 +181,10 @@ func _result(s: Dictionary) -> void:
 		Look.put(front, s.get("word", "You win the cup!"), mid, 162, 21, Look.FIT if s.through > 0 else Look.FLARE, Look.head(), 1)
 	else:
 		Look.put(front, "You have won" if d > 0 else "A draw" if d == 0 else "You have lost", mid, 162, 21, Look.FIT if d > 0 else Look.CHALK if d == 0 else Look.FLARE, Look.head(), 1)
-	Result.numbers(front, s, mid, maxf(maxf(200, low + 14), h - 169), came - .45)
+	var why: Array = s.get("why", [])                                        # what has decided it
+	for k in mini(2, why.size()):
+		Look.put(front, why[k][1], mid, 184 + k * 17, 12.4, Color(Look.FIT if why[k][0] > 0 else Look.LAMP, _in(.7 + k * .25)), Look.semi(), 1, 520)
+	Result.numbers(front, s, mid, maxf(maxf(200 + 17 * mini(2, why.size()), low + 14), h - 169), came - .45)
 	# the best man of the match
 	if s.best[0]:
 		var p: Footballer = s.best[0]

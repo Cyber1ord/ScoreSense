@@ -266,6 +266,11 @@ func number(c: Club) -> void:
 # ---------------------------------------------------------------- one day
 ## plays everything of today that is still open, then lets the night pass
 func tick() -> void:
+	for p: Footballer in strangers.keys():                                   # at the other clubs too a new man needs his time
+		if p.settled >= 1 or p.club < 0:
+			strangers.erase(p)
+		elif p.club != me:
+			p.settled = minf(1, p.settled + .011)
 	for l in leagues:
 		while l.next < l.games.size() and l.games[l.next][0] <= day:
 			var g := l.games[l.next]
@@ -574,15 +579,20 @@ func full(_l: League, g: PackedInt32Array) -> Contest:
 
 ## the computer's manager picks his team for today
 func prepare(c: Club, other: Club) -> void:
+	if c.plan.shape == Plan.OWN:                                             # a match that was never finished had left him in another formation
+		var names_ := c.plan.known.keys().filter(func(k): return k != Plan.OWN)
+		c.plan.shape = names_[0] if names_.size() else "4-3-3"
 	c.plan.pick(c.men, day)
 	c.power = c.plan.numbers()
 	c.level = Plan.one(c.plan.numbers(c.plan.xi, false))
 	c.due = day + 9
+	var way: Array = Manner.ALL[Manner.of(c, self)]
 	var gap := c.level - other.level
-	c.plan.v[0] = clampf(.5 + gap * .018 + dice.randfn(0, .04), .22, .78)
-	c.plan.v[4] = clampf(.5 + gap * .015 + dice.randfn(0, .05), .25, .75)
+	var fear := clampf((-gap - 5) / 9.0, 0, .75) if dice.randf() < .7 else 0.0  # against a much better team most of them stay behind the ball
+	for i in 5:
+		c.plan.v[i] = clampf(lerpf(way[3][i], Manner.ALL[Manner.WALL][3][i], fear) + gap * [.010, .0, .0, .0, .008][i] + dice.randfn(0, .035), .2, .8)
 	# what he calls: now and then something that suits his men, or the size of the task
-	var k := PackedInt32Array(Plan.NOTHING)
+	var k := PackedInt32Array(way[4] if fear < .4 else Plan.NOTHING)
 	var out := [0.0, 0.0, 0.0]                                               # the left, the middle, the right
 	var n := [0, 0, 0]
 	for j in range(1, 11):
@@ -594,7 +604,7 @@ func prepare(c: Club, other: Club) -> void:
 			n[side] += 1
 	for side in 3:
 		out[side] = out[side] / n[side] if n[side] else 0.0
-	if dice.randf() < .5:
+	if k[1] == 0 and dice.randf() < .5:
 		k[1] = 2 if out[1] > maxf(out[0], out[2]) + 1 else 4 if absf(out[0] - out[2]) < 1.5 else 1 if out[0] > out[2] else 3
 	if gap < -5 and dice.randf() < .6:
 		k[2] = 2
@@ -604,6 +614,7 @@ func prepare(c: Club, other: Club) -> void:
 		k[2] = 1 if dice.randf() < .5 else 0
 		k[3] = 1 if dice.randf() < .4 else 0
 	c.plan.calls = k
+	c.plan.base = [Array(c.plan.calls), Array(c.plan.v)]
 	# and what he asks of single men: now and then somebody follows the best man of a better team, a winger tracks back
 	c.plan.jobs = {}
 	c.plan.later = []
@@ -678,6 +689,9 @@ func grow(p: Footballer, t: float) -> void:
 	if a > 28:
 		p.top = maxf(p.rating, p.top - 1.2 * t)
 	p.settle()
+
+
+var strangers := {}                                                          # men who are new at their club
 
 
 ## the end of a league's season
@@ -899,6 +913,8 @@ func move(p: Footballer, to: Club, fee: float, wage: float, years: int, bonus :=
 		p.until = Day.of(Day.year(day) + years + 1, 6, 30)
 	p.sale = false
 	p.mood = clampf(p.mood + 8, 40, 92)
+	p.settled = .2
+	strangers[p] = true
 	moved[p] = true
 	number(to)
 	if fee >= 25e6:

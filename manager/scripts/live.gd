@@ -25,6 +25,7 @@ var shoot: Array[Dictionary] = []                                            # t
 var pens := false                                                            # it is the time of the penalties
 var _told := 0
 var _mean := PackedFloat32Array()
+var _turns := 0
 var _mind := PackedFloat32Array()                                            # the other manager's sliders as last told
 
 
@@ -184,6 +185,9 @@ func _ahead() -> void:
 			_mind = c.sides[1 - mine].plan.v.duplicate()
 			core.set_tactic(1 - mine, Array(_mind))
 		core.set_calls(1 - mine, Array(c.sides[1 - mine].plan.calls))
+		if c.sides[1 - mine].turns != _turns:                                # another formation over there
+			_turns = c.sides[1 - mine].turns
+			core.set_places(1 - mine, c.sides[1 - mine].plan.places())
 
 
 ## a minute of the model on the clock of the picture: the model has added time, the picture has none

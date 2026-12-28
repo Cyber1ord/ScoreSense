@@ -20,6 +20,7 @@ static char path[512] = "";
 static const int KINDS[] = {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE, SIGTRAP};
 static struct sigaction before[6];
 static volatile sig_atomic_t busy = 0;
+static volatile sig_atomic_t leaving = 0; // everything is saved and the game is closing: what breaks now, while the engine tidies up, hurts nobody
 
 static void put(int f, const char *s) {
 	if (write(f, s, strlen(s)) < 0) return;
@@ -54,6 +55,7 @@ static void place(int f, uintptr_t pc) {
 	put(f, "\n");
 }
 static void caught(int sig, siginfo_t *i, void *c) {
+	if (leaving) _exit(0);
 	int k = 0;
 	while (k < 5 && KINDS[k] != sig) k++;
 	if (!busy) {
@@ -100,6 +102,7 @@ static void caught(int sig, siginfo_t *i, void *c) {
 #endif
 static bool watch(const char *file) {
 #ifndef _WIN32
+	leaving = 0;
 	static bool on = false;
 	strncpy(path, file, sizeof(path) - 1);
 	if (on) return true;
@@ -120,6 +123,11 @@ static bool watch(const char *file) {
 	return true;
 #else
 	return false;
+#endif
+}
+static void leave() {
+#ifndef _WIN32
+	leaving = 1;
 #endif
 }
 // megabytes the app holds, and megabytes the phone still has

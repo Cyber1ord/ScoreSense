@@ -221,7 +221,8 @@ func _init() -> void:
 	role_card()
 	prizes()
 	assistant()
-	ok(ended == 27, "every test came to its end", ended)
+	rivals()
+	ok(ended == 28, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -1117,7 +1118,7 @@ func newest() -> void:
 			ok(g.reasons(0).size() > 0 and g.reasons(0)[0][0] > 0, "and he is told why")
 		else:
 			ok(g.balance(0) < 0, "short passes into the press do not", g.balance(0))
-		for n in 150:
+		for n in 900:
 			var h := Contest.of(toffees, city, w.day, w.dice)
 			h.finish()
 			if h.sides[0].goals > h.sides[1].goals:
@@ -1312,4 +1313,66 @@ func unknown() -> void:
 			ok(c.winner() >= 0, "and somebody wins", n)
 			decided += 1
 	ok(decided == 4, "all cup matches are decided")
+	ended += 1
+
+
+## every rival has a way to play and keeps it, new men need time, unhappy men play worse, and the match explains itself
+func rivals() -> void:
+	var w := World.fresh(6)
+	var kinds := {}
+	for q in w.leagues[0].clubs:
+		kinds[Manner.of(w.clubs[q], w)] = true
+	ok(kinds.size() >= 4, "a league has several ways to play: %d" % kinds.size())
+	var c := Career.take(w, w.leagues[0].clubs[5])
+	while c.match_today().is_empty():
+		c.next_day()
+	c.club.plan.repair(c.club.men, w.day)
+	var g := c.match_today()
+	var it: Club = w.clubs[g[1]] if w.clubs[g[1]] != c.club else w.clubs[g[2]]
+	c.meet(it)
+	var plan := [Array(it.plan.v), Array(it.plan.calls), it.plan.xi.duplicate()]
+	c.meet(it)
+	ok(plan == [Array(it.plan.v), Array(it.plan.calls), it.plan.xi], "what the scouts have seen stays as it is on that day")
+	var shape := it.plan.shape
+	for kind in [-1, 1]:                                                      # they are behind, they are ahead
+		var m := c.kick_off(false)
+		var k := m.brain
+		while m.minute < 65:
+			m.play()
+		m.sides[k].goals = m.sides[1 - k].goals + kind * 4
+		m.sides[k].red = 0
+		while m.minute < 82:
+			m.play()
+		ok(m.sides[k].turns == 1 and it.plan.places().size() == 11, "with the score at %+d they change their formation once" % kind)
+		var back := it.plan.places().slice(1).filter(func(q): return q[1] < 35).size()
+		ok(back <= 3 if kind < 0 else back >= 5, "%d men at the back" % back)
+		m.close()
+		ok(it.plan.shape == shape, "after the match they play as before")
+		c._met = [-1, -1]
+	var xi := c.club.plan.xi
+	var n := c.club.plan.numbers()
+	xi[4].settled = .2
+	var one := c.club.plan.numbers()
+	for p in xi:
+		p.settled = .2
+	var all := c.club.plan.numbers()
+	ok(n[1] - one[1] > .4 and n[1] - one[1] < 1.2, "one stranger costs a little: %.2f" % (n[1] - one[1]))
+	ok(n[1] - all[1] > 3.5 and n[1] - all[1] < 4.5, "eleven strangers cost four points: %.2f" % (n[1] - all[1]))
+	var file := "user://test_rivals.sav"
+	w.strangers[xi[4]] = true
+	var held: int = xi[4].id
+	Keep.save(file, c)
+	var d := Keep.read(file)
+	ok(d != null and d.w.clubs[it.i].manner == it.manner, "his way to play is saved")
+	ok(d.w.men.filter(func(p): return p.id == held)[0].settled < .3, "and who is new")
+	for p in xi:
+		p.settled = 1.0
+	xi[3].mood = 20
+	var sad := xi[3].fresh()
+	xi[3].mood = 65
+	ok(xi[3].fresh() - sad > .05, "an unhappy man plays worse")
+	var m := c.kick_off(false)
+	m.finish()
+	c.full_time(m)
+	ok(c.slip.why.size() <= 3 and c.slip.why.all(func(q): return q[1].length() > 6 and q[1].length() < 90), "the match is explained: %s" % str(c.slip.why))
 	ended += 1

@@ -695,6 +695,7 @@ func _notification(what: int) -> void:
 		else:
 			save_game()
 			Trail.ok()
+			MatchCore.leave()
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		if now != "":
@@ -707,6 +708,7 @@ func _notification(what: int) -> void:
 		save_game()
 		Trail.ok()
 		if what == NOTIFICATION_WM_CLOSE_REQUEST:
+			MatchCore.leave()
 			get_tree().quit()
 
 

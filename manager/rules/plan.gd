@@ -334,8 +334,48 @@ func numbers(on: Array = xi, tired := true) -> PackedFloat32Array:
 		m += k[1] * r
 		d += k[2] * r
 	var k: Array = leans()
-	var strange := (1.0 - clampf(known.get(shape, 0.0), 0, 100) * .01) * 2.6      # a formation the team has not trained
+	var strange := (1.0 - clampf(known.get(shape, 0.0), 0, 100) * .01) * 2.6 + (1.0 - Plan.together(on)) * 5.0  # a formation the team has not trained, and men who do not know each other
 	return PackedFloat32Array([a / wa + k[0] - strange, m / wm + k[1] - strange, d / wd + k[2] - strange, g])
+
+
+## how well these men know each other, 0 to 1. One stranger is felt, five are a problem
+static func together(on: Array) -> float:
+	var sum := 0.0
+	var least := 1.0
+	var n := 0
+	for p: Footballer in on:
+		if p:
+			sum += p.settled
+			least = minf(least, p.settled)
+			n += 1
+	return sum / n * .9 + least * .1 if n else 1.0
+
+
+## teamwork as the pages show it, 0 to 100: the formation and the men
+func unity() -> float:
+	return clampf(known.get(shape, 0.0), 0, 100) * Plan.together(xi)
+
+
+## during a match: the same men, each goes to the nearest place of another formation
+func turn_to(target: String) -> void:
+	var was: Array = places().duplicate(true)
+	var free: Array = range(1, 11)
+	var new_: Array = was.duplicate(true)
+	var pairs := []
+	for i in range(1, 11):
+		for k in range(1, 11):
+			var q: Array = SHAPES[target][k]
+			pairs.append([absf(was[i][1] - q[1]) + absf(was[i][2] - q[2]) * .6 + (0 if was[i][0] == q[0] else 6), i, k])
+	pairs.sort_custom(func(x, y): return x[0] < y[0])
+	var done := {}
+	for x: Array in pairs:
+		if not done.has(x[1]) and free.has(x[2]):
+			done[x[1]] = true
+			free.erase(x[2])
+			new_[x[1]] = SHAPES[target][x[2]].duplicate()
+	known[OWN] = 78.0
+	own = new_
+	shape = OWN
 
 
 static func one(p: PackedFloat32Array) -> float:
@@ -355,6 +395,7 @@ const CALLS := [
 	["Shooting", [["Normal", "aim", []], ["On sight", "shoot", [.0, .0, .06, .0, .0]], ["Good chances", "patient", [.0, .0, -.05, .0, .0]]]]]
 const NOTHING := [0, 0, 0, 0, 0]
 var calls := PackedInt32Array(NOTHING)
+var base := []                                                               # another manager's own idea of football: [calls, sliders]. He does not throw it away for every little thing
 
 
 ## a slider with his calls on top
