@@ -1,7 +1,7 @@
 extends Control
 ## The speed test: the same seconds of the same match again and again, each time with one thing left out. So it shows what costs how much.
 ## A phone never shows more than its screen can, 60 a second as a rule, so a quick one gives the same number for everything. That is why the last three draw more and more, until it gets slow: from there the true cost can be worked out.
-const RUNS := [["As in the match", ""], ["Without the crowd", "crowd"], ["Without the players", "men"], ["Without shadows", "shade"], ["Twice as many dots", "2"], ["Three times as many", "3"], ["Four times as many", "4"]]
+const RUNS := [["As in the match", ""], ["In step with the screen", "beat"], ["With words and boxes", "words"], ["Without shadows", "shade"], ["Twice as many dots", "2"], ["Three times as many", "3"], ["Four times as many", "4"]]
 const SECONDS := 6.0
 var view: MatchView
 var core: MatchCore
@@ -72,6 +72,7 @@ func _next() -> void:
 	for c in view.stadium.crowd:
 		c.set_meta("off", what == "crowd")
 	view.visible = true
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if what == "beat" else DisplayServer.VSYNC_DISABLED)
 	view.crew.visible = what != "men"
 	view.shade.render_target_update_mode = SubViewport.UPDATE_DISABLED if what == "shade" else SubViewport.UPDATE_ALWAYS
 	if what.is_valid_int():
@@ -95,11 +96,6 @@ func _process(dt: float) -> void:
 	core.step(minf(dt, .05))
 	view.show_match(minf(dt, .05))
 	var what: String = RUNS[run][1] if not done else ""
-	if what == "crowd":
-		for c in view.stadium.crowd:
-			c.visible = false
-	elif what == "men":
-		view.crew.visible = false
 	var t1 := Time.get_ticks_usec()
 	if done:
 		return
@@ -147,6 +143,10 @@ func _verdict() -> String:
 
 
 func _table() -> void:
+	if not done and RUNS[run][1] == "words":                                 # as many names, boxes and round corners as lie over a match
+		for k in 40:
+			Look.box(paper, Rect2(600 + (k % 5) * 44, 60 + int(k / 5.0) * 20, 40, 16), Color(.1, .12, .15, .5 + .01 * (k + randi() % 3)), 4)
+			Look.put(paper, "Player %d" % k, 603 + (k % 5) * 44, 68 + int(k / 5.0) * 20, 9)
 	paper.draw_rect(Rect2(0, 0, 560, paper.size.y), Color(Look.NIGHT, .86))
 	if core == null:
 		Look.put(paper, "Loading the stadium", 24, 30, 21, Look.CHALK, Look.head())
@@ -164,6 +164,6 @@ func _table() -> void:
 		for k in 4:
 			Look.put(paper, "%.1f" % q[1 + k], [300, 372, 444, 524][k], y, 14, Look.CHALK if k < 2 else Look.HAZE, Look.head(), 2)
 	if done:
-		Look.put(paper, "Loading %.1f s, %s, %d × %d" % [loading, RenderingServer.get_video_adapter_name(), get_window().size.x, get_window().size.y], 24, 104 + RUNS.size() * 27.0 + (38 if Quality.story == "" else 53), 10, Look.HAZE)
+		Look.put(paper, "Loading %.1f s, %s, %d × %d" % [loading, RenderingServer.get_video_adapter_name(), get_window().size.x, get_window().size.y], 170, paper.size.y - 33, 10, Look.HAZE)
 		Look.lines(paper, _verdict(), 24, 104 + RUNS.size() * 27.0 + 2, 515, 11.5 if Quality.story == "" else 10.0, Look.CHALK)
 	back.at(24, paper.size.y - 50, 0, 34)

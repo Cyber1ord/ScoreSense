@@ -16,6 +16,10 @@ static var _again := false                                                   # t
 static var _good := 0.0                                                      # so many seconds without a stumble
 static var _wait := 40.0                                                     # so long it must run well before it tries something finer
 static var _tried := false                                                   # it has just gone up
+static var _before := 0.0                                                    # how long a picture took before the last step down
+static var _vain := false                                                    # going down does not help this phone
+static var _parts := [0, 0.0, 0.0, 0.0]                                      # pictures counted, and what they cost: the match, the drawing, the graphics chip
+static var _times := []                                                      # [minute, a picture, match, drawing, chip], every three seconds
 static var story := ""                                                       # for the speed test: what happened in the last match
 
 
@@ -50,6 +54,9 @@ static func watch(dt: float, view: MatchView, at := 0) -> bool:
 		_slow += 1
 	if _seen < (180 if quick else 120):
 		return false
+	if _parts[0] > 0:
+		_times.append([at, _sum / _seen * 1000, _parts[1] / _parts[0], _parts[2] / _parts[0], _parts[3] / _parts[0]])
+		_parts = [0, 0.0, 0.0, 0.0]
 	# late ones make it stumble; and if all are a little late together, it is slow without a single one standing out
 	var mid := _sum / _seen
 	var bad := _slow > (27 if quick else 20) or mid > (.0195 if quick else .041)
@@ -61,7 +68,15 @@ static func watch(dt: float, view: MatchView, at := 0) -> bool:
 		_again = true
 		return false
 	_again = bad
+	if bad and _before > 0 and mid > _before * .93 and level < 3:            # fewer dots have not helped: they are not the reason, so he may have them back
+		_vain = true
+		_before = 0
+		_step(maxi(0, level - 1), view, at, mid)
+		return true
+	if bad and _vain:
+		return false
 	if bad and level < LEVELS.size() - 1:
+		_before = mid
 		if _tried:                                                           # that was too much for it: next time it waits longer
 			_wait = minf(_wait * 2, 400)
 		_step(level + 1, view, at, mid)
@@ -76,6 +91,8 @@ static func watch(dt: float, view: MatchView, at := 0) -> bool:
 
 
 static func _step(k: int, view: MatchView, at: int, mid: float) -> void:
+	if k < level:
+		_before = 0
 	story += "%d' %s to %d%% at %d (%.1f). " % [at, "down" if k > level else "up", roundi(100 * float(LEVELS[k].scale)), LEVELS[k].fps, mid * 1000]
 	if story.length() > 150:
 		story = story.right(150)
@@ -88,6 +105,10 @@ static func _step(k: int, view: MatchView, at: int, mid: float) -> void:
 
 ## a new match tries a better step than the last one ended with: a phone that was warm then may be cool now
 static func better() -> void:
+	_vain = false
+	_before = 0
+	_times = []
+	_parts = [0, 0.0, 0.0, 0.0]
 	level = clampi(level - 1, 0, 2) if level > 2 else level
 	story = ""
 	_wait = 40
@@ -102,3 +123,38 @@ static func pace() -> int:
 		return 30
 	var r := DisplayServer.screen_get_refresh_rate()
 	return 60 if is_finite(r) and r > 62 else 0
+
+
+## while a match runs: do not wait for the beat of the screen. A picture that is a little late would else wait a whole beat more, and with it everything behind it.
+## Android shows only whole pictures anyway
+static func unbound(on: bool) -> void:
+	if OS.has_feature("android"):
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if on else DisplayServer.VSYNC_ENABLED)
+	var v := (Engine.get_main_loop() as SceneTree).root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(v, on)
+	if not on and _times.size():
+		story = summary() + story
+
+
+## what the last picture has cost: ms = the match itself
+static func spent(ms: float) -> void:
+	var v := (Engine.get_main_loop() as SceneTree).root.get_viewport_rid()
+	_parts[0] += 1
+	_parts[1] += ms
+	_parts[2] += RenderingServer.viewport_get_measured_render_time_cpu(v) + RenderingServer.get_frame_setup_time_cpu()
+	_parts[3] += RenderingServer.viewport_get_measured_render_time_gpu(v)
+
+
+## the match in four parts: how long a picture took, and of that the match, the drawing and the graphics chip
+static func summary() -> String:
+	var out := ""
+	for k in 4:
+		var some := _times.filter(func(q): return q[0] >= k * 23 and q[0] < (k + 1) * 23 or k == 3 and q[0] >= 92)
+		if some.is_empty():
+			continue
+		var x := [0.0, 0.0, 0.0, 0.0]
+		for q: Array in some:
+			for i in 4:
+				x[i] += q[1 + i] / some.size()
+		out += "%d' %.0f (%.0f %.0f %.0f)  " % [k * 23, x[0], x[1], x[2], x[3]]
+	return out

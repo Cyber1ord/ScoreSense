@@ -930,7 +930,7 @@ struct Mover {
 		rate = 1;
 	}
 	bool ran = false; // did he run a moment ago, and for how long has it been so
-	double kept = 9;
+	double kept = 9, halted = 0;
 	void step(double dt) {
 		since += dt;
 		kept += dt;
@@ -1003,7 +1003,15 @@ struct Mover {
 			syaw = p[6];
 			sw = p[7];
 			t -= dt;
-			const bool rest = gx == 0 && gz == 0 && std::hypot(vx, vz) < .06 && std::fabs(wrap(gyaw - yaw)) < .2 && clip->n.compare(0, 6, "m_idle") == 0 && f < end() - 3;
+			// he stands: after a moment in one of the calm pieces, and there he stays until he has to go somewhere or to turn
+			const bool idle = clip->n.compare(0, 6, "m_idle") == 0 && clip->n.compare(0, 11, "m_idle_look") != 0, halts = gx == 0 && gz == 0 && std::hypot(vx, vz) < (idle ? .25 : .12) && std::fabs(wrap(gyaw - yaw)) < (idle ? .6 : .35);
+			halted = halts ? halted + dt : 0;
+			if (halts && ((!idle && halted > .12) || (idle && f >= end() - 4))) {
+				static const char *HOW[3] = {"m_idle_neutral_01", "m_idle_breathe_01", "m_idle_neutral_03"};
+				const Clip *e = D->find(HOW[style % 3]);
+				if (e) go(e->a + std::floor((*dice)() * std::max(1, e->l - 40)), idle ? mir : int((*dice)() * 2));
+			}
+			const bool rest = halts && (idle || halted > .12);
 			const int cn = D->con[i];
 			const bool mv = f >= end() - 2 || (cn & 4) || (!low && (cn & 8));
 			if (!rest && (t <= 0 || mv)) {
@@ -1047,6 +1055,7 @@ struct Mover {
 			const double k = run ? 1 : .45 * cl((sp - 1) / 1.5, 0, 1);
 			P = cl(std::atan(uz / 9.81) * .8, -.27, .34) * k;
 			S = cl(std::atan(ux / 9.81) * .95, -.42, .42) * k + tilt;
+			if (!run && sp < 1.5) tw = cl(lyaw * .9, -.42, .42); // his chest helps the neck
 			if (run) tw = cl(wrap(gyaw - yaw), -.8, .8) * .6 * cl(1.35 - sp * .1, .30, 1);
 		}
 		const double e = 1 - std::exp(-dt * 9);
@@ -1185,6 +1194,34 @@ struct Mover {
 		}
 	}
 	static constexpr float D_IDENT[4] = {1, 0, 0, 0};
+	// recorded men never stand quite still, and from one piece to the next the chest and the neck jump about. Whoever stands or walks holds his upper body calmly;
+	// the quicker he is, the more of the recording is left
+	float held_[20] = {};
+	double free_ = 1; // 1 = as it was recorded
+	void calm(double dt) {
+		const double sp = std::hypot(vx, vz), want = act ? 1 : run ? .72 : cl((sp - 1) / 3.6, 0, .72);
+		free_ += (want - free_) * (1 - std::exp(-dt * (want > free_ ? 9 : 4)));
+		// not every joint for itself: how chest, neck and head stand in the air is what is held, and the small of the back takes up what the hips do
+		const double u = free_ > .98 ? 1 : 1 - std::exp(-dt * (3.2 + 24 * free_ * free_));
+		float W[24];
+		std::memcpy(W, q, 16);
+		for (int b = 1; b < 6; b++) qm(W + b * 4, W + (b - 1) * 4, q + b * 4);
+		for (int b = 0; b < 5; b++) {
+			float *p = held_ + b * 4, *w = W + (b + 1) * 4;
+			if (u >= 1 || qdot(p, p) < .5) {
+				std::memcpy(p, w, 16);
+				continue;
+			}
+			const double r = b < 1 ? .5 * (1 + u) : b < 2 ? .5 * (.5 + 1.5 * u) : u, s = qdot(p, w) < 0 ? -1 : 1; // the lowest of them goes with the hips
+			for (int k = 0; k < 4; k++) p[k] = float(double(p[k]) + (double(w[k]) * s - double(p[k])) * r);
+			qn(p);
+		}
+		if (u >= 1) return;
+		for (int b = 1; b < 6; b++) {
+			qc(q + b * 4, b == 1 ? W : held_ + (b - 2) * 4, held_ + (b - 1) * 4);
+			qn(q + b * 4);
+		}
+	}
 	void shape(double dt) {
 		if (run)
 			D->stride(style, rv, ph, q, h);
@@ -1210,6 +1247,7 @@ struct Mover {
 			oh[3 + k] = float(e * (double(oh[3 + k]) - j * y * dt));
 			h[k] = float(double(h[k]) + double(oh[k]));
 		}
+		calm(dt);
 		bend(dt);
 		crouch(dt);
 		swell(dt);
@@ -1286,11 +1324,11 @@ struct Mover {
 			const double dx = lx - x, dz = lz - z, d = std::hypot(dx, dz);
 			if (d > .6) {
 				const double y = wrap(std::atan2(dx, dz) - yaw);
-				if (std::fabs(y) < 2.3) ty = std::max(-1.05, std::min(1.05, y - twist));
+				if (std::fabs(y) < 2.3) ty = std::max(-.80, std::min(.80, y - twist));
 				tp = std::max(look.up ? -.62 : -.35, std::min(.45, std::atan2(1.6 - ly, d) - .08));
 			}
 		}
-		const double k = 1 - std::exp(-dt * 5);
+		const double k = 1 - std::exp(-dt * (std::hypot(vx, vz) < .5 ? 3 : 5));
 		lyaw += (ty - lyaw) * k;
 		lpit += (tp - lpit) * k;
 		if (std::fabs(lyaw) + std::fabs(lpit) + std::fabs(roll) < .01) return;

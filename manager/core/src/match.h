@@ -123,7 +123,7 @@ enum CallKind : uint8_t { C_THROWIN, C_GOALKICK, C_FOUL, C_OFFSIDE, C_CORNER, C_
 struct Man;
 struct Job {
 	double x = 0, z = 0, v = 4.5, T = NAN, face = NAN;
-	bool fast = false, air = false;
+	bool fast = false, air = false, easy = false; // easy: about there is good enough. He stands, he does not look for the inch
 };
 struct Run {
 	double x = 0, z = 0, t = 0;
@@ -1364,6 +1364,10 @@ private:
 				const Job j = *p->job;
 				const double d = dist(p, j.x, j.z);
 				double v = j.v;
+				if (j.easy && d < 1 && H(M.vx, M.vz) < 1.2) {
+					wish(p, 0, 0, !std::isnan(j.face) ? j.face : eye(p), 1);
+					continue;
+				}
 				const bool timed = !std::isnan(j.T) && j.T != 0;
 				if (timed) {
 					const double l = j.T - time;
@@ -1468,6 +1472,7 @@ private:
 		Man *r = ref;
 		Mover &M = r->M;
 		if (M.act) return;
+		if (r->job && r->job->easy && dist(r, r->job->x, r->job->z) < 1 && H(M.vx, M.vz) < 1.2) return wish(r, 0, 0, r->job->face, 1);
 		if (r->job) return go(r, r->job->x, r->job->z, r->job->v == 4.5 ? 5 : r->job->v, r->job->face);
 		double x = bx * .82 - sgn(bx ? bx : 1) * 4, z = bz * .45 - 10;
 		const double ex = x - B.x, ez = z - B.z, e0 = H(ex, ez), e = e0 ? e0 : 1;
@@ -3780,8 +3785,10 @@ private:
 			j.x = t->M.x + t->M.vx * .35;
 			j.z = t->M.z + t->M.vz * .35;
 			j.v = 2;
+			j.easy = true;
 			t->job = j;
-			t->M.arms = A_OUT;
+			t->M.arms = A_OUT; // "what have I done?", for a moment
+			const double asks = time + 1.15;
 			Man *r = ref;
 			const double side = r->M.x > t->M.x ? 1 : -1; // he ends beside him, so that both faces can be seen
 			struct Way {
@@ -3800,6 +3807,7 @@ private:
 			k.v = 5;
 			r->job = k;
 			co_yield until([=] {
+				if (time > asks) t->M.arms = A_NONE;
 				const bool n = H(r->M.x - w->x, r->M.z - w->z) < (w->off > 2 ? .8 : .35);
 				if (n && w->off > 2) {
 					w->off = 1.4;
@@ -3810,7 +3818,8 @@ private:
 				r->job->z = w->z = t->M.z - .2;
 				return false;
 			}, 3.6);
-			r->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &t->M, 0, 0, false};
+			r->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &t->M, 0, 1.62, false}; // in each other's face
+			t->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &r->M, 0, 1.68, false};
 			t->M.arms = A_NONE;
 			r->M.arms = A_CARD;
 			cardup = e->k;
@@ -3824,7 +3833,8 @@ private:
 			k.x = w->x;
 			k.z = w->z;
 			k.v = 1;
-			k.face = std::atan2(t->M.x - w->x, t->M.z - w->z);
+			k.face = std::atan2(t->M.x - r->M.x, t->M.z - r->M.z);
+			k.easy = true;
 			r->job = k;
 			co_yield 1.9;
 		} else
@@ -3877,6 +3887,7 @@ private:
 	void settled(Event *e, Man *t) {
 		ref->M.arms = A_NONE;
 		lookBall(ref);
+		if (t) lookBall(t);
 		cardup = 0;
 		ref->job.reset();
 		view = V_TV;

@@ -52,7 +52,13 @@ func tick(dt: float) -> void:
 			rows[k].append(wait[k].pop_front())
 			if k == p.live.mine:
 				Beep.play("skill", -4.0)
-	queue_redraw()
+	var some_: bool = box_t >= 0 or not rows[0].is_empty() or not rows[1].is_empty()
+	if some_ or _drew:                                                       # nothing there: nothing to draw again
+		queue_redraw()
+	_drew = some_
+
+
+var _drew := false
 
 
 func _draw() -> void:

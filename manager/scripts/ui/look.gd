@@ -138,6 +138,8 @@ static var _box := {}
 
 static func box(c: CanvasItem, r: Rect2, color: Color, radius := 5.0, edge := Color(0, 0, 0, 0), thick := 0.0) -> void:
 	var k := [color, radius, edge, thick]
+	if _box.size() > 700:                                                    # colours that fade in and out leave one behind for every picture
+		_box.clear()
 	if not _box.has(k):
 		var b := StyleBoxFlat.new()
 		b.bg_color = color

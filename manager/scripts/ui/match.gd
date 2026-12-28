@@ -75,6 +75,7 @@ var lens_t := 0.0                                                            # s
 var known_ := {}                                                             # how well the team knew its formations before the match
 const BRISK := 1.25                                                          # open play beside the true time: the picture shows much of the pitch, so everything in it looks slower than it is
 var brisk := 1.0
+var edge_ := Ground_.new()
 var opening := false                                                         # both teams stand in a row, the match has not begun
 var shown_for := 0.0
 var time_ := ""
@@ -107,7 +108,7 @@ class Over extends Control:
 		var film: bool = p.view and p.view.st.get("film", false)
 		if not film and p.view and p.view.far == 0 and not l.over:
 			_names()
-		if p.panels() and p.scene < 1:
+		if false:
 			Look.fade(self, Rect2(-60, size.y - 80, size.x + 120, 81), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), 0), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), .72 * (1 - p.scene)))
 		if p.view and p.view.st.get("view", 0) == 9 and p.ended > 9:
 			_star(56)
@@ -290,21 +291,70 @@ class Over extends Control:
 			r.position.x = not_here.position.x - w - 4 if at.x < not_here.get_center().x else not_here.end.x + 4
 		if r.position.y < 42 or r.end.y > size.y - (66 if p.panels() else 4) or r.position.x < 2 or r.end.x > size.x - 2:
 			return Rect2()
-		Look.box(self, r, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .74 if big else .62), 3)
+		var dark := Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .74 if big else .62)
+		draw_rect(Rect2(r.position.x + 1, r.position.y, r.size.x - 2, r.size.y), dark)   # plain rectangles: a round box is a small mesh of its own, new for every picture
+		draw_rect(Rect2(r.position.x, r.position.y + 1, 1, r.size.y - 2), dark)
+		draw_rect(Rect2(r.end.x - 1, r.position.y + 1, 1, r.size.y - 2), dark)
 		draw_rect(Rect2(r.position.x + 1.5, r.end.y - 2, r.size.x - 3, 2), Color(p.clubs[0 if i < 11 else 1].crowd[0]))
 		Look.put(self, who.last(), r.get_center().x, r.get_center().y - .6, z, Look.CHALK if big else Color(Look.CHALK, .9), f, 1)
 		if mine:                                                             # how much he has left in his legs
 			var e: float = p.shown_energy(i % 11)
-			Look.box(self, Rect2(r.position.x, r.end.y + 1, r.size.x, 5), Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .74), 2)
-			Look.bar(self, Rect2(r.position.x + 1.5, r.end.y + 2, r.size.x - 3, 3), e / 100.0, Look.FIT if e > 60 else Look.LAMP if e > 40 else Look.FLARE)
+			draw_rect(Rect2(r.position.x, r.end.y + 1, r.size.x, 5), dark)
+			draw_rect(Rect2(r.position.x + 1.5, r.end.y + 2, (r.size.x - 3) * clampf(e / 100.0, .02, 1), 3), Look.FIT if e > 60 else Look.LAMP if e > 40 else Look.FLARE)
 		return r
+
+
+## the dark edge below the buttons. It only changes when they go away
+class Ground_ extends Control:
+	var p: Page
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		Look.fade(self, Rect2(-60, size.y - 80, size.x + 120, 81), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), 0), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), .72))
+
+
+## the time on the score: letters only, so it can change as often as it likes
+class Ticks extends Control:
+	var text := ""
+	var ink := Color.WHITE
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func say(t: String, x: float, c: Color) -> void:
+		if t != text or c != ink or absf(position.x - x) > .1:
+			text = t
+			ink = c
+			position = Vector2(x, 0)
+			queue_redraw()
+	func _draw() -> void:
+		Look.put(self, text, 0, 14, 15, ink, Look.head(), 2)
 
 
 ## the score and the clock
 class Plate extends Control:
 	var p: Page
+	var ticks := Ticks.new()
+	var _was := []
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(ticks)
+	func time() -> String:
+		var l: LiveMatch = p.live
+		return "Penalties %d–%d" % [l.spots().x, l.spots().y] if l.pens else "Full time" if l.over else "Half time" if p.break_ else "%d:%02d" % [int(l.clock), int(fmod(l.clock, 1.0) * 60)]
+	## called for every picture: draws the plate again only if something on it is new
+	func look() -> void:
+		var l: LiveMatch = p.live
+		if l == null:
+			return
+		var c := l.c
+		var t := time()
+		var more := l.half == 2 and l.clock >= 90 and not l.over and not l.pens
+		var now := [l.score, c.sides[0].red, c.sides[1].red, more, l.over, l.pens, p.break_, l.shoot.size(), p.fold_, p.leg, t.length() > 5, Look.CHALK]
+		if now != _was:
+			_was = now
+			queue_redraw()
+		ticks.visible = p.fold_ == 0
+		if ticks.visible:
+			ticks.say(t, size.x - 9, Color.WHITE if more else Color("#1a222b"))
 	func _draw() -> void:
 		if p.live == null:
 			return
@@ -313,9 +363,7 @@ class Plate extends Control:
 		var f := Look.head()
 		var z := 15.0
 		var more := l.half == 2 and l.clock >= 90 and not l.over and not l.pens  # added time: the clock is red, and beside it how much there is
-		var t := "Full time" if l.over else "Half time" if p.break_ else "%d:%02d" % [int(l.clock), int(fmod(l.clock, 1.0) * 60)]
-		if l.pens:
-			t = "Penalties %d–%d" % [l.spots().x, l.spots().y]
+		var t := time()
 		var wt := maxf(Look.width("88:88", z, f), Look.width(t, z, f)) + 26
 		var s := "%d – %d" % [l.score.x, l.score.y]
 		var ws := Look.width(s, z, f) + 26
@@ -350,7 +398,8 @@ class Plate extends Control:
 			for j in c.sides[k].red:
 				draw_rect(Rect2(e + 4 + j * 9, 9, 6, 9), Color(Color("#e0242b"), ink))
 		Look.put(self, s, (x0 + x1) * .5 + 5, 14, z, Color(Look.CHALK, ink), f, 1)
-		Look.put(self, t, all - 9, 14, z, Color(Color.WHITE if more else Color("#1a222b"), ink), f, 2)
+		if p.fold_ > 0:
+			Look.put(self, t, all - 9, 14, z, Color(Color.WHITE if more else Color("#1a222b"), ink), f, 2)
 		if more and p.fold_ == 0:
 			Look.box(self, Rect2(all + 2, 3, 27, 22), Color("#e6eaee"), 3)
 			Look.put(self, "+%d" % maxi(1, roundi(l.c.length - 90)), all + 15.5, 14, 13, Color("#1a222b"), f, 1)
@@ -677,6 +726,8 @@ func _ready() -> void:
 	blink.visible = false
 	add(blink)
 	add(paper)
+	edge_.p = self
+	add(edge_)
 	add(over)
 	add(plate)
 	add(skills)
@@ -810,6 +861,7 @@ func open(_what = null) -> void:
 		kind = "playoff" if cup.rank == 6 else "cup" if cup.rank in [7, 8] else "cup_final" if r.left == 2 and r.legs == 1 else "cup_table" if r.table else ["cup", "cup_first", "cup_second"][m[Cup.LEG]]
 	talk.hello(rows.find(h) + 1, rows.find(a) + 1, rows.size(), kind)
 	Engine.max_fps = Quality.pace()
+	Quality.unbound(true)
 	live = l
 	loading = ""
 	var d0 := Color(clubs[0].crowd[0])
@@ -904,6 +956,9 @@ func fresh() -> void:
 		half_.visible = board == null and showing < 0
 	over.position = Vector2.ZERO
 	over.size = size
+	edge_.size = size
+	edge_.queue_redraw()
+	plate._was = []
 	paper.position = Vector2.ZERO
 	paper.size = size
 	plate.position = Vector2(14, 10)
@@ -1164,6 +1219,7 @@ func finish() -> void:
 	c.club.plan.known = known_
 	c.full_time(live.c)
 	Quality.rest(get_viewport())
+	Quality.unbound(false)
 	g.keep_settings()
 	_clear()
 	Engine.max_fps = 60
@@ -1176,6 +1232,7 @@ func finish() -> void:
 func _process(real: float) -> void:
 	if live == null or view == null:
 		return
+	var t0_ := Time.get_ticks_usec()
 	_way_out()
 	var dt := pace_.even(real)
 	if showing >= 0:
@@ -1198,8 +1255,9 @@ func _process(real: float) -> void:
 		if plays:
 			Quality.watch(real, view, int(live.clock))
 		brisk = move_toward(brisk, BRISK if plays else 1.0, dt * .8)         # open play is quick; a goal, a card and a scene take their time
-		var d := minf(dt, .05) * speed * brisk * (1.5 if look_ == 2 and from_above and not break_ else 1.0)  # quick through midfield
-		live.step(d)
+		var d := minf(dt, .11) * speed * brisk * (1.5 if look_ == 2 and from_above and not break_ else 1.0)  # quick through midfield
+		for k in 1 + int(d > .055) + int(d > .11):                           # a late picture is no reason for slow motion: the match takes two steps
+			live.step(d / (1 + int(d > .055) + int(d > .11)))
 		if break_:                                                           # they walk off; then the dressing room
 			pause_t += dt
 			if pause_t > (1.6 if flat.visible else 11.6):
@@ -1266,7 +1324,10 @@ func _process(real: float) -> void:
 	if live.over:
 		ended += dt
 	over.queue_redraw()
-	plate.queue_redraw()
+	plate.look()
+	edge_.visible = over.visible and panels() and scene < 1 and not from_above
+	edge_.modulate.a = 1 - scene
+	Quality.spent((Time.get_ticks_usec() - t0_) / 1000.0)
 
 
 ## from straight above, or in 3D? One picture fades into the other
