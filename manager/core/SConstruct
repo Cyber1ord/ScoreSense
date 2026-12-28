@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-# builds the match for the engine:  scons cpp=PATH_TO_GODOT_CPP platform=linux|android arch=arm64 target=template_release
+# builds the match for the engine:  scons cpp=PATH_TO_GODOT_CPP platform=linux|android|ios arch=arm64 target=template_release
 import os
 env = SConscript(ARGUMENTS.get('cpp', '../../../godot-cpp') + '/SConstruct', {'env': Environment(tools=['default'], PLATFORM='', ENV=os.environ)} if False else {})
 env.Append(CPPPATH=['src', 'opus/include'])
@@ -16,5 +16,7 @@ voice.VariantDir(out, 'opus', duplicate=0)
 opus = [voice.SharedObject(out + f[4:]) for f in sorted(glob('opus/*/*.c'))]
 if env['platform'] in ('linux', 'android'):
     env.Append(LIBS=['dl'])
+if env['platform'] == 'ios': # the engine packs it as a framework: it has to know itself by that name
+    env.Append(LINKFLAGS=['-Wl,-install_name,@rpath/libpmcore.ios.arm64.framework/libpmcore.ios.arm64'])
 lib = env.SharedLibrary('../bin/libpmcore' + env['suffix'].replace('.template_release', '').replace('.template_debug', '') + env['SHLIBSUFFIX'], ['build/' + env['platform'] + env['arch'] + '/bind.cpp'] + opus)
 Default(lib)

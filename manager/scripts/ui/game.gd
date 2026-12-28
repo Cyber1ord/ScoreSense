@@ -218,8 +218,13 @@ func _ready() -> void:
 	for x: Control in [strip, arc]:
 		x.g = self
 		x.mouse_filter = Control.MOUSE_FILTER_STOP
+	if OS.has_feature("ios") or opt.has("inset"):                            # its island takes some width on both sides: everything a little finer, so the pages fit
+		get_tree().root.content_scale_size = Vector2i(850, 424)
 	resized.connect(_place)
 	_place()
+	if OS.has_feature("ios"):                                                # it says where its island is only after the first pictures
+		for t in [.5, 2.0]:
+			get_tree().create_timer(t).timeout.connect(_place)
 	Engine.max_fps = 60
 	add_child(music)
 	add_child(beep)
@@ -446,8 +451,12 @@ func _place() -> void:
 		var s := DisplayServer.get_display_safe_area()
 		var w := DisplayServer.window_get_size()
 		var k := size.x / maxf(1, w.x)
-		l = clampf(s.position.x * k, 0, 40)
-		r = clampf((w.x - s.end.x) * k, 0, 40)
+		var most := 60.0 if OS.has_feature("ios") else 40.0                  # the iPhone's island reaches further in; the pages paint 60 beyond their edge
+		l = clampf(s.position.x * k, 0, most)
+		r = clampf((w.x - s.end.x) * k, 0, most)
+	elif opt.has("inset"):                                                  # to see on this machine how it looks beside an iPhone's island
+		l = float(opt.inset)
+		r = l
 	stage.position = Vector2(l, 0)
 	stage.size = Vector2(size.x - l - r, size.y)
 	strip.position = Vector2(l, 0)

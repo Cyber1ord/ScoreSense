@@ -1,0 +1,111 @@
+name: Build manager for iPhone
+# only when asked: a commit message with [ios] in it. The Mac's minutes are dear, so everything that can be done elsewhere is done elsewhere
+on:
+  push:
+    branches: [football-manager]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: manager-ios, cancel-in-progress: true }
+env:
+  GODOT: "4.7.2"
+jobs:
+  project:
+    if: "github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Keep the engine between builds
+        id: engine
+        uses: actions/cache@v4
+        with:
+          path: ~/engine
+          key: godot-${{ env.GODOT }}-ios-a
+      - name: Fetch the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/engine && cd ~/engine
+          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          curl -sSfL -o g.zip $base/Godot_v$GODOT-stable_linux.x86_64.zip && unzip -q g.zip && rm g.zip && mv Godot_v$GODOT-stable_linux.x86_64 godot
+          curl -sSfL -o t.tpz $base/Godot_v$GODOT-stable_export_templates.tpz
+          unzip -q -j t.tpz templates/ios.zip templates/version.txt -d templates && rm t.tpz
+      - name: Make the Xcode project
+        run: |
+          set -o pipefail
+          pip install -q scons
+          git clone -q --depth 1 --branch 4.5 https://github.com/godotengine/godot-cpp ~/godot-cpp
+          mkdir -p ~/.local/share/godot/export_templates/$GODOT.stable
+          cp ~/engine/templates/* ~/.local/share/godot/export_templates/$GODOT.stable/
+          (cd manager/core && scons -j4 cpp=$HOME/godot-cpp platform=linux arch=x86_64 target=template_release build_profile=$PWD/profile.json 2>&1 | grep -vE "^Compiling" | tail -5)
+          cd manager
+          sed -i "s/^application\/version=.*/application\/version=\"${{ github.run_number }}\"/" export_presets.cfg
+          echo "iPhone ${{ github.run_number }}" > data/build.txt
+          echo "stands in for the match until the Mac has built it" > bin/libpmcore.ios.arm64.dylib
+          ~/engine/godot --headless --import 2>&1 | grep -iE "error" || true
+          mkdir -p ~/out
+          ~/engine/godot --headless --path . --export-release iOS ~/out/manager.ipa 2>&1 | grep -E "ERROR|WARNING|Converting|DONE" || true
+          cd ~/out
+          test -f manager.pck && test -d manager.xcodeproj && test -d manager/dylibs/bin/libpmcore.ios.arm64.framework
+          rm -rf ./*visionos*
+          du -sh . manager.pck
+          tar czf ~/project.tgz .
+          ls -la ~/project.tgz
+      - uses: actions/upload-artifact@v4
+        with: { name: xcode-project, path: ~/project.tgz, retention-days: 1, compression-level: 0 }
+  mac:
+    needs: project
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: xcode-project }
+      - name: Build the match for the iPhone
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          mkdir x && tar xzf project.tgz -C x && rm project.tgz
+          python3 -m venv ~/v && ~/v/bin/pip install -q scons
+          git clone -q --depth 1 --branch 4.5 https://github.com/godotengine/godot-cpp ~/godot-cpp
+          tools=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain
+          cd manager/core
+          ~/v/bin/scons -j4 cpp=$HOME/godot-cpp platform=ios arch=arm64 ios_min_version=15.0 IOS_TOOLCHAIN_PATH=$tools target=template_release build_profile=$PWD/profile.json 2>&1 | grep -vE "^Compiling" | tail -40
+          ls -la ../bin && otool -D ../bin/libpmcore.ios.arm64.dylib && nm -gU ../bin/libpmcore.ios.arm64.dylib | grep pmcore_init
+      - name: Build the app, unsigned
+        run: |
+          set -o pipefail
+          cp manager/bin/libpmcore.ios.arm64.dylib x/manager/dylibs/bin/libpmcore.ios.arm64.framework/libpmcore.ios.arm64
+          cd x
+          xcodebuild -project manager.xcodeproj -scheme manager -configuration Release -sdk iphoneos -derivedDataPath ../dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > ../phone.log 2>&1 || { grep -E "error:|Undefined|ld:" ../phone.log | head -40; tail -30 ../phone.log; exit 1; }
+          app=$(ls -d ../dd/Build/Products/Release-iphoneos/*.app); echo "$app"; du -sh "$app"; ls -la "$app" "$app/Frameworks"
+          file "$app/manager" "$app/Frameworks/libpmcore.ios.arm64.framework/libpmcore.ios.arm64"
+          plutil -p "$app/Info.plist" | grep -E "DisplayName|Identifier|Version|MinimumOS|Orientation|DeviceFamily" 
+      - name: Start it on the Mac's simulated iPhone
+        timeout-minutes: 14
+        continue-on-error: true
+        run: |
+          tools=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain
+          mkdir -p shots
+          (cd manager/core && ~/v/bin/scons -j4 cpp=$HOME/godot-cpp platform=ios arch=arm64 ios_simulator=yes ios_min_version=15.0 IOS_TOOLCHAIN_PATH=$tools target=template_release build_profile=$PWD/profile.json 2>&1 | grep -vE "^Compiling" | tail -15; ls ../bin)
+          cp manager/bin/libpmcore.ios.arm64.simulator.dylib x/manager/dylibs/bin/libpmcore.ios.arm64.framework/libpmcore.ios.arm64
+          (cd x && xcodebuild -project manager.xcodeproj -scheme manager -configuration Release -sdk iphonesimulator -derivedDataPath ../ds ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > ../shots/build.log 2>&1) || { grep -E "error:|Undefined|ld:" shots/build.log | head -30; tail -20 shots/build.log; exit 1; }
+          xcrun simctl list devices available | grep iPhone
+          id=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot $id; xcrun simctl bootstatus $id -b | tail -2
+          xcrun simctl install $id ds/Build/Products/Release-iphonesimulator/*.app
+          b=com.cyberlord.proofpick.manager
+          xcrun simctl launch --console-pty $id $b > shots/start.log 2>&1 &
+          for t in 15 30 50; do sleep 18; xcrun simctl io $id screenshot shots/start$t.png; done
+          xcrun simctl terminate $id $b || true
+          xcrun simctl launch --console-pty $id $b -- club=Chelsea seed=3 days=3 > shots/office.log 2>&1 &
+          for t in 1 2; do sleep 20; xcrun simctl io $id screenshot shots/office$t.png; done
+          xcrun simctl terminate $id $b || true
+          xcrun simctl launch --console-pty $id $b -- club=Chelsea seed=3 page=match > shots/match.log 2>&1 &
+          for t in 1 2 3; do sleep 25; xcrun simctl io $id screenshot shots/match$t.png; done
+          tail -n 30 shots/start.log shots/office.log shots/match.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone-pictures, path: shots, retention-days: 5, if-no-files-found: ignore }

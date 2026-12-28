@@ -6,3 +6,4 @@ reloadable = false
 [libraries]
 linux.x86_64 = "res://bin/libpmcore.linux.x86_64.so"
 android.arm64 = "res://bin/libpmcore.android.arm64.so"
+ios = "res://bin/libpmcore.ios.arm64.dylib"

@@ -62,6 +62,7 @@ var skills := SkillBars.new()
 var ways := Ways.new()                                                        # 2D, 3D or by itself: three buttons on top of each other
 var fold := Tap.new("", "dark")                                              # puts the buttons away and brings them back
 var folded := false
+var leave := Tap.new("Leave the match", "dark", 12)                          # only for a phone without a back button
 var lens := Tap.new("", "dark")                                              # the next of his five cameras
 var lens_t := 0.0                                                            # so long its name stays beside it
 var known_ := {}                                                             # how well the team knew its formations before the match
@@ -650,6 +651,8 @@ func _ready() -> void:
 		else:
 			g.say("Auto sub is off: you make the changes")
 		_step_aside())
+	add(leave)
+	leave.tapped.connect(back)
 	add(lens)
 	lens.sign_ = "camera"
 	lens.pad = 11
@@ -954,6 +957,12 @@ func arc_tapped() -> void:
 	g.fresh_arc()
 
 
+## paused: the way out, for a phone without a back button
+func _way_out() -> void:
+	leave.at((wide() - leave.wide()) * .5, 58)
+	leave.visible = paused and tools[1].visible and not live.over and not break_ and not card.visible and not OS.has_feature("android")
+
+
 func back() -> void:
 	if live == null:
 		return
@@ -1054,6 +1063,7 @@ func finish() -> void:
 func _process(real: float) -> void:
 	if live == null or view == null:
 		return
+	_way_out()
 	var dt := pace_.even(real)
 	if showing >= 0:
 		noise.hush(false)
