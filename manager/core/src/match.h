@@ -270,6 +270,8 @@ public:
 		Event *e;
 	};
 	std::optional<Flag> flag;
+	int left_ = 0; // how often that has not helped
+	double lying = 0; // how long the ball has been still in play with nobody at it
 	struct Off { // the last pass to a man who stood offside: when it was played, to whom, and which way his side attacks
 		double t = 0, a = 1;
 		Man *q = nullptr;
@@ -865,6 +867,25 @@ private:
 		}
 		if (beat++ % 3 == 0) direct();
 		if (!playing) return;
+		// a ball that lies still in play and nobody fetches: whoever ought to is freed of what he was told before
+		lying = B.st == FREE && B.y < .3 && H(B.vx, B.vz) < .3 ? lying + .1 : 0;
+		if (B.st != FREE) left_ = 0;
+		if (lying > 3) {
+			for (Man *p : {go_[0], go_[1], B.to, closest(men[0], B.x, B.z), closest(men[1], B.x, B.z)})
+				if (p) {
+					p->job.reset();
+					p->run.reset();
+					p->out = 0;
+				}
+			B.to = nullptr;
+			B.aim.reset();
+			stale = true;
+			lying = 0;
+			if (++left_ > 2) { // whatever holds them: the game goes on from the line
+				left_ = 0;
+				return stop(Call{C_THROWIN, 1 - own, cl(B.x, -51, 51), B.z < 0 ? -1.0 : 1.0});
+			}
+		}
 		if (B.st == FREE)
 			chase();
 		else
