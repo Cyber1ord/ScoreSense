@@ -117,7 +117,7 @@ constexpr int NUM[11] = {1, 2, 5, 6, 3, 4, 8, 10, 7, 9, 11};
 
 enum BallState : uint8_t { DEAD, FREE, FEET, GLIDE, HAND };
 enum Why : uint8_t { W_NONE, W_PASS, W_CLEAR, W_LONG, W_NOD, W_CROSS, W_SHOT, W_BLOCK, W_TACKLE, W_THROW };
-enum View : uint8_t { V_TV, V_NEAR, V_CORNER, V_PARTY, V_HERO, V_SPOT, V_FACE, V_ROW, V_OFF };
+enum View : uint8_t { V_TV, V_NEAR, V_CORNER, V_PARTY, V_HERO, V_SPOT, V_FACE, V_ROW, V_OFF, V_FEAST };
 enum CallKind : uint8_t { C_THROWIN, C_GOALKICK, C_FOUL, C_OFFSIDE, C_CORNER, C_GOAL };
 
 struct Man;
@@ -4384,6 +4384,82 @@ private:
 		q->job = j;
 		M.look = Look{Look::NONE, nullptr, nullptr, nullptr, nullptr, 0, 0, false};
 	}
+	// he jumps, claps and shouts, again and again
+	Go revel(Man *p) {
+		static const char *C[4] = {"m_cheer_03", "m_cheer_04", "m_cheer_05", "m_claphands_01"};
+		co_yield rn(.0, .8);
+		while (true) {
+			if (!p->M.act) {
+				Play o;
+				o.still = true;
+				p->M.play(K(C[pick(4)]), o);
+			}
+			if (p->M.arms != A_SHOW && p->M.arms != A_LIFT) p->M.arms = rnd() < .55 ? (pick(2) ? A_UP : A_ONE) : A_NONE;
+			co_yield rn(1.1, 2.6);
+		}
+	}
+	// after a final: the winners stand around their captain in front of the main stand. He takes the cup and lifts it, then the best man of the day does
+	Go feast(int w) {
+		std::vector<Man *> row;
+		Man *first = P[w][chief];
+		if (first->off) first = men[w][0];
+		for (Man *q : men[w])
+			if (q != first && !q->off) row.push_back(q);
+		Man *second = hero[w] && hero[w] != first && !hero[w]->off ? hero[w] : row.empty() ? first : row.back();
+		for (int turn = 0; turn < 2; turn++) {
+			Man *k = turn ? second : first;
+			co_await cut([=, this] {
+				B.st = DEAD;
+				B.p = B.to = nullptr;
+				B.x = -24;
+				B.z = -20;
+				B.y = R;
+				B.vx = B.vy = B.vz = 0;
+				auto stand = [&](Man *q, double x, double z, double yaw) {
+					q->job.reset();
+					q->run.reset();
+					q->M.arms = A_NONE;
+					place(q, x, z, yaw);
+					stay(q, x, z, yaw);
+					q->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &k->M, 0, 2.1, true};
+				};
+				stand(k, 0, 9.4, 0);
+				k->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &k->M, 9, 2.6, false};
+				k->M.arms = A_SHOW;
+				// the others: a bow on both sides of him and a second one behind, everybody seen between two heads
+				std::vector<Man *> rest;
+				for (Man *q : men[w])
+					if (q != k && !q->off) rest.push_back(q);
+				std::stable_sort(rest.begin(), rest.end(), [](Man *a, Man *b) { return a->M.sz < b->M.sz; });
+				for (int i = 0; i < int(rest.size()); i++) {
+					const double s = i % 2 ? 1 : -1;
+					const int n = i / 2;
+					const double x = n < 3 ? s * (.80 + .62 * n) : s * (.42 + .68 * (n - 3)), z = n < 3 ? 9.2 - .10 * n * n : 8.45 - .08 * (n - 3);
+					stand(rest[i], x + rn(-.06, .06), z + rn(-.06, .06), std::atan2(-x * .55, 3.2));
+					run(revel(rest[i]));
+				}
+				// the losers stand apart and look on
+				int n = 0;
+				for (Man *q : men[1 - w]) {
+					if (q->off) continue;
+					const double x = -11 - (n % 4) * 1.5 + rn(-.3, .3), z = 3.5 - (n / 4) * 1.7 + rn(-.3, .3);
+					n++;
+					stand(q, x, z, rn(.9, 1.8));
+					q->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &q->M, 2.2, .3, false};
+				}
+				place(ref, 13, 2, -1.2);
+				stay(ref, 13, 2, -1.2);
+				star = k;
+				pal = nullptr;
+				view = V_FEAST;
+			});
+			co_yield turn ? 1.0 : 2.3;
+			k->M.arms = A_LIFT;
+			out.push_back({"lift", "", w});
+			co_yield turn ? 6.5 : 6.0;
+		}
+		co_return true;
+	}
 	// half time and the end: they walk off towards the main stand. First two side by side, from in front; then one of the others, alone with his thoughts
 	Go leave(bool last) {
 		const int d = won >= 0 ? (won ? -1 : 1) : sc[0] - sc[1], w = last && d ? (d > 0 ? 0 : 1) : mine;
@@ -4555,7 +4631,10 @@ private:
 				done = true;
 				out.push_back({"end"});
 				co_yield 3.0;
-				co_await leave(true);
+				if (crown >= 0)
+					co_await feast(crown);
+				else
+					co_await leave(true);
 				view = V_TV;
 				star = nullptr;
 				lookAt = std::pair{0., 0.};
@@ -4591,6 +4670,7 @@ public:
 	bool gone = false; // the match is over and the men have walked off
 	bool wantReplay = false, holdHalf = false, wantShow = false, showing = false;
 	bool asks = false, noMore = false; // a cup match: at the end somebody has to say how it goes on
+	int crown = -1, chief = 0; // a final: who gets the cup, and which of them is the captain
 	int then_ = 0, won = -1, taking = -1; // 0 it is over, 1 half an hour more, 2 penalties; who has won; whose penalty it is in the shoot-out
 };
 

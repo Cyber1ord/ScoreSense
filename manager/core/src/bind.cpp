@@ -188,6 +188,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("no_more", "winner"), &MatchCore::no_more);
 		ClassDB::bind_method(D_METHOD("finish"), &MatchCore::finish);
 		ClassDB::bind_method(D_METHOD("end_show"), &MatchCore::end_show);
+		ClassDB::bind_method(D_METHOD("crown", "side", "captain"), &MatchCore::crown);
 	}
 
 public:
@@ -480,6 +481,12 @@ public:
 		m->changes.push_back({s, slot, [d](pm::Man &p) { dress(p, d); }});
 	}
 	void set_values(int s, int slot, const Dictionary &d) { dress(*m->P[s][slot], d); }
+	// a final has been won: this side gets the cup, and its captain is number so and so of the eleven
+	void crown(int side, int captain) {
+		if (!m || side < 0 || side > 1) return;
+		m->crown = side;
+		m->chief = std::clamp(captain, 0, 10);
+	}
 	void end_show() {
 		if (m) m->showing = false;
 	}

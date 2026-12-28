@@ -308,6 +308,8 @@ func _hear(m: Dictionary) -> void:
 			news.append({"k": "end"})
 		"replay":
 			news.append({"k": "replay"})
+		"lift":
+			news.append({"k": "lift", "side": m.side})
 
 
 ## after a cut: who of the 22 is somebody else now?

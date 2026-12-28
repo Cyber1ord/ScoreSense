@@ -41,6 +41,9 @@ var _to := 1.0
 var _goal := 0.0
 var _film := {}
 var _lines: Array[MeshInstance3D] = [] ## the offside lines
+var prize: Node3D = null ## the cup of a final, in the hands of the man in the middle
+var _feast := 0.0
+var _way := -1.0
 var net_hit := 0.0 ## how hard the ball has just gone into a net, metres a second
 const STILL := 3.4
 var _mood := [] ## for every man: shout, smile, sad, effort
@@ -141,6 +144,8 @@ func show_match(dt: float) -> void:
 		stadium.under(m.i, at.x, at.z, m.visible)
 	stadium.under_ball(_b)
 	net_hit = stadium.netting(_b, dt if _film.is_empty() else dt * .55)
+	if prize:
+		_carry()
 	card.visible = st.card != 0
 	if card.visible:
 		var r := men[22]
@@ -299,6 +304,28 @@ func offside() -> Dictionary:
 	return {"man": _film.man, "by": _film.by} if _film.has("off") and _film.still > .7 else {}
 
 
+## a cup for the winners. t is only the workshop: what it has made is taken out
+func set_prize(t: Trophy) -> void:
+	prize = t.stand
+	t.port.remove_child(prize)
+	t.free()
+	prize.visible = false
+	add_child(prize)
+
+
+## it stands on nothing but two hands
+func _carry() -> void:
+	prize.visible = st.view == 9 and int(st.star) >= 0
+	if not prize.visible:
+		return
+	var n := int(st.star)
+	var a := core.joint(n, 9, Vector3.ZERO)
+	var b := core.joint(n, 13, Vector3.ZERO)
+	var up := smoothstep(1.5, 2.0, (a.y + b.y) / 2)
+	prize.position = (a + b) / 2 + Vector3(0, lerpf(-.20, -.10, up), lerpf(.10, .02, up))
+	prize.rotation.y = men[n].yaw
+
+
 func skip_film() -> void:
 	core.film_over()
 	for o in _lines:
@@ -327,7 +354,7 @@ func _feel(dt: float) -> void:
 		if side >= 0 and glad == side:
 			var b := clampf((0.62 if party else 0.2) + 0.38 * wave, 0.0, 1.0)  # a laugh comes and goes, the smile stays: together they make one face, never two on top of each other
 			want = [b, 0.95 - b, 0.0, 0.0, 0.0]
-		elif st.view >= 5 and n == star:
+		elif st.view >= 5 and st.view < 9 and n == star:
 			want = [0.0, 0.0, 0.10, 0.30, 0.30 + 0.12 * wave]
 		elif (side >= 0 and glad >= 0) or (st.view == 1 and n == star):
 			want = [0.0, 0.0, 0.95, 0.15, 0.0]
@@ -363,6 +390,8 @@ func _shoot(dt: float) -> void:
 		m = "row"
 	elif st.view == 8 and star >= 0:
 		m = "off"
+	elif st.view == 9 and star >= 0:
+		m = "feast"
 	elif star >= 0 and st.view >= 2:
 		m = ["", "", "corner", "party", "hero", "spot", "face"][st.view]
 	elif st.view == 1 and star >= 0:
@@ -440,6 +469,20 @@ func _shoot(dt: float) -> void:
 				wide = 0.9 + 0.85 * a
 			slow = 14.0
 			fast = 14.0
+		"feast": # the cup: from low in front of them, slowly around and closer, and up with the arms
+			if _last != "feast" or _snap:
+				_feast = 0.0
+				_way = -_way
+			_feast += dt
+			var g := men[star].position
+			var e := smoothstep(0.0, 1.0, minf(1, _feast / 8.0))
+			var k := _way * lerpf(.50, -.22, e)
+			var back := lerpf(8.6, 6.3, e)
+			p = Vector3(g.x + sin(k) * back, lerpf(1.75, 1.05, e), g.z + cos(k) * back)
+			l = Vector3(g.x, lerpf(1.30, 1.62, e), g.z - .3)
+			wide = lerpf(3.0 + 2.9 * a, 2.0 + 2.35 * a, e)
+			slow = 9.0
+			fast = 9.0
 		"spot": # behind a ball that lies there for a penalty or a free kick: the taker, the wall, the keeper, the goal
 			if _last != "spot" or _snap:
 				_spot = Vector3(_b.x, 0, _b.z)
@@ -524,7 +567,7 @@ func _shoot(dt: float) -> void:
 			fast = 6.0
 	ball.scale = Vector3.ONE * (1.5 if m == "tv" else 1.25 if m == "corner" or m == "close" else 1.0)
 	var f := minf(66, rad_to_deg(atan(wide / a / 2 / p.distance_to(l)) * 2))
-	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row", "off"]
+	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row", "off", "feast"]
 	if _snap or (_last != "" and _last != m and (m in hard or _last in hard)):
 		_p = p
 		_t = l
@@ -540,7 +583,7 @@ func _shoot(dt: float) -> void:
 	l = _t
 	f = _f
 	# the flight over the whole ground: before the first whistle and after the last
-	if st.done and st.view != 8 and (_rest > 0 or st.get("left", false)):
+	if st.done and st.view != 8 and st.view != 9 and (_rest > 0 or st.get("left", false)):
 		_rest += dt
 	far = minf(1, far + dt / UP) if _rest > WAIT and not calm else maxf(0, far - dt / DOWN)
 	if far > 0:

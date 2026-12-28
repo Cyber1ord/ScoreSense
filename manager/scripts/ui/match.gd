@@ -6,6 +6,7 @@ var noise: MatchSound
 var talk: Talk
 var shot := [0.0, false]                                                     # the last shot: from how far, and was it a header
 var over := Over.new()
+var paper := Confetti.new()
 var plate := Plate.new()
 var calls := Calls.new()
 var lean := Lean.new()
@@ -39,6 +40,7 @@ var said := {}                                                               # w
 var scored := {}                                                             # man: goals in this match, as far as it has been seen
 var last_goal := {}
 var goals_ := []                                                             # [minute, who, pass, side, how]
+var feast := {}                                                               # a final: which cup, and what it is called
 var lined := false                                                            # the words to the offside line are up
 var clips: Array[Dictionary] = []                                            # the scenes of this match: {film, shot, from, to, minute, name, side, score, what}
 var showing := -1                                                            # which of them is on
@@ -97,6 +99,8 @@ class Over extends Control:
 			_names()
 		if p.panels() and p.scene < 1:
 			Look.fade(self, Rect2(-60, size.y - 80, size.x + 120, 81), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), 0), Look.hue(Color(0.054, 0.074, 0.096), Color(0.086, 0.092, 0.102), .72 * (1 - p.scene)))
+		if p.view and p.view.st.get("view", 0) == 9 and p.ended > 9:
+			_star(56)
 		if p.said and p.said.left > 0:                                       # what has just happened
 			_said(p.said)
 		if p.lens.visible and p.lens_t > 0:                                  # which camera it is now
@@ -125,12 +129,12 @@ class Over extends Control:
 		Look.put(self, q.text, r.position.x + 17, r.position.y + 40, 12.5, Color(Look.INK, .8 * al))
 
 	## the man of the match, on a card in the corner while they walk off
-	func _star() -> void:
+	func _star(high := 14) -> void:
 		var he: Footballer = p.star_[0]
 		if he == null:
 			return
 		var al: float = clampf(p.ended * 1.6 - 5.2, 0, 1)
-		var r := Rect2(16 - (1 - al) * 40, 14, 226, 66)
+		var r := Rect2(16 - (1 - al) * 40, high, 226, 66)
 		Look.fade(self, r, Color(Color("#e2b33c"), al), Color(Color("#7d560d"), al), 7)
 		Look.ring(self, r, Color(Color("#ffe7a8"), al), 7, 1.4)
 		var pic := Studio.face(he)
@@ -609,6 +613,7 @@ func _ready() -> void:
 	blink.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	blink.visible = false
 	add(blink)
+	add(paper)
 	add(over)
 	add(plate)
 	add(skills)
@@ -733,6 +738,8 @@ func open(_what = null) -> void:
 	if m.size() > 5:
 		var cup := c.cup_of(m)
 		var r: Dictionary = cup.rounds[m[Cup.ROUND]]
+		if r.left == 2 and m[Cup.LEG] != 1:
+			feast = {"kind": "europe" if cup.rank == 8 or cup.rank in Cup.ABROAD else "cup", "silver": cup.rank in [0, 3, 6, 7, 12, 14], "name": cup.name, "rank": cup.rank}
 		kind = "playoff" if cup.rank == 6 else "cup" if cup.rank in [7, 8] else "cup_final" if r.left == 2 and r.legs == 1 else "cup_table" if r.table else ["cup", "cup_first", "cup_second"][m[Cup.LEG]]
 	talk.hello(rows.find(h) + 1, rows.find(a) + 1, rows.size(), kind)
 	Engine.max_fps = Quality.pace()
@@ -769,6 +776,8 @@ func _man(p: Footballer) -> Dictionary:
 func _clear() -> void:
 	legs_ = PackedFloat32Array()
 	star_ = [null, 0.0, 0]
+	feast = {}
+	paper.visible = false
 	if view:
 		view.queue_free()
 	view = null
@@ -824,6 +833,8 @@ func fresh() -> void:
 		half_.visible = board == null and showing < 0
 	over.position = Vector2.ZERO
 	over.size = size
+	paper.position = Vector2.ZERO
+	paper.size = size
 	plate.position = Vector2(14, 10)
 	plate.visible = on
 	blink.position = Vector2(-80, 0)
@@ -843,7 +854,7 @@ func fresh() -> void:
 	flat.size = size
 	skills.position = Vector2.ZERO
 	skills.size = size
-	skills.visible = on
+	skills.visible = on and not live.over
 	calls.size = Vector2(clampf(w * .37, 300, 330), 44)
 	chart.size = Vector2(72, 44)
 	calls.position.x = 48
@@ -1093,7 +1104,7 @@ func _process(real: float) -> void:
 				skills.begin()
 			fresh()
 			g.fresh_arc()
-		var far := 1.0 if not from_above and (int(view.st.get("view", 0)) in [2, 3, 4, 5, 6, 8] or view.st.get("film", false)) or live.over else 0.0
+		var far := 1.0 if not from_above and (int(view.st.get("view", 0)) in [2, 3, 4, 5, 6, 8, 9] or view.st.get("film", false)) or live.over else 0.0
 		if look_ == 1 and flat.visible and view.st.get("film", false):       # from above there is nothing to show again
 			view.skip_film()
 		if far != scene:
@@ -1267,8 +1278,17 @@ func _news() -> void:
 				noise.hear("goal" if in_ else "ooh", q.side == 0)
 				if talk:
 					talk.pen(q.man, q.side, q.kind, live.spots())
+			"lift":
+				var s: Contest.Eleven = live.c.sides[q.side]
+				view.stadium.cheer(1.0, q.side)
+				noise.hear("goal", q.side == 0 or q.side == live.mine)
+				if not feast.has("up"):
+					feast.up = true
+					caption(q.side, "%s %s" % [s.club.short, "go up!" if feast.rank == 6 else "are the winners!"], "%s lifts the cup: %s" % [feast.chief.last() if feast.chief else "The captain", feast.name], 60)
+					paper.rain([Color(clubs[q.side].raw[0]), Color(clubs[q.side].crowd[1]), Color("#f3c84b"), Color("#ffffff")], 14.0, 260)
 			"end":
 				g.fresh_arc()
+				skills.visible = false
 				card.put_away()
 				fresh()
 				var d := live.score.x - live.score.y
@@ -1281,6 +1301,12 @@ func _news() -> void:
 				elif talk:
 					talk.full(live.score)
 				star_ = live.c.best()
+				if not feast.is_empty() and w >= 0:                                # somebody gets a cup
+					var s: Contest.Eleven = live.c.sides[w]
+					feast.chief = s.plan.taker(5, s.on.filter(func(q): return q != null))
+					live.core.crown(w, maxi(0, s.on.find(feast.chief)))
+					view.set_prize(Trophy.new().of(feast.kind, feast.silver, [clubs[w].raw[0], clubs[w].crowd[1]]))
+					view.prize.scale = Vector3.ONE * (1.35 if feast.kind == "europe" else 1.0)  # a slim one: the hands reach it
 				if live.c.ko:
 					caption(live.mine, "You are through" if w == live.mine else "You are out", "%d – %d on penalties" % [live.spots().x, live.spots().y] if live.pens else "%d – %d%s" % [live.score.x, live.score.y, " after extra time" if live.c.how == 1 else ""], 60)
 				else:

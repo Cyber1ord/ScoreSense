@@ -539,7 +539,7 @@ inline std::array<double, 3> carry(const Moves &D, const Clip &e, int a, int b, 
 	return {x, z, y + turn};
 }
 
-enum Arms : uint8_t { A_NONE, A_OUT, A_UP, A_ONE, A_CARD, A_HOLD, A_SET, A_OVER, A_THROW, A_CATCH, A_BACK, A_BOWL, A_WALL, A_SPOT, A_SHOULDER, A_ROUND, A_WAIST };
+enum Arms : uint8_t { A_NONE, A_OUT, A_UP, A_ONE, A_CARD, A_HOLD, A_SET, A_OVER, A_THROW, A_CATCH, A_BACK, A_BOWL, A_WALL, A_SPOT, A_SHOULDER, A_ROUND, A_WAIST, A_SHOW, A_LIFT };
 struct ArmPose {
 	bool on[2];
 	double d[2][2][3];
@@ -561,7 +561,9 @@ inline const ArmPose ARM[] = {
 	{{false, true}, {{{0, 0, 0}, {0, 0, 0}}, {{-.25, -.25, .94}, {-.08, -.34, .94}}}}, // the referee points to the spot
 	{{true, true}, {{{.97, .10, -.05}, {.96, .12, -.22}}, {{-.97, .10, -.05}, {-.96, .12, -.22}}}}, // arm in arm in the middle circle
 	{{true, false}, {{{.82, .02, -.50}, {.88, -.26, .34}}, {{0, 0, 0}, {0, 0, 0}}}}, // his left arm around the shoulders of the man beside him
-	{{false, true}, {{{0, 0, 0}, {0, 0, 0}}, {{-.70, -.55, -.46}, {-.93, -.20, .10}}}}}; // and that man's right arm around his back
+	{{false, true}, {{{0, 0, 0}, {0, 0, 0}}, {{-.70, -.55, -.46}, {-.93, -.20, .10}}}}, // and that man's right arm around his back
+	{{true, true}, {{{.40, -.80, .45}, {.02, .30, .95}}, {{-.40, -.80, .45}, {-.02, .30, .95}}}}, // the cup in front of his chest
+	{{true, true}, {{{.22, .95, .22}, {.04, 1, .10}}, {{-.22, .95, .22}, {-.04, 1, .10}}}}}; // and up with it
 
 struct Mover;
 // what a man looks at: the ball, another man, or a place in front of somebody

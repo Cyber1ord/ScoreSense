@@ -11,14 +11,14 @@ func _init() -> void:
 	visible = false
 
 
-func rain(some: Array, seconds := 9.0) -> void:
+func rain(some: Array, seconds := 9.0, many := 110) -> void:
 	colours.assign(some)
 	until = seconds
 	t = 0
 	bits.clear()
 	visible = true
 	var d := RandomNumberGenerator.new()
-	for k in 110:
+	for k in many:
 		bits.append([d.randf(), -d.randf_range(0, 1.6), d.randf_range(.16, .30), d.randf() * TAU, d.randf_range(2, 6), d.randf_range(3.2, 6.4), k % maxi(1, some.size()), d.randf_range(-.05, .05)])
 
 
