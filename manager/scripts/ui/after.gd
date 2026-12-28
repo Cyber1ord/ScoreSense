@@ -188,7 +188,7 @@ func _result(s: Dictionary) -> void:
 		var x := w - 292.0
 		var t := _in(.5)
 		var yy := h - 84.0
-		Look.put(front, "Best man", x, yy, 12, Color(Look.HAZE, t), Look.semi())
+		Look.put(front, "Man of the match%s" % ("" if s.get("stars_of", 1) < 2 else ", %s time" % Look.nth(s.stars_of)), x, yy, 12, Color(Look.HAZE, t), Look.semi())
 		var z := 23.0
 		while Look.width(p.last(), z, Look.head()) > 128 and z > 13:
 			z -= .5

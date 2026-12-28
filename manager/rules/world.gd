@@ -325,7 +325,7 @@ static func opens(d: int) -> int:
 ## the night for a club of the computer
 func rest(c: Club) -> void:
 	for p in c.men:
-		p.energy = minf(98, p.energy + 2.6 + (100 - p.energy) * .15)
+		p.energy = minf(98, p.energy + (3.1 + (100 - p.energy) * .182) * Career.years_back(p.years(day)))
 
 
 static func poisson(l: float, d: RandomNumberGenerator) -> int:

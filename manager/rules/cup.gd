@@ -1263,7 +1263,7 @@ func title(g: PackedInt32Array) -> String:
 			if x[DAY] < g[DAY] and rounds[x[ROUND]].table:
 				n += 1
 		return "%s, matchday %d" % [name, n]
-	return "%s, %s%s" % [name, r.name.to_lower(), "" if g[LEG] == 0 else ", first match" if g[LEG] == 1 else ", second match"]
+	return "%s, %s%s" % [name, r.name.to_lower(), "" if g[LEG] == 0 else ", first leg" if g[LEG] == 1 else ", second leg"]
 
 
 ## where it is played

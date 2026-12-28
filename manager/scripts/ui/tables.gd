@@ -28,12 +28,13 @@ func _ready() -> void:
 		else:
 			g.sheet(StudySheet.new().about(table[i])))
 	right.picked.connect(func(i):
-		if mode == 1:
+		if mode == 1 or mode == 2:
 			g.sheet(PlayerSheet.new().about(men[i][0])))
 	add(which)
 	which.tapped.connect(func(): g.sheet(ChoiceSheet.new().about("Which league?", g.c.w.leagues.filter(func(l): return l.level < 9).map(func(l): return Tables.label(l)), league, func(k): league = k; _to_me(); fresh(), 4)))
-	for k in 2:
-		var t := add(Tap.new(["Matches", "Scorers"][k])) as Tap
+	for k in 4:
+		var t := add(Tap.new(["Matches", "Boot", "Glove", "Awards"][k])) as Tap
+		t.pad = 8
 		t.tapped.connect(func(): mode = k; _to_me(); fresh())
 		modes.append(t)
 
@@ -47,8 +48,10 @@ func veil() -> Array:
 	return [.97, .97, .97]
 
 
-func open(_what = null) -> void:
+func open(what = null) -> void:
 	league = g.c.club.league
+	if what is int:
+		mode = what
 	_to_me()
 
 
@@ -73,11 +76,11 @@ func fresh() -> void:
 	which.say(Tables.label(l))
 	which.at(506, 47, which.wide(), 29)
 	var x := which.position.x + which.size.x + 6
-	for k in 2:
+	for k in 4:
 		modes[k].kind = "full" if mode == k else "line"
 		modes[k].at(x, 47, modes[k].wide(), 29)
 		modes[k].queue_redraw()
-		x += modes[k].wide() + 6
+		x += modes[k].wide() + 4
 	right.at(500, 86, wide() - 500 - 8, h - 86)
 	right.tail = 64
 	if mode == 0:
@@ -89,6 +92,19 @@ func fresh() -> void:
 			right.count = games.size()
 			right.pos = clampf(first * 26 - 78, 0, right.most())
 		right.fill(games.size(), true)
+	elif mode == 2:
+		men = Awards.gloves(c.w, l)
+		right.high = 46
+		right.draw_row = _keeper
+		right.pos = maxf(0, right.pos)
+		right.fill(men.size(), true)
+	elif mode == 3:
+		men = c.awards.won.duplicate()
+		men.reverse()
+		right.high = 46
+		right.draw_row = _prize
+		right.pos = maxf(0, right.pos)
+		right.fill(men.size(), true)
 	else:
 		men = []
 		for k in l.clubs:
@@ -122,6 +138,8 @@ func _draw() -> void:
 		x[0] += 16 + Look.put(self, k[1], x[0] + 15, y, 11.2, Look.CHALK) + 18
 	if mode == 0 and games.is_empty():
 		Look.put(self, "The season is over", 508, 100, 12.5, Look.HAZE)
+	if mode == 3 and men.is_empty():
+		Look.lines(self, "On the first day of every month the player and the manager of the month are chosen. At the end of the season come the Golden Boot, the Golden Glove and the others.", 508, 104, wide() - 530, 12.5, Look.HAZE)
 
 
 ## what is at stake in this league: [colour, in words]
@@ -224,3 +242,34 @@ func _scorer(on: CanvasItem, i: int, r: Rect2) -> void:
 	Look.put(on, "goal" if p.goals == 1 else "goals", r.size.x - 84, y + 12, 9.8, Color(ink, .85) if mine else Look.HAZE, null, 1)
 	Look.put(on, str(p.helps), r.size.x - 36, y - 5, 16, ink, Look.head(), 1)
 	Look.put(on, "assist" if p.helps == 1 else "assists", r.size.x - 36, y + 12, 9.8, Color(ink, .85) if mine else Look.HAZE, null, 1)
+
+
+## a keeper in the race for the Golden Glove
+func _keeper(on: CanvasItem, i: int, r: Rect2) -> void:
+	var p: Footballer = men[i][0]
+	var y := r.get_center().y
+	var mine: bool = p.club == g.c.club.i
+	Look.box(on, Rect2(2, r.position.y + 2, r.size.x - 8, r.size.y - 4), Color(Skinned.main, .85) if mine else Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .72), 5)
+	var ink := Skinned.ink if mine else Look.CHALK
+	Look.put(on, str(i + 1), 18, y, 14, ink, Look.head(), 1)
+	Look.face(on, Rect2(32, r.position.y + 2, 42, 42), p, Color(0.470, 0.550, 0.670, .25), 0)
+	Look.put(on, Look.called(p, 128, 12.6, Look.bold()), 82, y - 8, 12.6, ink, Look.bold(), 0, 130)
+	Look.flag(on, Look.nation(g.c.w, p), 82, y + 9, 14)
+	Look.put(on, g.c.w.clubs[p.club].short, 101, y + 9, 11, Color(ink, .85) if mine else Look.HAZE, null, 0, 110)
+	Look.put(on, str(men[i][1]), r.size.x - 90, y - 5, 19, ink, Look.head(), 1)
+	Look.put(on, "clean sheets", r.size.x - 90, y + 12, 9.4, Color(ink, .85) if mine else Look.HAZE, null, 1)
+	Look.put(on, str(men[i][2]), r.size.x - 32, y - 5, 16, ink, Look.head(), 1)
+	Look.put(on, "against", r.size.x - 32, y + 12, 9.4, Color(ink, .85) if mine else Look.HAZE, null, 1)
+
+
+## a prize that has been given
+func _prize(on: CanvasItem, i: int, r: Rect2) -> void:
+	var q: Dictionary = men[i]
+	var y := r.get_center().y
+	Look.box(on, Rect2(2, r.position.y + 2, r.size.x - 8, r.size.y - 4), Color(Skinned.main, .85) if q.mine else Look.hue(Color(0.167, 0.273, 0.360), Color(0.229, 0.249, 0.279), .72), 5)
+	var ink := Skinned.ink if q.mine else Look.CHALK
+	on.draw_texture_rect(Look.icon({"boot": "shoot", "glove": "hold", "month": "star", "boss": "tactics"}.get(q.kind, "cup")), Rect2(13, y - 11, 22, 22), false, Look.LAMP if not q.mine else Skinned.ink)
+	Look.put(on, Awards.NAMES[q.kind], 46, y - 9, 11, Color(ink, .85) if q.mine else Look.LAMP, Look.semi(), 0, 160)
+	Look.put(on, Day.date(q.day), r.size.x - 14, y - 9, 10.6, Color(ink, .8) if q.mine else Look.HAZE, null, 2)
+	var x := 46.0 + Look.put(on, q.name, 46, y + 8, 13.2, ink, Look.bold(), 0, 110)
+	Look.put(on, "%s%s" % [q.club + ", " if q.id >= 0 else "", q.text], x + 7, y + 8.5, 10.8, Color(ink, .85) if q.mine else Look.HAZE, null, 0, r.size.x - x - 18)

@@ -14,12 +14,10 @@ var today := 0
 var scored := {}                                                             # his goals in this match
 var a := AudioStreamPlayer.new()
 var b := AudioStreamPlayer.new()
-var speaker := Speaker.new()
 var said := []                                                               # [when, line], for the tests
 var words := ""                                                              # the line that is being spoken
 var loud := 0.0                                                              # 1 while somebody speaks: the crowd gives way a little
 var now := 0.0
-var _file: FileAccess
 var _dice := RandomNumberGenerator.new()
 var _until := 0.0                                                            # so long somebody speaks
 var _rank := 0
@@ -67,7 +65,6 @@ static func of(l: LiveMatch, h: Club, g: Club, evening: bool) -> Talk:
 
 func _ready() -> void:
 	prepare()
-	_file = FileAccess.open("res://data/voice.bin", FileAccess.READ)
 	_dice.randomize()
 	if _game < 0:
 		var f := ConfigFile.new()
@@ -78,11 +75,14 @@ func _ready() -> void:
 	_game += 1
 	for p: AudioStreamPlayer in [a, b]:
 		add_child(p)
-	if ready_():
-		speaker.set_early(int(book.early))
+	ready_()
 
 
 func _exit_tree() -> void:
+	_finish(true)
+	for j in _old:
+		WorkerThreadPool.wait_for_task_completion(j.task)
+	_old.clear()
 	for k in _heard.keys():
 		if _game - _heard[k] > 6:
 			_heard.erase(k)
@@ -191,36 +191,71 @@ func _speak(when: String, rank: int, s: Dictionary) -> bool:
 		return false
 	var parts := []
 	var n: int = p[0].size()
+	var long := 0.0                                                          # seconds, known before the sound is there
 	for i in n:
 		var q: Array = p[0][i]
 		var gap := 0.0 if i == 0 else -.004 if p[3] >= 2 else _dice.randf_range(.0, .035)
-		parts.append([_piece(q[0]), gap, q[1] * _dice.randf_range(.985, 1.015), q[2]])
-	var wave := AudioStreamWAV.new()
-	wave.format = AudioStreamWAV.FORMAT_16_BITS
-	wave.mix_rate = 24000
-	wave.data = speaker.say(parts)
-	var who := b if p[2] == "b" else a
-	who.stream = wave
-	who.volume_db = -80.0 if not MatchSound.on else 1.5 if p[2] == "a" else .5  # without sound the words can still be read in the 2D view
-	who.play()
+		parts.append([q[0], gap, q[1] * _dice.randf_range(.985, 1.015), q[2]])
+		long = maxf(long, maxf(0.0, long + gap) + float(book.len[int(q[0])]) / 24000.0 / float(parts[-1][2]))
+	_finish(true)
+	var job := {"parts": parts, "data": PackedByteArray(), "b": p[2] == "b"}
+	var at: Array = book.at
+	var early := int(book.early)
+	job.task = WorkerThreadPool.add_task(func():                             # opening the pieces takes longer than one picture may take: beside the match, not in it
+		var file := FileAccess.open("res://data/voice.bin", FileAccess.READ)
+		var mouth := Speaker.new()                                           # each line has its own: two can be on their way when one breaks the other off
+		mouth.set_early(early)
+		for q: Array in parts:
+			var k := int(q[0])
+			file.seek(int(at[k]))
+			q[0] = file.get_buffer(int(at[k + 1]) - int(at[k]))
+		job.data = mouth.say(parts))
+	_job = job
 	_rank = rank
-	_until = now + wave.data.size() / 48000.0
+	_until = now + long
 	_quiet = 0
 	if p[2] == "b":
 		_b_at = now
 	words = p[1]
-	said.append([now, p[1], p[2], wave.data.size() / 48000.0])
+	said.append([now, p[1], p[2], long])
 	return true
 
 
-func _piece(i: int) -> PackedByteArray:
-	_file.seek(int(book.at[i]))
-	return _file.get_buffer(int(book.at[i + 1]) - int(book.at[i]))
+var _job := {}
+var _old := []
+
+
+## the sound is ready: he speaks. drop: something else is more important now
+func _finish(drop := false) -> void:
+	while not _old.is_empty() and WorkerThreadPool.is_task_completed(_old[0].task):
+		WorkerThreadPool.wait_for_task_completion(_old.pop_front().task)
+	if _job.is_empty():
+		return
+	if drop:
+		_old.append(_job)
+		_job = {}
+		return
+	if not WorkerThreadPool.is_task_completed(_job.task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_job.task)
+	var job := _job
+	_job = {}
+	if not is_inside_tree():
+		return
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 24000
+	wave.data = job.data
+	var who := b if job.b else a
+	who.stream = wave
+	who.volume_db = -80.0 if not MatchSound.on else .5 if job.b else 1.5     # without sound the words can still be read in the 2D view
+	who.play()
 
 
 ## somebody breaks off in the middle of the word
 func _cut() -> void:
 	_until = now
+	_finish(true)
 	for p: AudioStreamPlayer in [a, b]:
 		if p.playing:
 			var old := p.stream
@@ -247,6 +282,7 @@ func hush(yes: bool) -> void:
 ## time goes by. quiet: nothing happens that needs words, the ball is far from both goals
 func tick(dt: float, quiet: bool) -> void:
 	now += dt
+	_finish()
 	loud = move_toward(loud, 1.0 if now < _until else 0.0, dt * (6 if now < _until else 1.6))
 	for k in 2:
 		_runs[k] = maxf(0, _runs[k] - dt / 25)

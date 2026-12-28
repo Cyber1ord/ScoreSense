@@ -14,6 +14,8 @@ func build() -> void:
 	centre(640, 300)
 	title = "Planned changes"
 	add(Tap.new("Done", "go", 13).at(box.end.x - 92, box.position.y + 8, 80, 30)).tapped.connect(close)
+	var auto_ := add(Tap.new("Auto sub: %s" % ("on" if g.c.coach.on else "off"), "full" if g.c.coach.on else "blue", 12.5).at(box.end.x - 232, box.position.y + 8, 130, 30)) as Tap
+	auto_.tapped.connect(func(): instead(CoachSheet.new().about()))
 	for k in 3:
 		var y := box.position.y + 58 + k * 62
 		var x := box.position.x + 16

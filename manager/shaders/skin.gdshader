@@ -94,7 +94,7 @@ void fragment() {
 		vec3 n = out_of_view * nv, soft_n = normalize(out_of_view * mix(n0, nv, 0.55)), v = out_of_view * VIEW;
 		// a hairline is no line: single hairs stand before it and skin shows between the first ones. The wide mask is the same picture, seen small
 		float grown = clamp((c.a - 0.251) / 0.749, 0.0, 1.0), on_head = hairy * step(UV.y, 0.47) * (1.0 - max(eye, mouth));
-		float cover = smoothstep(0.25, 0.75, grown);
+		float cover = hairy * smoothstep(0.25, 0.75, grown); // a body has no hair painted on it: there it would colour the arms
 		vec3 bare = c.rgb * tone, strands = c.rgb * hair;
 		if (on_head > 0.5 && close > 0.01) {
 			vec4 soft = textureLod(colour, UV, 5.3);

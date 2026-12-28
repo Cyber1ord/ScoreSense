@@ -7,7 +7,7 @@ var man := Figure.new()
 var paper := Confetti.new()
 var back := Tap.new("", "bare")
 var came := 0.0
-const TITLES := [["scorer", "Top scorer", "shot"], ["best", "Player of the season", "dribble"], ["young", "Best young player", "run"], ["keeper", "Best goalkeeper", "leap"]]
+const TITLES := [["best", "Player of the season", "dribble"], ["scorer", "Golden Boot", "shot"], ["maker", "Playmaker", "run"], ["young", "Best young player", "run"], ["keeper", "Golden Glove", "leap"]]
 
 
 func _ready() -> void:
@@ -195,14 +195,14 @@ func _season(s: Dictionary) -> void:
 func _best(s: Dictionary) -> void:
 	var h := high()
 	Look.put(front, "The best of %s" % the(s.league), 60, 27, 20, Look.CHALK, Look.head())
-	var wide_ := (size.x - 28 - 24) / 4.0
-	for k in 4:
-		var p: Footballer = s[TITLES[k][0]]
+	var wide_ := (size.x - 28 - 32) / 5.0
+	for k in 5:
+		var p: Footballer = s.get(TITLES[k][0])
 		if p == null:
 			continue
 		var t := _in(.06 + k * .12)
 		var r := Rect2(14 + k * (wide_ + 8), 52 + (1 - t) * 24, wide_, h - 80)
-		if k == 3:
+		if k == 4:
 			r.size.y -= 78                                                   # the big button stands in this corner
 		var mine: bool = p.club == g.c.club.i
 		var c: Club = g.c.w.clubs[p.club] if p.club >= 0 else g.c.club
@@ -216,13 +216,13 @@ func _best(s: Dictionary) -> void:
 			Look.picture(front, pic, Rect2(r.get_center().x - z * .4, r.position.y + 26, z * .8, z), 0, Rect2(0, 0, 1, 1), Color(1, 1, 1, t))
 		if mine:
 			Look.ring(front, r, Color("#f0c84a", t), 8, 2.4)
-		Look.put(front, TITLES[k][1], r.position.x + 13, r.position.y + 19, 15, Color(1, 1, 1, t), Look.head(), 0, r.size.x - 20)
+		Look.put(front, TITLES[k][1], r.position.x + 11, r.position.y + 19, 13.6, Color(1, 1, 1, t), Look.head(), 0, r.size.x - 20)
 		var low := Rect2(r.position.x, r.end.y - 72, r.size.x, 72)
 		Look.fill(front, low, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .90 * t), 8, 12)
 		Look.put(front, p.last(), low.position.x + 13, low.position.y + 19, 18, Color(Look.CHALK, t), Look.head(), 0, r.size.x - 24)
 		Look.shirt(front, c, Vector2(low.position.x + 21, low.position.y + 42), 17)
 		Look.put(front, c.short, low.position.x + 35, low.position.y + 42, 11.8, Color(Look.HAZE, t), null, 0, r.size.x - 46)
-		var what: String = ["%d goals, %d assist%s" % [p.goals, p.helps, "" if p.helps == 1 else "s"], "%.1f on average" % p.mark(), "%d years, %.1f on average" % [p.age(s.day), p.mark()], "%d goals against in %d" % [c.row[5], c.row[0]]][k]
+		var what: String = ["%.1f on average" % p.mark(), "%d goals" % p.goals, "%d assists" % p.helps, "%d years, %.1f" % [p.age(s.day), p.mark()], "%d without a goal" % s.get("clean", 0) if s.has("clean") else "%d against in %d" % [c.row[5], c.row[0]]][k]
 		Look.put(front, what, low.position.x + 13, low.position.y + 60, 11.8, Color(Look.LAMP, t), Look.semi(), 0, r.size.x - 20)
 
 

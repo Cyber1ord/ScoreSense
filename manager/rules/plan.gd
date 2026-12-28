@@ -417,7 +417,7 @@ func words() -> String:
 
 ## energy a man of 27 with ordinary stamina leaves on the pitch in 90 minutes
 func burns() -> float:
-	return 29.0 * (1.0 + t(1) * .19 + t(2) * .09 + t(0) * .04)
+	return 36.0 * (1.0 + t(1) * .19 + t(2) * .09 + t(0) * .04)
 
 
 ## the same four numbers with what the sliders do to them: attack, midfield, defence, energy used. For the tactics page; one point here is one point of rating.

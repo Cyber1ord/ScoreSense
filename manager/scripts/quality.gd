@@ -12,6 +12,7 @@ static var level := 0
 static var _slow := 0
 static var _seen := 0
 static var _sum := 0.0
+static var _again := false                                                   # the stretch before was slow already
 
 
 static func apply(view: MatchView, k := -1) -> void:
@@ -51,12 +52,27 @@ static func watch(dt: float, view: MatchView) -> bool:
 	_slow = 0
 	_seen = 0
 	_sum = 0.0
+	if bad and not _again:                                                   # one stumble, while something loads or a message comes in, is no reason yet
+		_again = true
+		return false
+	_again = bad
 	if bad and level < LEVELS.size() - 1:
+		_again = false
 		apply(view, 2 if quick and mid > .0215 else level + 1)               # full sharpness costs nearly twice as much: no use trying it
 		Engine.max_fps = pace()
 		return true
 	return false
 
 
+## a new match tries one step better than the last one ended with
+static func better() -> void:
+	level = maxi(0, level - 1) if level != 2 else 0
+	_again = false
+
+
+## 0 = as the screen beats. A limit of 60 on a screen of 60 gets in its way, and now and then a picture is lost
 static func pace() -> int:
-	return LEVELS[level].fps
+	if LEVELS[level].fps == 30:
+		return 30
+	var r := DisplayServer.screen_get_refresh_rate()
+	return 60 if is_finite(r) and r > 62 else 0

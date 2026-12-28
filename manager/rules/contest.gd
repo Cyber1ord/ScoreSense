@@ -18,6 +18,8 @@ class Eleven:
 	var bench: Array[Footballer] = []
 	var energy := PackedFloat32Array()                                       # of the men on the pitch
 	var was := {}                                                            # man: energy at kick-off
+	var coach := {}                                                          # the assistant coach: {on, at: [three minutes], many: [how many each time], who: 0 tired, 1 weak, 2 both}
+	var coached := [false, false, false]                                     # which of the three times are over
 	var minutes := {}                                                        # man: minutes on the pitch
 	var marks := {}                                                          # man: his mark
 	var power := PackedFloat32Array([60, 60, 60, 60])
@@ -400,8 +402,32 @@ const SEEN := {"Short passes die in their press": "Your press eats their short p
 # ---------------------------------------------------------------- a manager who thinks
 ## he looks at the other plan and finds an answer. wit: 0 he does not care, 1 he finds the best one
 func think(i: int, wit: float) -> bool:
+	var t := begin_thought(i, wit)
+	ponder(t, t.list.size())
+	return decide(t)
+
+
+func begin_thought(i: int, wit: float) -> Dictionary:
 	var p := sides[i].plan
-	var before := [p.calls.duplicate(), p.v.duplicate()]
+	var list := []
+	for turn in 2:
+		for k in 5:
+			for c in Plan.CALLS[k][1].size():
+				list.append([true, k, c])
+		for k in 5:
+			for c: float in [.25, .4, .6, .75]:
+				list.append([false, k, c])
+	return {"i": i, "wit": wit, "list": list, "at": 0, "best": -INF, "calls": p.calls.duplicate(), "v": p.v.duplicate()}
+
+
+## he tries n more ideas. The plan itself stays as it is until he decides
+func ponder(t: Dictionary, n: int) -> void:
+	var i: int = t.i
+	var p := sides[i].plan
+	var calls := p.calls
+	var v := p.v
+	p.calls = t.calls
+	p.v = t.v
 	var d := sides[i].goals - sides[1 - i].goals
 	var want := 0.0                                                          # behind he wants goals, ahead he wants peace
 	if minute > 55:
@@ -409,32 +435,56 @@ func think(i: int, wit: float) -> bool:
 	var value := func() -> float:
 		var a := tactic(i)
 		var b := tactic(1 - i)
-		return (a - b) + want * (a + b) - maxf(0, p.t(1)) * .06 + dice.randfn(0, .20 * (1.0 - wit))
-	var best: float = value.call()
-	for turn in 2:
-		for k in 5:
-			var had := p.calls[k]
-			for c in Plan.CALLS[k][1].size():
-				if c == had:
-					continue
-				var was := p.calls[k]
-				p.calls[k] = c
-				var x: float = value.call()
-				if x > best + .015:
-					best = x
-				else:
-					p.calls[k] = was
-		for k in 5:
-			for c: float in [.25, .4, .6, .75]:
-				var was := p.v[k]
-				p.v[k] = c
-				var x: float = value.call()
-				if x > best + .015:
-					best = x
-				else:
-					p.v[k] = was
+		return (a - b) + want * (a + b) - maxf(0, p.t(1)) * .06 + dice.randfn(0, .20 * (1.0 - t.wit))
+	if t.best == -INF:
+		t.best = value.call()
+	while n > 0 and t.at < t.list.size():
+		n -= 1
+		var x: Array = t.list[t.at]
+		t.at += 1
+		var k: int = x[1]
+		var was: Variant = p.calls[k] if x[0] else p.v[k]
+		if x[0] and was == x[2]:
+			continue
+		if x[0]:
+			p.calls[k] = x[2]
+		else:
+			p.v[k] = x[2]
+		var y: float = value.call()
+		if y > t.best + .015:
+			t.best = y
+		elif x[0]:
+			p.calls[k] = was
+		else:
+			p.v[k] = was
+	t.calls = p.calls
+	t.v = p.v
+	p.calls = calls
+	p.v = v
+
+
+func decide(t: Dictionary) -> bool:
+	var p := sides[t.i].plan
+	var new_: bool = p.calls != t.calls or p.v != t.v
+	p.calls = t.calls
+	p.v = t.v
 	stale = true
-	return p.calls != before[0] or p.v != before[1]
+	return new_
+
+
+## in the 3D match he thinks beside the play, a little with every picture
+func muse() -> void:
+	if thought.is_empty():
+		return
+	ponder(thought, 2)
+	if thought.at >= thought.list.size():
+		var t := thought
+		thought = {}
+		if decide(t):
+			minds.append({"minute": clock(), "side": t.i, "words": sides[t.i].plan.words()})
+
+
+var thought := {}
 
 
 ## a side of the pitch: how much better my men there are than the two who defend it. side: 1 my right, -1 my left
@@ -771,6 +821,55 @@ func planned(i: int, ahead_: int, at: int) -> Array:
 	return []
 
 
+## what the assistant coach wants to change now: [[place in the eleven, who comes on], ...]
+func coach_says(i: int, at: int) -> Array:
+	var me := sides[i]
+	var out := []
+	if not me.coach.get("on", false):
+		return out
+	for k in 3:
+		if me.coached[k] or at < int(me.coach.at[k]):
+			continue
+		me.coached[k] = true
+		out.append_array(relief(i, mini(int(me.coach.many[k]), me.changes - out.size()), int(me.coach.who), out))
+	return out
+
+
+## from now on he looks after the changes: only the times that are still to come count
+func coach_on(i: int, at: int) -> void:
+	for k in 3:
+		sides[i].coached[k] = at >= int(sides[i].coach.at[k])
+
+
+## the n men who should go off, each with the best man for his place
+func relief(i: int, n: int, who: int, taken := []) -> Array:
+	var me := sides[i]
+	var some := []
+	for j in range(1, 11):
+		var p := me.on[j]
+		if p == null or taken.any(func(x): return x[0] == j):
+			continue
+		var tired_ := 100.0 - me.energy[j]
+		var weak: float = (6.6 - me.marks.get(p, 6.0)) * 26.0 + (12.0 if me.yellow.has(p) else 0.0)
+		some.append([tired_ if who == 0 else weak if who == 1 else tired_ + weak * .7, j])
+	some.sort_custom(func(a, b): return a[0] > b[0])
+	var out := []
+	var used := taken.map(func(x): return x[1])
+	for x: Array in some:
+		if out.size() >= n:
+			break
+		var j: int = x[1]
+		var place: int = me.plan.places()[j][0]
+		var best: Footballer = null
+		for p in me.bench:
+			if p.pos and not used.has(p) and p.hurt <= today and (best == null or p.at(place) * p.fresh() > best.at(place) * best.fresh()):
+				best = p
+		if best and best.at(place) * best.fresh() > me.on[j].at(place) * Footballer.tired(me.energy[j]) - (9.0 if me.energy[j] < 45 else 5.0):
+			out.append([j, best])
+			used.append(best)
+	return out
+
+
 func someone(s: Eleven, weights: Array, skill: int, not_him: Footballer = null) -> Footballer:
 	var sum := 0.0
 	var w := PackedFloat32Array()
@@ -874,6 +973,8 @@ func play() -> Array[Dictionary]:
 	for i in 2:
 		if not sides[i].hand:
 			planned(i, sides[i].goals - sides[1 - i].goals, clock())
+			for x: Array in coach_says(i, clock()):
+				swap(i, x[0], x[1])
 		if sides[i].auto:
 			manage(i)
 	return events.slice(first)
@@ -1256,8 +1357,13 @@ func tire(i: int) -> void:
 			hurt(i, j, p)
 
 
+## what his years cost him in the legs: nothing between 21 and 28, then more with every birthday
+static func years_cost(y: float) -> float:
+	return 1.0 + maxf(0, 21 - y) * .02 + maxf(0, y - 28) * .022 + maxf(0, y - 33) * .035
+
+
 static func cost(p: Footballer, day: int) -> float:
-	return (1.0 + (76 - p.s[8]) * .009) * (1.0 + maxf(0, p.years(day) - 29) * .014) * (1 - .12 * p.force(Footballer.ENGINE))
+	return (1.0 + (76 - p.s[8]) * .009) * Contest.years_cost(p.years(day)) * (1 - .12 * p.force(Footballer.ENGINE))
 
 
 func hurt(i: int, j: int, p: Footballer) -> void:
@@ -1298,7 +1404,9 @@ func manage(i: int) -> void:
 	var me := sides[i]
 	var it := sides[1 - i]
 	if i == brain and minute in when:
-		if think(i, wit):
+		if live:
+			thought = begin_thought(i, wit)
+		elif think(i, wit):
 			minds.append({"minute": clock(), "side": i, "words": me.plan.words()})
 	if minute == 60 or minute == 75 or minute == 84:
 		var d := me.goals - it.goals

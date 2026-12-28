@@ -33,5 +33,6 @@ for k in list(idx):
 open('/tmp/voice/list.tsv','w').write(''.join(f'{idx[k][0]}\t{idx[k][1]}\t{idx[k][2]}\n' for k in order))
 print(subprocess.run(['/tmp/voice/enc','/tmp/voice/list.tsv',D+'voice.bin','/tmp/voice/at.txt',sys.argv[1] if len(sys.argv)>1 else '13000'],capture_output=True,text=True).stdout)
 at=[int(x) for x in open('/tmp/voice/at.txt')]
-json.dump({'early':at[0],'at':at[1:],'book':B,'scores':S,'clubs':clubs,'names':names,'loud':loud},open(D+'voice.json','w'),ensure_ascii=False,separators=(',',':'))
+_f=open(D+'voice.bin','rb').read()
+json.dump({'early':at[0],'at':at[1:],'len':[int.from_bytes(_f[i:i+4],'little') for i in at[1:-1]],'book':B,'scores':S,'clubs':clubs,'names':names,'loud':loud},open(D+'voice.json','w'),ensure_ascii=False,separators=(',',':'))
 print(len(order),'pieces; not recorded yet:',len(lost),lost[:5],'clubs',sum(c[0]>=0 for c in clubs),'names',len(names),'loud',len(loud), 'json',os.path.getsize(D+'voice.json'))

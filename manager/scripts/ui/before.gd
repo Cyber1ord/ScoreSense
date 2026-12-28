@@ -155,11 +155,14 @@ func _front() -> void:
 	var late := League.hour(m) >= "17:00"
 	var kind := c.weather(m)
 	Look.put(front, "%s, %s. %s, %d°" % [c.title(m), c.ground(m), Weather.word(kind, late), Weather.degrees(land, m[0], m[1], late)], mid, 20, 12, Look.HAZE, null, 1)
-	if Weather.DOES[kind] and not (m.size() > 5 and m[Cup.LEG] == 2):
+	if m.size() > 5 and m[Cup.LEG] == 1:
+		_leg("First leg", "The second one is %s" % ("at home" if m[2] == c.club.i else "away"), mid)
+	if Weather.DOES[kind] and not (m.size() > 5 and m[Cup.LEG] > 0):
 		Look.put(front, Weather.DOES[kind], mid, 86, 11.2, Look.LAMP, Look.semi(), 1)
 	if m.size() > 5 and m[Cup.LEG] == 2:
 		var f := c.cup_of(m).first(m)
-		Look.put(front, "The first match ended %d–%d for %s" % [maxi(f[3], f[4]), mini(f[3], f[4]), c.w.clubs[f[1] if f[3] > f[4] else f[2]].short] if f[3] != f[4] else "The first match ended %d–%d" % [f[3], f[4]], mid, 86, 11.4, Look.LAMP, Look.semi(), 1)
+		var lead: int = (f[4] - f[3]) * (1 if m[1] == c.club.i else -1)       # what he takes with him from the first leg
+		_leg("Second leg", "First leg %d–%d. %s" % [f[4], f[3], "Level" if lead == 0 else "You lead by %d" % lead if lead > 0 else "You need %d goal%s to draw level" % [-lead, "" if lead == -1 else "s"]], mid)
 	for k in 2:
 		var s := sides[k]
 		var z := 27.0
@@ -209,6 +212,16 @@ func _front() -> void:
 	Look.put(front, "%d%%" % roundi(odds[0] * 100 * grow), mid, 275, 27, Look.CHALK, Look.head(), 1)
 	Look.put(front, "you win", mid, 295, 11, Look.CHALK, null, 1)
 	Look.put(front, "%d%% draw" % roundi(odds[1] * 100), mid, 309, 11, Look.HAZE, null, 1)
+
+
+## which of two matches it is
+func _leg(what: String, text: String, mid: float) -> void:
+	var a := Look.width(what, 12, Look.bold()) + 16
+	var b := Look.width(text, 11.4, Look.semi())
+	var x := mid - (a + 9 + b) * .5
+	Look.box(front, Rect2(x, 77, a, 18), Look.LAMP, 4)
+	Look.put(front, what, x + a * .5, 86.5, 12, Look.INK, Look.bold(), 1)
+	Look.put(front, text, x + a + 9, 86.5, 11.4, Look.LAMP, Look.semi())
 
 
 ## a small pitch with the eleven as dots; the away side comes from the right

@@ -118,6 +118,7 @@ func look(st: Dictionary) -> void:
 	clock = st.clock
 	half = st.half
 	score = st.score
+	c.muse()
 	_ahead()
 	while _woke < c.woke.size() and c.woke[_woke].minute <= clock + .5:      # his special skills have done something: he hears of it when the picture is there
 		var x := c.woke[_woke]
@@ -132,6 +133,11 @@ func look(st: Dictionary) -> void:
 		var out: Footballer = me().on[x[0]]
 		if swap(x[0], x[1]):
 			news.append({"k": "mine", "in": x[1], "out": out})
+	if clock > 1 and not over and not pens:
+		for q: Array in c.coach_says(mine, int(clock)):
+			var off_: Footballer = me().on[q[0]]
+			if swap(q[0], q[1]):
+				news.append({"k": "coach", "in": q[1], "out": off_})
 	if st.get("snap", false):
 		_who_is_on()
 

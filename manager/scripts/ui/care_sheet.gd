@@ -96,7 +96,8 @@ func _press(i: int) -> void:
 		_do("form", p, "%s feels better" % p.last())
 	elif x > w - 220 and x <= w - 128:
 		if p.hurt > g.c.w.day:
-			_do("heal", p, "%s is back sooner" % p.last())
+			g.sheet(KitSheet.new().about(p))
+			close()
 		else:
 			_do("man", p, "%s has %d energy now" % [p.last(), mini(100, roundi(p.energy + Career.PACK))])
 
@@ -128,7 +129,7 @@ func draw_inside() -> void:
 	var e := box.end.x - 20
 	Look.put(self, "Energy", x + L + 160, y + 54, 11, Look.HAZE)
 	Look.put(self, "Motivation", e - 96, y + 54, 11, Look.HAZE, null, 1)
-	Look.put(self, "Energy, doctor", e - 170, y + 54, 11, Look.HAZE, null, 1)
+	Look.put(self, "Energy, kits", e - 170, y + 54, 11, Look.HAZE, null, 1)
 	Look.put(self, "Form", e - 33, y + 54, 11, Look.HAZE, null, 1)
 	Look.put(self, "Your packs", x, y + 262, 14.5, Look.CHALK, Look.head())
 	draw_texture_rect(Look.icon("pack"), Rect2(x, y + 276, 20, 20), false, Look.LAMP)
@@ -158,12 +159,12 @@ func _row(on: CanvasItem, i: int, q: Rect2) -> void:
 	Look.put(on, str(roundi(p.mood)), o.get_center().x, o.get_center().y - 7, 13, Look.FIT if p.mood > 70 else Look.CHALK if p.mood > 45 else Look.FLARE, Look.head(), 1)
 	Look.put(on, _price("mood").replace(" points", " pts"), o.get_center().x, o.get_center().y + 8, 9.8, Look.HAZE, null, 1)
 	var a := Rect2(r.end.x - 216, r.position.y + 4, 88, r.size.y - 8)
-	var kind := "heal" if hurt else "man"
-	var free := kind == "man" and c.packs > 0
+	var kind := "man"
+	var free := c.packs > 0
 	Look.box(on, a, Color(Look.CHALK, .10), 5, Color(Look.CHALK, .38), 1.2)
 	on.draw_texture_rect(Look.icon("heal" if hurt else "pack"), Rect2(a.position.x + 6, a.get_center().y - 7, 14, 14), false, Look.FLARE if hurt else Look.LAMP)
-	Look.put(on, "%d days less" % maxi(1, ceili((p.hurt - c.w.day) * Career.CARE.heal[2])) if hurt else "+%d" % int(Career.PACK), a.position.x + 24, a.get_center().y - 7, 11.4, Look.CHALK, Look.bold(), 0, 62)
-	Look.put(on, "1 pack" if free else _price(kind), a.position.x + 24, a.get_center().y + 7, 9.8, Look.HAZE, null, 0, 62)
+	Look.put(on, "Treat him" if hurt else "+%d" % int(Career.PACK), a.position.x + 24, a.get_center().y - 7, 11.4, Look.CHALK, Look.bold(), 0, 62)
+	Look.put(on, "%d kit%s here" % [c.kits[0] + c.kits[1] + c.kits[2], "" if c.kits[0] + c.kits[1] + c.kits[2] == 1 else "s"] if hurt else "1 pack" if free else _price(kind), a.position.x + 24, a.get_center().y + 7, 9.8, Look.HAZE, null, 0, 62)
 	# form
 	var f := Rect2(r.end.x - 60, r.position.y + 4, 54, r.size.y - 8)
 	Look.box(on, f, Color(Look.CHALK, .10), 5, Color(Look.CHALK, .38), 1.2)

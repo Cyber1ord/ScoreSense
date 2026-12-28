@@ -84,7 +84,7 @@ func _next() -> void:
 	if done:
 		back.visible = true
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
-		Engine.max_fps = Quality.pace()
+		Engine.max_fps = 60
 	paper.queue_redraw()
 
 
@@ -138,7 +138,7 @@ func _verdict() -> String:
 	var rate := DisplayServer.screen_get_refresh_rate()
 	var least := 1000.0 / (rate if is_finite(rate) and rate > 29 and rate < 241 else 60.0)
 	var r := room([1, 2, 3, 4], [rows[0][1], rows[4][1], rows[5][1], rows[6][1]], least)
-	var now_ := "Sharpness now %d%%. " % roundi(100 * float(Quality.LEVELS[was].scale))
+	var now_ := "Your matches: %d pictures a second, sharpness %d%%. " % [Quality.LEVELS[was].fps, roundi(100 * float(Quality.LEVELS[was].scale))]
 	if r[0] == 0:
 		return now_ + "Four times as many dots are no trouble: there is a lot of room"
 	return now_ + "One picture really costs about %.1f of the %.1f. Room for %.1f times the dots" % [r[0], least, r[1]]

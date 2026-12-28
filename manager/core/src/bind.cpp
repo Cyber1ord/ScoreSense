@@ -36,6 +36,8 @@ class MatchCore : public RefCounted {
 	// the last seconds, for a replay: 30 pictures a second, 94 numbers a man and 4 for the ball
 	static constexpr int PER = 94, KEEP = 300;
 	std::vector<std::vector<float>> film;
+	std::vector<float> was, now; // everybody and the ball one step ago and at the last step: the picture lies between them
+	bool cut = true; // everything stands somewhere else: nothing between
 	int beat = 0;
 
 	static double num(const Dictionary &d, const char *k, double or_) { return d.has(k) ? double(d[k]) : or_; }
@@ -64,8 +66,8 @@ class MatchCore : public RefCounted {
 		t.width = a[3];
 		t.line = a[4];
 	}
-	void record() {
-		std::vector<float> f(m->G_all.size() * PER + 4);
+	void write(std::vector<float> &f) const {
+		f.resize(m->G_all.size() * PER + 4);
 		size_t o = 0;
 		for (const pm::Man *p : m->G_all) {
 			f[o++] = float(p->M.x);
@@ -80,8 +82,27 @@ class MatchCore : public RefCounted {
 		f[o++] = float(m->B.y);
 		f[o++] = float(m->B.z);
 		f[o++] = float(m->time);
-		film.push_back(std::move(f));
+	}
+	void record() {
+		film.push_back(now);
 		if (int(film.size()) > KEEP) film.erase(film.begin());
+	}
+	// a man between two pictures of him: u = 0 the first, 1 the second
+	static void between(const float *x, const float *y, float u, float *v) {
+		for (int j = 0; j < 6; j++) v[j] = x[j] + (y[j] - x[j]) * u;
+		v[2] = x[2] + float(pm::wrap(y[2] - x[2])) * u;
+		for (int j = 6; j < PER; j += 4) {
+			const float s = pm::qdot(x + j, y + j) < 0 ? -u : u;
+			for (int c = 0; c < 4; c++) v[j + c] = x[j + c] * (1 - u) + y[j + c] * s;
+			pm::qn(v + j);
+		}
+	}
+	Vector3 ball_now() const {
+		const Vector3 b(real_t(m->B.x), real_t(m->B.y), real_t(m->B.z));
+		if (cut || was.size() != now.size() || now.size() < 4) return b;
+		const float *p = &was[was.size() - 4], *q = &now[now.size() - 4], u = std::clamp(float(left * 60), 0.f, 1.f);
+		if (std::fabs(q[0] - p[0]) + std::fabs(q[2] - p[2]) > 1.3) return b;
+		return Vector3(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u);
 	}
 	void put(size_t i, double x, double z, double yaw, const float *h, const float *q, double dt) {
 		Body &o = body[i];
@@ -181,6 +202,9 @@ public:
 	void start(int64_t seed, const Dictionary &d) {
 		m = std::make_unique<pm::Match>(moves(), uint32_t(seed));
 		film.clear();
+		was.clear();
+		now.clear();
+		cut = true;
 		left = 0;
 		const Array f = d.get("formations", Array()), sides = d.get("sides", Array()), t = d.get("tactics", Array());
 		auto name = [&](int s) { return f.size() > s ? std::string(String(f[s]).utf8().get_data()) : std::string(); };
@@ -221,7 +245,11 @@ public:
 		while (left >= 1 / 60. - 1e-9) {
 			left -= 1 / 60.;
 			if (m->rp) continue;
+			if (now.empty()) write(now);
+			std::swap(was, now);
 			m->step(1 / 60.);
+			write(now);
+			cut = m->snap || was.size() != now.size();
 			if (++beat % 2 == 0) record();
 		}
 	}
@@ -235,8 +263,14 @@ public:
 			const pm::Man *p = m->G_all[i];
 			if (p->off)
 				body[i].shown = false;
-			else
+			else if (cut || was.size() != now.size() || now.size() < (i + 1) * PER)
 				put(i, p->M.x, p->M.z, p->M.yaw, p->M.h, p->M.q, dt);
+			else {
+				const float *x = &was[i * PER], *y = &now[i * PER];
+				float v[PER];
+				between(x, y, std::fabs(y[0] - x[0]) + std::fabs(y[1] - x[1]) > .5f ? 1.f : std::clamp(float(left * 60), 0.f, 1.f), v);
+				put(i, v[0], v[1], v[2], v + 3, v + 6, dt);
+			}
 		}
 	}
 	// for every man: x, z, the way he faces, 1 if he is on the pitch
@@ -276,14 +310,8 @@ public:
 			if (m->G_all[i]->off) continue;
 			const float *x = &a[i * PER], *y = &b[i * PER];
 			float v[PER];
-			for (int j = 0; j < 6; j++) v[j] = x[j] + (y[j] - x[j]) * u;
-			v[2] = x[2] + float(pm::wrap(y[2] - x[2])) * u;
+			between(x, y, u, v);
 			if (std::fabs(y[0] - x[0]) + std::fabs(y[1] - x[1]) > 1.5) v[0] = x[0], v[1] = x[1];
-			for (int j = 6; j < PER; j += 4) {
-				const float s = pm::qdot(x + j, y + j) < 0 ? -u : u;
-				for (int c = 0; c < 4; c++) v[j + c] = x[j + c] * (1 - u) + y[j + c] * s;
-				pm::qn(v + j);
-			}
 			put(i, v[0], v[1], v[2], v + 3, v + 6, dt);
 		}
 		const float *p = &a[a.size() - 4], *q = &b[b.size() - 4];
@@ -317,7 +345,7 @@ public:
 	}
 	Dictionary state() {
 		Dictionary d;
-		d["ball"] = Vector3(real_t(m->B.x), real_t(m->B.y), real_t(m->B.z));
+		d["ball"] = ball_now();
 		d["speed"] = Vector3(real_t(m->B.vx), real_t(m->B.vy), real_t(m->B.vz));
 		d["middle"] = Vector2(real_t(m->bx), real_t(m->bz));
 		d["clock"] = m->clock;

@@ -32,7 +32,7 @@ static func draw_message(on: CanvasItem, q: Dictionary, r: Rect2, c: Career, sma
 		Look.face(on, b, q.man)
 	else:
 		Look.box(on, b, Color(0.933, 0.945, 0.918, .12), 4)
-		on.draw_texture_rect(Look.icon({"window": "transfers", "gift": "cup", "youth": "squad", "loan": "transfers", "built": "club", "sponsor": "club", "money": "club", "title": "cup", "news": "transfers", "gone": "squad", "boys": "squad", "ending": "squad", "season": "tables", "scout": "scout", "job": "office", "draw": "cup"}.get(q.kind, "mail")), b.grow(-z * .22), false, Look.CHALK)
+		on.draw_texture_rect(Look.icon({"window": "transfers", "gift": "cup", "youth": "squad", "loan": "transfers", "built": "club", "sponsor": "club", "money": "club", "title": "cup", "news": "transfers", "gone": "squad", "boys": "squad", "ending": "squad", "season": "tables", "scout": "scout", "job": "office", "draw": "cup", "award": "star"}.get(q.kind, "mail")), b.grow(-z * .22), false, Look.CHALK)
 	if not q.seen and not small:
 		on.draw_circle(b.position + Vector2(z, 0), 3.2, Look.LAMP, true, -1, true)
 	x += z + 9
@@ -68,11 +68,13 @@ static func open_(g: Game, q: Dictionary) -> void:
 		"tired":
 			g.sheet(TiredSheet.new().about(q.man))
 		"hurt":
-			g.sheet(CareSheet.new().about(q.man))
+			g.sheet(KitSheet.new().about(q.man) if q.man.hurt > c.w.day else CareSheet.new().about(q.man))
 		"window", "news", "scout":
 			g.go("transfers", q.man)
 		"built", "sponsor", "money", "board":
 			g.go("club")
+		"award":
+			g.go("tables", 3)
 		"title", "season":
 			g.go("tables")
 		"job":

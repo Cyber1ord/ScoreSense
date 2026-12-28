@@ -16,6 +16,11 @@ var card := Card.new()
 var board: Page                                                              # the line-up page as it is during a match
 var tools: Array[Tap] = []
 var speed := 1.0
+var coach := Tap.new("Auto sub", "dark", 10.8)                              # the assistant coach: on or off
+var leg := 0                                                                 # 1 or 2: which of two cup matches this is
+var pace_ := Pace.new()
+var star_ := [null, 0.0, 0]                                                  # the man of the match
+var legs_ := PackedFloat32Array()                                            # the energy as the bars show it: it goes down softly
 var paused := false
 var sky := "sun"
 static var opt_light := ""                                                   # for pictures
@@ -83,6 +88,8 @@ class Over extends Control:
 			return
 		if p.view and p.view.st.get("view", 0) == 8:                         # they walk off the pitch
 			Result.band(self, size, {"home": l.c.sides[0].club, "away": l.c.sides[1].club, "score": [l.score.x, l.score.y]}, "Full time" if l.over else "Half time", l.c.sides[0].club.ground, 1.0, 122)
+			if l.over:
+				_star()
 			return
 		var film: bool = p.view and p.view.st.get("film", false)
 		if not film and p.view and p.view.far == 0 and not l.over:
@@ -115,6 +122,25 @@ class Over extends Control:
 		draw_rect(Rect2(r.position.x, r.position.y + 5, 5, 44), Color(Color(p.clubs[q.side].crowd[0]), al))
 		Look.put(self, q.title, r.position.x + 17, r.position.y + 19, 21, Color(Look.INK, al), Look.head())
 		Look.put(self, q.text, r.position.x + 17, r.position.y + 40, 12.5, Color(Look.INK, .8 * al))
+
+	## the man of the match, on a card in the corner while they walk off
+	func _star() -> void:
+		var he: Footballer = p.star_[0]
+		if he == null:
+			return
+		var al: float = clampf(p.ended * 1.6 - 5.2, 0, 1)
+		var r := Rect2(16 - (1 - al) * 40, 14, 226, 66)
+		Look.fade(self, r, Color(Color("#e2b33c"), al), Color(Color("#7d560d"), al), 7)
+		Look.ring(self, r, Color(Color("#ffe7a8"), al), 7, 1.4)
+		var pic := Studio.face(he)
+		if pic:
+			Look.picture(self, pic, Rect2(r.position.x + 5, r.position.y + 4, 58, 58), 5, Rect2(0, 0, 1, 1), Color(1, 1, 1, al))
+		Look.put(self, "Man of the match", r.position.x + 72, r.position.y + 15, 11.8, Color(Color("#2b1c00"), al), Look.bold())
+		var z := 21.0
+		while Look.width(he.last(), z, Look.head()) > 146 and z > 11:
+			z -= .5
+		Look.put(self, he.last(), r.position.x + 72, r.position.y + 35, z, Color(1, 1, 1, al), Look.head())
+		Look.put(self, "%.1f, %s" % [p.star_[1], p.live.c.sides[p.star_[2]].club.short], r.position.x + 72, r.position.y + 54, 11.6, Color(Color("#fff0c8"), al), Look.semi(), 0, 146)
 
 	## before the kick-off: the men in a row, and who they are
 	func _row() -> void:
@@ -164,6 +190,8 @@ class Over extends Control:
 	## who has the ball, and who is on him. After a pass his name stays for a moment
 	func _names() -> void:
 		var st: Dictionary = p.view.st
+		if st.get("view", 0) == 0 and not st.get("film", false) and not p.live.over and not p.break_:
+			_legs_left()
 		if st.get("view", 0) != 0 or not st.get("play", false):
 			_ago = 9
 			return
@@ -186,6 +214,20 @@ class Over extends Control:
 		if foe >= 0:
 			_name(foe, false, here)
 
+	## a small bar over each of his own men: what they still have in their legs
+	func _legs_left() -> void:
+		var cam: Camera3D = p.view.cam
+		for i in 11:
+			var he: Man = p.view.men[p.live.mine * 11 + i]
+			if not he.visible or p.live.me().on[i] == null or he.i == _last and _ago < .7 or cam.is_position_behind(he.position):
+				continue
+			var at := cam.unproject_position(he.position + Vector3.UP * 2.05) - global_position
+			if at.y < 44 or at.y > size.y - (66 if p.panels() else 4) or at.x < 10 or at.x > size.x - 10:
+				continue
+			var e: float = p.shown_energy(i)
+			draw_rect(Rect2(at.x - 10.5, at.y - 4, 21, 4.4), Color(0, 0, 0, .55))
+			draw_rect(Rect2(at.x - 9.7, at.y - 3.2, 19.4 * e / 100.0, 2.8), Look.FIT if e > 60 else Look.LAMP if e > 40 else Look.FLARE)
+
 	func _name(i: int, big: bool, not_here: Rect2) -> Rect2:
 		var who: Footballer = p.live.shown[i]
 		var cam: Camera3D = p.view.cam
@@ -205,7 +247,7 @@ class Over extends Control:
 		draw_rect(Rect2(r.position.x + 1.5, r.end.y - 2, r.size.x - 3, 2), Color(p.clubs[0 if i < 11 else 1].crowd[0]))
 		Look.put(self, who.last(), r.get_center().x, r.get_center().y - .6, z, Look.CHALK if big else Color(Look.CHALK, .9), f, 1)
 		if mine:                                                             # how much he has left in his legs
-			var e: float = p.live.me().energy[i % 11]
+			var e: float = p.shown_energy(i % 11)
 			Look.box(self, Rect2(r.position.x, r.end.y + 1, r.size.x, 5), Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .74), 2)
 			Look.bar(self, Rect2(r.position.x + 1.5, r.end.y + 2, r.size.x - 3, 3), e / 100.0, Look.FIT if e > 60 else Look.LAMP if e > 40 else Look.FLARE)
 		return r
@@ -244,6 +286,16 @@ class Plate extends Control:
 				x += ws
 		Look.put(self, t, x + wt - 11, 14, z, Look.HAZE, f, 2)
 		size = Vector2(x + wt, 28)
+		if p.leg and not l.pens:                                             # which of two matches, and how it stands over both
+			var both := "First leg" if p.leg == 1 else "Second leg"
+			var sum := "" if p.leg == 1 else "%d–%d on aggregate" % [l.score.x + c.lead[0], l.score.y + c.lead[1]]
+			var wa := Look.width(both, 11.6, Look.bold()) + 14
+			var wb := Look.width(sum, 11.6, Look.semi()) + 16 if sum else 0.0
+			Look.box(self, Rect2(0, 31, wa + wb, 19), Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .88), 4)
+			Look.box(self, Rect2(0, 31, wa, 19), Look.LAMP, 4)
+			Look.put(self, both, wa * .5, 41, 11.6, Look.INK, Look.bold(), 1)
+			if sum:
+				Look.put(self, sum, wa + 8, 41, 11.6, Look.CHALK, Look.semi())
 		if l.pens:                                                           # who has scored, who has not: a row of balls for each side
 			for k in 2:
 				var mine := l.shoot.filter(func(q): return q.side == k)
@@ -581,6 +633,17 @@ func _ready() -> void:
 	fold.tapped.connect(func():
 		folded = not folded
 		fresh())
+	add(coach)
+	coach.pad = 4
+	coach.tapped.connect(func():
+		g.c.coach.on = not g.c.coach.on
+		if g.c.coach.on:
+			live.c.coach_on(live.mine, int(live.clock))
+			var some := range(3).filter(func(k): return int(g.c.coach.many[k]) > 0 and int(g.c.coach.at[k]) > live.clock).map(func(k): return "%d'" % int(g.c.coach.at[k]))
+			g.say("Your assistant changes players at %s" % ", ".join(some) if not some.is_empty() else "Auto sub is on. No time is left for it in this match")
+		else:
+			g.say("Auto sub is off: you make the changes")
+		_step_aside())
 	add(lens)
 	lens.sign_ = "camera"
 	lens.pad = 11
@@ -653,6 +716,7 @@ func open(_what = null) -> void:
 	g.move_child(view, 0)
 	view.build(clubs, 1536, Arena.of(h, c.neutral(m)))
 	l.core.set_ground(1 if sky == "rain" else 0)
+	Quality.better()
 	Quality.apply(view)
 	view.start(l.core)
 	noise = MatchSound.new()
@@ -663,6 +727,7 @@ func open(_what = null) -> void:
 	talk.today = c.w.day
 	add_child(talk)
 	var rows := c.league().table(c.w)
+	leg = m[Cup.LEG] if m.size() > 5 else 0
 	var kind := ""                                                           # what a cup match is about
 	if m.size() > 5:
 		var cup := c.cup_of(m)
@@ -701,6 +766,8 @@ func _man(p: Footballer) -> Dictionary:
 
 
 func _clear() -> void:
+	legs_ = PackedFloat32Array()
+	star_ = [null, 0.0, 0]
 	if view:
 		view.queue_free()
 	view = null
@@ -815,6 +882,11 @@ func _step_aside() -> void:
 	fold.rotation = PI if folded else 0.0
 	ways.position.y = h - 138 + e * 150
 	ways.visible = fold.visible and not folded
+	coach.at(14, h - 138 - 34 + e * 184, 74, 29)
+	coach.visible = ways.visible
+	coach.text = "Auto: on" if g.c and g.c.coach.on else "Auto: off"
+	coach.kind = "full" if g.c and g.c.coach.on else "dark"
+	coach.queue_redraw()
 	lens.at(wide() - 14 - 40, h - 137 + e * 150, 40, 32)
 	lens.visible = fold.visible and not from_above
 	for c: Control in [calls, lean, chart]:
@@ -967,9 +1039,10 @@ func finish() -> void:
 	g.save_game()
 
 
-func _process(dt: float) -> void:
+func _process(real: float) -> void:
 	if live == null or view == null:
 		return
+	var dt := pace_.even(real)
 	if showing >= 0:
 		noise.hush(false)
 		view.show_match(minf(dt, .05))
@@ -986,7 +1059,7 @@ func _process(dt: float) -> void:
 		if not stop or goal.visible:
 			talk.tick(dt, bool(view.st.get("play", false)) and absf(b.x) < 32 and not goal.visible)
 	if not stop:
-		Quality.watch(dt, view)
+		Quality.watch(real, view)
 		var d := minf(dt, .05) * speed * (1.5 if look_ == 2 and from_above and not break_ else 1.0)  # quick through midfield
 		live.step(d)
 		if break_:                                                           # they walk off; then the dressing room
@@ -1146,9 +1219,14 @@ func _news() -> void:
 			"mine":
 				caption(live.mine, "%s comes on" % q["in"].last(), "for %s, as you planned" % q.out.last(), 3.5)
 				g.fresh_arc()
+			"coach":
+				caption(live.mine, "%s comes on" % q["in"].last(), "for %s. Your assistant's change" % q.out.last(), 3.5)
+				g.fresh_arc()
 			"hurt":
 				if talk:
 					talk.hurt(q.man)
+				if g.c.coach.on and _coach_helps(q.man):
+					continue
 				_offer(q.man, q.place, "%s is hurt" % q.man.last(), true)
 			"half":
 				break_ = true
@@ -1192,6 +1270,7 @@ func _news() -> void:
 					talk.decided(w, live.spots())
 				elif talk:
 					talk.full(live.score)
+				star_ = live.c.best()
 				if live.c.ko:
 					caption(live.mine, "You are through" if w == live.mine else "You are out", "%d – %d on penalties" % [live.spots().x, live.spots().y] if live.pens else "%d – %d%s" % [live.score.x, live.score.y, " after extra time" if live.c.how == 1 else ""], 60)
 				else:
@@ -1199,9 +1278,32 @@ func _news() -> void:
 	live.news.clear()
 
 
+## the model counts the energy once a minute; on the bars it goes down a little with every picture
+func shown_energy(i: int) -> float:
+	if legs_.size() != 11:
+		legs_.resize(11)
+		legs_.fill(-1)
+	var want: float = live.me().energy[i]
+	legs_[i] = want if legs_[i] < 0 or absf(legs_[i] - want) > 9 else move_toward(legs_[i], want, .004)
+	return legs_[i]
+
+
 ## tired men: the bench asks once for each of them
+## a man is hurt and the assistant looks after the changes: he sends the best one for his place
+func _coach_helps(p: Footballer) -> bool:
+	var j := live.me().on.find(p)
+	if j < 0 or live.me().changes <= 0:
+		return false
+	var x := live.c.reserve(live.me(), j)
+	if x == null or not live.swap(j, x):
+		return false
+	caption(live.mine, "%s comes on" % x.last(), "%s is hurt" % p.last(), 4)
+	g.fresh_arc()
+	return true
+
+
 func _legs() -> void:
-	if card.visible or live.over or break_ or live.pens or live.clock < 46:
+	if g.c.coach.on or card.visible or live.over or break_ or live.pens or live.clock < 46:
 		return
 	var m := live.me()
 	if m.changes <= 0:

@@ -113,6 +113,70 @@ func role_card() -> void:
 	ended += 1
 
 
+## prizes of the month and of the season, and what the years cost
+func prizes() -> void:
+	var c := Career.take(World.fresh(21), 1)
+	var had := 0
+	while not c.league().over:
+		if not c.match_today().is_empty():
+			c.club.plan.repair(c.club.men, c.w.day)
+			var m := c.kick_off(false)
+			m.finish()
+			var s := c.full_time(m)
+			ok(s.stars_of >= 1 and s.stars_of <= had + 1, "man of the match, how often", s.stars_of)
+			had += 1
+		c.trust = 90
+		c.next_day()
+	var months := c.awards.won.filter(func(q): return q.kind == "month")
+	ok(months.size() >= 3, "a player for every month", months.size())
+	for k: String in ["boot", "glove", "maker", "best"]:
+		ok(c.awards.won.filter(func(q): return q.kind == k).size() == 1, "one winner", k)
+	var boot: Footballer = c.gala.scorer
+	ok(Array(c.league().clubs).all(func(k): return c.w.clubs[k].men.all(func(p): return p.goals <= boot.goals)), "nobody has more goals", boot.goals)
+	ok(c.gala.keeper.pos == 0 and c.gala.clean > 5, "the glove goes to a keeper", c.gala.clean)
+	Keep.save("user://prizes.sav", c)
+	var e := Keep.read("user://prizes.sav")
+	ok(e.awards.won == c.awards.won and e.kits == c.kits and e.gala.maker != null, "they stay after saving")
+	ok(Contest.years_cost(25) == 1 and Contest.years_cost(33) > 1.1 and Contest.years_cost(36) > 1.25 and Career.years_back(34) < .9, "an old man tires sooner and needs longer")
+	ended += 1
+
+
+## the assistant coach: he changes men at the minutes he was given, and nobody when he is off
+func assistant() -> void:
+	var c := Career.take(World.fresh(31), 1)
+	var made := 0
+	for k in 14:
+		while c.match_today().is_empty():
+			c.next_day()
+		c.coach = {"on": k % 3 != 2, "at": [55, 70, 80], "many": [2, 1, 2], "who": k % 3}
+		c.club.plan.later.clear()
+		c.club.plan.repair(c.club.men, c.w.day)
+		var m := c.kick_off(true)                                            # watched: nothing happens by itself but for the coach
+		var i := 0 if c.match_today()[1] == c.club.i else 1
+		var bench := m.sides[i].bench.size()
+		while not m.over():
+			var was := m.sides[i].changes
+			var before := m.sides[i].on.duplicate()
+			m.play()
+			var n := was - m.sides[i].changes
+			if n > 0:
+				ok(c.coach.on and m.clock() in [55, 70, 80], "only at his minutes", m.clock())
+				ok(n <= {55: 2, 70: 1, 80: 2}.get(m.clock(), 0), "not more than he may", n)
+				ok(m.sides[i].on[0] == before[0], "the keeper stays")
+				made += n
+		ok(m.sides[i].on.filter(func(p): return p != null).size() >= 7 and m.sides[i].bench.size() + 5 - m.sides[i].changes == bench, "everybody is somewhere")
+		m.finish()
+		c.full_time(m)
+		c.next_day()
+	ok(made > 20, "he does change men", made)
+	Keep.save("user://coach.sav", c)
+	ok(Keep.read("user://coach.sav").coach == c.coach, "his orders are kept")
+	var x := c.kick_off(true) if not c.match_today().is_empty() else null
+	if x:
+		x.coach_on(0, 72)
+	ended += 1
+
+
 ## the speed test works out the true cost, also on a phone that shows nothing but 60 a second
 func spare_room() -> void:
 	var b = load("res://tools/bench.gd")
@@ -155,7 +219,9 @@ func _init() -> void:
 	full_groups()
 	spare_room()
 	role_card()
-	ok(ended == 25, "every test came to its end", ended)
+	prizes()
+	assistant()
+	ok(ended == 27, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -266,8 +332,21 @@ func care() -> void:
 	ok(c.care("man", p, false) == "" and c.packs == 0 and p.energy == 50 + Career.PACK and c.stars == 10, "a pack is used before he pays")
 	c.stars = 100
 	p.hurt = w.day + 20
-	ok(c.care("man", p, false) != "" and c.care("heal", p, false) == "" and p.hurt == w.day + 12, "the doctor", p.hurt - w.day)
-	ok(c.care("heal", p, false) != "", "only once for one injury")
+	ok(c.care("man", p, false) != "", "no energy for who is hurt")
+	c.house.medical = 0
+	c.kits = [1, 0, 0]
+	ok(c.treat(p, 1) != "" and p.hurt == w.day + 20, "no kit, no treatment")
+	ok(c.treat(p, 0) == "" and p.hurt == w.day + 15 and c.kits[0] == 0, "a basic kit", p.hurt - w.day)
+	c.kits = [1, 1, 1]
+	ok(c.treat(p, 0) != "" and c.kits[0] == 1, "each grade once for one injury")
+	ok(c.treat(p, 1) == "" and p.hurt == w.day + 8, "then an advanced one", p.hurt - w.day)
+	p.hurt = w.day + 230
+	ok(c.kit_days(p, 0) == 10 and c.kit_days(p, 1) == 30 and c.kit_days(p, 2) == 100, "a cruciate stays a long matter", [c.kit_days(p, 0), c.kit_days(p, 2)])
+	c.stars = 50
+	ok(c.buy_kit(0, false) == "" and c.stars == 0 and c.kits[0] == 2 and c.buy_kit(0, false) != "", "kits for points", c.stars)
+	var purse: float = c.club.cash
+	ok(c.buy_kit(2, true) == "" and absf(purse - c.club.cash - c.kit_cost(2, true)) < 2, "and for money")
+	c.stars = 100
 	p.hurt = 0
 	p.form = 0
 	ok(c.care("form", p, false) == "" and p.form > .5, "form")
