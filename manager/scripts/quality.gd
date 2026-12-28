@@ -1,12 +1,11 @@
 class_name Quality
 ## How finely the 3D match is drawn. 0 is the best; a slow phone goes down by itself while the match runs.
-## The first one is for quick phones: 60 pictures a second, a little less sharp. All others keep an even 30.
+## The first two show 60 pictures a second. When the phone gets warm and slow it first gives up some sharpness, and only then an even 30.
 const LEVELS := [
 	{"fps": 60, "msaa": Viewport.MSAA_2X, "shadow": 1024, "scale": .75, "thin": false},
-	{"fps": 30, "msaa": Viewport.MSAA_2X, "shadow": 1536, "scale": 1.0, "thin": false},
+	{"fps": 60, "msaa": Viewport.MSAA_2X, "shadow": 768, "scale": .62, "thin": true},
 	{"fps": 30, "msaa": Viewport.MSAA_2X, "shadow": 1024, "scale": .80, "thin": false},
-	{"fps": 30, "msaa": Viewport.MSAA_2X, "shadow": 1024, "scale": .72, "thin": false},
-	{"fps": 30, "msaa": Viewport.MSAA_DISABLED, "shadow": 1024, "scale": .72, "thin": true},
+	{"fps": 30, "msaa": Viewport.MSAA_2X, "shadow": 1024, "scale": .70, "thin": true},
 	{"fps": 30, "msaa": Viewport.MSAA_DISABLED, "shadow": 768, "scale": .60, "thin": true}]
 static var level := 0
 static var _slow := 0
@@ -47,7 +46,7 @@ static func watch(dt: float, view: MatchView) -> bool:
 	if _seen < (180 if quick else 120):
 		return false
 	# late ones make it stumble; and if all are a little late together, it is slow without a single one standing out
-	var bad := _slow > (45 if quick else 10) or _sum / _seen > (.0195 if quick else .0352)
+	var bad := _slow > (27 if quick else 10) or _sum / _seen > (.0195 if quick else .0352)
 	var mid := _sum / _seen
 	_slow = 0
 	_seen = 0
@@ -58,15 +57,15 @@ static func watch(dt: float, view: MatchView) -> bool:
 	_again = bad
 	if bad and level < LEVELS.size() - 1:
 		_again = false
-		apply(view, 2 if quick and mid > .0215 else level + 1)               # full sharpness costs nearly twice as much: no use trying it
+		apply(view, 3 if quick and mid > .030 else level + 1)
 		Engine.max_fps = pace()
 		return true
 	return false
 
 
-## a new match tries one step better than the last one ended with
+## a new match tries a better step than the last one ended with: a phone that was warm then may be cool now
 static func better() -> void:
-	level = maxi(0, level - 1) if level != 2 else 0
+	level = 1 if level > 1 else 0
 	_again = false
 
 

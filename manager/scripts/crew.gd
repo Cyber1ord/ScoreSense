@@ -5,6 +5,7 @@ extends Node3D
 
 const WIDE := 72 ## points of the picture for one man
 const ROWS := 32
+const TINY := 165.0 ## as in the TV picture: a figure of a thousand triangles, and half of that for the shadow
 const SMALL := 230.0 ## less tall than this in the picture: the simplest figure is enough
 const LARGE := 560.0 ## taller than this: every triangle
 const COLOURS := ["shirt", "sleeve", "shorts", "socks", "trim", "second", "ink", "low", "edge"]
@@ -91,7 +92,8 @@ func _prepare() -> void:
 	var s := People.shapes("skin")
 	var skin := look("skin", both.merged({"colour": pic("skin_c"), "relief": pic("skin_n"), "shapes": s, "moving": s.get_meta("moving"), "kinds": s.get_meta("kinds"), "first": 10}))
 	var boots := look("boots", both.merged({"colour": pic("boots_c"), "relief": pic("boots_n")}))
-	for x in [["kit", cloth, "kit"], ["skin", skin, "skin"], ["boots", boots, "boots"], ["kit_mid", cloth, "kit_mid"], ["skin_mid", skin, "skin_mid"], ["boots_mid", boots, "boots_mid"], ["far", far, "body_far"], ["cast", look("cast", both), "head00_far"]]:
+	var cast := look("cast", both)
+	for x in [["kit", cloth, "kit"], ["skin", skin, "skin"], ["boots", boots, "boots"], ["kit_mid", cloth, "kit_mid"], ["skin_mid", skin, "skin_mid"], ["boots_mid", boots, "boots_mid"], ["far", far, "body_far"], ["tiny", far, "body_tiny"], ["cast", cast, "cast_far"], ["cast_near", cast, "cast_near"]]:
 		var o := MultiMeshInstance3D.new()
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -106,7 +108,7 @@ func _prepare() -> void:
 		mm.custom_aabb = AABB(Vector3(-90, -3, -80), Vector3(180, 12, 160))
 		o.multimesh = mm
 		o.material_override = x[1]
-		o.layers = 2 if x[0] == "cast" else 3
+		o.layers = 2 if x[1] == cast else 3 if x[0] in ["kit", "skin", "boots"] else 1  # only who fills the picture throws the shadow of every fold
 		o.visible = false
 		add_child(o)
 		parts[x[0]] = o
@@ -157,7 +159,7 @@ func _name(i: int, what: String) -> void:
 
 ## somebody else takes this place
 func change(i: int, who: Dictionary, suit: int) -> void:
-	for x: Node in [men[i].head, men[i].small, men[i].tufts, men[i].hair]:
+	for x: Node in [men[i].head, men[i].small, men[i].tiny, men[i].tufts, men[i].hair]:
 		if x:
 			x.queue_free()
 	_make(men[i], who, suit)
@@ -198,7 +200,9 @@ func _make(m: Man, who: Dictionary, suit: int) -> void:
 	var s := People.shapes("head" + h)
 	var skin := look("skin", both.merged({"colour": pic("h%s_c" % h), "relief": pic("h%s_n" % h), "hairy": 1.0, "shapes": s, "moving": s.get_meta("moving"), "kinds": s.get_meta("kinds")}))
 	m.head = _own("head" + h, skin, 3)
-	m.small = _own("head" + h + "_far", skin, 1)
+	var plain := look("skin", both.merged({"colour": pic("h%s_c" % h), "relief": pic("h%s_n" % h), "hairy": 1.0, "shapes": s, "moving": 0, "kinds": 0}))  # nobody sees from the stand that he smiles
+	m.small = _own("head" + h + "_far", plain, 1)
+	m.tiny = _own("head" + h + "_tiny", plain, 1)
 	m.tufts = _own("head" + h + "_tufts", look("tufts", both.merged({"colour": pic("h%s_o" % h)})), 3) if ResourceLoader.exists("res://people/head" + h + "_tufts.res") else null
 	m.hair = _own("hair" + h, look("hair", both.merged({"colour": pic("h%s_c" % h)})), 3) if who.get("hair", true) and ResourceLoader.exists("res://people/hair%s.res" % h) else null
 	_shown = {}
@@ -229,25 +233,32 @@ func faces() -> PackedFloat32Array:
 
 ## who is drawn how finely. Call it when men[..].px is known
 func sort_men() -> void:
-	var l := {"full": PackedInt32Array(), "mid": PackedInt32Array(), "far": PackedInt32Array(), "cast": PackedInt32Array()}
+	var l := {"full": PackedInt32Array(), "mid": PackedInt32Array(), "far": PackedInt32Array(), "tiny": PackedInt32Array(), "cast": PackedInt32Array(), "cast_near": PackedInt32Array()}
 	for m in men:
-		var k := "" if not m.visible or m.px <= 0 else "far" if m.px < SMALL else "mid" if m.px < LARGE else "full"
+		var k := "" if not m.visible or m.px <= 0 else "out" if m.px <= 1 else "tiny" if m.px < TINY else "far" if m.px < SMALL else "mid" if m.px < LARGE else "full"
 		m.close = k == "mid" or k == "full"
 		m.head.visible = m.close and not only_cloth
 		m.small.visible = k == "far"
+		m.tiny.visible = k == "tiny"
+		var on := 3 if k == "full" else 1
+		if m.head.layers != on:
+			for x: MeshInstance3D in [m.head, m.tufts, m.hair]:
+				if x:
+					x.layers = on
 		if m.tufts:
 			m.tufts.visible = m.close and not only_cloth
 		if m.hair:
 			m.hair.visible = m.close and m.px > 330 and not only_cloth
 		if k != "":
-			l[k].append(m.i)
-			if k == "far":
-				l.cast.append(m.i)
+			if k != "out":                                                   # beside the picture: only his shadow could come in
+				l[k].append(m.i)
+			if k != "full":
+				l["cast_near" if k == "mid" else "cast"].append(m.i)
 	for k: String in l:
 		if _shown.get(k) == l[k]:
 			continue
 		_shown[k] = l[k]
-		for p: String in {"full": ["kit", "skin", "boots"], "mid": ["kit_mid", "skin_mid", "boots_mid"], "far": ["far"], "cast": ["cast"]}[k]:
+		for p: String in {"full": ["kit", "skin", "boots"], "mid": ["kit_mid", "skin_mid", "boots_mid"], "far": ["far"], "tiny": ["tiny"], "cast": ["cast"], "cast_near": ["cast_near"]}[k]:
 			var o: MultiMeshInstance3D = parts[p]
 			o.visible = not l[k].is_empty() and (not only_cloth or p.begins_with("kit"))
 			for i in l[k].size():

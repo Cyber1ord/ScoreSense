@@ -150,7 +150,7 @@ func _table() -> void:
 		Look.put(paper, "Loading the stadium", 24, 30, 21, Look.CHALK, Look.head())
 		return
 	Look.put(paper, "Done. Please send me a picture of this" if done else "Test %d of %d, wait %d seconds" % [run + 1, RUNS.size(), int((RUNS.size() - run) * (SECONDS + 1) - t)], 24, 30, 21, Look.CHALK, Look.head())
-	Look.put(paper, "All numbers are thousandths of a second for one picture. 33 are allowed.", 24, 54, 11.5, Look.HAZE)
+	Look.put(paper, "Thousandths of a second for one picture. 16.7 are allowed for 60 a second, 33 for 30.", 24, 54, 11.5, Look.HAZE)
 	for k in 4:
 		Look.put(paper, ["Picture", "Slowest", "Match", "Drawing"][k], [300, 372, 444, 524][k], 80, 11.5, Look.HAZE, null, 2)
 	for i in rows.size():
@@ -162,6 +162,6 @@ func _table() -> void:
 		for k in 4:
 			Look.put(paper, "%.1f" % q[1 + k], [300, 372, 444, 524][k], y, 14, Look.CHALK if k < 2 else Look.HAZE, Look.head(), 2)
 	if done:
-		Look.put(paper, "Loading %.1f s, %s, %d × %d" % [loading, RenderingServer.get_video_adapter_name(), get_window().size.x, get_window().size.y], 24, 104 + RUNS.size() * 27.0 + 26, 11.5, Look.HAZE)
-		Look.put(paper, _verdict(), 24, 104 + RUNS.size() * 27.0 + 4, 11.5, Look.CHALK)
+		Look.put(paper, "Loading %.1f s, %s, %d × %d" % [loading, RenderingServer.get_video_adapter_name(), get_window().size.x, get_window().size.y], 24, 104 + RUNS.size() * 27.0 + 38, 11.5, Look.HAZE)
+		Look.lines(paper, _verdict(), 24, 104 + RUNS.size() * 27.0 + 2, 505, 11.5, Look.CHALK)
 	back.at(24, paper.size.y - 50, 0, 34)

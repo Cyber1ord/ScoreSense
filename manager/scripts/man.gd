@@ -16,6 +16,7 @@ var who := {}
 var face := PackedFloat32Array() ## ten expressions, then closed and open hands
 var head: MeshInstance3D
 var small: MeshInstance3D ## the simpler head
+var tiny: MeshInstance3D ## the one for the TV picture
 var tufts: MeshInstance3D
 var hair: MeshInstance3D
 
