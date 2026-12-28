@@ -372,11 +372,7 @@ public:
 		d["push"] = Vector2(real_t(m->push[0]), real_t(m->push[1]));
 		if (m->lookAt) d["look"] = Vector2(real_t(m->lookAt->first), real_t(m->lookAt->second));
 		d["shot"] = Vector4(real_t(m->shot_.x), real_t(m->shot_.z), real_t(m->shot_.a), real_t(m->shot_.t));
-		for (int g = 0; g < 2; g++)
-			if (m->nets[g]) {
-				d[g ? "net1" : "net0"] = Vector3(real_t(m->nets[g]->y), real_t(m->nets[g]->z), real_t(m->nets[g]->a));
-				m->nets[g].reset();
-			}
+		if (m->rp && m->off_.on) d["off"] = Vector3(real_t(m->off_.t), real_t(m->off_.a), real_t(index(m->off_.q)));
 		return d;
 	}
 	int index(const pm::Man *p) const {

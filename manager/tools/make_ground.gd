@@ -365,7 +365,7 @@ func goal() -> void:
 	pole.call(0.92, 0.025, Vector3(deep, 0.03, -3.72), Vector3(deep, 0.03, 3.72))
 	st.index()
 	ResourceSaver.save(st.commit(), "res://ground/goal.res", ResourceSaver.FLAG_COMPRESS)
-	# the net: colour red = 1 where the ball can push it out
+	# the net: fine enough that the ball can push a dent into it
 	var p := PackedVector3Array()
 	var v := PackedVector2Array()
 	var k := PackedColorArray()
@@ -383,10 +383,10 @@ func goal() -> void:
 			for i in nx:
 				var q := o + j * (nx + 1) + i
 				ix.append_array([q, q + 1, q + nx + 2, q, q + nx + 2, q + nx + 1])
-	sheet.call(7.44, 2.5, 28, 10, func(a, b): return Vector3(deep - 0.55 * pow(b / 2.5 + 0.5, 2), b + 1.25, a), 7.44, 2.5, 1.0)
-	sheet.call(7.44, 1.5, 20, 5, func(a, b): return Vector3((deep - 0.55) * (b / 1.5 + 0.5), 2.5 - 0.1 * sin((b / 1.5 + 0.5) * PI), a), 7.44, 1.5, 0.0)
+	sheet.call(7.44, 2.5, 40, 15, func(a, b): return Vector3(deep - 0.55 * pow(b / 2.5 + 0.5, 2), b + 1.25, a), 7.44, 2.5, 1.0)
+	sheet.call(7.44, 1.5, 34, 8, func(a, b): return Vector3((deep - 0.55) * (b / 1.5 + 0.5), 2.5 - 0.1 * sin((b / 1.5 + 0.5) * PI), a), 7.44, 1.5, 0.0)
 	for s in [-1, 1]:
-		sheet.call(1.0, 1.0, 5, 8, func(a, b): return Vector3((a + 0.5) * (deep - 0.55 * pow(b + 0.5, 2)), (b + 0.5) * 2.5, s * 3.72), 2.0, 2.5, 0.0)
+		sheet.call(1.0, 1.0, 10, 13, func(a, b): return Vector3((a + 0.5) * (deep - 0.55 * pow(b + 0.5, 2)), (b + 0.5) * 2.5, s * 3.72), 2.0, 2.5, 0.0)
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = p

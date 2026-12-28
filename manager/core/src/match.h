@@ -184,6 +184,7 @@ struct Ball {
 	double next = 0, dir = 0, v = 0; // when, and the way he runs with it until then. next = 0: no plan
 	bool told = false, lies = false; // lies: it rests where it is until somebody kicks it
 	int net = 0; // in which goal it lies: 1, -1, 0 = in none
+	bool in = false; // it went over the line between the posts
 	struct {
 		double a[2], v[2], b[2], w[2], t, d;
 	} g{};
@@ -269,10 +270,11 @@ public:
 		Event *e;
 	};
 	std::optional<Flag> flag;
-	struct Net {
-		double y, z, t, a;
-	};
-	std::optional<Net> nets[2];
+	struct Off { // the last pass to a man who stood offside: when it was played, to whom, and which way his side attacks
+		double t = 0, a = 1;
+		Man *q = nullptr;
+		bool on = false;
+	} off_;
 	struct Shot {
 		double x = 0, z = 0, a = 1, t = 0;
 	} shot_;
@@ -966,7 +968,7 @@ private:
 			if (!q->i || q == p || q->run || q->M.act || q->job) continue;
 			const auto [u, w] = local(s, q->M.x, q->M.z);
 			const Role r = q->role;
-			if ((r == ST || r == WG || r == WM || r == S2 || r == AM || r == CM) && calm && line - u < 11 && line < 97 && line - bu < 40 && bu > 30 && rnd() < (.035 + .06 * push[s] + (tactic[s].attitude - .5) * .03) * (open ? 1.25 * (1 + .9 * q->sk[Man::K_SPEED]) : 1)) {
+			if ((r == ST || r == WG || r == WM || r == S2 || r == AM || r == CM) && calm && line - u < 11 && line < 97 && line - bu < 40 && bu > 30 && rnd() < (.035 + .06 * push[s] + (tactic[s].attitude - .5) * .03) * (open ? 1.25 * (1 + .9 * q->sk[Man::K_SPEED]) : 1) * (open && next(s, OFFSIDE) ? 2.5 : 1)) {
 				const bool deep = line > 86;
 				const double t = sgn(w ? w : 1) * std::max(0.0, std::fabs(w) - rn(4, deep ? 9 : 12)), uu = std::min(line + (deep ? rn(4, 7) : rn(7, 12)), 99.0);
 				const auto [x, z] = world(s, uu, t);
@@ -978,7 +980,7 @@ private:
 				o.deep = true;
 				o.bend = time + rn(.35, .8); // first along the line, away from his man, then through
 				o.bz = q->M.z + (rnd() < .6 ? -1 : 1) * sgn(w ? w : 1) * A(s) * rn(3, 6);
-				o.early = e && time - flagT > 40 && rnd() < .3 ? e : nullptr;
+				o.early = e && time - flagT > 20 && rnd() < .9 ? e : nullptr;
 				q->run = o;
 				return;
 			}
@@ -1336,6 +1338,10 @@ private:
 						x = v.first;
 						z = M.z + cl(z - M.z, -4, 4);
 					}
+					else if (p->run->early && B.to != p && u > off_ + 1.9) { // too soon: he waits for the ball there
+						x = world(p->s, off_ + 2.1, 0).first;
+						z = M.z + cl(z - M.z, -4, 4);
+					}
 					go(p, x, z, p->run->show ? 5.0 : p->run->deep && B.to != p ? 5.8 : p->top, p->run->show && dist(p, x, z) < 3 ? eye(p) : NAN, 2);
 					continue;
 				}
@@ -1623,6 +1629,7 @@ private:
 						if (cp < 0 && !through && behind < 2) near_ *= wing ? 1 - .75 * cp : 1 + .25 * cp; // a wide team: the nearest one out there
 						if (cp > 0 && wing) near_ *= 1 - .35 * cp;
 						if (through) near_ *= 1.5 * (1 + 1.8 * p->sk[Man::K_THROUGH] + .8 * q->sk[Man::K_SPEED]);
+						if (early && qu > line + .4) near_ *= 4; // he has started too soon, and the ball comes all the same
 						if (behind > 3 && (D > 13 || behind > 8)) { // never back into another part of the pitch
 							if (uB_ > 34) continue;
 							near_ *= .35;
@@ -1702,6 +1709,8 @@ private:
 		}
 		// 3. a pass, if it is better than keeping the ball. The longer he has it and the closer they come, the less he waits
 		const auto O = passes(p);
+		for (const Pass &x : O) // a team-mate has started too soon, and he has not seen it
+			if (x.q->run && x.q->run->early && !x.q->run->early->done && local(s, x.q->M.x, 0).first > offLine(s) + .55) return run(give(p, x));
 		const Pass *best = O.empty() ? nullptr : &O[0];
 		const double keepIt = worth(s, B.x + std::sin(T.d) * 4, B.z + std::cos(T.d) * 4) * room(T.open) * (1 - hot * .22) * cl(1.02 - held * (open && T.open > 3.4 && e > 2.2 ? .11 : .42), .3, 1.02) * (1 - ps * .1);
 		const bool forward = best && (best->X - B.x) * a > -2;
@@ -1990,6 +1999,7 @@ private:
 			if (q->run && q->run->early && !q->run->early->done && local(s, M.x, 0).first > offLine(s) + .3) {
 				flag = Flag{q, q->run->early};
 				flagT = time;
+				off_ = Off{time, A(s), q, false};
 			}
 			if (x.n && q->run && q->run->deep) {
 				skill(p, Man::K_THROUGH);
@@ -2520,11 +2530,9 @@ private:
 		const double a = A(s);
 		if (e->k == GOAL) {
 			tell("goal", p, nullptr, H(a * L - shot_.x, shot_.z));
-			nets[a > 0 ? 1 : 0] = Net{cl(B.y, .3, 2.2), B.z, 0, .75};
 			B.net = int(a);
-			B.vx *= .12;
-			B.vz *= .2;
-			B.vy = 0;
+			B.in = true;
+			B.vx = a * cl(B.vx * a, 4, 27); // the net stops it, not the line
 			B.ax = B.az = 0;
 			playing = false;
 			if (taking >= 0) return note(e, p);
@@ -2790,6 +2798,43 @@ private:
 			b.vz *= k;
 		}
 	}
+	// the net gives way before the ball, takes its speed and lets it fall: from inside, from the side and from above
+	void netting(double was, double dt) {
+		const double X = std::fabs(B.x);
+		if (X <= L) {
+			B.in = false;
+			return;
+		}
+		constexpr double WIDE_ = 3.72, HIGH = 2.5, TOP = 1.45;
+		if (was <= L && !B.net) B.in = std::fabs(B.z) < WIDE_ && B.y < HIGH;
+		if (X > L + 3.2 || std::fabs(B.z) > WIDE_ + 1 || B.y > HIGH + .8) return;
+		const double a = sgn(B.x), s = sgn(B.z), back = L + 2 - .55 * std::pow(cl(B.y / HIGH, 0, 1), 2);
+		// how far it has pushed each sheet, and which way the sheet pushes it
+		auto push = [&](double d, double &v, double way) {
+			if (d <= 0) return;
+			const double k = way * 900 * std::min(d, .8);
+			v += k * dt;
+			if (v * way > 0) v *= std::exp(-22 * dt); // it does not throw the ball back, it lets go of it
+			for (double *q : {&B.vx, &B.vy, &B.vz})
+				if (q != &v) *q *= std::exp(-7 * dt);
+			B.ax = B.az = B.dip = 0;
+		};
+		if (B.in) {
+			push(X + R - back, B.vx, -a);
+			push(std::fabs(B.z) + R - WIDE_, B.vz, -s);
+			if (X < L + TOP) push(B.y + R - HIGH, B.vy, -1);
+			return;
+		}
+		const double side = WIDE_ + R - std::fabs(B.z), roof = HIGH + R - B.y, rear = back + R - X;
+		if (side <= 0 || roof <= 0 || rear <= 0) return;
+		if (roof < side && roof < rear && X < L + TOP) {
+			push(roof, B.vy, 1);
+			B.vx += a * 1.6 * dt; // it hangs down to the back
+		} else if (side < rear)
+			push(side, B.vz, s);
+		else
+			push(rear, B.vx, a);
+	}
 	// behind the lines: the boards send it back, the crowd keeps it
 	void stands() {
 		const double ax = std::fabs(B.x), az = std::fabs(B.z), sx = sgn(B.x), sz = sgn(B.z);
@@ -2925,7 +2970,9 @@ private:
 			} else if (!p->M.act)
 				p->M.arms = A_HOLD;
 		} else if (B.st == FREE) {
+			const double was = std::fabs(B.x);
 			roll(B, dt);
+			netting(was, dt);
 			if (B.endT && time >= B.endT) {
 				B.x = B.end[0];
 				B.y = B.end[1];
@@ -2934,17 +2981,9 @@ private:
 			stands();
 			if (B.net) {
 				const double a = B.net;
-				if (B.x * a > 54.05) {
-					B.x = a * 54.05;
-					B.vx *= -.08;
-				}
-				if (B.x * a < 52.75) {
+				if (B.x * a < 52.75 && B.vx * a < 0) {
 					B.x = a * 52.75;
 					B.vx = 0;
-				}
-				if (std::fabs(B.z) > 3.5) {
-					B.z = sgn(B.z) * 3.5;
-					B.vz *= -.2;
 				}
 			} else if (playing && !busyShot)
 				touch();
@@ -3970,6 +4009,11 @@ private:
 		c.t->C = Ctl{c.t->M.yaw, 1, 0, false};
 		B.p = c.t;
 		co_yield 1.2;
+		if (wantReplay && off_.q == c.t && time - off_.t < 8) { // on the screens: where he stood when the ball was played
+			rp = off_.on = true;
+			co_yield std::function<bool()>([this] { return !rp; });
+			off_.on = false;
+		}
 		co_await restart(c, nullptr, nullptr);
 		co_yield rn(.6, 1.0);
 		co_await freekick(starter[0]);

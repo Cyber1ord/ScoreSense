@@ -39,6 +39,7 @@ var said := {}                                                               # w
 var scored := {}                                                             # man: goals in this match, as far as it has been seen
 var last_goal := {}
 var goals_ := []                                                             # [minute, who, pass, side, how]
+var lined := false                                                            # the words to the offside line are up
 var clips: Array[Dictionary] = []                                            # the scenes of this match: {film, shot, from, to, minute, name, side, score, what}
 var showing := -1                                                            # which of them is on
 var shown_of := []
@@ -1068,10 +1069,19 @@ func _process(real: float) -> void:
 				show_half()
 				return
 		view.show_match(d)
-		if view.st.film and not _took and not goals_.is_empty():
+		if view.net_hit > 5:
+			noise.hear("net")
+		var off := view.offside()
+		if off.is_empty():
+			lined = false
+		elif not lined:
+			lined = true
+			var one: Footballer = live.man.get(live.core.man(off.man).id)
+			caption(0 if off.man < 11 else 1, "Offside", "%s, by %s" % [one.last() if one else "The striker", "%d cm" % roundi(off.by * 100) if off.by < 1 else "%.1f m" % off.by], 4.5)
+		if view.st.film and not view.st.has("off") and not _took and not goals_.is_empty():
 			var last: Array = goals_[-1]
 			_take(last[1], last[3], ["Goal", "Goal from the penalty spot", "Goal from a free kick"][last[4]] + (", pass by %s" % last[2] if last[2] and last[4] == 0 else ""), last[0])
-		_took = view.st.film
+		_took = view.st.film and not view.st.has("off")
 		var dark: bool = view.st.get("fade", 0) > 0
 		blink.color.a = move_toward(blink.color.a, 1.0 if dark else 0.0, d * (9.0 if dark else 4.0))
 		blink.visible = blink.color.a > .004

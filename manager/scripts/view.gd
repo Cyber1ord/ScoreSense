@@ -40,6 +40,9 @@ var _spot := Vector3.ZERO ## a penalty or a free kick: where the ball lies, and 
 var _to := 1.0
 var _goal := 0.0
 var _film := {}
+var _lines: Array[MeshInstance3D] = [] ## the offside lines
+var net_hit := 0.0 ## how hard the ball has just gone into a net, metres a second
+const STILL := 3.4
 var _mood := [] ## for every man: shout, smile, sad, effort
 var _colours := []
 var _dice := RandomNumberGenerator.new()
@@ -137,10 +140,7 @@ func show_match(dt: float) -> void:
 		m.visible = spots[m.i * 4 + 3] > 0
 		stadium.under(m.i, at.x, at.z, m.visible)
 	stadium.under_ball(_b)
-	for g in 2:
-		var k := "net%d" % g
-		if st.has(k):
-			stadium.dent(g, st[k].x, st[k].y, st[k].z)
+	net_hit = stadium.netting(_b, dt if _film.is_empty() else dt * .55)
 	card.visible = st.card != 0
 	if card.visible:
 		var r := men[22]
@@ -181,7 +181,7 @@ func keep_clip() -> Dictionary:
 
 func play_clip(c: Dictionary) -> void:
 	core.load_film(c.film)
-	_film = {"t": c.from, "end": c.to, "shot": c.shot, "cam": "side" if int(c.shot.w) % 2 else "behind", "hit": false, "clip": true}
+	_film = {"t": c.from, "end": c.to, "shot": c.shot, "cam": "side" if int(c.shot.w) % 2 else "behind", "clip": true}
 	_snap = true
 
 
@@ -196,16 +196,16 @@ func stop_clip() -> void:
 
 
 func _play_film(dt: float) -> void:
+	if _film.has("off") or _film.is_empty() and st.has("off"):
+		_play_offside(dt)
+		return
 	if _film.is_empty():
 		var s: Vector4 = st.shot
-		_film = {"t": s.w - 1.9, "end": s.w + 1.75, "shot": s, "cam": "behind" if _dice.randf() < 0.5 else "side", "hit": false}
+		_film = {"t": s.w - 1.9, "end": s.w + 1.75, "shot": s, "cam": "behind" if _dice.randf() < 0.5 else "side"}
 		_snap = true
 	_film.t += dt * (0.62 if _film.has("clip") else 0.52)
 	var span := core.film_span()
 	_roll(core.place_film(clampf(_film.t, span.x, span.y), dt))
-	if not _film.hit and absf(_b.x) > 53.7: # in the replay the net moves again when the ball gets there
-		_film.hit = true
-		stadium.dent(1 if _b.x > 0 else 0, clampf(_b.y, 0.3, 2.2), _b.z, 0.75)
 	if _film.t >= _film.end:
 		if _film.has("clip"):
 			stop_clip()
@@ -213,8 +213,96 @@ func _play_film(dt: float) -> void:
 			skip_film()
 
 
+## how far forward a man is with a part he may score with: head, shoulders, knees, feet. a = the way of the attack. Returns that point
+func _foremost(n: int, a: float) -> Vector3:
+	var best := Vector3(-99 * a, 0, 0)
+	for j: int in [5, 7, 11, 15, 16, 17, 19, 20, 21]:
+		var q := core.joint(n, j, Vector3.ZERO)
+		q.x += a * (.10 if j == 5 or j == 17 or j == 21 else .06)
+		if q.x * a > best.x * a:
+			best = q
+	return best
+
+
+## offside, as the screens show it: the pass is played again, the picture stands still when the foot meets the ball, and two lines are drawn
+func _play_offside(dt: float) -> void:
+	var span := core.film_span()
+	if _film.is_empty():
+		var o: Vector3 = st.off
+		var at := clampf(o.x, span.x, span.y)
+		_roll(core.place_film(at, 0))
+		var q := int(o.z)
+		var he := _foremost(q, o.y)
+		var them: Array[Vector3] = []
+		for n in range(11, 22) if q < 11 else range(0, 11):
+			if men[n].visible:
+				them.append(_foremost(n, o.y))
+		them.sort_custom(func(c, d): return c.x * o.y > d.x * o.y)
+		var last: Vector3 = them[1] if them.size() > 1 else Vector3(52.5 * o.y, 0, 0)
+		if _b.x * o.y > last.x * o.y:
+			last = _b
+		var by := (he.x - last.x) * o.y
+		if by < .06:                                                         # too close to draw: the flag stays, the film does not come
+			skip_film()
+			return
+		_film = {"off": true, "t": maxf(span.x, at - 1.3), "at": at, "end": minf(span.y, at + .7), "still": 0.0, "he": he, "last": last, "man": q, "by": by, "way": o.y, "cam": "line", "shot": Vector4.ZERO}
+		_snap = true
+	var before: bool = _film.t < _film.at
+	if before or _film.still >= STILL:
+		_film.t += dt * .6
+		if before and _film.t >= _film.at:
+			_film.t = _film.at
+	else:
+		_film.still += dt
+	_roll(core.place_film(clampf(_film.t, span.x, span.y), dt if before or _film.still >= STILL else 0.0))
+	_draw_lines(_film.still if _film.still < STILL else maxf(0.0, 1.0 - (_film.t - _film.at) * 3.0))
+	if _film.t >= _film.end:
+		skip_film()
+
+
+## the lines grow across the pitch, first the defender's, then the attacker's, each with a plumb line down from the part that counts
+func _draw_lines(t: float) -> void:
+	if _lines.is_empty():
+		for k in 5:
+			var o := MeshInstance3D.new()
+			o.mesh = BoxMesh.new() if k > 0 else PlaneMesh.new()
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.albedo_color = [Color(.93, .20, .20, .17), Color("#3fa9ff"), Color("#ff4a3d"), Color("#3fa9ff"), Color("#ff4a3d")][k]
+			if k == 0:
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			o.material_override = m
+			add_child(o)
+			_lines.append(o)
+	var a := clampf(t / .5, 0, 1)
+	var b := clampf((t - .7) / .5, 0, 1)
+	var from: Vector3 = _film.last
+	var to: Vector3 = _film.he
+	for k in 2:
+		var e := smoothstep(0.0, 1.0, a if k == 0 else b)
+		var x := (from if k == 0 else to).x
+		_lines[1 + k].visible = e > 0
+		(_lines[1 + k].mesh as BoxMesh).size = Vector3(.07, .012, 68 * maxf(e, .001))
+		_lines[1 + k].position = Vector3(x, .02, -34 + 34 * e)
+		var h := (from if k == 0 else to).y
+		_lines[3 + k].visible = e >= 1 and h > .25
+		(_lines[3 + k].mesh as BoxMesh).size = Vector3(.025, maxf(h, .01), .025)
+		_lines[3 + k].position = Vector3(x, h / 2, (from if k == 0 else to).z)
+	_lines[0].visible = b > 0
+	(_lines[0].mesh as PlaneMesh).size = Vector2(maxf(.01, absf(to.x - from.x)), 68)
+	_lines[0].position = Vector3((from.x + to.x) / 2, .015, 0)
+	(_lines[0].material_override as StandardMaterial3D).albedo_color.a = .30 * b
+
+
+## what the picture of an offside says: {} or the man and by how many metres
+func offside() -> Dictionary:
+	return {"man": _film.man, "by": _film.by} if _film.has("off") and _film.still > .7 else {}
+
+
 func skip_film() -> void:
 	core.film_over()
+	for o in _lines:
+		o.visible = false
 
 
 ## what the faces show
@@ -417,7 +505,15 @@ func _shoot(dt: float) -> void:
 			var g := s.z * 52.5
 			var away := absf(g - _b.x)
 			var c := signf(s.y if s.y else 1.0)
-			if _film.cam == "behind":
+			if _film.cam == "line":                                           # from the stand, looking along the line
+				var x: float = (_film.last.x + _film.he.x) / 2
+				var near := maxf(_film.last.z, _film.he.z)
+				var mid := clampf((_film.last.z + _film.he.z) / 2, -24, 24)
+				var u := smoothstep(0.0, 1.0, clampf(_film.still / 1.2, 0, 1))
+				p = Vector3(x - _film.way * lerpf(7, 2.2, u), lerpf(12, 7.5, u), near + lerpf(27, 17, u))
+				l = Vector3(x - _film.way * lerpf(4, .4, u), .8, mid)
+				wide = lerpf(16 + 7 * a, 5 + 5.5 * a, u)
+			elif _film.cam == "behind":
 				p = Vector3(s.z * 58.1, 3.5, -c * 6.8)
 				l = Vector3(g - s.z * clampf(away * 0.75, 0, 18), 0.9 + _b.y * 0.25, clampf(_b.z * 0.8, -10, 10))
 				wide = 8 + 7 * a

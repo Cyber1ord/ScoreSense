@@ -93,6 +93,7 @@ func hear(what: String, home := true) -> void:
 		"kick": play("kick", -15 + randf_range(-3, 2), randf_range(.9, 1.15))
 		"shot": play("shot", -7, randf_range(.92, 1.08))
 		"whistle": play("whistle", -11, 1.32)
+		"net": play("net", -13, randf_range(.92, 1.08))
 		"post":
 			play("post", -5, randf_range(.97, 1.03))
 			play("ooh", -4 if home else -10, 1.0, .12)
@@ -105,7 +106,6 @@ func hear(what: String, home := true) -> void:
 			play("ooh", -5 if home else -13, randf_range(.95, 1.05))
 			glad = maxf(glad, .6)
 		"goal":
-			play("net", -14)
 			if home:
 				play("goal", 2.5, 1.0, .06)
 				play("ooh", -8, 1.12, .0)

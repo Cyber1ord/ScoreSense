@@ -13,7 +13,7 @@ var clock := 0.0
 var crowd: Array[MultiMeshInstance3D] = []
 var nets := []
 var lawn: MeshInstance3D
-var hits := [null, null]
+var hits := [{}, {}]
 var patches: MultiMesh
 var _boards: ShaderMaterial
 var _party := 0.0
@@ -142,6 +142,7 @@ func build(clubs: Array, place := {}) -> void:
 	for side in [1, -1]:
 		var g := _mesh("goal", Crew.look("frame"), 3)
 		var n := _mesh("net", Crew.look("net"))
+		hits[0 if side < 0 else 1] = {"was": Vector3(-50, 0, 0), "within": false, "dents": [[Vector3.ZERO, Vector3.ZERO, Vector3.ZERO], [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]], "swing": 0.0, "clock": 0.0, "moves": false}
 		for o in [g, n]:
 			o.position.x = side * 52.5
 			o.rotation.y = 0.0 if side > 0 else PI
@@ -232,9 +233,75 @@ func cheer(v: float, side: int) -> void:
 		_scored = maxi(side, 0)
 
 
-## the ball in the net of goal g (1 = the one on the right)
-func dent(g: int, y: float, z: float, a: float) -> void:
-	hits[g] = [0.0, y, z, a]
+## the nets give way where the ball is, in the match and in the film alike. Returns how hard it has just been hit (0 = not at all)
+func netting(b: Vector3, dt: float) -> float:
+	var hard := 0.0
+	for g in 2:
+		var h: Dictionary = hits[g]
+		var side := 1.0 if g else -1.0
+		var p := Vector3(b.x * side - 52.5, b.y, b.z * side)                  # seen from this goal: over the line, up, across
+		var back := 2.0 - .55 * pow(clampf(p.y / 2.5, 0, 1), 2)
+		var was: Vector3 = h.was
+		h.was = p
+		if p.x <= 0 or p.x > 3.4:
+			h.within = false
+		elif was.distance_to(p) > 3:                                         # a cut: he sees at once whether it lies inside
+			h.within = absf(p.z) < 4 and p.y < 2.6 and p.x < back + .3
+		elif was.x <= 0:
+			h.within = absf(p.z) < 3.72 and p.y < 2.5
+		var a := Vector3.ZERO
+		var c := Vector3.ZERO
+		if p.x > 0 and p.x < 3.4 and absf(p.z) < 4.8 and p.y < 3.4:
+			var out := signf(p.z)
+			if h.within:
+				a.x = maxf(0, p.x + .112 - back)
+				c.z = out * maxf(0, absf(p.z) + .112 - 3.72)
+				if p.x < 1.45:
+					c.y = maxf(0, p.y + .112 - 2.5)
+			else:
+				var beside := 3.832 - absf(p.z)
+				var above := 2.612 - p.y
+				var behind := back + .112 - p.x
+				if beside > 0 and above > 0 and behind > 0:
+					if above < beside and above < behind and p.x < 1.45:
+						c.y = -above
+					elif beside < behind:
+						c.z = -out * beside
+					else:
+						a.x = -behind
+		var some := false
+		for k in 2:
+			var d: Array = h.dents[k]                                          # where, how far, how fast
+			var want := (a if k == 0 else c).limit_length(.9)
+			if want.length() > .004:
+				if dt > 0:
+					var v: Vector3 = (want - d[1]) / dt
+					if d[1].length() < .05 and v.length() > 4:
+						hard = maxf(hard, v.length())
+						h.swing = maxf(h.swing, minf(.05, v.length() * .003))
+					d[2] = v.limit_length(9)
+				d[0] = p
+				d[1] = want
+			else:                                                              # let go: it swings back and out again a few times
+				var left := minf(dt, .1)
+				while left > 0:
+					var t := minf(left, .01)
+					left -= t
+					d[2] += (d[1] * -190.0 - d[2] * 5.5) * t
+					d[1] += d[2] * t
+			some = some or d[1].length() > .003 or d[2].length() > .03
+		h.swing *= exp(-dt * 1.7)
+		h.clock += dt
+		some = some or h.swing > .002
+		if some or h.moves:
+			var m := nets[0 if g else 1].material_override as ShaderMaterial
+			m.set_shader_parameter("at_a", h.dents[0][0])
+			m.set_shader_parameter("push_a", h.dents[0][1])
+			m.set_shader_parameter("at_b", h.dents[1][0])
+			m.set_shader_parameter("push_b", h.dents[1][1])
+			m.set_shader_parameter("swing", h.swing * sin(h.clock * 9.0) if some else 0.0)
+		h.moves = some
+	return hard
 
 
 ## a camera that stands inside a stand would see only the nearest backs: that part is left out
@@ -279,16 +346,6 @@ func step(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("now", fmod(clock, 3600.0))
 	RenderingServer.global_shader_parameter_set("joy", joy)
 	_boards.set_shader_parameter("slide", Vector2(fmod(clock * 0.012, 1.0), 0.25 + 0.25 * _scored if fmod(_party, 0.9) > 0.28 else 0.0))
-	for g in 2:
-		if hits[g] == null:
-			continue
-		var h: Array = hits[g]
-		h[0] += dt
-		var a: float = h[3] * exp(-h[0] * 2.6) * (0.35 + 0.65 * cos(h[0] * 13) * exp(-h[0] * 2))
-		var n: MeshInstance3D = nets[0 if g == 1 else 1]
-		(n.material_override as ShaderMaterial).set_shader_parameter("hit", Vector4(h[1], h[2] if g == 1 else -h[2], a, 0))
-		if h[0] > 2.6:
-			hits[g] = null
 	_tick += dt
 	if _tick < 0.07:
 		return
