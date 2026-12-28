@@ -5,7 +5,7 @@ on:
     branches: [football-manager]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write # the app goes to the release
 concurrency: { group: manager-ios, cancel-in-progress: true }
 env:
   GODOT: "4.7.2"
@@ -83,6 +83,13 @@ jobs:
           app=$(ls -d ../dd/Build/Products/Release-iphoneos/*.app); echo "$app"; du -sh "$app"; ls -la "$app" "$app/Frameworks"
           file "$app/manager" "$app/Frameworks/libpmcore.ios.arm64.framework/libpmcore.ios.arm64"
           plutil -p "$app/Info.plist" | grep -E "DisplayName|Identifier|Version|MinimumOS|Orientation|DeviceFamily" 
+      - name: Pack it for his own iPhone and put it beside the Android one
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p ipa/Payload && cp -R dd/Build/Products/Release-iphoneos/*.app ipa/Payload/
+          (cd ipa && zip -qry ../ProofPick-Manager.ipa Payload) # without a signature: Sideloadly signs it with his own Apple account
+          unzip -l ProofPick-Manager.ipa | tail -1; ls -la ProofPick-Manager.ipa
+          gh release upload manager ProofPick-Manager.ipa --clobber --repo "$GITHUB_REPOSITORY"
       - name: Start it on the Mac's simulated iPhone
         timeout-minutes: 14
         continue-on-error: true
