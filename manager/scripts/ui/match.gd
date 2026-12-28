@@ -126,7 +126,7 @@ class Over extends Control:
 		var q: Array = p.goals_[-1]
 		var man: Footballer = q[5]
 		var n: int = p.scored.get(man, 1)
-		var name_ := "%d  %s" % [int(p.live.number.get(man, p.live.number.get(man.id, 9))), man.last()]
+		var name_ := "%d  %s" % [int(p.live.core.man(int(p.view.st.get("star", 0))).num), man.last()]
 		var under: String = ["", "His first goal of the day", "Two goals today", "Three goals today", "Four goals today"][mini(n, 4)] if n < 5 else "%d goals today" % n
 		if man.goals + man.cup_goals + n > n:
 			under += ", %d this season" % (man.goals + man.cup_goals + n)
@@ -146,7 +146,7 @@ class Over extends Control:
 		Look.put(self, under, x + 56, y + 39, 12, Color(Look.CHALK, ink), Look.semi())
 		draw_circle(Vector2(x + 24, y + 19), 25, Look.hue(Color("#24394c"), Color("#2c3036")), true, -1, true)
 		draw_circle(Vector2(x + 24, y + 19), 25, Look.CHALK, false, 1.6, true)
-		Crest.paint(self, p.clubs[q[3]], Vector2(x + 24, y + 19), 34)
+		Crest.paint(self, p.live.c.sides[q[3]].club, Vector2(x + 24, y + 19), 34)
 
 	func _flat() -> void:
 		if p.said and p.said.left > 0:

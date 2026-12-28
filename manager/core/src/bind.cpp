@@ -241,6 +241,7 @@ public:
 		m->goalsIn90[1] = std::max(.05, b);
 		m->share = share;
 	}
+	size_t at(int i) const { return i >= 0 && size_t(i) < m->G_all.size() ? size_t(i) : 0; } // nobody reads beyond the list, whatever is asked
 	int open_events() const {
 		int n = 0;
 		for (auto &e : m->ev) n += !e->done;
@@ -302,6 +303,7 @@ public:
 	}
 	// where a joint is, or a place beside it that moves with it
 	Vector3 joint(int i, int b, const Vector3 &q) const {
+		if (i < 0 || size_t(i) >= ROWS || b < 0 || b > 21) return Vector3();
 		const float *t = &rows[size_t((i * WIDE + b * 3) * 4)], *o = moves().bind[b], x = o[0] + float(q.x), y = o[1] + float(q.y), z = o[2] + float(q.z);
 		return Vector3(t[0] * x + t[1] * y + t[2] * z + t[3], t[4] * x + t[5] * y + t[6] * z + t[7], t[8] * x + t[9] * y + t[10] * z + t[11]);
 	}
@@ -388,18 +390,19 @@ public:
 	}
 	// one man: where he is, how fast, which way, his number in the squad, what he is doing
 	Dictionary man(int i) const {
-		const pm::Man *p = m->G_all[size_t(i)];
+		const pm::Man *p = m->G_all[at(i)];
 		Dictionary d;
 		d["at"] = Vector2(real_t(p->M.x), real_t(p->M.z));
 		d["speed"] = Vector2(real_t(p->M.vx), real_t(p->M.vz));
 		d["yaw"] = p->M.yaw;
 		d["id"] = p->id;
+		d["num"] = p->num;
 		d["off"] = p->off;
 		d["act"] = p->M.act ? String(p->M.act->e->k.c_str()) : String();
 		return d;
 	}
 	Vector3 head(int i) const {
-		const auto j = m->G_all[size_t(i)]->M.joint(5);
+		const auto j = m->G_all[at(i)]->M.joint(5);
 		return Vector3(real_t(j[0]), real_t(j[1]), real_t(j[2]));
 	}
 	Array messages() {

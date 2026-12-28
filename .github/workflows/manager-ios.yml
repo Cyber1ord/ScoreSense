@@ -89,9 +89,10 @@ jobs:
         run: |
           tools=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain
           mkdir -p shots
-          (cd manager/core && ~/v/bin/scons -j4 cpp=$HOME/godot-cpp platform=ios arch=arm64 ios_simulator=yes ios_min_version=15.0 IOS_TOOLCHAIN_PATH=$tools target=template_release build_profile=$PWD/profile.json 2>&1 | grep -vE "^Compiling" | tail -15; ls ../bin)
-          cp manager/bin/libpmcore.ios.arm64.simulator.dylib x/manager/dylibs/bin/libpmcore.ios.arm64.framework/libpmcore.ios.arm64
-          (cd x && xcodebuild -project manager.xcodeproj -scheme manager -configuration Release -sdk iphonesimulator -derivedDataPath ../ds ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > ../shots/build.log 2>&1) || { grep -E "error:|Undefined|ld:" shots/build.log | head -30; tail -20 shots/build.log; exit 1; }
+          softwareupdate --install-rosetta --agree-to-license || true # the engine's library for the simulator knows only Intel
+          (cd manager/core && ~/v/bin/scons -j4 cpp=$HOME/godot-cpp platform=ios arch=x86_64 ios_simulator=yes ios_min_version=15.0 IOS_TOOLCHAIN_PATH=$tools target=template_release build_profile=$PWD/profile.json 2>&1 | grep -vE "^Compiling" | tail -15; ls ../bin)
+          cp manager/bin/libpmcore.ios.x86_64.simulator.dylib x/manager/dylibs/bin/libpmcore.ios.arm64.framework/libpmcore.ios.arm64
+          (cd x && xcodebuild -project manager.xcodeproj -scheme manager -configuration Release -sdk iphonesimulator -derivedDataPath ../ds ARCHS=x86_64 VALID_ARCHS=x86_64 EXCLUDED_ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > ../shots/build.log 2>&1) || { grep -E "error:|Undefined|ld:" shots/build.log | head -30; tail -20 shots/build.log; exit 1; }
           xcrun simctl list devices available | grep iPhone
           id=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot $id; xcrun simctl bootstatus $id -b | tail -2
