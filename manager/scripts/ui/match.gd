@@ -255,6 +255,8 @@ class Over extends Control:
 
 	## a small bar over each of his own men: what they still have in their legs
 	func _legs_left() -> void:
+		if p.glad or p.blink.color.a > .1:                                      # a goal scene, or the picture is dark between two cameras
+			return
 		var cam: Camera3D = p.view.cam
 		for i in 11:
 			var he: Man = p.view.men[p.live.mine * 11 + i]
