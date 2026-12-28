@@ -214,8 +214,6 @@ func _best(s: Dictionary) -> void:
 		if pic:
 			var z := minf(r.size.x * 1.12, r.size.y - 78)
 			Look.picture(front, pic, Rect2(r.get_center().x - z * .4, r.position.y + 26, z * .8, z), 0, Rect2(0, 0, 1, 1), Color(1, 1, 1, t))
-		if mine:
-			Look.ring(front, r, Color("#f0c84a", t), 8, 2.4)
 		Look.put(front, TITLES[k][1], r.position.x + 11, r.position.y + 19, 13.6, Color(1, 1, 1, t), Look.head(), 0, r.size.x - 20)
 		var low := Rect2(r.position.x, r.end.y - 72, r.size.x, 72)
 		Look.fill(front, low, Look.hue(Color(0.054, 0.075, 0.098), Color(0.087, 0.094, 0.104), .90 * t), 8, 12)
@@ -224,6 +222,8 @@ func _best(s: Dictionary) -> void:
 		Look.put(front, c.short, low.position.x + 35, low.position.y + 42, 11.8, Color(Look.HAZE, t), null, 0, r.size.x - 46)
 		var what: String = ["%.1f on average" % p.mark(), "%d goals" % p.goals, "%d assists" % p.helps, "%d years, %.1f" % [p.age(s.day), p.mark()], "%d without a goal" % s.get("clean", 0) if s.has("clean") else "%d against in %d" % [c.row[5], c.row[0]]][k]
 		Look.put(front, what, low.position.x + 13, low.position.y + 60, 11.8, Color(Look.LAMP, t), Look.semi(), 0, r.size.x - 20)
+		if mine:
+			Look.ring(front, r, Color("#f0c84a", t), 8, 2.4)
 
 
 func _eleven(s: Dictionary) -> void:

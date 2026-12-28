@@ -852,7 +852,7 @@ func fresh() -> void:
 		x -= 6
 	flat.position = Vector2.ZERO
 	flat.size = size
-	skills.position = Vector2.ZERO
+	skills.position = Vector2(0, 24 if leg else 0)                               # below "Second leg"
 	skills.size = size
 	skills.visible = on and not live.over
 	calls.size = Vector2(clampf(w * .37, 300, 330), 44)

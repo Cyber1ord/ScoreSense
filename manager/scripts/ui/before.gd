@@ -219,9 +219,9 @@ func _leg(what: String, text: String, mid: float) -> void:
 	var a := Look.width(what, 12, Look.bold()) + 16
 	var b := Look.width(text, 11.4, Look.semi())
 	var x := mid - (a + 9 + b) * .5
-	Look.box(front, Rect2(x, 77, a, 18), Look.LAMP, 4)
-	Look.put(front, what, x + a * .5, 86.5, 12, Look.INK, Look.bold(), 1)
-	Look.put(front, text, x + a + 9, 86.5, 11.4, Look.LAMP, Look.semi())
+	Look.box(front, Rect2(x, 73, a, 17), Look.LAMP, 4)
+	Look.put(front, what, x + a * .5, 82, 12, Look.INK, Look.bold(), 1)
+	Look.put(front, text, x + a + 9, 82, 11.4, Look.LAMP, Look.semi())
 
 
 ## a small pitch with the eleven as dots; the away side comes from the right
