@@ -160,6 +160,7 @@ protected:
 		ClassDB::bind_static_method("MatchCore", D_METHOD("load_moves", "bytes"), &MatchCore::load_moves);
 		ClassDB::bind_method(D_METHOD("start", "seed", "setup"), &MatchCore::start);
 		ClassDB::bind_method(D_METHOD("add_event", "kind", "side", "minute", "id", "how", "who", "chance", "held"), &MatchCore::add_event, DEFVAL(0), DEFVAL(-1), DEFVAL(0.0), DEFVAL(0.0));
+		ClassDB::bind_method(D_METHOD("set_joy", "kind"), &MatchCore::set_joy);
 		ClassDB::bind_method(D_METHOD("set_strength", "home", "away", "share"), &MatchCore::set_strength);
 		ClassDB::bind_method(D_METHOD("open_events"), &MatchCore::open_events);
 		ClassDB::bind_method(D_METHOD("step", "dt"), &MatchCore::step);
@@ -502,6 +503,7 @@ public:
 	}
 	// 0 dry, 1 wet: the ball runs on, 2 snow: it stops sooner
 	void set_ground(int kind) { pm::Match::ground(kind); }
+	void set_joy(int kind) { m->glee = kind; }
 	void hold_half(bool on) { m->holdHalf = on; }
 	// a cup match: "ask" comes at the end, and go_on answers: 0 it is over, 1 extra time, 2 penalties
 	void ask_end(bool on) { m->asks = on; }

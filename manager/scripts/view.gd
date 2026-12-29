@@ -436,7 +436,7 @@ func _shoot(dt: float) -> void:
 		"party": # the scorer from close to the ground, the stands and the lights behind him
 			var g := men[star]
 			var v: Vector2 = g.speed
-			var d := atan2(v.x, v.y) if v.length() > 1 else g.yaw
+			var d := atan2(v.x, v.y) if v.length() > 2.4 else g.yaw
 			_pd = d if _last != "party" or _snap else _pd + wrapf(d - _pd, -PI, PI) * minf(1, dt * 1.2)
 			var e := _pd + 0.42
 			p = Vector3(clampf(g.position.x + sin(e) * 6.4, -56.4, 56.4), 1.15, clampf(g.position.z + cos(e) * 6.4, -37.6, 60))
@@ -451,9 +451,9 @@ func _shoot(dt: float) -> void:
 			var g := men[star].position
 			if _last != "pile" or _snap:
 				_way = -_way
-				_turn = atan2(-g.x, -g.z) + _way * .30
+				_turn = men[star].yaw + _way * .42                                    # from before him: the others come from behind
 			_turn += dt * .05 * _way
-			p = Vector3(g.x + sin(_turn) * 6.4, .62, g.z + cos(_turn) * 6.4)
+			p = Vector3(clampf(g.x + sin(_turn) * 5.6, -56.4, 56.4), .80, clampf(g.z + cos(_turn) * 5.6, -37.6, 60))
 			l = Vector3(g.x, .98, g.z)
 			wide = 1.6 + 2.1 * a
 			slow = 5.0

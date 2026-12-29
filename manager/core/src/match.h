@@ -149,6 +149,7 @@ struct Man {
 	Mover M;
 	double px = 0, pz = 0; // where he stood a step ago
 	double ph = 0, top = 7.7, sees = 0, look = 0, got = 0, out = 0, aimT = 0, lowT = 0;
+	double readyT = 0; // until when his foot waits for the ball
 	bool left = false, still = true, att = false, low = false, busy = false, ready = false, off = false, ref = false, set = false; // set: he waits for a penalty or a free kick
 	std::optional<Job> job;
 	std::optional<Run> run;
@@ -315,6 +316,7 @@ public:
 	const Clip &K(const char *n) const { return *DB.find(n); }
 
 	// ---- the start. f = formation of each side, empty = the dice choose
+	int glee = -1; // for the tests: this way of being happy and no other
 	void setup(const std::string &f0 = "", const std::string &f1 = "") {
 		B.y = R;
 		for (int s = 0; s < 2; s++) {
@@ -1167,7 +1169,7 @@ private:
 				for (int i = int(std::ceil(t0 / .08)); i < int(path_.size()); i++) {
 					const double l = i * .08 - t0;
 					if (l < q->meet->t - time || path_[i][1] > .75) continue;
-					const double e = H(path_[i][0] - B.aim->first, path_[i][2] - B.aim->second);
+					const double l1 = std::max(.2, l), e = H(path_[i][0] - B.aim->first, path_[i][2] - B.aim->second) + SUITS * H((path_[i][0] - q->M.x) / l1 - q->M.vx, (path_[i][2] - q->M.z) / l1 - q->M.vz); // and so that he need not brake or turn for it
 					if (e < c) {
 						c = e;
 						b = {path_[i][0], path_[i][1], path_[i][2], time + l, false};
@@ -1364,7 +1366,7 @@ private:
 				const Job j = *p->job;
 				const double d = dist(p, j.x, j.z);
 				double v = j.v;
-				if (j.easy && d < 1 && H(M.vx, M.vz) < 1.2) {
+				if (j.easy && ((d < 1 && H(M.vx, M.vz) < 1.2) || view == V_PARTY)) { // or he runs out and stops where he is
 					wish(p, 0, 0, !std::isnan(j.face) ? j.face : eye(p), 1);
 					continue;
 				}
@@ -1373,7 +1375,7 @@ private:
 					const double l = j.T - time;
 					v = l > .05 ? cl((d / l) * 1.08, 0, 8) : 6;
 				}
-				go(p, j.x, j.z, v, !std::isnan(j.face) ? j.face : d < 2 && !j.fast ? eye(p) : NAN, timed || M.arms == A_WALL || showing || view == V_OFF ? 2 : 1);
+				go(p, j.x, j.z, v, !std::isnan(j.face) ? j.face : d < 2 && !j.fast ? eye(p) : NAN, timed || M.arms == A_WALL || showing || view == V_OFF || view == V_PILE ? 2 : 1);
 				continue;
 			}
 			if (p == B.p && B.st != FREE) {
@@ -1576,7 +1578,8 @@ private:
 
 	// two bodies cannot be in one place: whoever gets too close is eased away
 	void apart(double dt) {
-		constexpr double WIDE_ = .66;
+		const bool hug = view == V_PILE; // arm in arm they stand closer, and nobody pushes the scorer about
+		const double WIDE_ = hug ? .46 : .66;
 		for (Man *a : G_all) { // a man who slides is as long as he is tall: the others go round him
 			if (a->off || !a->M.act || a->M.act->e->k != "slide") continue;
 			const double sx = std::sin(a->M.yaw), sz = std::cos(a->M.yaw);
@@ -1605,13 +1608,13 @@ private:
 				if (d >= WIDE_) continue;
 				const double k = std::min(1.0, dt * (d < .5 ? 26 : 11)); // a touch of the shoulders is soft, but nobody comes further in
 				const double m = (WIDE_ - d) * .5 * k, x = d > .01 ? dx / d : 1, z = d > .01 ? dz / d : 0;
-				if (!(a->M.act && a->M.act->e->k != "kick")) {
+				if (!(a->M.act && a->M.act->e->k != "kick") && !(hug && a == star)) {
 					a->M.x += x * m;
 					a->M.sx += x * m;
 					a->M.z += z * m;
 					a->M.sz += z * m;
 				}
-				if (!(b->M.act && b->M.act->e->k != "kick")) {
+				if (!(b->M.act && b->M.act->e->k != "kick") && !(hug && b == star)) {
 					b->M.x -= x * m;
 					b->M.sx -= x * m;
 					b->M.z -= z * m;
@@ -1777,6 +1780,7 @@ private:
 		}
 		return {bd, v1, bo, e < 3};
 	}
+	static inline double LEAD = .3, SUITS = .7; // how far into his way a running man gets it; how much he looks for the place that suits his run
 	static inline double ALONE = 1.2, HOT = 1.2, SHARE = .45, LONG_ = .6, ONCE = 1.2; // how fast he grows tired of keeping it: with grass before him, with a man on him; how good the pass must be; when he takes the best there is; how often he plays it on with his first touch
 	void onBall(Man *p) {
 		const int s = p->s;
@@ -2073,7 +2077,7 @@ private:
 			const Mover &M = q->M;
 			double X = x.X, Z = x.Z, v = x.v;
 			if (!x.n && !x.high && !M.act) { // he looks once more: where will he be when it comes?
-				const double t1 = std::min(t, 1.1), fx = M.x + M.vx * t1 * .62, fz = M.z + M.vz * t1 * .62;
+				const double t1 = std::min(t, 1.1), lead = .62 + LEAD * cl((H(M.vx, M.vz) - 2) / 2, 0, 1), fx = M.x + M.vx * t1 * lead, fz = M.z + M.vz * t1 * lead;
 				X = cl(X + cl(fx - X, -5, 5) * .9, -51, 51);
 				Z = cl(Z + cl(fz - Z, -5, 5) * .9, -33, 33);
 				const double D2 = H(X - B.x, Z - B.z);
@@ -2146,7 +2150,10 @@ private:
 			fly();
 			sound("kick");
 		}, cl(foreseen.first - w.x, -.6, .6), cl(foreseen.second - w.z, -.6, .6));
-		co_yield std::function<bool()>([done_, p] { return *done_ || !p->M.act; });
+		Man *by = B.by;
+		co_yield std::function<bool()>([this, done_, p, by] { return *done_ || !p->M.act || B.st != FREE || B.by != by; });
+		if (*done_ != 2 && p->M.act) p->M.stop(); // it does not come to his boot: he does not kick at the air, he goes after it
+		if (*done_ != 2) stale = true;
 		p->busy = false;
 		p->C.reset();
 		co_return *done_ == 2;
@@ -2571,7 +2578,8 @@ private:
 		const Target T = target(p->s, e, keeper(1 - p->s), v);
 		tell("shoots", p, nullptr, H(a * L - B.x, B.z));
 		p->C = Ctl{std::atan2(a * L - B.x, -B.z), 3, 0, false};
-		const bool ok = co_await kick(p, T.x, T.z, .36, 0, 1, [=, this] { aimed(p, e, v, std::make_shared<Target>(T)); });
+		const bool room_ = dist(closest(men[1 - p->s], p->M.x, p->M.z), p->M.x, p->M.z) > 2.6; // nobody near: he takes his leg right back
+		const bool ok = co_await kick(p, T.x, T.z, room_ ? .46 : .36, 0, 1, [=, this] { aimed(p, e, v, std::make_shared<Target>(T)); });
 		if (!ok) p->look = time + .2;
 		co_return ok;
 	}
@@ -3344,6 +3352,18 @@ private:
 		B.told = false;
 		B.tt = 0;
 	}
+	// the ball flies, he runs: in how many seconds are they as near to each other as they get, and how near is that?
+	std::pair<double, double> nearest(const Man *p) const {
+		const Mover &M = p->M;
+		const double rx = B.x - M.x - std::sin(M.yaw) * .26, rz = B.z - M.z - std::cos(M.yaw) * .26, vx = B.vx - M.vx, vz = B.vz - M.vz, v2 = vx * vx + vz * vz;
+		const double l = v2 < .3 ? 0 : -(rx * vx + rz * vz) / v2;
+		return {l, H(rx + vx * std::max(0.0, l), rz + vz * std::max(0.0, l))};
+	}
+	void reaches(Man *p, double l) { // his foot is at the place in time
+		p->ready = true;
+		p->readyT = time + l + .12;
+		p->M.touch(B.x + B.vx * l, std::max(R, B.y + B.vy * l - 4.9 * l * l * (B.y > R + .05)), B.z + B.vz * l, l + .26, std::max(.05, l));
+	}
 	// who gets a foot, a chest or a hand to it?
 	void touch() {
 		if (B.y > 1.5) return;
@@ -3363,12 +3383,18 @@ private:
 		if (!b) {
 			if (B.to && !B.once && playsOn(B.to)) return;
 			Man *q = B.to ? B.to : go_[0] && go_[1] ? (dist(go_[0], B.x, B.z) < dist(go_[1], B.x, B.z) ? go_[0] : go_[1]) : go_[0] ? go_[0] : go_[1];
-			const double T = .13;
-			if (q && !q->M.act && q->i && !q->ready && B.y < .9 && dist(q, B.x + B.vx * T, B.z + B.vz * T) < .75 + H(q->M.vx, q->M.vz) * T) {
-				q->ready = true;
-				q->M.touch(B.x + B.vx * T * .9, std::max(R, B.y), B.z + B.vz * T * .9, .38, T);
+			if (q && !q->M.act && q->i && !(q->ready && time < q->readyT)) {
+				const auto [l, e] = nearest(q);
+				if (l > .02 && l < .26 && e < .85) reaches(q, l);
 			}
 			return;
+		}
+		if (b->i && B.y < .88) { // not before it is there: his boot goes to the ball, and the ball comes to his boot
+			const double l = nearest(b).first;
+			if (l > .010 && l < .3) {
+				if (!(b->ready && time < b->readyT)) reaches(b, l);
+				return;
+			}
 		}
 		const int s = b->s;
 		const bool mate = passS == s && B.why == W_PASS;
@@ -4491,10 +4517,7 @@ private:
 		sound("goal");
 		hero[c.s] = c.p;
 		co_yield .55;
-		if (rnd() < .68)
-			co_await slide(c.p, c.s);
-		else
-			co_await party(c.p, c.s);
+		co_await party(c.p, c.s);
 		if (wantReplay) {
 			rp = true;
 			out.push_back({"replay", "", c.s, c.e});
@@ -4567,9 +4590,42 @@ private:
 		}
 		co_return true;
 	}
-	// the sprint to the corner, the slide on his knees, and all of them on top of him
-	Go slide(Man *p, int s) {
-		const double a = A(s), c = sgn(p->M.z ? p->M.z : rn(-1, 1)), X = a * rn(43, 46.5), Z = c * rn(26, 29);
+	// ---- nobody is happy like the man beside him. Every scorer has his own way and mostly keeps to it
+	enum Joy : int { SLIDES, FLIES, LISTENS, BADGE, FOLDS, LOUDER, LEAPS, SKY, CHEERS, JOYS };
+	int joyful[2] = {-1, -1}; // how each side was happy the last time
+	int way(const Man *p) {
+		if (glee >= 0) return glee % JOYS;
+		uint32_t h = uint32_t(p->id * 2654435761u);
+		h ^= h >> 15;
+		int k = int(h % JOYS);
+		if (rnd() > .62 || (k == joyful[p->s] && hero[p->s] != p)) k = pick(JOYS);
+		if (k == joyful[p->s] && rnd() < .8) k = (k + 1 + pick(JOYS - 1)) % JOYS;
+		return joyful[p->s] = k;
+	}
+	// it is his moment: they come up behind him and wait a few steps away
+	Go follow(std::vector<Man *> F, Man *p, double g) {
+		const double sx = std::sin(g), sz = std::cos(g);
+		while (view == V_PARTY || view == V_TV) {
+			for (size_t i = 0; i < F.size(); i++) {
+				Man *q = F[i];
+				const double back = 3.6 + double(i) * .55, aside = (i % 2 ? 1 : -1) * (.9 + double(i) * .35);
+				Job j;
+				j.x = p->M.x - sx * back + sz * aside;
+				j.z = p->M.z - sz * back - sx * aside;
+				const double d = dist(q, j.x, j.z), near_ = dist(q, p->M.x, p->M.z);
+				j.v = d < .8 || near_ < back - .4 ? 0 : cl(d * 1.5, 0, 5.9);
+				j.fast = true;
+				if (j.v < 1) j.face = std::atan2(p->M.x - q->M.x, p->M.z - q->M.z);
+				q->job = j;
+			}
+			co_yield .1;
+		}
+		co_return true;
+	}
+	// he runs away from the goal; then from close by, he alone: his own way of being happy; and then the others are there, behind him and beside him
+	Go party(Man *p, int s) {
+		const int how = way(p);
+		const double a = A(s), c = sgn(p->M.z ? p->M.z : rn(-1, 1)), X = a * rn(42.5, 45.5), Z = c * rn(25.5, 28);
 		star = p;
 		for (int t = 0; t < 2; t++)
 			for (Man *q : men[t]) {
@@ -4580,164 +4636,182 @@ private:
 			}
 		for (Man *q : men[1 - s])
 			if (q->i && rnd() < .4) run(sulk(q));
-		// first one still sees the pitch: he turns away, the others set off after him
 		co_yield until([=] { return !p->M.act; }, .6);
 		if (p->M.act) p->M.stop();
-		auto to = [](Man *q, double x, double z, double v) {
+		auto to = [](Man *q, double x, double z, double v, double face = NAN) {
 			Job j;
 			j.x = x;
 			j.z = z;
 			j.v = v;
 			j.fast = v > 3;
+			j.face = face;
 			q->job = j;
 		};
-		to(p, X, Z, 6.4);
-		static const Arms AR[3] = {A_OUT, A_ONE, A_UP};
-		p->M.arms = AR[pick(3)];
-		auto F = filter(men[s], [&](Man *q) { return q->i && q != p; });
-		std::stable_sort(F.begin(), F.end(), [&](Man *u, Man *v) { return dist(u, X, Z) < dist(v, X, Z); });
-		if (F.size() > 6) F.resize(6);
-		for (Man *q : F) to(q, X - a * 2, Z - c * 2, rn(5.4, 6.4));
-		co_yield .35;
-		lookAt = std::pair{(p->M.x + X) * .5, (p->M.z + Z) * .5};
-		co_yield 1.45;
-		// from close by: twelve metres before the place he comes running
-		const double way = std::atan2(X - p->M.x, Z - p->M.z), sx = std::sin(way), sz = std::cos(way);
-		co_await cut([=, this] {
-			auto set = [&](Man *q, double back, double aside, double v) {
-				place(q, X - sx * back + sz * aside, Z - sz * back - sx * aside, way);
-				q->M.vx = sx * v;
-				q->M.vz = sz * v;
-			};
-			set(p, 9.5, 0, 6.2);
-			for (size_t i = 0; i < F.size(); i++) set(F[i], 15.5 + double(i) * 1.7, (i % 2 ? 1 : -1) * (1.2 + double(i) * .45), 5.4);
-			view = V_PARTY;
-		});
-		to(p, X + sx * 3, Z + sz * 3, 6.4);
-		p->M.arms = A_NONE;
-		for (Man *q : F) to(q, X, Z, rn(5.6, 6.4));
-		co_yield until([=] { return dist(p, X, Z) < 4.2; }, 1.6);
-		// down on his knees: the grass takes his speed
-		p->M.knees = true;
-		p->M.arms = A_OUT;
-		for (int k = 0; k < 13; k++) {
-			const double v = 5.6 * std::exp(-k * .19);
-			to(p, p->M.x + sx * (v * .5 + .3), p->M.z + sz * (v * .5 + .3), std::max(v, .3));
-			co_yield .1;
-		}
-		Job j;
-		j.x = p->M.x;
-		j.z = p->M.z;
-		j.v = .4;
-		j.face = p->M.yaw;
-		p->job = j;
-		p->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &p->M, 8, 6, true};
-		co_yield .5;
-		// the others are there: around him, arms over his shoulders and over each other's
-		view = V_PILE;
-		const double yaw = p->M.yaw;
-		for (size_t i = 0; i < F.size(); i++) {
-			const double g = yaw + PI + (double(i) - (double(F.size()) - 1) / 2) * .86, r = i < 4 ? .74 : .92;
-			Job k;
-			k.x = p->M.x + std::sin(g) * r;
-			k.z = p->M.z + std::cos(g) * r;
-			k.v = 5;
-			k.fast = true;
-			k.face = g + PI;
-			F[i]->job = k;
-			F[i]->M.arms = i % 3 == 0 ? A_ROUND : i % 3 == 1 ? A_HUG : A_UP;
-		}
-		co_yield 1.5;
-		p->M.knees = false; // they pull him up
-		p->M.arms = A_UP;
-		for (size_t i = 0; i < F.size(); i++) F[i]->M.arms = i % 2 ? A_HUG : A_ROUND;
-		co_yield 1.6;
-		for (int t = 0; t < 2; t++)
-			for (Man *q : men[t]) {
-				q->M.arms = A_NONE;
-				q->M.knees = false;
-				q->job.reset();
-				lookBall(q);
-			}
-		co_return true;
-	}
-	Go party(Man *p, int s) {
-		const double a = A(s), c = sgn(p->M.z ? p->M.z : rn(-1, 1)), X = a * rn(41, 46), Z = c * rn(25, 28);
-		view = V_PARTY;
-		star = p;
-		for (int t = 0; t < 2; t++)
-			for (Man *q : men[t]) {
-				q->job.reset();
-				q->run.reset();
-				q->mark = nullptr;
-			}
-		co_yield until([=] { return !p->M.act; }, .7);
-		if (p->M.act) p->M.stop();
-		Job j;
-		j.x = X;
-		j.z = Z;
-		j.v = 6;
-		j.fast = true;
-		p->job = j;
-		co_yield .35;
-		static const Arms AR[4] = {A_OUT, A_UP, A_ONE, A_OUT};
-		p->M.arms = AR[pick(4)];
+		to(p, X, Z, 6.2);
+		static const Arms AR[JOYS] = {A_OUT, A_OUT, A_ONE, A_CHEST, A_NONE, A_UP, A_ONE, A_SKY, A_FISTS};
+		p->M.arms = AR[how];
 		auto F = filter(men[s], [&](Man *q) { return q->i && q != p; });
 		std::stable_sort(F.begin(), F.end(), [&](Man *u, Man *v) { return dist(u, X, Z) < dist(v, X, Z); });
 		if (F.size() > 5) F.resize(5);
-		// they gather behind him and beside him, so that he can be seen from in front. Each goes to the side he comes from
-		std::vector<double> speed;
-		for (size_t i = 0; i < F.size(); i++) speed.push_back(rn(5.2, 6.2));
-		auto gather = [&](double x, double z, double yaw) {
-			const double back_ = yaw + PI;
-			auto from = [&](Man *q) { return wrap(std::atan2(q->M.x - x, q->M.z - z) - back_); };
-			std::stable_sort(F.begin(), F.end(), [&](Man *u, Man *v) { return from(u) < from(v); });
-			for (size_t i = 0; i < F.size(); i++) {
-				const double g = back_ + (double(i) - (double(F.size()) - 1) / 2) * .72;
-				Job k;
-				k.x = x + std::sin(g) * 1.4;
-				k.z = z + std::cos(g) * 1.4;
-				k.v = speed[i];
-				k.fast = true;
-				F[i]->job = k;
+		for (Man *q : F) to(q, X - a * 2, Z - c * 2, rn(5.4, 6.4));
+		co_yield .35;
+		lookAt = std::pair{(p->M.x + X) * .5, (p->M.z + Z) * .5};
+		co_yield 1.35;
+		// from close by: nine metres before the place he comes running, the others well behind him
+		const double way_ = std::atan2(X - p->M.x, Z - p->M.z), sx = std::sin(way_), sz = std::cos(way_);
+		co_await cut([=, this] {
+			auto set = [&](Man *q, double back, double aside, double v) {
+				place(q, X - sx * back + sz * aside, Z - sz * back - sx * aside, way_);
+				q->M.vx = sx * v;
+				q->M.vz = sz * v;
+			};
+			set(p, 9, 0, 6);
+			for (size_t i = 0; i < F.size(); i++) set(F[i], 16 + double(i) * 1.3, (i % 2 ? 1 : -1) * (1.3 + double(i) * .5), 5.4);
+			view = V_PARTY;
+		});
+		p->M.arms = AR[how];
+		to(p, X + sx * 3, Z + sz * 3, how == FLIES ? 5.4 : 6);
+		run(follow(F, p, way_));
+		auto up = [p](double y, bool far) { p->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &p->M, 8, y, far}; };
+		auto halt_ = [&] { to(p, p->M.x + p->M.vx * .24, p->M.z + p->M.vz * .24, 1.5, way_); p->job->easy = true; };
+		auto still = [=] { return H(p->M.vx, p->M.vz) < .8; };
+		if (how == SLIDES) {
+			co_yield until([=] { return dist(p, X, Z) < 4.6; }, 1.6);
+			// he drops onto his knees, sits back and lets the grass take his speed. All the while he looks the way he slides
+			const double side = pick(2) ? .30 : -.30;
+			p->M.knees = true;
+			p->M.sits = 1;
+			p->M.arms = pick(3) ? A_WIDE : A_FISTS;
+			up(1.3, false);
+			double v = std::max(4.8, H(p->M.vx, p->M.vz));
+			for (int k = 0; k < 30 && v > .25; k++) {
+				to(p, p->M.x + sx * (v * .35 + .2), p->M.z + sz * (v * .35 + .2), v, way_ + side);
+				co_yield .05;
+				v -= .05 * 4.1;
+				if (v < 2.2) p->M.sits = cl(p->M.sits - .035, .45, 1);
 			}
-		};
-		gather(X, Z, std::atan2(X - p->M.x, Z - p->M.z));
-		for (size_t i = 1; i < F.size(); i += 2) F[i]->M.arms = pick(2) ? A_ONE : A_UP;
-		// now nobody looks at the ball: he looks up to the stand, the others at him, the beaten side at the grass
-		for (Man *q : men[s]) q->M.look = q == p ? Look{Look::MAN, nullptr, nullptr, nullptr, &q->M, 8, 4.5, false} : Look{Look::MAN, nullptr, nullptr, nullptr, &p->M, 0, 1.6, false};
-		for (Man *q : men[1 - s]) q->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &q->M, 2, 0, false};
-		for (Man *q : men[1 - s])
-			if (q->i && rnd() < .4) run(sulk(q));
-		co_yield until([=] { return dist(p, X, Z) < 1.2; }, 4.2);
-		p->M.arms = A_NONE;
-		const double sx = p->M.x + p->M.vx * .22, sz = p->M.z + p->M.vz * .22;
-		j.x = sx;
-		j.z = sz;
-		j.v = 1.5;
-		j.fast = false;
-		j.face = p->M.yaw;
-		p->job = j;
-		gather(sx, sz, p->M.yaw);
-		co_yield until([=] { return H(p->M.vx, p->M.vz) < .9; }, .9);
-		const bool up = pick(2) == 0;
-		if (!p->M.act) {
-			Play o;
-			o.still = true;
-			p->M.play(K(up ? "m_cheer_05" : "m_cheer_03"), o);
+			to(p, p->M.x, p->M.z, .3, way_ + side);
+			p->M.arms = pick(2) ? A_FISTS : A_OUT;
+			co_yield .35;
+		} else if (how == FLIES) {
+			for (int k = 0; k < 4; k++) { // like an aeroplane, from one bend into the next
+				const double g = way_ + (k % 2 ? .55 : -.55), r = 3.2;
+				to(p, p->M.x + std::sin(g) * r, p->M.z + std::cos(g) * r, 5.2);
+				p->M.tilt = k % 2 ? .26 : -.26;
+				co_yield .52;
+			}
+			p->M.tilt = 0;
+			halt_();
+			co_yield until(still, .8);
+			p->M.arms = A_UP;
+			co_yield .6;
+		} else {
+			co_yield until([=] { return dist(p, X, Z) < 3.2; }, 1.6);
+			if (how == LEAPS) { // up he goes, his fist in the air
+				for (int k = 0; k < 2; k++) {
+					p->M.arms = A_ONE;
+					Play o;
+					p->M.play(K("header_leap"), o);
+					co_yield until([=] { return !p->M.act; }, 1.5);
+					co_yield .12;
+				}
+				halt_();
+				p->M.arms = A_FISTS;
+				co_yield until(still, .8);
+				co_yield .4;
+			} else {
+				halt_();
+				co_yield until(still, .9);
+				if (how == LISTENS) {
+					p->M.arms = A_EAR;
+					up(3.4, true);
+					co_yield 2.1;
+				} else if (how == BADGE) {
+					for (int k = 0; k < 2; k++) {
+						p->M.arms = A_CHEST;
+						co_yield .55;
+						p->M.arms = k ? A_CHEST : A_FISTS;
+						co_yield .18;
+					}
+					p->M.arms = A_ONE;
+					up(5, true);
+					co_yield .95;
+				} else if (how == FOLDS) {
+					p->M.arms = A_FOLD;
+					up(2.2, true);
+					co_yield 2.1;
+				} else if (how == LOUDER) {
+					up(4.4, true);
+					for (int k = 0; k < 3; k++) {
+						p->M.arms = A_RAISE;
+						co_yield .36;
+						p->M.arms = A_UP;
+						co_yield .36;
+					}
+				} else if (how == SKY) {
+					p->M.arms = A_SKY;
+					up(9, true);
+					co_yield 2.0;
+				} else {
+					p->M.arms = A_NONE;
+					Play o;
+					o.still = true;
+					p->M.play(K(pick(2) ? "m_cheer_05" : "m_cheer_03"), o);
+					up(5, true);
+					co_yield 2.1;
+				}
+			}
 		}
-		p->M.look = Look{Look::MAN, nullptr, nullptr, nullptr, &p->M, 8, up ? 6.4 : 3, true}; // the first one bends forward, so he lifts his head
-		view = V_HERO; // from close by, now that he stands still
-		for (Man *q : F) run(join(q, p));
-		co_yield 3.0;
+		// the others: in half a circle behind him, everybody on the side he comes from. In front of him nobody stands, so that he is seen
+		view = V_PILE;
+		const double px = p->M.x, pz = p->M.z, back_ = p->M.yaw + PI;
+		auto from = [&](Man *q) { return wrap(std::atan2(q->M.x - px, q->M.z - pz) - back_); };
+		std::stable_sort(F.begin(), F.end(), [&](Man *u, Man *v) { return from(u) < from(v); });
+		const double mid = (double(F.size()) - 1) / 2;
+		// they brake before him and put their arms around him when they are there
+		auto close = [&] {
+			int n = 0;
+			for (size_t i = 0; i < F.size(); i++) {
+				const double o = double(i) - mid, g = back_ + o * .80, r = std::fabs(o) < .6 ? .48 : .58, x = px + std::sin(g) * r, z = pz + std::cos(g) * r, d = dist(F[i], x, z);
+				const double turned = std::fabs(wrap(std::atan2(F[i]->M.x - px, F[i]->M.z - pz) - g)), out = d > 1.2 && turned > .8 ? .7 : 0; // round him, not through him
+				to(F[i], x + std::sin(g) * out, z + std::cos(g) * out, d < .16 ? 0 : cl(std::sqrt(5.2 * d) - .2, .5, 5.6), d < 1.6 ? g + PI : NAN);
+				if (d < 1.3) F[i]->M.arms = std::fabs(o) < .6 ? A_HUG : o > 0 ? (i % 2 ? A_WAIST : A_HUG) : A_ROUND;
+				n += d < .5;
+			}
+			to(p, px, pz, 0, back_ + PI);
+			p->job->easy = true;
+			return n;
+		};
+		for (int k = 0; k < 44 && close() < 3; k++) co_yield .05;
+		for (int k = 0; k < 8; k++) {
+			close();
+			co_yield .05;
+		}
+		if (p->M.act) p->M.stop();
+		p->M.sits = 0;
+		p->M.knees = false; // they pull him up
+		p->M.arms = pick(2) ? A_FISTS : A_UP;
+		for (size_t i = 0; i < F.size(); i++)
+			if (i % 3 == 2) F[i]->M.arms = A_ONE;
+		up(1.8, false);
+		for (int k = 0; k < 8; k++) { // all together they go up and down
+			for (Man *q : F) q->job->v = dist(q, q->job->x, q->job->z) < .3 ? 0 : 1.2;
+			for (Man *q : F) q->M.ready = k % 2 ? 0 : .55;
+			p->M.ready = k % 2 ? 0 : .45;
+			co_yield .21;
+		}
 		for (int t = 0; t < 2; t++)
 			for (Man *q : men[t]) {
+				if (q->i) q->M.ready = 0;
 				q->M.arms = A_NONE;
+				q->M.knees = false;
+				q->M.sits = q->M.tilt = 0;
 				q->job.reset();
 				lookBall(q);
 			}
 		co_return true;
 	}
+
 	void kickoff(int s) {
 		const double a = A(s);
 		post(s, 0, 0, 9.5);

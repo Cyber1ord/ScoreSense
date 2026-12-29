@@ -24,6 +24,29 @@ func gift() -> void:
 	ended += 1
 
 
+## nine ways to be happy: each of them comes to its end, nobody stays on his knees, and the ball goes to the middle again
+func happy() -> void:
+	MatchCore.load_moves(FileAccess.get_file_as_bytes("res://data/motion.bin"))
+	for k in 9:
+		var core := MatchCore.new()
+		core.start(40 + k, {"rate": .27, "live": true})
+		core.set_joy(k)
+		core.add_event(1, k % 2, 2.0, -1)
+		var t := 0.0
+		var scored := 0.0
+		var on := false
+		while t < 150 and not on:
+			core.step(1 / 30.0)
+			t += 1 / 30.0
+			var st: Dictionary = core.state()
+			if scored == 0 and st.score.x + st.score.y > 0:
+				scored = t
+			on = scored > 0 and t > scored + 1 and st.play
+		ok(scored > 0, "the goal falls", k)
+		ok(on and t - scored < 30, "they are happy and play on", [k, t - scored])
+	ended += 1
+
+
 ## the engine eats memory for every picture on his phone where smooth edges meet a 3D scale or colours mended afterwards: neither may come back
 func no_eating() -> void:
 	var files := []
@@ -251,13 +274,14 @@ func _init() -> void:
 	unknown()
 	gift()
 	no_eating()
+	happy()
 	full_groups()
 	spare_room()
 	role_card()
 	prizes()
 	assistant()
 	rivals()
-	ok(ended == 29, "every test came to its end", ended)
+	ok(ended == 30, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 

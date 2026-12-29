@@ -539,7 +539,7 @@ inline std::array<double, 3> carry(const Moves &D, const Clip &e, int a, int b, 
 	return {x, z, y + turn};
 }
 
-enum Arms : uint8_t { A_NONE, A_OUT, A_UP, A_ONE, A_CARD, A_HOLD, A_SET, A_OVER, A_THROW, A_CATCH, A_BACK, A_BOWL, A_WALL, A_SPOT, A_SHOULDER, A_ROUND, A_WAIST, A_SHOW, A_LIFT, A_HUG };
+enum Arms : uint8_t { A_NONE, A_OUT, A_UP, A_ONE, A_CARD, A_HOLD, A_SET, A_OVER, A_THROW, A_CATCH, A_BACK, A_BOWL, A_WALL, A_SPOT, A_SHOULDER, A_ROUND, A_WAIST, A_SHOW, A_LIFT, A_HUG, A_EAR, A_CHEST, A_FOLD, A_SKY, A_RAISE, A_WIDE, A_FISTS };
 struct ArmPose {
 	bool on[2];
 	double d[2][2][3];
@@ -564,7 +564,14 @@ inline const ArmPose ARM[] = {
 	{{false, true}, {{{0, 0, 0}, {0, 0, 0}}, {{-.70, -.55, -.46}, {-.93, -.20, .10}}}}, // and that man's right arm around his back
 	{{true, true}, {{{.40, -.80, .45}, {.02, .30, .95}}, {{-.40, -.80, .45}, {-.02, .30, .95}}}}, // the cup in front of his chest
 	{{true, true}, {{{.22, .95, .22}, {.04, 1, .10}}, {{-.22, .95, .22}, {-.04, 1, .10}}}}, // and up with it
-	{{true, true}, {{{.62, -.02, .78}, {-.10, .06, .99}}, {{-.62, -.02, .78}, {.10, .06, .99}}}}}; // both arms around the man before him
+	{{true, true}, {{{.62, -.02, .78}, {-.10, .06, .99}}, {{-.62, -.02, .78}, {.10, .06, .99}}}}, // both arms around the man before him
+	{{true, true}, {{{.72, -.66, .10}, {.80, -.40, .40}}, {{-.88, .10, .30}, {.60, .78, -.10}}}}, // a hand behind his ear: he cannot hear them
+	{{false, true}, {{{0, 0, 0}, {0, 0, 0}}, {{-.50, -.74, .38}, {.80, .36, .44}}}}, // his fist on the badge
+	{{true, true}, {{{.40, -.84, .36}, {-.90, .10, .40}}, {{-.40, -.84, .36}, {.90, .26, .42}}}}, // arms folded
+	{{true, true}, {{{.34, .92, .20}, {.06, 1, .04}}, {{-.34, .92, .20}, {-.06, 1, .04}}}}, // both fingers to the sky
+	{{true, true}, {{{.58, -.72, .38}, {.62, .20, .76}}, {{-.58, -.72, .38}, {-.62, .20, .76}}}}, // louder, says he to the stand: hands low, then up
+	{{true, true}, {{{.80, -.42, -.30}, {.90, -.12, -.10}}, {{-.80, -.42, -.30}, {-.90, -.12, -.10}}}}, // wide and low, his chest out
+	{{true, true}, {{{.44, -.60, .60}, {.04, .74, .64}}, {{-.44, -.60, .60}, {-.04, .74, .64}}}}}; // both fists before him
 
 struct Mover;
 // what a man looks at: the ball, another man, or a place in front of somebody
@@ -1156,6 +1163,7 @@ struct Mover {
 	double kneel = 0;
 	double tilt = 0; // he throws his weight to one side to send a defender the wrong way
 	bool knees = false;
+	double sits = 0; // how far he sits back on his heels and leans back while he slides
 	void down(double dt) {
 		kneel += ((knees && !act ? 1 : 0) - kneel) * (1 - std::exp(-dt * (knees ? 9 : 5)));
 		if (kneel < .01) return;
@@ -1167,8 +1175,8 @@ struct Mover {
 			for (int k = 0; k < 3; k++) at[sd][k] = P[sd][6 + k];
 		}
 		const double legs = std::hypot(std::hypot(P[0][3] - P[0][0], P[0][4] - P[0][1]), P[0][5] - P[0][2]); // his thigh
-		h[1] += float((legs * .93 + .10 - h[1]) * w);
-		const double a = -13 * PI / 360 * w;
+		h[1] += float((legs * (.93 - .30 * sits) + .10 - h[1]) * w);
+		const double a = -(8 + 7 * sits) * PI / 360 * w;
 		const float x_[4] = {float(std::cos(a)), float(std::sin(a)), 0, 0};
 		float t_[4];
 		for (int j = 1; j < 4; j++) {
@@ -1179,7 +1187,7 @@ struct Mover {
 			const int st = 14 + sd * 4;
 			float U[20], Q[15];
 			chain(st, U, Q);
-			const double out = sd ? -1 : 1, tx = Q[0] + out * .07, ty = .085, tz = Q[2] - .36;
+			const double out = sd ? -1 : 1, tx = Q[0] + out * .07, ty = .085, tz = Q[2] - .36 + .13 * sits;
 			// the foot lies on its back, the toes behind him
 			const double b = 1.75 / 2;
 			const float r_[4] = {float(std::cos(b)), float(std::sin(b)), 0, 0};
