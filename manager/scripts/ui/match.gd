@@ -202,7 +202,7 @@ class Over extends Control:
 			if far > 1.75:
 				continue
 			var al: float = clampf((1.75 - far) * 2.2, 0, 1) * (1 - p.view.far * 4)
-			var at := cam.unproject_position(m.position + Vector3.UP * .80) - global_position
+			var at: Vector2 = p.view.stage.at(m.position + Vector3.UP * .80) - global_position
 			var n := str(who.num)
 			var wn := Look.width(n, 15, Look.head()) + 10
 			var w := Look.width(who.last(), 13, Look.bold()) + 16 + wn
@@ -269,7 +269,7 @@ class Over extends Control:
 			var he: Man = p.view.men[p.live.mine * 11 + i]
 			if not he.visible or p.live.me().on[i] == null or he.i == _last and _ago < .7 or cam.is_position_behind(he.position):
 				continue
-			var at := cam.unproject_position(he.position + Vector3.UP * 2.05) - global_position
+			var at: Vector2 = p.view.stage.at(he.position + Vector3.UP * 2.05) - global_position
 			if at.y < 44 or at.y > size.y - (66 if p.panels() else 4) or at.x < 10 or at.x > size.x - 10:
 				continue
 			var e: float = p.shown_energy(i)
@@ -281,7 +281,7 @@ class Over extends Control:
 		var cam: Camera3D = p.view.cam
 		if who == null or cam.is_position_behind(p.view.men[i].position + Vector3.UP):
 			return Rect2()
-		var at := cam.unproject_position(p.view.men[i].position + Vector3.UP * 2.12) - global_position
+		var at: Vector2 = p.view.stage.at(p.view.men[i].position + Vector3.UP * 2.12) - global_position
 		var z := 11.6 if big else 10.4
 		var f := Look.bold() if big else Look.semi()
 		var w := Look.width(who.last(), z, f) + 12
@@ -836,8 +836,9 @@ func open(_what = null) -> void:
 	sky = Weather.over(land, m[0], h.i)
 	Light.set_(opt_light if opt_light else Light.at(League.hour(m), Day.parts(m[0])[1], land in Weather.BELOW), sky)
 	view = MatchView.new()
-	g.add_child(view)
-	g.move_child(view, 0)
+	var stage := Stage.new(view)
+	g.add_child(stage)
+	g.move_child(stage, 0)
 	view.build(clubs, 1536, Arena.of(h, c.neutral(m)))
 	l.core.set_ground(1 if sky == "rain" else 0)
 	Quality.better()
@@ -861,7 +862,7 @@ func open(_what = null) -> void:
 		kind = "playoff" if cup.rank == 6 else "cup" if cup.rank in [7, 8] else "cup_final" if r.left == 2 and r.legs == 1 else "cup_table" if r.table else ["cup", "cup_first", "cup_second"][m[Cup.LEG]]
 	talk.hello(rows.find(h) + 1, rows.find(a) + 1, rows.size(), kind)
 	Engine.max_fps = Quality.pace()
-	Quality.unbound(true)
+	Quality.unbound(true, view)
 	live = l
 	loading = ""
 	var d0 := Color(clubs[0].crowd[0])
@@ -898,7 +899,7 @@ func _clear() -> void:
 	feast = {}
 	paper.visible = false
 	if view:
-		view.queue_free()
+		view.stage.queue_free()
 	view = null
 	if noise:
 		noise.queue_free()

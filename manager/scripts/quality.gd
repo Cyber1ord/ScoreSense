@@ -27,9 +27,8 @@ static func apply(view: MatchView, k := -1) -> void:
 	if k >= 0:
 		level = clampi(k, 0, LEVELS.size() - 1)
 	var l: Dictionary = LEVELS[level]
-	var v := view.get_viewport()
-	v.msaa_3d = l.msaa
-	v.scaling_3d_scale = l.scale
+	view.stage.port.msaa_3d = l.msaa if not plain else Viewport.MSAA_DISABLED
+	view.stage.fit(l.scale)
 	view.shade.size = Vector2i(l.shadow, l.shadow)
 	view.stadium.thin(l.thin)
 	_slow = 0
@@ -40,7 +39,7 @@ static func apply(view: MatchView, k := -1) -> void:
 ## the menus have no 3D of their own in the big picture
 static func rest(v: Viewport) -> void:
 	v.msaa_3d = Viewport.MSAA_DISABLED
-	v.scaling_3d_scale = 1.0
+	v.scaling_3d_scale = 1.0                                                 # never anything else: see stage.gd
 
 
 ## called for every picture of open play. at = the minute of the match. True = it has just changed a step
@@ -54,6 +53,7 @@ static func watch(dt: float, view: MatchView, at := 0) -> bool:
 		_slow += 1
 	if _seen < (180 if quick else 120):
 		return false
+	_guard(view, int(MatchCore.memory()[0]), at)
 	if _parts[0] > 0:
 		_times.append([at, _sum / _seen * 1000, _parts[1] / _parts[0], _parts[2] / _parts[0], _parts[3] / _parts[0]])
 		_parts = [0, 0.0, 0.0, 0.0]
@@ -127,22 +127,46 @@ static func pace() -> int:
 
 ## while a match runs: do not wait for the beat of the screen. A picture that is a little late would else wait a whole beat more, and with it everything behind it.
 ## Android shows only whole pictures anyway
-static func unbound(on: bool) -> void:
+static func unbound(on: bool, view: MatchView = null) -> void:
 	if OS.has_feature("android"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if on else DisplayServer.VSYNC_ENABLED)
-	var v := (Engine.get_main_loop() as SceneTree).root.get_viewport_rid()
-	RenderingServer.viewport_set_measure_render_time(v, on)
-	if not on and _times.size():
-		story = summary() + story
+	_ports = [(Engine.get_main_loop() as SceneTree).root.get_viewport_rid()]
+	if view:
+		_ports.append(view.stage.port.get_viewport_rid())
+	for v in _ports:
+		RenderingServer.viewport_set_measure_render_time(v, on)
+	if on:
+		_held = MatchCore.memory()[0]
+	elif _times.size():
+		story = "%s%+d MB. %s" % [summary(), int(MatchCore.memory()[0]) - _held, story]
+		_ports = []
 
 
 ## what the last picture has cost: ms = the match itself
 static func spent(ms: float) -> void:
-	var v := (Engine.get_main_loop() as SceneTree).root.get_viewport_rid()
 	_parts[0] += 1
 	_parts[1] += ms
-	_parts[2] += RenderingServer.viewport_get_measured_render_time_cpu(v) + RenderingServer.get_frame_setup_time_cpu()
-	_parts[3] += RenderingServer.viewport_get_measured_render_time_gpu(v)
+	_parts[2] += RenderingServer.get_frame_setup_time_cpu()
+	for v in _ports:
+		_parts[2] += RenderingServer.viewport_get_measured_render_time_cpu(v)
+		_parts[3] += RenderingServer.viewport_get_measured_render_time_gpu(v)
+
+
+static var _ports: Array[RID] = []
+static var _held := 0                                                        # what the app held in memory at the kick-off: it may not grow much
+
+
+static var plain := false                                                    # smooth edges are off until the game is opened again: they ate memory
+const MUCH := 700                                                            # MB more than at the kick-off: no match needs that
+
+
+## a net under it all: should the app still grow and grow, the smooth edges go, which is what ate the memory in 0.51
+static func _guard(view: MatchView, mb: int, at: int) -> void:
+	if plain or _held <= 0 or mb - _held < MUCH:
+		return
+	plain = true
+	view.stage.port.msaa_3d = Viewport.MSAA_DISABLED
+	story += "%d' smooth edges off: %+d MB. " % [at, mb - _held]
 
 
 ## the match in four parts: how long a picture took, and of that the match, the drawing and the graphics chip

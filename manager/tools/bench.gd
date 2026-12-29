@@ -36,13 +36,14 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	MatchCore.load_moves(FileAccess.get_file_as_bytes("res://data/motion.bin"))
 	view = MatchView.new()
-	add_child(view)
-	move_child(view, 0)
+	add_child(Stage.new(view))
+	move_child(view.stage, 0)
 	view.build(load("res://tools/play.gd").demo(), 1536)
 	loading = (Time.get_ticks_msec() - t0) / 1000.0
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	for v: Viewport in [get_viewport(), view.stage.port]:
+		RenderingServer.viewport_set_measure_render_time(v.get_viewport_rid(), true)
 	_next()
 
 
@@ -76,7 +77,7 @@ func _next() -> void:
 	view.crew.visible = what != "men"
 	view.shade.render_target_update_mode = SubViewport.UPDATE_DISABLED if what == "shade" else SubViewport.UPDATE_ALWAYS
 	if what.is_valid_int():
-		get_viewport().scaling_3d_scale = minf(2.0, get_viewport().scaling_3d_scale * sqrt(float(what)))
+		view.stage.fit(minf(2.0, view.stage.scale_ * sqrt(float(what))))
 	_match()
 	t = -1.0
 	times.clear()
@@ -103,7 +104,7 @@ func _process(dt: float) -> void:
 	if t > 0:
 		times.append(dt)
 		script_ms += (t1 - t0) / 1000000.0
-		draw_ms += RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu()
+		draw_ms += RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.viewport_get_measured_render_time_cpu(view.stage.port.get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu()
 		if t >= SECONDS:
 			_next()
 	paper.queue_redraw()

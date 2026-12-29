@@ -24,6 +24,40 @@ func gift() -> void:
 	ended += 1
 
 
+## the engine eats memory for every picture on his phone where smooth edges meet a 3D scale or colours mended afterwards: neither may come back
+func no_eating() -> void:
+	var files := []
+	for d: String in ["res://scripts", "res://scripts/ui", "res://tools"]:
+		for f in DirAccess.get_files_at(d):
+			if f.ends_with(".gd"):
+				files.append(d + "/" + f)
+	ok(files.size() > 40, "the scripts are read", files.size())
+	var scaled := RegEx.create_from_string("scaling_3d_(scale|mode)\\s*[-+*/]?=(?!\\s*1\\.0\\b)")
+	for f: String in files:
+		var t := FileAccess.get_file_as_string(f)
+		ok(scaled.search(t) == null, "no 3D scale of the engine's own", f)
+		for w: String in ["adjustment_enabled = true", "glow_enabled = true", "ssao_enabled = true"]:
+			ok(not w in t, "nothing done to the picture afterwards", f + " " + w)
+	ok(not "scaling_3d" in FileAccess.get_file_as_string("res://project.godot"), "nor in the project")
+	var v := MatchView.new()
+	var s := Stage.new(v)
+	root.add_child(s)
+	for k in Quality.LEVELS.size():
+		s.fit(Quality.LEVELS[k].scale)
+		ok(s.port.scaling_3d_scale == 1.0 and Stage.dots(Vector2(2400, 1128), s.scale_) == [Vector2i(1800, 846), Vector2i(1584, 744), Vector2i(1344, 632), Vector2i(1248, 587), Vector2i(1800, 846)][k], "a picture of its own size", [k, Stage.dots(Vector2(2400, 1128), s.scale_)])
+	s.port.msaa_3d = Viewport.MSAA_2X
+	Quality._held = 1000
+	Quality._guard(v, 1600, 30)
+	ok(not Quality.plain and s.port.msaa_3d == Viewport.MSAA_2X, "600 MB more are let be")
+	Quality._guard(v, 1800, 40)
+	ok(Quality.plain and s.port.msaa_3d == Viewport.MSAA_DISABLED, "800 MB more take the smooth edges away")
+	Quality.plain = false
+	Quality._held = 0
+	Quality.story = ""
+	s.free()
+	ended += 1
+
+
 ## a group draw with too few clubs is filled up, and a career that was saved with a broken group is mended when it is read
 func full_groups() -> void:
 	var c := Career.take(World.fresh(8), 1)
@@ -216,13 +250,14 @@ func _init() -> void:
 	club_life()
 	unknown()
 	gift()
+	no_eating()
 	full_groups()
 	spare_room()
 	role_card()
 	prizes()
 	assistant()
 	rivals()
-	ok(ended == 28, "every test came to its end", ended)
+	ok(ended == 29, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 

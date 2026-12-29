@@ -6,6 +6,7 @@ const DOWN := 3.6
 const UP := 5.0
 const WAIT := 1.2 ## seconds: from under the roof to its place, back up after the final whistle, and the wait before that
 
+var stage: Stage                                                             # the picture it is drawn into
 var core: MatchCore
 var stadium := Stadium.new()
 var shade: Shade
@@ -375,7 +376,7 @@ func _feel(dt: float) -> void:
 
 ## ---- cameras. Each says where it stands, where it looks and how many metres the picture shows from left to right
 func _shoot(dt: float) -> void:
-	var size := get_viewport().get_visible_rect().size
+	var size := stage.seen() if stage else get_viewport().get_visible_rect().size
 	var a := size.x / maxf(1, size.y)
 	var film := not _film.is_empty()
 	var star := int(st.star)
