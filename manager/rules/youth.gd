@@ -134,7 +134,7 @@ func table() -> Array:
 # ---------------------------------------------------------------- they grow
 ## what a boy gains in a year here
 func gain(c: Career, p: Footballer) -> float:
-	var x: float = World.rise(p.years(c.w.day), maxf(0, p.top - p.rating)) * (1.0 + .045 * (c.house.school - 2)) * (1.0 + Coaches.EACH * c.coaches.stars(4))
+	var x: float = World.rise(p.years(c.w.day), maxf(0, p.top - p.rating)) * (1.0 + .045 * (c.house.school - 2)) * (1.0 + Coaches.EACH * c.coaches.stars(4)) * float(Traits.LEARNS[Traits.man(p)[Traits.PROFESSIONAL] - 1])
 	return x * (1.42 if talents.has(p.id) else 1.0)
 
 

@@ -975,7 +975,7 @@ func someone(s: Eleven, weights: Array, skill: int, not_him: Footballer = null) 
 		var p := s.on[i]
 		if p and p != not_him:
 			var k: float = weights[slots[i][0]]
-			w[i] = k * exp((p.s[skill] + p.lift - 70) * .032) * (s.space.get(p, 1.0) if s.space else 1.0) * (hunger(s, p)[0] if skill == 1 and not_him == null else 1.0)
+			w[i] = k * exp((p.s[skill] + p.lift - 70) * .032) * (s.space.get(p, 1.0) if s.space else 1.0) * (hunger(s, p)[0] if skill == 1 and not_him == null else 1.0) * (float(Traits.HEAT[Traits.man(p)[Traits.TEMPER] - 1]) if skill == Footballer.STR else 1.0)   # strength is only asked for when somebody is booked
 			sum += w[i]
 	var x := dice.randf() * sum
 	for i in 11:
@@ -1597,18 +1597,18 @@ func close(cup := false) -> void:
 			var place := p.pos
 			var m: float = me.marks[p]
 			var share_: float = me.minutes[p] / 90.0
-			m += clampf(win, -2, 2) * .22 * share_ + dice.randfn(0, .38) + (p.rating - me.club.level) * .025
+			m += clampf(win, -2, 2) * .22 * share_ + dice.randfn(0, .38 * float(Traits.SWINGS[Traits.man(p)[Traits.STEADY] - 1])) + (p.rating - me.club.level) * .025
 			if it.goals == 0 and place <= 3 and me.minutes[p] >= 60:
 				m += .55 if place else .7
 			me.marks[p] = clampf(m, 3.0, 10.0)
-			p.settled = minf(1, p.settled + .085 * clampf(share_ * 1.4, .25, 1))
+			p.settled = minf(1, p.settled + .085 * clampf(share_ * 1.4, .25, 1) * float(Traits.SETTLES[Traits.man(p)[Traits.ADAPT] - 1]))
 			if cup:
 				p.cups += 1
 			else:
 				p.apps += 1
 				p.played += 1
 				p.marks += me.marks[p]
-			p.form = clampf(p.form * .72 + (me.marks[p] - 6.45) * .45 * minf(1, share_ * 1.4), -1.6, 1.6)
+			p.form = clampf(p.form * .72 + (me.marks[p] - 6.45) * .45 * float(Traits.SWINGS[Traits.man(p)[Traits.STEADY] - 1]) * minf(1, share_ * 1.4), -1.6, 1.6)
 			p.banned = maxi(0, p.banned)
 		if not cup:
 			for p: Footballer in me.yellow:

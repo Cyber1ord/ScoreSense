@@ -1,0 +1,69 @@
+# Well-known men who play with the left foot. One name a line, edit freely, then run records.py again.
+Lionel Messi
+Mohamed Salah
+Bukayo Saka
+Cole Palmer
+Martin Ødegaard
+Lamine Yamal
+Raphinha
+Bernardo Silva
+Antoine Griezmann
+Paulo Dybala
+Ángel Di María
+Riyad Mahrez
+Phil Foden
+Erling Haaland
+Gabriel Magalhães
+Gabriel
+Riccardo Calafiori
+Myles Lewis-Skelly
+Josko Gvardiol
+Alessandro Bastoni
+Federico Dimarco
+Theo Hernández
+Lucas Hernández
+Nuno Mendes
+Alejandro Grimaldo
+Alphonso Davies
+Andrew Robertson
+Marc Cucurella
+Michael Olise
+Mohammed Kudus
+Bryan Mbeumo
+Noni Madueke
+Micky van de Ven
+Estêvão
+Savinho
+Arda Güler
+Eduardo Camavinga
+Ferland Mendy
+David Alaba
+Álvaro Carreras
+Fran García
+Alejandro Balde
+Adrien Rabiot
+Milos Kerkez
+Harvey Elliott
+Jarrod Bowen
+Dejan Kulusevski
+Destiny Udogie
+Samuel Chukwueze
+Nicolas Pépé
+Hakim Ziyech
+Nico O'Reilly
+Rayan Aït-Nouri
+Nathan Aké
+Aymeric Laporte
+Lucas Digne
+Luke Shaw
+Amad Diallo
+Lisandro Martínez
+Patrick Dorgu
+Levi Colwill
+Jorrel Hato
+Marcos Senesi
+Tyrick Mitchell
+Pervis Estupiñán
+Artem Dovbyk
+Romelu Lukaku
+Dusan Vlahovic

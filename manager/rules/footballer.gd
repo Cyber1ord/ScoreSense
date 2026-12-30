@@ -78,6 +78,9 @@ var old := []                                                                # s
 var _at := PackedFloat32Array()
 var _own := PackedInt32Array()                                               # his special skills
 var _seen := false
+var _bend := PackedFloat32Array()                                          # see Traits: both are always the same for him and are not saved
+var _bend_pos := -1
+var _char := PackedInt32Array()
 
 
 ## special skills: name, what it does, for which positions, which skill it needs and how much of it

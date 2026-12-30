@@ -476,7 +476,7 @@ func forecast(days: int) -> Array:
 ## what a man may gain in a year as things are: his age, how much he plays, the training ground
 func gain(p: Footballer) -> float:
 	var share := clampf(float(p.apps) / maxi(6, club.row[0]), 0, 1) if club.row[0] >= 6 else .5
-	return World.rise(p.years(w.day), maxf(0, p.top - p.rating)) * (.66 + .42 * share) * (1.0 + .06 * (house.training - 2))
+	return World.rise(p.years(w.day), maxf(0, p.top - p.rating)) * (.66 + .42 * share) * (1.0 + .06 * (house.training - 2)) * float(Traits.LEARNS[Traits.man(p)[Traits.PROFESSIONAL] - 1])
 
 
 ## what one session is worth for a man: points of rating, if he is fit
@@ -531,7 +531,7 @@ func night(played: bool) -> void:
 	for x: String in s:
 		if x == "Team shape":
 			for p in club.men:
-				p.settled = minf(1, p.settled + .02)
+				p.settled = minf(1, p.settled + .02 * float(Traits.SETTLES[Traits.man(p)[Traits.ADAPT] - 1]))
 			known[club.plan.shape] = minf(100, known.get(club.plan.shape, 20.0) + 3.2)
 		elif x == "Set pieces":
 			piece = minf(100, piece + 3.0 * coaches.helps(x, false))
@@ -1503,9 +1503,10 @@ func _search(task: Dictionary) -> Array:
 # ---------------------------------------------------------------- transfers
 ## what the scouts think he can become: the truth, blurred by how good they are
 func could_reach(p: Footballer) -> Vector2i:
-	if p.club == club.i or known.has(p.id):
-		return Vector2i(roundi(p.top), roundi(p.top))
-	var blur := maxf(0, 7.5 - house.scouts * 1.1)
+	if p.top < p.rating + .5:
+		return Vector2i(roundi(p.rating), roundi(p.rating))
+	var near := p.club == club.i or known.has(p.id) or p.club == Youth.HERE  # they see him every day, but nobody knows what becomes of a boy
+	var blur: float = clampf((25.0 - p.years(w.day)) * .75, 0, 6) * (1.0 - .09 * house.scouts) if near else maxf(0, 7.5 - house.scouts * 1.1)
 	var off := (float(hash(p.id) % 1000) / 1000.0 - .5) * blur
 	var m := clampf(p.top + off, p.rating, 96)
 	return Vector2i(maxi(roundi(p.rating), roundi(m - blur * .45)), mini(96, roundi(m + blur * .45)))

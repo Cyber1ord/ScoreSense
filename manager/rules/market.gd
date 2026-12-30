@@ -68,7 +68,11 @@ static func wish(p: Footballer, c: Club, world: World) -> float:
 static func he_says(p: Footballer, c: Club, wage: float, years: int, bonus: float, world: World) -> float:
 	var want := Market.wish(p, c, world)
 	var x := 3.2 * log(maxf(1, wage + bonus * .45) / maxf(1, want))
-	x += .10 * (c.fame - (world.clubs[p.club].fame if p.club >= 0 else c.fame - 4))
+	var who := Traits.man(p)
+	x += .10 * (c.fame - (world.clubs[p.club].fame if p.club >= 0 else c.fame - 4)) * (1 + .18 * (who[Traits.AMBITION] - 3))
+	x += (.16 if p.club == c.i else -.12 if p.club >= 0 else 0.0) * (who[Traits.LOYALTY] - 3)   # stays with his club, or does not
+	if p.club == c.i:                                                        # too good for this club: who wants more says so
+		x -= .09 * (who[Traits.AMBITION] - 3) * clampf((p.rating - c.level) / 3.0, 0, 2)
 	x -= .16 * maxf(0, p.rating - c.level - 4)                               # too good for this team
 	x += .25 if p.rating >= c.level - 3 else -.3                             # will he play?
 	var a := p.age(world.day)

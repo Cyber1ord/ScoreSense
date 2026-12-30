@@ -270,7 +270,7 @@ func tick() -> void:
 		if p.settled >= 1 or p.club < 0:
 			strangers.erase(p)
 		elif p.club != me:
-			p.settled = minf(1, p.settled + .011)
+			p.settled = minf(1, p.settled + .011 * float(Traits.SETTLES[Traits.man(p)[Traits.ADAPT] - 1]))
 	for l in leagues:
 		while l.next < l.games.size() and l.games[l.next][0] <= day:
 			var g := l.games[l.next]
@@ -680,7 +680,7 @@ func grow(p: Footballer, t: float) -> void:
 		var share := .5
 		if p.club >= 0:
 			share = clampf(float(p.apps) / maxi(6, clubs[p.club].row[0]), 0, 1)
-		x = rise(a, p.top - p.rating) * (.72 + .45 * share) * t
+		x = rise(a, p.top - p.rating) * (.72 + .45 * share) * t * float(Traits.LEARNS[Traits.man(p)[Traits.PROFESSIONAL] - 1])
 	var f := fall(a, p.pos == 0) * t
 	if x == 0 and f == 0:
 		return

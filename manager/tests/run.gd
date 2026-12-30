@@ -47,6 +47,71 @@ func happy() -> void:
 	ended += 1
 
 
+## what a man is made of: the details of a skill have the skill as their mean, his character is always the same and does what the page says
+func made_of() -> void:
+	var w := World.fresh(7)
+	var c := Career.take(w, 5)
+	var men := w.men.filter(func(p): return p.club >= 0).slice(0, 1200)
+	var spread := 0.0
+	for p: Footballer in men:
+		var of_: Array = Traits.OF_KEEPER if p.pos == 0 else Traits.OF
+		var b := Traits.bend(p)
+		for k in 9:
+			var mine := range(Traits.NAMES.size()).filter(func(d): return of_[d] == k and Traits.used(p, d))
+			var sum := 0.0
+			for d in mine:
+				sum += b[d]
+			if absf(sum) > .01:
+				ok(false, "the details of a skill have it as their mean", [p.name, k, sum])
+		for d in Traits.NAMES.size():
+			var v := Traits.of(p, d)
+			if v < 5 or v > 99:
+				ok(false, "a detail is a number like the others", [p.name, d, v])
+			spread = maxf(spread, absf(b[d]))
+		for x in Traits.man(p):
+			if x < 1 or x > 5:
+				ok(false, "character from 1 to 5", [p.name, x])
+	ok(spread > 8 and spread < 26, "the details are not all the same", spread)
+	ok(Traits.book().size() > 10000, "the records are read", Traits.book().size())
+	var known := men.filter(func(p): return Traits.known(p, Traits.TEMPER) > 0)
+	ok(known.size() > 300 and known.all(func(p): return Traits.man(p)[Traits.TEMPER] == Traits.known(p, Traits.TEMPER)), "a real record comes first", known.size())
+	ok(Traits.NAMES.size() == Traits.OF.size() and Traits.OF.size() == Traits.OF_KEEPER.size(), "every detail hangs on a skill")
+	# nothing changes on average, or Hard would not be Hard any more
+	for q: Array in [[Traits.PROFESSIONAL, Traits.LEARNS], [Traits.ADAPT, Traits.SETTLES], [Traits.TEMPER, Traits.HEAT], [Traits.STEADY, Traits.SWINGS]]:
+		var sum := 0.0
+		for p: Footballer in men:
+			sum += q[1][Traits.man(p)[q[0]] - 1]
+		ok(absf(sum / men.size() - 1) < .06, "on average as before", [q[0], sum / men.size()])
+	# contracts: who loves his club signs for less, who wants more goes to the bigger one
+	var p: Footballer = c.club.men[3]
+	var say := func(k: int, v: int) -> float:
+		var was := Traits.man(p).duplicate()
+		p._char[k] = v
+		var x := Market.he_says(p, c.club, p.wage, 3, p.bonus, w)
+		p._char = was
+		return x
+	ok(say.call(Traits.LOYALTY, 5) > say.call(Traits.LOYALTY, 1), "a loyal man signs more easily", [say.call(Traits.LOYALTY, 5), say.call(Traits.LOYALTY, 1)])
+	var before := c.gain(p)
+	var was_ := Traits.man(p).duplicate()
+	p.top = p.rating + 6
+	p._char[Traits.PROFESSIONAL] = 1
+	before = c.gain(p)
+	p._char[Traits.PROFESSIONAL] = 5
+	ok(c.gain(p) > before or before == 0, "a professional learns faster", [c.gain(p), before])
+	p._char = was_
+	for q: Footballer in c.club.men:
+		var r := c.could_reach(q)
+		ok(r.x <= r.y and r.x <= roundi(q.top) + 1 and r.y >= roundi(q.top) - 1, "what he could reach is about right", [q.name, r, q.top])
+	# it is all there again after saving
+	var t := men[10] as Footballer
+	var one := [Traits.of(t, 3), Traits.man(t).duplicate(), Traits.left(t)]
+	ok(Keep.save("user://made.sav", c), "saved")
+	var again := Keep.read("user://made.sav")
+	var u: Footballer = again.w.men[w.men.find(t)]
+	ok(absf(Traits.of(u, 3) - one[0]) < .01 and Traits.man(u) == one[1] and Traits.left(u) == one[2], "the same man after loading", [t.name, u.name])
+	ended += 1
+
+
 ## the engine eats memory for every picture on his phone where smooth edges meet a 3D scale or colours mended afterwards: neither may come back
 func no_eating() -> void:
 	var files := []
@@ -273,6 +338,7 @@ func _init() -> void:
 	club_life()
 	unknown()
 	gift()
+	made_of()
 	no_eating()
 	happy()
 	full_groups()
@@ -281,7 +347,7 @@ func _init() -> void:
 	prizes()
 	assistant()
 	rivals()
-	ok(ended == 30, "every test came to its end", ended)
+	ok(ended == 31, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 

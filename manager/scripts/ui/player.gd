@@ -1,6 +1,6 @@
 extends Page
 ## One man in full: how good he is, his season, how he grows, his contract. Everything one can do with him is at the foot.
-const TABS := ["Skills", "Season", "Growth", "Contract"]
+const TABS := ["Skills", "Character", "Season", "Growth", "Contract"]
 const FOOT := 54.0
 var man := Figure.new()
 var who: Footballer
@@ -16,7 +16,7 @@ func _ready() -> void:
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	front.draw.connect(_front)
 	add(front)
-	for k in 4:
+	for k in TABS.size():
 		var t := add(Tap.new(TABS[k], "bare")) as Tap
 		t.modulate.a = 0
 		t.tapped.connect(func():
@@ -114,11 +114,11 @@ func fresh() -> void:
 	front.size = size
 	man.at(e * .5 - 70, 44, 205, h - FOOT - 44)
 	man.frame = Vector2(.86, 1.99)
-	var tw := (w - 17 - e) / 4
-	for k in 4:
+	var tw := (w - 17 - e) / TABS.size()
+	for k in TABS.size():
 		tabs[k].at(e + k * tw, 44, tw, 27)
 	for k in Footballer.MOST:
-		knack[k].visible = tab == 0
+		knack[k].visible = tab == 1
 		knack[k].at(e + 11 + k * (w - 28 - e) / 4, h - FOOT - 50, (w - 28 - e) / 4 - 6, 42)
 	var x := 17.0
 	for k in 5:
@@ -172,12 +172,12 @@ func _front() -> void:
 	var also: String = Footballer.PLACE[who.pos] if who.also.is_empty() else "%s, also %s" % [Footballer.POS[who.pos], ", ".join(Array(who.also).slice(0, 3).map(func(k): return Footballer.POS[k]))]
 	Look.fill(front, Rect2(12, h - FOOT - 66, 142, 58), Look.hue(Color(0.074, 0.116, 0.160), Color(0.138, 0.151, 0.170), .88), 6)
 	Look.flag(front, Look.nation(c.w, who), 21, h - FOOT - 53, 14)
-	Look.put(front, "%d years" % who.age(c.w.day), 41, h - FOOT - 53, 10.6, Look.CHALK, Look.semi())
+	Look.put(front, "%d years, %s foot" % [who.age(c.w.day), "left" if Traits.left(who) else "right"], 41, h - FOOT - 53, 10.2, Look.CHALK, Look.semi(), 0, 110)
 	Look.put(front, also, 21, h - FOOT - 37, 10.2, Look.CHALK, Look.semi(), 0, 128)
 	Look.put(front, "%s, energy %d" % [m[0], roundi(who.energy)], 21, h - FOOT - 21, 10.2, Look.HAZE if m[1] == Look.HAZE else m[1], Look.semi(), 0, 128)
 	# the right side
-	var tw := (w - 17 - e) / 4
-	for k in 4:
+	var tw := (w - 17 - e) / TABS.size()
+	for k in TABS.size():
 		var r := Rect2(e + k * tw, 44, tw - 3, 27)
 		Look.fade(front, r, Look.BLUE[0] if k == tab else Look.hue(Color("#29455b"), Color("#3a3f47")), Look.BLUE[1] if k == tab else Look.hue(Color("#21394d"), Color("#30353c")), 5, false, 3)
 		Look.put(front, TABS[k], r.get_center().x, r.get_center().y, 12.6, Color.WHITE if k == tab else Color("#a9c2e2"), Look.head(), 1)
@@ -186,44 +186,54 @@ func _front() -> void:
 	front.draw_rect(Rect2(e, 71, all.size.x, 2), Look.BLUE[0])
 	match tab:
 		0: _skills(all)
-		1: _season(all)
-		2: _growth(all)
-		3: _contract(all)
+		1: _character(all)
+		2: _season(all)
+		3: _growth(all)
+		4: _contract(all)
 	front.draw_rect(Rect2(-60, h - FOOT, w + 120, FOOT + 10), Look.hue(Color(0.040, 0.061, 0.084), Color(0.073, 0.079, 0.089), .95))
 	front.draw_line(Vector2(-60, h - FOOT), Vector2(w + 60, h - FOOT), Look.hue(Color("#425b70"), Color("#4b5057")), 1.4)
 
 
 func _skills(r: Rect2) -> void:
-	# the web
-	var web := [1, 0, 8, 5, 4, 2, 3] if who.pos else [7, 0, 8, 5, 2]
-	var n := web.size()
-	var mid := Vector2(r.position.x + 98, r.position.y + 93)
-	var at := func(i: int, v: float) -> Vector2: return mid + Vector2.from_angle(-PI * .5 + TAU * i / n) * v * .62
-	for ring_ in [100, 75, 50, 25]:
-		var q := PackedVector2Array(range(n + 1).map(func(i): return at.call(i % n, ring_)))
-		front.draw_polyline(q, Color(1, 1, 1, .22), 1, true)
-	var p := PackedVector2Array(range(n).map(func(i): return at.call(i, who.s[web[i]])))
-	front.draw_colored_polygon(p, Color(Skinned.main, .62))
-	p.append(p[0])
-	front.draw_polyline(p, Color.WHITE, 1.6, true)
-	for i in n:
-		var o: Vector2 = at.call(i, 119)
-		Look.put(front, Footballer.SKILLS[web[i]], o.x, o.y, 8.8, Color("#c6d5e8"), Look.semi(), 1)
-	# the numbers
-	var x0 := r.position.x + 208
-	var step := (r.end.x - 10 - x0) / 3
-	var groups := [["Attack", [1, 3, 6]], ["Play", [2, 0, 8]], ["Defence", [4, 5, 7]]]
+	var cw := (r.size.x - 18) / 3
+	var g_ := Traits.groups(who)
 	for j in 3:
-		var y := r.position.y + 14 + j * 58
-		Look.put(front, groups[j][0], x0, y, 11.4, Look.LAMP, Look.head())
-		for i in 3:
-			var k: int = groups[j][1][i]
-			var v := who.s[k]
-			var x := x0 + i * step
-			Look.put(front, Footballer.SKILLS[k], x, y + 18, 9.8, Color("#c6d5e8"), Look.semi())
-			Look.put(front, str(roundi(v)), x + step - 12, y + 17, 15, Look.CHALK, Look.head(), 2)
-			front.draw_rect(Rect2(x, y + 28, step - 12, 4), Color(1, 1, 1, .15))
-			front.draw_rect(Rect2(x, y + 28, (step - 12) * v / 100, 4), Look.FIT if v >= 80 else Look.LAMP if v >= 65 else Color("#ef7b54"))
+		var x := r.position.x + 12 + j * cw
+		var y := r.position.y + 17
+		var some: Array = Traits.GROUPS[g_[j]].filter(func(k): return who.pos or k != Traits.PLACED)   # a keeper has a position of his own
+		Look.put(front, Traits.FIELD[g_[j]], x, y, 12.4, Look.LAMP, Look.head())
+		var sum := 0.0
+		for i in some.size():
+			var v := Traits.of(who, some[i])
+			sum += v
+			var yy := y + 20 + i * 20.4
+			if i % 2 == 0:
+				Look.fill(front, Rect2(x - 5, yy - 10, cw - 6, 20), Color(1, 1, 1, .045), 3)
+			Look.put(front, Traits.NAMES[some[i]], x, yy, 10.8, Color("#d3deec"), Look.semi())
+			front.draw_rect(Rect2(x + cw - 84, yy - 1.5, 42, 4), Color(1, 1, 1, .15))
+			front.draw_rect(Rect2(x + cw - 84, yy - 1.5, 42 * v / 100, 4), Look.FIT if v >= 80 else Look.LAMP if v >= 65 else Color("#ef7b54"))
+			Look.put(front, str(roundi(v)), x + cw - 16, yy, 13, Look.CHALK, Look.head(), 2)
+		Look.put(front, str(roundi(sum / some.size())), x + cw - 16, y, 12.4, Look.LAMP, Look.head(), 2)
+
+
+func _character(r: Rect2) -> void:
+	var v := Traits.man(who)
+	Look.put(front, Traits.kind(who), r.position.x + 12, r.position.y + 14, 11.8, Look.LAMP, Look.head())
+	var any := false
+	for i in v.size():
+		var y := r.position.y + 33 + i * 17.6
+		if i % 2 == 0:
+			Look.fill(front, Rect2(r.position.x + 7, y - 8.6, r.size.x - 14, 17.2), Color(1, 1, 1, .045), 3)
+		Look.put(front, Traits.CHARACTER[i], r.position.x + 12, y, 10.8, Color("#d3deec"), Look.semi())
+		var hue := Look.FIT if v[i] >= 4 else Look.LAMP if v[i] == 3 else Color("#ef7b54")
+		for n in 5:
+			Look.fill(front, Rect2(r.position.x + 112 + n * 17, y - 3, 14, 6), hue if n < v[i] else Color(1, 1, 1, .15), 2)
+		Look.put(front, Traits.MEANS[i][v[i] - 1], r.position.x + 212, y, 10.6, Look.HAZE, Look.semi())
+		var real := Traits.known(who, i) > 0
+		any = any or real
+		if real:
+			Look.put(front, "from his record", r.end.x - 13, y, 9.4, Look.FIT, Look.semi(), 2)
+	Look.put(front, "The rest is made by the game" if any else "Made by the game", r.end.x - 13, r.position.y + 14, 9.4, Look.HAZE, Look.semi(), 2)
 	# what is special about him
 	var y := knack[0].position.y
 	front.draw_line(Vector2(r.position.x, y - 27), Vector2(r.end.x, y - 27), Color(1, 1, 1, .12), 1)
@@ -264,7 +274,8 @@ func _season(r: Rect2) -> void:
 
 func _growth(r: Rect2) -> void:
 	var c := g.c
-	var some := [[str(roundi(who.rating)), "Now"], [str(roundi(who.top)), "Could reach"], ["%+.1f" % c.gain(who) if who.top > who.rating + .3 else "0", "In a year like this"]]
+	var top := c.could_reach(who)
+	var some := [[str(roundi(who.rating)), "Now"], [str(top.x) if top.x == top.y else "%d to %d" % [top.x, top.y], "Could reach, says the scout"], ["%+.1f" % c.gain(who) if who.top > who.rating + .3 else "0", "In a year like this"]]
 	for k in 3:
 		_big(r.position.x + r.size.x * (k + .5) / 3, r.position.y + 32, some[k][0], some[k][1])
 	Look.put(front, "Rating by age", r.position.x + 14, r.position.y + 78, 11.4, Look.LAMP, Look.head())
