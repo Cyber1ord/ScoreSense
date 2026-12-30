@@ -101,9 +101,10 @@ func corner_men() -> void:
 func values(p: Footballer, e: float) -> Dictionary:
 	if p == null:
 		return {"id": -1, "num": 0}
-	var by := func(k: int, wide: float) -> float: return clampf((p.s[k] - _mean[k]) / wide, -1.0, 1.0)
-	return {"id": number.get(p, -1), "num": p.num, "top": (7.75 + by.call(Footballer.PACE, 22.0) * .7) * lerpf(.84, 1.0, clampf((e - 15) / 50.0, 0, 1)), "pass": by.call(Footballer.PASS, 16.0),
-		"shoot": by.call(Footballer.SHOOT, 18.0), "trick": by.call(Footballer.DRIB, 16.0), "stop": by.call(Footballer.DEF, 20.0), "sure": by.call(Footballer.KEEP, 14.0) if p.pos == 0 else 0.0, "air": by.call(Footballer.HEAD, 14.0) + .35 * p.force(Footballer.AIR), "eye": _eye.get(p, 1.0), "skills": SKILLS.map(func(k): return p.force(k)), "energy": e, "face": Looks._seen.get(p.id, {}).get("head", -1)}
+	var by := func(k: int, wide: float, a := -1, b := -1) -> float: return clampf(((p.s[k] if a < 0 else Traits.at(p, k, a, b)) - _mean[k]) / wide, -1.0, 1.0)
+	return {"id": number.get(p, -1), "num": p.num, "top": (7.75 + by.call(Footballer.PACE, 22.0, Traits.SPRINT, Traits.BURST) * .7) * lerpf(.84, 1.0, clampf((e - 15) / 50.0, 0, 1)), "pass": by.call(Footballer.PASS, 16.0, Traits.PASSING),
+		"cross": by.call(Footballer.PASS, 16.0, Traits.CROSS), "vision": by.call(Footballer.PASS, 16.0, Traits.VISION), "touch": by.call(Footballer.DRIB, 16.0, Traits.TOUCH), "cool": by.call(Footballer.SHOOT, 18.0, Traits.COMPOSED), "far": by.call(Footballer.SHOOT, 18.0, Traits.LONG_SHOT), "heat": Traits.heat(p), "left": Traits.left(p),
+		"shoot": by.call(Footballer.SHOOT, 18.0, Traits.FINISHING), "trick": by.call(Footballer.DRIB, 16.0, Traits.DRIBBLE, Traits.BALANCED), "stop": by.call(Footballer.DEF, 20.0, Traits.TACKLE), "sure": by.call(Footballer.KEEP, 14.0) if p.pos == 0 else 0.0, "air": by.call(Footballer.HEAD, 14.0, Traits.HEADING, Traits.JUMP) + .35 * p.force(Footballer.AIR), "eye": _eye.get(p, 1.0), "skills": SKILLS.map(func(k): return p.force(k)), "energy": e, "face": Looks._seen.get(p.id, {}).get("head", -1)}
 
 
 ## the match goes on by dt seconds. After it the page shows the picture and then calls look() with the state of it.

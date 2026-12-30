@@ -430,7 +430,7 @@ static func years_back(y: float) -> float:
 
 ## energy after a night with these sessions
 func night_energy(p: Footballer, sessions: Array) -> float:
-	var x := Career.back(p.energy, house.medical) * (1.0 + (p.s[Footballer.STAM] - 76) * .004) * Career.years_back(p.years(w.day))
+	var x := Career.back(p.energy, house.medical) * (1.0 + (Traits.at(p, Footballer.STAM, Traits.FIT) - 76) * .004) * Career.years_back(p.years(w.day))
 	if p.hurt <= w.day:
 		for s: String in sessions:
 			x += WORK[s][0] * (1.0 if WORK[s][0] > 0 else (1.0 + maxf(0, p.years(w.day) - 31) * .03))

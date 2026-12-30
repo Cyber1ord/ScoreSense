@@ -55,6 +55,12 @@ class MatchCore : public RefCounted {
 		p.sure = num(d, "sure", 0);
 		p.air = num(d, "air", 0);
 		p.eye = num(d, "eye", 1);
+		p.cross = num(d, "cross", p.pass);
+		p.vision = num(d, "vision", 0);
+		p.touch = num(d, "touch", 0);
+		p.cool = num(d, "cool", 0);
+		p.far_ = num(d, "far", p.shoot);
+		p.heat = num(d, "heat", 1);
 		const Array k = d.get("skills", Array());
 		for (int i = 0; i < pm::Man::K_ALL; i++) p.sk[i] = i < k.size() ? double(k[i]) : 0;
 		p.energy = num(d, "energy", 100);

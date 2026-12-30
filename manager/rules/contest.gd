@@ -596,13 +596,13 @@ func flank(i: int, side: int) -> float:
 		var t: Array = sides[1 - i].plan.places()[j]
 		if p and signf(s[2] - 50) == side and absf(s[2] - 50) > 25:
 			var w := 1.0 if s[1] > 50 else .55
-			a += (p.s[Footballer.PACE] * .35 + p.s[Footballer.DRIB] * .35 + p.s[Footballer.PASS] * .3) * p.fresh() * w
+			a += (Traits.at(p, Footballer.PACE, Traits.BURST, Traits.SPRINT) * .35 + Traits.at(p, Footballer.DRIB, Traits.DRIBBLE) * .35 + (Traits.at(p, Footballer.PASS, Traits.CROSS) - 2.5) * .3) * p.fresh() * w
 			n += w
 		if q and signf(t[2] - 50) == -side and absf(t[2] - 50) > 25:
 			var w := 1.0 if t[1] < 50 else .3
-			b += (q.s[Footballer.DEF] * .6 + q.s[Footballer.PACE] * .4) * q.fresh() * w
+			b += (Traits.at(q, Footballer.DEF, Traits.TACKLE) * .6 + Traits.at(q, Footballer.PACE, Traits.SPRINT) * .4) * q.fresh() * w
 			m += w
-	return clampf((a / n if n else 60.0) - (b / m if m else 62.0) - 1.0, -12, 12)
+	return clampf((a / n if n else 60.0) - (b / m if m else 62.0) - 2.0, -12, 12)
 
 
 ## and through the middle: passes and dribbles against the centre backs and the man before them
@@ -615,12 +615,12 @@ func centre(i: int) -> float:
 		var p := sides[i].on[j]
 		var q := sides[1 - i].on[j]
 		if p and sides[i].plan.places()[j][0] in [5, 6, 9]:
-			a += (p.s[Footballer.PASS] * .4 + p.s[Footballer.DRIB] * .35 + p.s[Footballer.SHOOT] * .25) * p.fresh()
+			a += (Traits.at(p, Footballer.PASS, Traits.VISION, Traits.PASSING) * .4 + Traits.at(p, Footballer.DRIB, Traits.TOUCH, Traits.TECHNIQUE) * .35 + Traits.at(p, Footballer.SHOOT, Traits.COMPOSED) * .25) * p.fresh()
 			n += 1
 		if q and sides[1 - i].plan.places()[j][0] in [2, 4]:
-			b += (q.s[Footballer.DEF] * .8 + q.s[Footballer.STR] * .2) * q.fresh()
+			b += (Traits.at(q, Footballer.DEF, Traits.MARKING, Traits.PLACED) * .8 + q.s[Footballer.STR] * .2) * q.fresh()
 			m += 1
-	return clampf((a / n if n else 60.0) - (b / m if m else 64.0) + 3.5, -12, 12)
+	return clampf((a / n if n else 60.0) - (b / m if m else 64.0) + 3.0, -12, 12)
 
 
 ## how well the men in the middle and at the back pass
@@ -630,7 +630,7 @@ func feet(i: int) -> float:
 	for j in range(1, 11):
 		var p := sides[i].on[j]
 		if p and sides[i].plan.places()[j][0] in [1, 2, 3, 4, 5, 6]:
-			a += p.s[Footballer.PASS] * p.fresh()
+			a += Traits.at(p, Footballer.PASS, Traits.PASSING, Traits.DECIDE) * p.fresh()
 			n += 1
 	return a / maxi(1, n)
 
@@ -645,12 +645,12 @@ func air(i: int) -> float:
 		var p := sides[i].on[j]
 		var q := sides[1 - i].on[j]
 		if p and sides[i].plan.places()[j][0] == 9:
-			a += p.s[Footballer.HEAD] + 5 * p.force(Footballer.AIR)
+			a += Traits.at(p, Footballer.HEAD, Traits.HEADING, Traits.JUMP) + 5 * p.force(Footballer.AIR)
 			n += 1
 		if q and sides[1 - i].plan.places()[j][0] == 2:
-			b += q.s[Footballer.HEAD] + 5 * q.force(Footballer.AIR)
+			b += Traits.at(q, Footballer.HEAD, Traits.HEADING, Traits.JUMP) + 5 * q.force(Footballer.AIR)
 			k += 1
-	return clampf(a / maxi(1, n) - b / maxi(1, k) + 3.0, -10, 10) if n else -8.0
+	return clampf(a / maxi(1, n) - b / maxi(1, k) + 2.5, -10, 10) if n else -8.0
 
 
 ## how well his midfielders and forwards shoot
@@ -660,7 +660,7 @@ func aim(i: int) -> float:
 	for j in range(1, 11):
 		var p := sides[i].on[j]
 		if p and sides[i].plan.places()[j][0] >= 5:
-			a += p.s[Footballer.SHOOT] * p.fresh()
+			a += Traits.at(p, Footballer.SHOOT, Traits.LONG_SHOT) * p.fresh()
 			n += 1
 	return a / maxi(1, n)
 
@@ -675,12 +675,12 @@ func speed(i: int) -> float:
 		var p := sides[i].on[j]
 		var q := sides[1 - i].on[j]
 		if p and sides[i].plan.places()[j][0] >= 7:
-			a += p.s[0] + 4 * p.force(Footballer.SPEED)
+			a += Traits.at(p, 0, Traits.BURST, Traits.SPRINT) + 4 * p.force(Footballer.SPEED)
 			n += 1
 		if q and sides[1 - i].plan.places()[j][0] == 2:
-			b += q.s[0]
+			b += Traits.at(q, 0, Traits.SPRINT)
 			k += 1
-	return clampf(a / maxi(1, n) - b / maxi(1, k) - 8.0, -14, 14)
+	return clampf(a / maxi(1, n) - b / maxi(1, k) - 9.2, -14, 14)
 
 
 ## how much better the wings are than the middle
@@ -749,8 +749,8 @@ func marked_by(i: int, p: Footballer) -> Footballer:
 
 ## how much p takes from q: 0 nothing, 1 all of it
 static func grip(p: Footballer, q: Footballer) -> float:
-	var a := (p.s[Footballer.DEF] * .55 + p.s[Footballer.PACE] * .25 + p.s[Footballer.STAM] * .20 + p.lift) * p.fresh()
-	var b := (q.s[Footballer.DRIB] * .45 + q.s[Footballer.PACE] * .35 + q.s[Footballer.PASS] * .20 + q.lift) * q.fresh()
+	var a := (Traits.at(p, Footballer.DEF, Traits.MARKING, Traits.CONCENTRATE) * .55 + p.s[Footballer.PACE] * .25 + Traits.at(p, Footballer.STAM, Traits.WORK) * .20 + p.lift) * p.fresh()
+	var b := (Traits.at(q, Footballer.DRIB, Traits.DRIBBLE, Traits.BALANCED) * .45 + Traits.at(q, Footballer.PACE, Traits.BURST, Traits.AGILE) * .35 + Traits.at(q, Footballer.PASS, Traits.ANTICIPATE) * .20 + q.lift) * q.fresh()
 	return clampf(.52 + (a - b) * .018 + .05 * p.force(Footballer.SHADOW), .12, .85)
 
 
@@ -975,7 +975,7 @@ func someone(s: Eleven, weights: Array, skill: int, not_him: Footballer = null) 
 		var p := s.on[i]
 		if p and p != not_him:
 			var k: float = weights[slots[i][0]]
-			w[i] = k * exp((p.s[skill] + p.lift - 70) * .032) * (s.space.get(p, 1.0) if s.space else 1.0) * (hunger(s, p)[0] if skill == 1 and not_him == null else 1.0) * (float(Traits.HEAT[Traits.man(p)[Traits.TEMPER] - 1]) if skill == Footballer.STR else 1.0)   # strength is only asked for when somebody is booked
+			w[i] = k * exp((p.s[skill] + p.lift - 70) * .032) * (s.space.get(p, 1.0) if s.space else 1.0) * (hunger(s, p)[0] if skill == 1 and not_him == null else 1.0) * (Traits.heat(p) if skill == Footballer.STR else 1.0)   # strength is only asked for when somebody is booked
 			sum += w[i]
 	var x := dice.randf() * sum
 	for i in 11:
@@ -1097,6 +1097,7 @@ func shot(i: int, p: float) -> void:
 	more *= hunger(me, who)[1]
 	if keeper and keeper.has(Footballer.HANDS):
 		more *= 1 - .05 * keeper.force(Footballer.HANDS)
+	more *= shoots(who, kind < 1)
 	wake(i, who, Footballer.HUNGRY, 1.8, .7, minute + 20)
 	var q := clampf(p * kind * more * exp(((who.at(9) + who.lift) * who.fresh() - me.power[0]) * .012), .01, .8)
 	if dice.randf() < q:
@@ -1128,9 +1129,14 @@ func shot(i: int, p: float) -> void:
 
 # ---------------------------------------------------------------- a match that somebody watches
 ## how good he is in front of the goal now, beside the average of his team
+## half a chance is a shot from far out, the others are for men who stay calm before the keeper
+func shoots(p: Footballer, far: bool) -> float:
+	return exp(((Traits.at(p, Footballer.SHOOT, Traits.LONG_SHOT) if far else Traits.at(p, Footballer.SHOOT, Traits.FINISHING, Traits.COMPOSED) - 1.5) - p.s[Footballer.SHOOT]) * .014)
+
+
 func eye(i: int, p: Footballer) -> float:
 	var x := exp(((p.at(9) + p.lift) * p.fresh() - sides[i].power[0]) * .012) * float(hunger(sides[i], p)[1])
-	return x * (.6 * .47 * (1 + .18 * p.force(Footballer.LONG)) + (.3 * 1.22 + .1 * 3.6) * (1 + .10 * p.force(Footballer.FINISH))) / 1.008
+	return x * (.6 * .47 * (1 + .18 * p.force(Footballer.LONG)) * shoots(p, true) + (.3 * 1.22 + .1 * 3.6) * (1 + .10 * p.force(Footballer.FINISH)) * shoots(p, false)) / 1.008
 
 
 ## goals from open play in ninety minutes, as things are now: the same sum as in play() and shot(), without the dice
@@ -1459,7 +1465,7 @@ static func years_cost(y: float) -> float:
 
 
 static func cost(p: Footballer, day: int) -> float:
-	return (1.0 + (76 - p.s[8]) * .009) * Contest.years_cost(p.years(day)) * (1 - .12 * p.force(Footballer.ENGINE))
+	return (1.0 + (76 - Traits.at(p, 8, Traits.LASTING)) * .009) * Contest.years_cost(p.years(day)) * (1 - .12 * p.force(Footballer.ENGINE))
 
 
 func hurt(i: int, j: int, p: Footballer) -> void:

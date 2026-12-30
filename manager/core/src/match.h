@@ -159,6 +159,7 @@ struct Man {
 	Man *mark = nullptr, *from = nullptr;
 	// what the manager's man brings with him: 0 = as an ordinary professional, about -1 to 1
 	double pass = 0, shoot = 0, trick = 0, stop = 0, sure = 0, air = 0;
+	double cross = 0, vision = 0, touch = 0, cool = 0, far_ = 0, heat = 1; // crosses, the pass nobody else sees, the first touch, calm under pressure, shots from far out; heat: how often he comes too late, 1 = like the others
 	enum Skill { K_THROUGH, K_LONG, K_SPEED, K_THIEF, K_WINNER, K_SHADOW, K_AIR, K_HUNGRY, K_ALL };
 	double skT[K_ALL] = {-99, -99, -99, -99, -99, -99, -99, -99}; // when it was last told
 	double sk[K_ALL] = {}; // his special skills on the pitch, 0 = he has it not, about 1 = he is a master of it
@@ -609,7 +610,7 @@ private:
 		double g = 1;
 		for (const Man *q : men[1 - s])
 			if (!q->i) g = q->eye;
-		return 3 * c * std::sqrt(std::max(0.0, c)) * (nod ? .42 * (1 + .35 * p->air) : 1 + .35 * p->shoot) * p->eye * g * (nod ? 1 : p->M.act ? .8 : 1);
+		return 3 * c * std::sqrt(std::max(0.0, c)) * (nod ? .42 * (1 + .35 * p->air) : 1 + .35 * (p->shoot + (p->far_ - p->shoot) * cl((H(A(s) * L - B.x, B.z) - 15) / 6, 0, 1))) * p->eye * g * (nod ? 1 : p->M.act ? .8 : 1);
 	}
 	// does he shoot from here? Whoever sees the goal does. Ten times a second he looks up
 	bool dares(const Man *p, double c, double d) {
@@ -1728,7 +1729,7 @@ private:
 						if (D > 26 && T.pass != 2) near_ *= .45 + .4 * std::min(1.0, p->sk[Man::K_THROUGH]);
 						if (cp < 0 && !through && behind < 2) near_ *= wing ? 1 - .75 * cp : 1 + .25 * cp; // a wide team: the nearest one out there
 						if (cp > 0 && wing) near_ *= 1 - .35 * cp;
-						if (through) near_ *= 1.5 * (1 + 1.8 * p->sk[Man::K_THROUGH] + .8 * q->sk[Man::K_SPEED]);
+						if (through) near_ *= 1.5 * (1 + .35 * p->vision + 1.8 * p->sk[Man::K_THROUGH] + .8 * q->sk[Man::K_SPEED]);
 						if (early && qu > line + .4) near_ *= 4; // he has started too soon, and the ball comes all the same
 						if (behind > 3 && (D > 13 || behind > 8)) { // never back into another part of the pitch
 							if (uB_ > 34) continue;
@@ -2073,7 +2074,7 @@ private:
 		}
 		if (B.st == HAND) co_return co_await bowl(p, x);
 		std::function<void()> fly = [this, p, q, x, s, hot] {
-			const double t = x.t, ed = edge(s), er = (hot ? .03 : .014) * (1 - ed * (ed > 0 ? .6 : 1.2)) * (x.high ? 1.3 : 1) * (1 - .45 * p->pass) * (x.n ? 1 - .45 * p->sk[Man::K_THROUGH] : 1);
+			const double t = x.t, ed = edge(s), er = (hot ? .03 * (1 - .22 * p->cool) : .014) * (1 - ed * (ed > 0 ? .6 : 1.2)) * (x.high ? 1.3 : 1) * (1 - .45 * (x.high && std::fabs(p->M.z) > 17 ? p->cross : p->pass)) * (x.n ? 1 - .45 * p->sk[Man::K_THROUGH] : 1);
 			const Mover &M = q->M;
 			double X = x.X, Z = x.Z, v = x.v;
 			if (!x.n && !x.high && !M.act) { // he looks once more: where will he be when it comes?
@@ -2449,7 +2450,7 @@ private:
 		const bool far = rnd() < .6;
 		double Z = -f * (far ? rn(2.5, 6) : rn(-2.5, 1)), X = a * rn(43, 46.5);
 		Man *h = nullptr;
-		if (open) h = meant(s, box, a, X, Z, .28 * (1 - .4 * p->pass));
+		if (open) h = meant(s, box, a, X, Z, .28 * (1 - .4 * p->cross));
 		if (!h) h = closest(box, X, Z);
 		double T = cl(H(X - B.x, Z - B.z) / 17, 1.0, 1.7);
 		if (open) { // to where that man can really be when it comes, not somewhere before or behind him
@@ -2899,7 +2900,7 @@ private:
 		N.tackle++;
 		const bool win = rnd() < cl(.55 - e * .42 + (loose ? .15 : 0) + .14 * (t->stop - p->trick) + .16 * std::max(t->sk[Man::K_THIEF], t->sk[Man::K_WINNER]), .08, .95);
 		if (win) skill(t, t->sk[Man::K_THIEF] > 0 ? Man::K_THIEF : Man::K_WINNER);
-		if (!win && fouls[t->s] > 0 && rnd() < (u < 38 ? .1 : .3) * (1 - push[p->s]) && u > 18) return run(foul(t, p, nullptr));
+		if (!win && fouls[t->s] > 0 && rnd() < (u < 38 ? .1 : .3) * t->heat * (1 - push[p->s]) && u > 18) return run(foul(t, p, nullptr));
 		if (!win && open && !p->M.act && rnd() < .60 + .35 * p->trick) return run(beats(p, t)); // he does not only keep it: he sends him the wrong way
 		stab(t, p, win);
 	}
@@ -3472,7 +3473,7 @@ private:
 		B.tt = .1;
 		Ctl T = p->i ? dribble(p) : Ctl{p->M.yaw, 1, 0, false};
 		{ // the first touch takes it where he wants to go: out of the way of his man, or into the free grass before him
-			const double in = H(B.vx, B.vz), off_ = std::fabs(wrap(T.d - p->M.yaw)), push_ = (e < 2.5 ? 1.3 : 2.3) * (1 - .5 * cl(off_ / PI, 0, 1)) + .25 * p->trick, keep_ = cl(.10 + in * .003, 0, .16);
+			const double in = H(B.vx, B.vz), off_ = std::fabs(wrap(T.d - p->M.yaw)), push_ = (e < 2.5 ? 1.3 : 2.3) * (1 - .5 * cl(off_ / PI, 0, 1)) * (1 - .22 * p->touch) + .25 * p->trick, keep_ = cl(.10 + in * .003, 0, .16);
 			B.vx = B.vx * keep_ + p->M.vx * .8 + std::sin(T.d) * push_;
 			B.vz = B.vz * keep_ + p->M.vz * .8 + std::cos(T.d) * push_;
 			B.vy = bust ? .9 : B.y > .5 ? -.4 : 0; // from the chest it hops up a little and falls before him
@@ -4471,7 +4472,7 @@ private:
 		if (open) {
 			const auto up = filter(men[s], [&](Man *p) { return p->i && p != tk && p->M.x * a > 37 && std::fabs(p->M.z) < 12; });
 			double x = S_->Z[0], z = S_->Z[1];
-			if (meant(s, up, a, x, z, .3 * (1 - .4 * tk->pass))) {
+			if (meant(s, up, a, x, z, .3 * (1 - .4 * tk->cross))) {
 				S_->Z[0] = x;
 				S_->Z[1] = z;
 			}

@@ -70,6 +70,13 @@ static func bend(p: Footballer) -> PackedFloat32Array:
 	return out
 
 
+## one of the nine skills as it counts for one thing: with the mean of the one or two details that this thing needs
+static func at(p: Footballer, skill: int, a: int, b := -1) -> float:
+	var x := bend(p)
+	var s := p.s[skill]
+	return s + (x[a] if b < 0 else (x[a] + x[b]) * .5) * minf(1, (99 - s) / 14.0)
+
+
 ## only keepers have the skills of keepers
 static func used(p: Footballer, k: int) -> bool:
 	return k < REFLEX or p.pos == 0
@@ -114,6 +121,11 @@ static func man(p: Footballer) -> PackedInt32Array:
 static func known(p: Footballer, k: int) -> int:
 	var at := [TEMPER, LOYALTY, ADAPT].find(k)
 	return 0 if at < 0 else [0, 2, 3, 4][int(book().get(p.id, 0)) >> at * 2 & 3]
+
+
+## how often he is booked beside the others: his temperament, and how hard he goes into a duel
+static func heat(p: Footballer) -> float:
+	return HEAT[man(p)[TEMPER] - 1] * clampf(1 + bend(p)[AGGRESSION] * .025, .7, 1.35)
 
 
 static func kind(p: Footballer) -> String:

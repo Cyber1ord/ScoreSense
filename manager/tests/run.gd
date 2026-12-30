@@ -112,6 +112,39 @@ func made_of() -> void:
 	ended += 1
 
 
+## every detail does what its name says: twelve points more of it, and nothing else about him changes
+func details_count() -> void:
+	var w := World.fresh(9)
+	var c := Career.take(w, 5)
+	var m := Contest.of(c.club, w.clubs[6], w.day, w.dice)
+	var me := m.sides[0]
+	var at := func(roles: Array) -> Footballer: return me.on[range(1, 11).filter(func(j): return me.plan.places()[j][0] in roles)[0]]
+	var wing := range(1, 11).filter(func(j): return me.plan.places()[j][0] in [1, 3] )[0] as int
+	var side := int(signf(me.plan.places()[wing][2] - 50))
+	var more := func(p: Footballer, k: int, f: Callable) -> float:
+		for q in range(9):
+			p.s[q] = minf(p.s[q], 80)
+		Traits.bend(p)
+		var x: float = f.call()
+		p._bend[k] += 12
+		var y: float = f.call()
+		p._bend[k] -= 12
+		return y - x
+	var st: Footballer = me.on[10]
+	var mid: Footballer = at.call([4, 5, 6])
+	ok(more.call(me.on[wing], Traits.CROSS, func(): return m.flank(0, side)) > .1, "crosses help on the wing")
+	ok(more.call(mid, Traits.PASSING, func(): return m.feet(0)) > .1, "passing helps in the middle")
+	ok(more.call(st, Traits.FINISHING, func(): return m.eye(0, st)) > .01, "finishing scores goals")
+	ok(more.call(st, Traits.LONG_SHOT, func(): return m.shoots(st, true)) > .05 and absf(more.call(st, Traits.LONG_SHOT, func(): return m.shoots(st, false))) < .001, "long shots only from far out")
+	ok(more.call(st, Traits.COMPOSED, func(): return st.dead_ball(0)) > 2, "a calm man takes penalties")
+	ok(more.call(mid, Traits.CROSS, func(): return mid.dead_ball(2)) > 4, "corners are crosses")
+	ok(more.call(me.on[3], Traits.MARKING, func(): return Contest.grip(me.on[3], m.sides[1].on[10])) > .01, "marking holds a man")
+	ok(more.call(mid, Traits.LASTING, func(): return Contest.cost(mid, w.day)) < -.05, "stamina saves energy")
+	ok(more.call(mid, Traits.FIT, func(): return c.night_energy(mid, [])) >= 0, "natural fitness brings it back")
+	ok(more.call(mid, Traits.AGGRESSION, func(): return Traits.heat(mid)) > .1, "who goes in hard is booked more often")
+	ended += 1
+
+
 ## the engine eats memory for every picture on his phone where smooth edges meet a 3D scale or colours mended afterwards: neither may come back
 func no_eating() -> void:
 	var files := []
@@ -339,6 +372,7 @@ func _init() -> void:
 	unknown()
 	gift()
 	made_of()
+	details_count()
 	no_eating()
 	happy()
 	full_groups()
@@ -347,7 +381,7 @@ func _init() -> void:
 	prizes()
 	assistant()
 	rivals()
-	ok(ended == 31, "every test came to its end", ended)
+	ok(ended == 32, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
