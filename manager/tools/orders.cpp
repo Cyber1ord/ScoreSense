@@ -62,7 +62,7 @@ int main(int n, char **v) {
 		{"Through the left", Z, C(1, 1), 0, 0, "to the left", 1}, {"Through the middle", {0, 0, 0, -.22, 0}, C(1, 2), 0, 0, "to the middle", 1}, {"Through the right", Z, C(1, 3), 0, 0, "to the right", 1}, {"Both wings", {0, 0, 0, .36, 0}, C(1, 4), 0, 0, "to the wings", 1},
 		{"Keep it", {-.03, 0, -.3, 0, 0}, C(2, 1), 0, 0, "time on the ball", 1}, {"Quick counter", {-.06, -.05, .24, 0, -.1}, C(2, 2), 0, 0, "time on the ball", -1},
 		{"Press high", {0, .36, .05, 0, .08}, C(3, 1), 0, 0, "they have grass", -1}, {"Stand deep", {-.1, -.22, 0, -.06, -.34}, C(3, 2), 0, 0, "back line", -1},
-		{"Shoot on sight", {0, 0, .06, 0, 0}, C(4, 1), 0, 0, "shots", 1}, {"Good chances", {0, 0, -.05, 0, 0}, C(4, 2), 0, 0, "shot from", -1},
+		{"Shoot on sight", {0, 0, .06, 0, 0}, C(4, 1), 0, 0, "shot from", 1}, {"Good chances", {0, 0, -.05, 0, 0}, C(4, 2), 0, 0, "shot from", -1},
 		{"Flexible", Z, C(5, 1), 0, 9, "he roams", 1}, {"Support short", Z, C(6, 1), 0, 0, "mates away", -1}, {"Support long", Z, C(6, 2), 0, 0, "mates away", 1},
 		{"Few in attack", Z, C(7, 1), 0, 0, "men forward", -1}, {"Many in attack", Z, C(7, 2), 0, 0, "men forward", 1}, {"Short corners", Z, C(8, 1), 0, 0, "corner length", -1},
 		{"Win it in the middle", Z, C(9, 1), 0, 0, "spread without it", -1}, {"Win it on the wings", Z, C(9, 2), 0, 0, "spread without it", 1},

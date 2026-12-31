@@ -711,7 +711,7 @@ private:
 	std::pair<double, double> shaped(const Man *p, std::pair<double, double> o, double b) const {
 		const Tactic &t = tactic[p->s];
 		if (p->att) {
-			o.first += (t.attitude - .5) * (p->role == CB ? 9 : p->role == FB || p->role == WB || p->role == DM || p->role == HM ? 22 : p->role == CM ? 20 : 11);
+			o.first += (t.attitude - .5) * (p->role == CB ? 9 : p->role == FB || p->role == WB || p->role == DM || p->role == HM ? 28 : p->role == CM ? 26 : 13);
 			o.second *= (open ? 1.07 : 1) + (t.width - .5) * (open ? .74 : .34);
 			if (t.forwards && b > 34 && p->role != CB) { // the men behind the ball come along, or stay at home
 				const bool rear = p->role == FB || p->role == WB || p->role == DM || p->role == HM;
