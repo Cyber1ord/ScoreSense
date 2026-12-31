@@ -1585,7 +1585,7 @@ private:
 	// two bodies cannot be in one place: whoever gets too close is eased away
 	void tenYards(double dt) {
 		if (playing || !laid || what == 1 + C_GOALKICK) return;
-		const double far = what == 1 + C_THROWIN ? 2.1 : 9.3;
+		const double far = what == 1 + C_THROWIN ? 2.4 : 9.3;
 		for (Man *p : men[1 - own]) {
 			if (!p->i || p->off || (p->M.act && far > 3) || (p->job && far > 3 && p->M.arms == A_WALL)) continue;
 			const double dx = p->M.x - B.x, dz = p->M.z - B.z, d = std::max(H(dx, dz), .1), ux = dx / d, uz = dz / d, in = p->M.vx * ux + p->M.vz * uz;
@@ -1595,7 +1595,7 @@ private:
 				p->M.vz -= in * uz;
 			}
 			if (d < far) {
-				const double m = std::min(far - d, dt * 2.2);
+				const double m = d < far - .35 ? far - .35 - d : std::min(far - d, dt * 2.2); // whoever comes running is stopped there, whoever stands too near goes back in his own time
 				p->M.x += ux * m;
 				p->M.sx += ux * m;
 				p->M.z += uz * m;

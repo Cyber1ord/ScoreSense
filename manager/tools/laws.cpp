@@ -20,7 +20,7 @@ int main(int n,char**v){ std::ifstream f(v[1],std::ios::binary); std::vector<cha
    int ty=m.call?-1:m.what;
    if(m.playing&&!pl){ Man*k=B.by&&B.st==FREE?B.by:B.p?B.p:B.by; int w=std::clamp(m.what,0,6); std::string nm=W[w]; C["restart: "+nm]++;
      if(k){ rest=k; double near=99; int inbox=0,half=0; double a=m.A(k->s); Man*nn=nullptr; for(Man*q:m.men[1-k->s]){ double d=std::hypot(q->M.x-B.x,q->M.z-B.z); if(q->i&&d<near){near=d;nn=q;} if(q->i&&52.5+q->M.x*a<16.5&&std::fabs(q->M.z)<20.1)inbox++; } for(int s=0;s<2;s++)for(Man*q:m.men[s])if(q!=k&&q->M.x*m.A(s)>.6)half++;
-      if((w==3||w==4||w==5||w==0||w==6)&&near<8.9){C["LAW: opponent too near, "+nm]++; if(sn-->0)printf("near %s %.1f m at x %.1f z %.1f\n",nm.c_str(),near,B.x,B.z);} if(w==1&&near<2){C["LAW: opponent within 2 m, throw-in"]++;}
+      if((w==3||w==4||w==5||w==0||w==6)&&near<8.9){C["LAW: opponent too near, "+nm]++; if(sn-->0)printf("near %s %.1f m at x %.1f z %.1f\n",nm.c_str(),near,B.x,B.z);} if(w==1&&near<2){printf("throw-in g%d %.1f' nearest %.2f m at x %.1f z %.1f, act %s job %d run %d v %.1f laid %d own %d s %d\n",g,m.clock,near,nn->M.x,nn->M.z,nn->M.act?nn->M.act->e->k.c_str():"-",(int)(bool)nn->job,(int)nn->M.run,std::hypot(nn->M.vx,nn->M.vz),(int)m.laid,m.own,k->s);C["LAW: opponent within 2 m, throw-in"]++;}
       if(w==2&&inbox)C["LAW: opponent in the box, goal kick"]++; if((w==0||w==6)&&half)C["LAW: in the other half, "+nm]++; if(w==1&&(std::fabs(k->M.z)<33.6||std::fabs(k->M.z)>35.5))C["LAW: throw-in off the line"]++; } }
    pl=m.playing;
    if(rest&&B.p&&prev==FREE){ if(B.p==rest&&(B.by==rest)){C["LAW: taker touches it twice"]++;} rest=nullptr; } else if(rest&&B.by&&B.by!=rest)rest=nullptr;
