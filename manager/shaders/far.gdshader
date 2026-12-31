@@ -9,6 +9,9 @@ uniform sampler2D bare : source_color, filter_linear_mipmap, repeat_disable;
 varying float open;
 varying vec3 at;
 varying flat vec3 tint;
+varying flat vec3 boots_;
+varying flat int extra;
+varying float arm;
 
 void vertex() {
 	int row = row_of(INSTANCE_CUSTOM.x);
@@ -22,6 +25,9 @@ void vertex() {
 	number = int(floor(b.w + 0.5));
 	tint = part > 5.5 ? a.rgb : b.rgb;
 	float high = VERTEX.y;
+	boots_ = b.rgb;
+	extra = extras(row);
+	arm = part > 5.5 ? along_arm(VERTEX) : 0.0;
 	VERTEX = lean(row, VERTEX, NORMAL, CAMERA_POSITION_WORLD, part < 3.5 ? 0.021 : part > 5.5 ? 0.006 : 0.007);
 	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);
 	if (part > 2.5 && part < 3.5) { VERTEX += normalize(VERTEX - CAMERA_POSITION_WORLD) * 0.05 * smoothstep(0.79, 0.86, high); }
@@ -42,6 +48,7 @@ void fragment() {
 		} else {
 			print = 0.0;
 			a = part > 5.5 ? texture(bare, UV).rgb * tint : tint * 0.42;
+			if (extra != 0 && arm > 0.5) { vec4 on_ = arm_cloth(arm, extra, sleeve[suit], boots_); a = mix(a, on_.rgb * 0.88, on_.a); }
 		}
 		float side = FRONT_FACING ? 1.0 : -1.0;
 		vec3 n0 = normalize(NORMAL) * side, nv = normalize(n0 + TANGENT * s.x + BINORMAL * s.y);

@@ -31,7 +31,7 @@ func build() -> void:
 	for k in Looks.PARTS.size():
 		var r := spot(k)
 		for side in 2:
-			var t := add(Tap.new("", "blue").at(r.end.x - (138 if side == 0 else 34), r.position.y + 5, 34, 32)) as Tap
+			var t := add(Tap.new("", "blue").at(r.end.x - (138 if side == 0 else 34), r.position.y + 2, 34, r.size.y - 4)) as Tap
 			t.sign_ = "back" if side == 0 else "next"
 			t.tapped.connect(_step.bind(k, -1 if side == 0 else 1))
 	var y := box.end.y - 43
@@ -76,7 +76,11 @@ func _kit() -> Array:
 
 func spot(k: int) -> Rect2:
 	@warning_ignore("integer_division")
-	return Rect2(box.position.x + LEFT + (k % 2) * 238, box.position.y + 46 + (k / 2) * 46, 230, 42)
+	return Rect2(box.position.x + LEFT + (k % 2) * 238, box.position.y + 46 + (k / 2) * pitch(), 230, pitch() - 3)
+
+
+func pitch() -> float:
+	return minf(46, (box.size.y - 46 - 48) / ceilf(Looks.PARTS.size() / 2.0))
 
 
 func _step(k: int, by: int) -> void:

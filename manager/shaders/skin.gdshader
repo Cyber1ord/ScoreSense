@@ -25,6 +25,12 @@ varying vec3 own; // the same point in the figure as it was made: where the lids
 varying flat vec3 tone; // his skin against the photograph
 varying flat vec4 beard; // its colour and how much of it
 varying flat float kind;
+uniform vec3 sleeve[6];
+varying flat int extra;
+varying flat float cut;
+varying flat vec3 sleeve_;
+varying flat vec3 boots_;
+varying float arm;
 varying flat vec3 hair; // makes the painted hair lighter or darker
 
 void vertex() {
@@ -41,8 +47,18 @@ void vertex() {
 		if (part < 7.5) {
 			VERTEX += NORMAL * 0.0052 * smoothstep(0.45, 1.0, beard.a) * beard_at(UV, kind);
 		}
+		float hairy_here = step(UV.y, 0.47) * clamp((textureLod(colour, UV, 4.0).a - 0.40) / 0.55, 0.0, 1.0) * step(part, 7.5);
+		hairdo(row, hairy_here, VERTEX);
 		mould(row, VERTEX);
 	}
+	extra = extras(row);
+	cut = mod(texelFetch(wear, ivec2(3, row), 0).w, 8.0);
+	arm = hairy < 0.5 ? along_arm(VERTEX) : 0.0;
+	int suit_ = clamp(int(texelFetch(wear, ivec2(0, row), 0).a + 0.5), 0, 5);
+	sleeve_ = sleeve[suit_];
+	boots_ = texelFetch(wear, ivec2(1, row), 0).rgb;
+	if (hairy < 0.5 && arm > 0.9) { VERTEX += NORMAL * ((extra & 32) != 0 && arm > 1.72 ? 0.0060 : arm_cloth(arm, extra, sleeve_, boots_).a * 0.0022); }
+	if (hairy > 0.5 && (extra & 4) != 0) { VERTEX += NORMAL * 0.0030 * (1.0 - smoothstep(0.010, 0.019, abs(VERTEX.y - 1.7265 - 0.20 * VERTEX.z))) * step(1.66, VERTEX.y); }
 	own = VERTEX;
 	VERTEX = lean(row, VERTEX, NORMAL, CAMERA_POSITION_WORLD, 0.006);
 	// what sleeve and shorts cover is a little thinner and is drawn a little further away: it never comes through the cloth
@@ -109,6 +125,14 @@ void fragment() {
 			strands = mix(strands, mix(dark_hair, strands, smoothstep(0.55, 0.98, grown)), close);
 			bare = mix(bare, bare * vec3(0.90, 0.88, 0.88), smoothstep(0.05, 0.6, broad) * close); // the shadow of the hair on the skin
 		}
+		// the cut: 1 short at the sides, 2 a crop all over, 3 the top bleached
+		float x_side = abs(UV.x - 0.5);
+		if (cut > 0.5 && on_head > 0.5) {
+			float low_ = smoothstep(0.13, 0.31, UV.y) * smoothstep(0.10, 0.17, x_side);
+			if (cut < 1.5) { cover *= 1.0 - 0.80 * low_; }
+			else if (cut < 2.5) { cover *= 0.66 - 0.36 * low_; }
+			else if (cut < 3.5) { strands = mix(strands, vec3(0.62, 0.47, 0.25) * (0.45 + 1.1 * clamp(dot(c.rgb, vec3(3.2)), 0.0, 1.0)), 1.0 - smoothstep(0.12, 0.24, UV.y)); }
+		}
 		vec3 a = mix(mix(bare, strands, cover), c.rgb * mix(1.0, 0.80, eye), max(eye, mouth));
 		float is_hair = cover * on_head;
 		if (part < 7.5) {
@@ -126,6 +150,14 @@ void fragment() {
 		vec2 ball = vec2(abs(own.x) - 0.0324, own.y - 1.6861);
 		float lid = (1.0 - 0.62 * smoothstep(-0.0012, 0.0036, ball.y)) * (1.0 - 0.36 * smoothstep(0.0070, 0.0130, abs(ball.x))) * (1.0 - 0.22 * smoothstep(-0.0025, -0.0052, ball.y));
 		a *= mix(vec3(1.0), vec3(lid, lid * mix(0.95, 1.0, lid), lid * mix(0.92, 1.0, lid)), eye);
+		float fab = 0.0;
+		if (extra != 0) {
+			vec4 on_ = arm > 0.0 ? arm_cloth(arm, extra, sleeve_, boots_) : vec4(0.0);
+			if (hairy > 0.5 && (extra & 4) != 0 && own.y > 1.66) { on_ = vec4((extra & 16) != 0 ? vec3(0.020) : vec3(0.80), 1.0 - smoothstep(0.0125, 0.0145, abs(own.y - 1.7265 - 0.20 * own.z))); }
+			fab = on_.a;
+			a = mix(a, on_.rgb, fab);
+			is_hair *= 1.0 - fab;
+		}
 		float bristle = 0.0;
 		if (beard.a > 0.02 && part < 7.5) {
 			// short hairs that lie downwards; from further away only how dense they are
@@ -147,7 +179,7 @@ void fragment() {
 			vec3 stub = mix(a * vec3(0.44, 0.44, 0.48), mix(tint * (0.45 + 2.1 * shown) * body + vec3(0.062, 0.054, 0.048) * shown * h2 * near * body, a, 0.10), smoothstep(0.15, 0.60, beard.a));
 			a = mix(a, stub, bristle);
 		}
-		vec3 bleed = mix(vec3(0.27, 0.13, 0.08), vec3(0.02), max(eye, mouth));
+		vec3 bleed = mix(vec3(0.27, 0.13, 0.08), vec3(0.02), max(max(eye, mouth), fab));
 		float sun = sun_at(at, out_of_view * n0, 0.014, FRAGCOORD.xy);
 		sun = mix(sun, 1.0, 0.62 * show * hairy); // no hard line of a shadow across a face that is looked at from near
 		vec3 lit = pow(vec3(sun), mix(vec3(0.55, 0.9, 1.0), vec3(1.0), max(eye, mouth)));
@@ -166,7 +198,7 @@ void fragment() {
 		light = mix(light, vec3(1.02, 0.98, 0.93) * (0.40 + 0.60 * max(dot(n, v), 0.0)) * mix(0.17, 1.38, front), mouth);
 		vec3 col = a * light;
 		r.b *= (1.0 - bristle) * mix(1.0, 0.55 + 0.9 * pore, close);
-		float gloss = (1.0 - 0.7 * bristle) * (1.0 - 0.6 * is_hair) * mix((0.25 + r.b * 1.1) * (0.55 + sweat + 0.7 * weather.x), 1.0, eye) * mix(1.0, 0.9, mouth), tight = mix(mix(18.0, 34.0, r.b), 420.0, eye);
+		float gloss = (1.0 - 0.85 * fab) * (1.0 - 0.7 * bristle) * (1.0 - 0.6 * is_hair) * mix((0.25 + r.b * 1.1) * (0.55 + sweat + 0.7 * weather.x), 1.0, eye) * mix(1.0, 0.9, mouth), tight = mix(mix(18.0, 34.0, r.b), 420.0, eye);
 		vec3 spark = C1 * sun * shine(n, v, F1, tight) + (C2 * shine(n, v, F2, tight) + C3 * shine(n, v, F3, tight) + C4 * shine(n, v, F4, tight)) * hid;
 		// the photographer's lamp beside the camera: a small bright window in the eye, a soft shine on brow, nose and cheekbone
 		vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), v)), near_lamp = normalize(v - right * 0.42 + vec3(0.0, 0.40, 0.0));

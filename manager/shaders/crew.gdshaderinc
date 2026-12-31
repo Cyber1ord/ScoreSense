@@ -75,6 +75,32 @@ vec3 lean(int row, vec3 p, vec3 n, vec3 eye, float much) {
 	return mix(p - n * much * k * (1.0 - head), neck + (p - neck) * (1.0 - 0.13 * k), head);
 }
 
+// how his hair is cut: how full it is (much), and 4 = high on top, 5 = tied up behind. hair: how much of this point is hair
+void hairdo(int row, float hair, inout vec3 p) {
+	if (hair < 0.02 || p.y < 1.56) { return; }
+	float much = texelFetch(wear, ivec2(5, row), 0).w, cut = mod(texelFetch(wear, ivec2(3, row), 0).w, 8.0);
+	vec3 out_ = normalize(p - vec3(0.0, 1.705, -0.012));
+	p += out_ * hair * much * mix(0.6, 1.0, smoothstep(1.62, 1.76, p.y));
+	if (cut > 3.5 && cut < 4.5) { p += vec3(0.0, 0.030, -0.004) * hair * smoothstep(1.715, 1.765, p.y); p.y -= 0.020 * hair * smoothstep(1.815, 1.860, p.y); p.xz += normalize(p.xz + vec2(1e-4, 0.012)) * 0.006 * hair * smoothstep(1.74, 1.80, p.y); }
+	if (cut > 4.5 && cut < 5.5) {
+		vec3 d = p - vec3(0.0, 1.785, -0.082);
+		p += vec3(0.0, 0.026, -0.046) * hair * exp(-dot(d, d) / 0.0011);
+	}
+}
+
+// what he wears on his arms and head beside the kit: 1 long sleeves, 2 gloves, 4 a band around the head, 8 tape on the wrists, 16 black and not white, 32 a keeper's gloves
+int extras(int row) { return int(texelFetch(wear, ivec2(3, row), 0).w / 8.0 + 0.01); }
+float along_arm(vec3 p) { return p.y > 1.0 && p.y < 1.48 ? (abs(p.x) - 0.2104) * 2.521 - (p.y - 1.4281) * 2.429 : 0.0; } // 0 shoulder, 1 elbow, 1.88 wrist
+vec4 arm_cloth(float along, int extra, vec3 cloth, vec3 boots) {
+	vec3 plain = (extra & 16) != 0 ? vec3(0.020, 0.021, 0.024) : vec3(0.78, 0.79, 0.80);
+	vec4 c = vec4(0.0);
+	if ((extra & 1) != 0) { c = vec4(cloth, step(0.5, along) * step(along, 1.80)); }
+	if ((extra & 8) != 0 && along > 1.66 && along < 1.82) { c = vec4(plain, 1.0); }
+	if ((extra & 2) != 0 && along > 1.76) { c = vec4(plain, 1.0); }
+	if ((extra & 32) != 0 && along > 1.64) { c = vec4(along < 1.80 ? vec3(0.025) : mix(boots, vec3(0.70), 0.25), 1.0); }
+	return c;
+}
+
 // held: for up to four joints the number of the joint, and behind the point how strongly it holds
 void bend(int row, vec4 held, inout vec3 p, inout vec3 n, inout vec3 t, inout vec3 b) {
 	vec4 joint = floor(held), much = (held - joint) * 1.0039216;

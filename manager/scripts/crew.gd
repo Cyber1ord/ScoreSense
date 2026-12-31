@@ -86,11 +86,11 @@ func _prepare() -> void:
 	var both := {"crew": sheet, "wear": wear}
 	var cloth := look("kit", both.merged({"relief": pic("kit_n"), "digits": pic("digits"), "sponsor": pic("sponsor")}))
 	var far := look("far", both.merged({"relief": pic("kit_n"), "digits": pic("digits"), "sponsor": pic("sponsor"), "bare": pic("skin_c")}))
-	_cloth = [cloth, far]
-	if not _suits.is_empty():
-		dress(_suits)
 	var s := People.shapes("skin")
 	var skin := look("skin", both.merged({"colour": pic("skin_c"), "relief": pic("skin_n"), "shapes": s, "moving": s.get_meta("moving"), "kinds": s.get_meta("kinds"), "first": 10}))
+	_cloth = [cloth, far, skin]                                              # long sleeves are as the shirt is
+	if not _suits.is_empty():
+		dress(_suits)
 	var boots := look("boots", both.merged({"colour": pic("boots_c"), "relief": pic("boots_n")}))
 	var cast := look("cast", both)
 	for x in [["kit", cloth, "kit"], ["skin", skin, "skin"], ["boots", boots, "boots"], ["kit_mid", cloth, "kit_mid"], ["skin_mid", skin, "skin_mid"], ["boots_mid", boots, "boots_mid"], ["far", far, "body_far"], ["tiny", far, "body_tiny"], ["cast", cast, "cast_far"], ["cast_near", cast, "cast_near"]]:
@@ -193,7 +193,7 @@ func _make(m: Man, who: Dictionary, suit: int) -> void:
 	var hair_ := Color8(int(facts.hair[0]), int(facts.hair[1]), int(facts.hair[2])).srgb_to_linear()
 	var b_ := Color(hair_.r * hue.x, hair_.g * hue.y, hair_.b * hue.z)
 	for k in 32:
-		_wear[at + k] = [tone.x, tone.y, tone.z, suit, boot.r, boot.g, boot.b, int(who.get("number", -1)), hue.x, hue.y, hue.z, float(who.get("curl", 0.0)), f.x, f.y, f.z, 0.0, s_[0], s_[1], s_[2], s_[3], s_[4], s_[5], float(who.get("beard", 0)), 0.0, s_[6], s_[7], s_[8], s_[9], b_.r, b_.g, b_.b, float(who.get("thick", 0.0)) if int(who.get("beard", 0)) else 0.0][k]
+		_wear[at + k] = [tone.x, tone.y, tone.z, suit, boot.r, boot.g, boot.b, int(who.get("number", -1)), hue.x, hue.y, hue.z, float(who.get("curl", 0.0)), f.x, f.y, f.z, float(int(who.get("cut", 0)) + 8 * int(who.get("extra", 0))), s_[0], s_[1], s_[2], s_[3], s_[4], s_[5], float(who.get("beard", 0)), float(who.get("full", 0.0)), s_[6], s_[7], s_[8], s_[9], b_.r, b_.g, b_.b, float(who.get("thick", 0.0)) if int(who.get("beard", 0)) else 0.0][k]
 	wear.update(Image.create_from_data(8, ROWS, false, Image.FORMAT_RGBAF, _wear.to_byte_array()))
 	if who.has("name"):
 		_name(m.i, who.name)
@@ -204,8 +204,8 @@ func _make(m: Man, who: Dictionary, suit: int) -> void:
 	var plain := look("skin", both.merged({"colour": pic("h%s_c" % h), "relief": pic("h%s_n" % h), "hairy": 1.0, "shapes": s, "moving": 0, "kinds": 0}))  # nobody sees from the stand that he smiles
 	m.small = _own("head" + h + "_far", plain, 1)
 	m.tiny = _own("head" + h + "_tiny", plain, 1)
-	m.tufts = _own("head" + h + "_tufts", look("tufts", both.merged({"colour": pic("h%s_o" % h)})), 3) if ResourceLoader.exists("res://people/head" + h + "_tufts.res") else null
-	m.hair = _own("hair" + h, look("hair", both.merged({"colour": pic("h%s_c" % h)})), 3) if who.get("hair", true) and ResourceLoader.exists("res://people/hair%s.res" % h) else null
+	m.tufts = _own("head" + h + "_tufts", look("tufts", both.merged({"colour": pic("h%s_o" % h)})), 3) if not int(who.get("cut", 0)) in [1, 2, 3] and ResourceLoader.exists("res://people/head" + h + "_tufts.res") else null
+	m.hair = _own("hair" + h, look("hair", both.merged({"colour": pic("h%s_c" % h)})), 3) if who.get("hair", true) and not int(who.get("cut", 0)) in [1, 2, 3] and ResourceLoader.exists("res://people/hair%s.res" % h) else null
 	_shown = {}
 
 

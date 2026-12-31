@@ -23,6 +23,7 @@ void vertex() {
 	level = COLOR.b;
 	vec3 lie = normalize(NORMAL + vec3(0.0, -0.55, -0.15) * level * (1.0 - curl));
 	VERTEX += lie * long * (level - 0.04) * smoothstep(0.05, 0.75, COLOR.g);
+	hairdo(row, clamp((textureLod(colour, UV, 4.0).a - 0.40) / 0.55, 0.0, 1.0), VERTEX);
 	mould(row, VERTEX);
 	VERTEX = lean(row, VERTEX, NORMAL, CAMERA_POSITION_WORLD, 0.0);
 	bend(row, CUSTOM0, VERTEX, NORMAL, TANGENT, BINORMAL);

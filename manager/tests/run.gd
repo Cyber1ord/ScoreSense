@@ -801,7 +801,8 @@ func _init() -> void:
 	assistant()
 	rivals()
 	await market()
-	ok(ended == 44, "every test came to its end", ended)
+	own_looks()
+	ok(ended == 45, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -2058,4 +2059,40 @@ func market() -> void:
 	ok(s.found.size() > 0 and s.found[0].name == "Kylian Mbappé", "and the best player with this name, in %d pictures" % most)
 	g.queue_free()
 	await process_frame
+	ended += 1
+
+
+## everybody has a look of his own that stays, and nobody in a team looks like another
+func own_looks() -> void:
+	var w := World.fresh(9)
+	var twins := 0
+	var teams := 0
+	for c in w.clubs:
+		if c.level < 78:
+			continue
+		teams += 1
+		var xi := c.men.duplicate()
+		xi.sort_custom(func(a, b): return a.rating > b.rating)
+		var there := {}
+		for p: Footballer in xi.slice(0, 11):
+			var o := Looks.of(p, w)
+			var k := "%d %d %s" % [o.head, o.cut, o.key]
+			twins += int(there.has(k))
+			there[k] = true
+			ok(p.pos != 0 or o.extra == Looks.KEEPER, "a keeper wears gloves")
+	ok(teams > 20 and twins == 0, "nobody has the head and the hair of another in his eleven: %d teams, %d twins" % [teams, twins])
+	var p: Footballer = w.clubs[0].men[3]
+	var before := Looks.of(p, w).duplicate(true)
+	var there_ := p.club
+	w.move(p, w.clubs[20], 0, p.wage, 3)
+	Looks.forget(p)
+	ok(there_ != p.club and Looks.of(p, w) == before, "he takes his look with him to another club")
+	p.looks = "2k0|3,2,3,1,2,2,2,2,2,4,2,1"
+	Looks.forget(p)
+	ok(Looks.parts(p, w).size() == Looks.PARTS.size() and Looks.of(p, w).head == 3 and Looks.of(p, w).cut == 0, "a look he has set in an older version is still his")
+	p.looks = "2k0|3,2,3,1,2,2,2,2,2,4,2,1,4,3,1"
+	Looks.forget(p)
+	ok(Looks.of(p, w).cut == 4 and Looks.of(p, w).full == Looks.FULL[3] and Looks.of(p, w).extra == 1, "haircut, volume and sleeves can be set")
+	p.looks = ""
+	Looks.forget(p)
 	ended += 1
