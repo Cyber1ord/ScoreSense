@@ -775,3 +775,8 @@ func load_game() -> bool:
 	if c.present() > 0:
 		save_game()
 	return true
+
+
+## the list of the commentary is read beside the game: closing waits for it, otherwise the engine falls over its own reader
+func _exit_tree() -> void:
+	Talk.ready_()
