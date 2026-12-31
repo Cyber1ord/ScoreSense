@@ -1,5 +1,5 @@
 # How well-known men look, from memory and roughly: name (and /club where two share it) | skin 0-6, hair b l n k r, style (d braids or locks, a big curls, s long, x shaven), beard 0-5.
-# skin: 0 palest, 1 light, 2 olive, 3 tan, 4 brown, 5 dark, 6 darkest. beard: 0 none, 1 stubble, 2 short, 3 full, 4 chin, 5 moustache. Then run make_looks.py. Everybody can be changed in the game. For the best known a third part: which head (0 to 23), then jaw, nose, chin, brow and length of face, 0 to 4, 2 is normal.
+# skin: 0 palest, 1 light, 2 olive, 3 tan, 4 brown, 5 dark, 6 darkest. beard: 0 none, 1 stubble, 2 short, 3 full, 4 chin, 5 moustache. Then run make_looks.py. Everybody can be changed in the game. For the best known a third part: which head (0 to 23), then jaw, nose, chin, brow and length of face, 0 to 4, 2 is normal. Changes here show in the next build.
 Aleksandar Pavlovic|1n0
 Nicolò Barella|2n2
 Carlos Augusto|2k2
