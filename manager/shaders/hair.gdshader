@@ -51,6 +51,6 @@ void fragment() {
 		vec3 light = C1 * nl.x * sun + (C2 * nl.y + C3 * nl.z + C4 * nl.w) * open + sky_light(n) * open;
 		vec3 h = normalize(v + M1), h3 = normalize(v + M3), h4 = normalize(v + M4);
 		vec3 gleam = C1 * sun * pow(max(dot(n, h), 0.0), 20.0) + C3 * pow(max(dot(n, h3), 0.0), 20.0) + C4 * pow(max(dot(n, h4), 0.0), 20.0);
-		ALBEDO = film(t.rgb * dye * light * deep * (0.86 + 0.28 * d.x) + gleam * 0.030 * level * (0.3 + 3.0 * t.rgb));
+		ALBEDO = film(t.rgb * dye * light * deep * (0.86 + 0.28 * d.x) + gleam * 0.030 * level * (0.3 + 3.0 * t.rgb) + edge_light(n, v) * (0.10 + 1.4 * t.rgb * dye) * open);
 	}
 }

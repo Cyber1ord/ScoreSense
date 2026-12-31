@@ -69,6 +69,10 @@ joy={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
+show={
+"type": "float",
+"value": 0.0
+}
 soft={
 "type": "float",
 "value": 0.0

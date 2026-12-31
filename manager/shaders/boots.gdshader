@@ -29,7 +29,7 @@ void fragment() {
 		vec3 col = a * (C1 * nl.x * sun + (C2 * nl.y + C3 * nl.z + C4 * nl.w) * open + sky_light(n) * open);
 		float f = 0.04 + 0.5 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
 		vec3 h = normalize(v + M1);
-		col += C1 * sun * pow(max(dot(n, h), 0.0), 60.0) * 0.35 * (0.4 + r.b) + glint(reflect(-v, n), 4.0) * f * open;
+		col += C1 * sun * pow(max(dot(n, h), 0.0), 60.0) * 0.35 * (0.4 + r.b) + glint(reflect(-v, n), 4.0) * f * open + edge_light(n, v) * (0.10 + 0.6 * a);
 		ALBEDO = film(col);
 	}
 }

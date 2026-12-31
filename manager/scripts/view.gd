@@ -25,6 +25,7 @@ var far := 1.0 ## 1 under the roof, 0 at the camera's own place
 var rest := false ## nobody looks at it: no picture for the shadows either
 var walk := 0.0 ## how far the camera has come along the two teams, 1 = to the last man
 var lod := 0
+var low := false                                                             # the camera lies on the grass beside the ball
 var _b := Vector3(0, 0.112, 0)
 var _p := Vector3(0, 18, 66)
 var _t := Vector3(0, 1, 0)
@@ -580,9 +581,19 @@ func _shoot(dt: float) -> void:
 				l = Vector3(g - s.z * clampf(away * 0.62, 0, 13), 0.7 + _b.y * 0.2, clampf(_b.z * 0.72 - c * 0.6, -7.5, 7.5))
 				wide = 7 + 6.5 * a
 			fast = 6.0
+	if low:
+		m = "low"
+		var way := 1.0 if _b.x > 0 else -1.0
+		p = _b + Vector3(way * 2.6, 0, 6.2)
+		p.y = .62
+		l = _b + Vector3(0, 0, -.4)
+		l.y = .92
+		wide = 4.7
+		fast = 9.0
+		slow = 7.0
 	ball.scale = Vector3.ONE * (1.08 if m == "tv" else 1.0)
 	var f := minf(66, rad_to_deg(atan(wide / a / 2 / p.distance_to(l)) * 2))
-	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row", "off", "feast", "pile"]
+	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row", "off", "feast", "pile", "low"]
 	if _snap or (_last != "" and _last != m and (m in hard or _last in hard)):
 		_p = p
 		_t = l
@@ -606,12 +617,12 @@ func _shoot(dt: float) -> void:
 		p = Vector3(lerpf(47, p.x, e), lerpf(27, p.y, e) - sin(e * PI) * 5, lerpf(30, p.z, e))
 		l = Vector3(lerpf(-24, l.x, e), lerpf(12, l.y, e), lerpf(-30, l.z, e))
 		f = lerpf(44, f, e)
-	stadium.out_of_focus(1.0 if m == "hero" or m == "face" else 0.35 if m == "party" else 0.55 * (1 - far) if m == "row" else 0.5 if m == "off" else 0.0)
+	stadium.out_of_focus(1.7 if m == "low" else 1.0 if m == "hero" or m == "face" else 0.35 if m == "party" else 0.55 * (1 - far) if m == "row" else 0.5 if m == "off" else 0.0)
 	cam.look_at_from_position(p, l)
 	cam.fov = f
 	stadium.seen_from(p, l, f)
 	var half := p.distance_to(l) * tan(deg_to_rad(f) / 2) * a
-	var r := clampf(half * 1.2 + 3, 3.4 if m == "hero" or m == "face" else 9.0, 30)
+	var r := clampf(half * 1.2 + 3, 3.4 if m == "hero" or m == "face" else 5.0 if m == "low" else 9.0, 30)
 	var step := 2 * r / shade.size.x
 	shade.aim(Vector3(snappedf(l.x, step), 0.9, snappedf(l.z - (2 if m == "tv" else 0), step)), 2 * r)
 	# how tall everybody stands in the picture. Who is not in it is not drawn; if his shadow could be, the simplest figure is enough

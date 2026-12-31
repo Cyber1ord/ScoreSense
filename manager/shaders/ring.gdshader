@@ -27,6 +27,7 @@ void fragment() {
 	else if (motif == 2) { seat = mix(tint, tint2, step(0.72, fract(-UV.y / 9.0 + 0.2))); } // rows
 	else if (motif == 3) { seat = mix(tint, tint2, step(0.70, fract((UV.x * 1.6 - UV.y) / 18.0))); } // slanting stripes
 	c *= mix(vec3(1.0), seat, tinted * step(0.30, t.g));
+	c *= 1.0 - 0.45 * show;
 	if (roof.w > 0.5) { c = mix(c * mix(vec3(1.5, 1.6, 1.8), vec3(4.6, 4.4, 4.0), roof_at(place)), c, own_light); }
 	ALBEDO = film(mix(c, far_away(c, -VERTEX.z), hazy));
 }

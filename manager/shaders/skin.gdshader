@@ -77,7 +77,7 @@ void fragment() {
 		vec4 c = texture(colour, UV);
 		vec3 r = texture(relief, UV).rgb;
 		float eye = step(8.5, part), mouth = step(7.5, part) * (1.0 - eye);
-		vec2 s = (r.xy * 2.0 - 1.0) * depth * (1.0 - eye);
+		vec2 s = (r.xy * 2.0 - 1.0) * depth * (1.0 - eye) * (1.0 + 0.8 * show * (1.0 - hairy));
 		// the clear front of the eye stands out further than the ball, so the lamps show above the pupil
 		vec2 e = (UV - vec2(0.2633, 0.9323)) / 0.0215;
 		s += e * vec2(1.0, 1.0) * 0.36 * eye * (1.0 - smoothstep(0.95, 1.25, length(e)));
@@ -149,11 +149,12 @@ void fragment() {
 		}
 		vec3 bleed = mix(vec3(0.27, 0.13, 0.08), vec3(0.02), max(eye, mouth));
 		float sun = sun_at(at, out_of_view * n0, 0.014, FRAGCOORD.xy);
+		sun = mix(sun, 1.0, 0.62 * show * hairy); // no hard line of a shadow across a face that is looked at from near
 		vec3 lit = pow(vec3(sun), mix(vec3(0.55, 0.9, 1.0), vec3(1.0), max(eye, mouth)));
 		float hid = mix(1.0, open, 0.45);
 		vec3 light = C1 * 0.86 * lit * vec3(under(soft_n, F1, bleed).r, under(n, F1, bleed).gb) * mix(1.0, open, 0.30);
 		light += (C2 * under(n, F2, bleed) + C3 * under(n, F3, bleed) + C4 * under(n, F4, bleed)) * hid * 0.95;
-		light += vec3(0.31, 0.298, 0.283) * under(soft_n, normalize(v + vec3(0.0, 0.25, 0.0)), bleed) * mix(1.0, open, 0.55);
+		light += vec3(0.31, 0.298, 0.283) * (1.0 + 1.1 * show) * under(soft_n, normalize(v + vec3(0.0, 0.25, 0.0)), bleed) * mix(1.0, open, 0.55);
 		// light from below comes back from shirt and grass: without it the lower side of the upper lip is a black line
 		float lips = hairy * (1.0 - smoothstep(0.055, 0.085, abs(UV.x - 0.5))) * (1.0 - smoothstep(0.012, 0.030, abs(UV.y - 0.404)));
 		light += vec3(0.46, 0.36, 0.32) * lips * max(0.15 - soft_n.y, 0.0);
@@ -174,6 +175,7 @@ void fragment() {
 		float edge = pow(1.0 - max(dot(n, v), 0.0), 4.0);
 		vec3 mirror = glint(reflect(-v, n), mix(6.5, 2.0, eye));
 		col += spark * gloss + mirror * open * open * mix((0.02 + 0.16 * edge) * gloss, 0.05 + 0.30 * edge, eye);
+		col += edge_light(n, v) * (0.10 + 0.55 * a) * (1.0 - max(eye, mouth)) * open + a * spark * show * 1.4 * (1.0 - max(eye, mouth));
 		ALBEDO = film(col);
 	}
 }

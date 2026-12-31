@@ -5,6 +5,7 @@ global uniform sampler2D shade_map : filter_nearest, repeat_disable; // seen fro
 global uniform mat4 shade_from; // from a place in the stadium to that picture (x, y = where, z = how near, 0 to 1)
 global uniform sampler2D around : filter_linear_mipmap, repeat_enable; // the stadium all around, for glints
 global uniform float exposure;
+global uniform float show; // 1 = a close picture as television shows a goal: the lamps behind him draw a bright edge around him, and what lies behind is darker
 global uniform vec4 haze; // colour of the night air
 global uniform vec2 haze_span; // metres from the camera: from where it begins to where nothing else is seen
 
@@ -76,6 +77,8 @@ float sun_on_grass(vec3 at, vec2 pixel) {
 	return s / 6.0 * open_sky;
 }
 
+// the bright edge from the masts behind him: only where the figure turns away from the camera, more on the upper side
+vec3 edge_light(vec3 n, vec3 v) { return show * smoothstep(0.42, 0.95, 1.0 - max(dot(n, v), 0.0)) * (0.35 + 0.65 * clamp(n.y + 0.45, 0.0, 1.0)) * vec3(0.86, 1.00, 1.28); }
 vec3 sky_light(vec3 n) { return mix(DOWN, UP, n.y * 0.5 + 0.5); }
 
 // the picture of the stadium in the direction d

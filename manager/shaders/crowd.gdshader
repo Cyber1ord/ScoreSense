@@ -36,5 +36,5 @@ void fragment() {
 	vec4 t = texture(pic, where, blur);
 	vec3 m = texture(pic, where + vec2(0.0, 0.5), blur).rgb;
 	if (clamp((t.a - 0.45) / max(fwidth(t.a), 1e-3) + 0.5, 0.0, 1.0) < 0.3) { discard; }
-	ALBEDO = film(far_away(t.rgb * mix(mix(vec3(light), wear, m.r), wool, m.g), -VERTEX.z));
+	ALBEDO = film(far_away(t.rgb * mix(mix(vec3(light), wear, m.r), wool, m.g), -VERTEX.z) * (1.0 - 0.52 * show));
 }

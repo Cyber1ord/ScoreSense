@@ -71,5 +71,5 @@ void fragment() {
 		vec3 way = mix(vec3(0.030, 0.060, 0.034), vec3(0.068, 0.070, 0.074), smoothstep(-2.3, -2.5, rim)) * (0.80 + 0.34 * fine.b + 0.10 * wide.r);
 		c = mix(c, way * light + 0.006, smoothstep(0.0, -0.12, rim));
 	}
-	ALBEDO = film(far_away(c, far));
+	ALBEDO = film(far_away(c * (1.0 - 0.34 * show), far));
 }

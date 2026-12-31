@@ -294,7 +294,8 @@ func seen_from(eye: Vector3, on_ := Vector3.ZERO, open := 60.0) -> void:
 ## behind a close picture the crowd is out of focus: 0 = sharp
 func out_of_focus(deep: float) -> void:
 	RenderingServer.global_shader_parameter_set("soft", deep * 1.8)
-	RenderingServer.global_shader_parameter_set("haze_span", Vector2(Light.span.x * (1 - .84 * deep), Light.span.y - 120 * deep))
+	RenderingServer.global_shader_parameter_set("show", clampf((deep - 1) / .7, 0, 1))
+	RenderingServer.global_shader_parameter_set("haze_span", Vector2(Light.span.x * (1 - .84 * minf(deep, 1)), Light.span.y - 120 * minf(deep, 1)))
 
 
 func write(score: String, time: String) -> void:

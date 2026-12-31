@@ -2324,8 +2324,9 @@ private:
 		const auto [X0, Z0] = world(s, u, w);
 		const double X = X0, Z = Z0;
 		if (B.st == HAND) {
-			B.st = FEET;
-			B.y = R;
+			B.st = FEET; // he lets it fall before him
+			B.tt = 0;
+			B.vy = -.6;
 			B.x = p->M.x + std::sin(p->M.yaw) * .5;
 			B.z = p->M.z + std::cos(p->M.yaw) * .5;
 			B.vx = B.vz = 0;
