@@ -122,6 +122,51 @@ struct Moves {
 		return nullptr;
 	}
 
+	// in some recordings a foot flips over and back within a few pictures. There it is led from the last good picture to the next good one;
+	// and the ground speed of the steps is freed from its tremble
+	void mend() {
+		auto turn = [](const float *u, const float *v) { return 2 * std::acos(std::min(1.0, std::fabs(qdot(u, v)))); };
+		for (const Clip &c : list) {
+			const bool ring = c.k == "run";
+			if (!ring && c.k != "go") continue;
+			for (const int b : {15, 16, 17, 19, 20, 21}) {
+				auto at = [&](int i) { return &q[size_t(c.a + (i % c.l + c.l) % c.l) * 88 + b * 4]; };
+				for (int i = 1; i < (ring ? c.l + 1 : c.l - 1); i++) {
+					if (turn(at(i - 1), at(i)) < .40) continue;
+					for (int j = i + 1; j < i + 13 && (ring || j < c.l); j++) {
+						if (turn(at(j - 1), at(j)) < .40 || turn(at(i - 1), at(j)) > .16 * (j - i + 1) + .15) continue;
+						float A[4], Z[4];
+						std::memcpy(A, at(i - 1), 16);
+						std::memcpy(Z, at(j), 16);
+						const double m = qdot(A, Z) < 0 ? -1 : 1;
+						for (int k = i; k < j; k++) {
+							const double u = double(k - i + 1) / (j - i + 1);
+							float *o = at(k);
+							for (int e = 0; e < 4; e++) o[e] = float(A[e] * (1 - u) + Z[e] * m * u);
+							qn(o);
+						}
+						i = j;
+						break;
+					}
+				}
+			}
+			if (ring || c.l < 8) continue;
+			static constexpr double K[4] = {4, 3, 2, 1};
+			for (int e = 0; e < 2; e++) {
+				std::vector<float> o(size_t(c.l));
+				for (int i = 0; i < c.l; i++) {
+					double sum = 0, w_ = 0;
+					for (int j = -3; j <= 3; j++) {
+						if (i + j < 0 || i + j >= c.l) continue;
+						sum += K[std::abs(j)] * r[size_t(c.a + i + j) * 3 + e];
+						w_ += K[std::abs(j)];
+					}
+					o[size_t(i)] = float(sum / w_);
+				}
+				for (int i = 0; i < c.l; i++) r[size_t(c.a + i) * 3 + e] = o[size_t(i)];
+			}
+		}
+	}
 	bool load(const uint8_t *d, size_t len) {
 		const uint8_t *p = d;
 		auto i32 = [&] { int32_t v; std::memcpy(&v, p, 4); p += 4; return v; };
@@ -200,6 +245,7 @@ struct Moves {
 				run[w_].push_back(&list[i]);
 			}
 		}
+		mend();
 		features();
 		for (Clip &e : list)
 			if (e.k == "kick") {
@@ -936,6 +982,7 @@ struct Mover {
 		if (ph > 1) ph -= std::floor(ph);
 		rate = 1;
 	}
+	static inline double SOFT = 24, HARD = 16;
 	bool ran = false; // did he run a moment ago, and for how long has it been so
 	double kept = 9, halted = 0;
 	void step(double dt) {
@@ -962,6 +1009,12 @@ struct Mover {
 		const double sg = mir ? -1 : 1, n = rate * dt;
 		const std::vector<float> &r = D->r;
 		double ux = r[i * 3] * sg, uz = r[i * 3 + 1], w = r[i * 3 + 2] * sg;
+		if (!act && i + 1 < end()) { // between two pictures of the recording
+			const double u = cl(f - i, 0, 1);
+			ux += (r[i * 3 + 3] * sg - ux) * u;
+			uz += (r[i * 3 + 4] - uz) * u;
+			w += (r[i * 3 + 5] * sg - w) * u;
+		}
 		if (act) {
 			Act &a = *act;
 			const double c = std::cos(yaw), s = std::sin(yaw);
@@ -1049,6 +1102,13 @@ struct Mover {
 			}
 			const double ey = wrap(syaw - yaw);
 			yaw += ey * (1 - neg(damp(.2) * dt));
+			// a body has weight: how fast it really moves changes gradually, whatever the pieces and the way ask for
+			if (lastdt > 0) {
+				double dx = (x - x0) / dt - real[0], dz = (z - z0) / dt - real[1];
+				const double l2_ = std::hypot(dx, dz), give = std::min(1 - std::exp(-dt * SOFT), l2_ > 1e-9 ? HARD * dt / l2_ : 1.0);
+				x = x0 + (real[0] + dx * give) * dt;
+				z = z0 + (real[1] + dz * give) * dt;
+			}
 		}
 		real[0] = (x - x0) / dt;
 		real[1] = (z - z0) / dt;

@@ -147,6 +147,7 @@ struct Man {
 	double ou = 0, ov = 0; // his manager has put him somewhere else than his role stands: metres forward and to the right
 	Role role = GK;
 	Mover M;
+	double fence = 0; // he may not come nearer to the middle of the pitch than this line (with its side): the man who throws in
 	double px = 0, pz = 0; // where he stood a step ago
 	double ph = 0, top = 7.7, sees = 0, look = 0, got = 0, out = 0, aimT = 0, lowT = 0;
 	double readyT = 0; // until when his foot waits for the ball
@@ -400,6 +401,12 @@ public:
 		for (Man *p : G_all) p->M.step(dt);
 		apart(dt);
 		solid();
+		for (Man *p : G_all)
+			if (p->fence && (what != 1 + C_THROWIN || call)) p->fence = 0;
+			else if (p->fence && p->M.z * sgn(p->fence) < std::fabs(p->fence)) {
+				p->M.z = p->fence;
+				if (p->M.vz * p->fence < 0) p->M.vz = 0;
+			}
 		ball(dt);
 		rules();
 	}
@@ -927,7 +934,9 @@ private:
 			lying = 0;
 			if (++left_ > 2) { // whatever holds them: the game goes on from the line
 				left_ = 0;
-				return stop(Call{C_THROWIN, 1 - own, cl(B.x, -51, 51), B.z < 0 ? -1.0 : 1.0});
+				Man *k = closest(men[own], B.x, B.z); // it never went out, so nobody may throw it in: the nearest man takes it
+				if (k) live(k);
+				return;
 			}
 		}
 		if (B.st == FREE)
@@ -3845,6 +3854,7 @@ private:
 		return b ? b : near(s, x, z);
 	}
 
+	static constexpr double OUT = W + .45; // the thrower's body: both feet are behind the line then, the toes as well
 	Go r_throwin(Call c) {
 		N.throwin++;
 		co_yield .55;
@@ -3854,10 +3864,11 @@ private:
 			post(c.s, x, z, 3.5);
 			Man *p = *P_ = taker(c.s, x, z);
 			place(p, x + rn(-.7, .7), z + c.z * 1.5, c.z > 0 ? PI : 0);
+			p->fence = c.z * OUT;
 			Job w;
 			w.x = x;
-			w.z = z;
-			w.v = 1.5;
+			w.z = c.z * (OUT + .06);
+			w.v = 1.3;
 			w.face = c.z > 0 ? PI : 0;
 			p->job = w;
 			auto l = filter(men[c.s], [&](Man *q) { return q != p && q->i; });
@@ -3886,7 +3897,7 @@ private:
 		const double T = cl(dist(q, x, z) / 11, .55, 1.3);
 		Job j;
 		j.x = x;
-		j.z = c.z * (W + .12);
+		j.z = c.z * (OUT + .06);
 		j.v = 1.2;
 		j.face = std::atan2(q->M.x - p->M.x, q->M.z - p->M.z);
 		p->job = j;
@@ -3903,6 +3914,7 @@ private:
 		p->look = 0;
 		co_yield .3;
 		p->M.arms = A_NONE;
+		p->fence = 0;
 		p->job.reset();
 		co_return true;
 	}
