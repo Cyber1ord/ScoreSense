@@ -1587,7 +1587,7 @@ private:
 		if (playing || !laid || what == 1 + C_GOALKICK) return;
 		const double far = what == 1 + C_THROWIN ? 2.1 : 9.3;
 		for (Man *p : men[1 - own]) {
-			if (!p->i || p->off || p->M.act || (p->job && far > 3 && p->M.arms == A_WALL)) continue;
+			if (!p->i || p->off || (p->M.act && far > 3) || (p->job && far > 3 && p->M.arms == A_WALL)) continue;
 			const double dx = p->M.x - B.x, dz = p->M.z - B.z, d = std::max(H(dx, dz), .1), ux = dx / d, uz = dz / d, in = p->M.vx * ux + p->M.vz * uz;
 			if (d > far + .5) continue;
 			if (in < 0) { // no step nearer
@@ -3327,7 +3327,8 @@ private:
 			B.z = a * g.a[1] + b * g.v[1] + c * g.b[1] + e * g.w[1];
 			B.y += (R - B.y) * std::min(1.0, dt * 14);
 		} else if (B.st == HAND && p) {
-			if (!p->i && what != 1 + C_THROWIN) inside(p);
+			const bool in_box = !p->i && (playing || what != 1 + C_THROWIN);
+			if (in_box) inside(p);
 			const auto l = p->M.joint(9), r = p->M.joint(13);
 			const double c = std::cos(p->M.yaw), s = std::sin(p->M.yaw);
 			B.x = (l[0] + r[0]) / 2;
@@ -3355,6 +3356,20 @@ private:
 				B.z += c * .1;
 			} else if (!p->M.act)
 				p->M.arms = A_HOLD;
+			if (in_box) { // not even the ball at the end of his arm goes over the line
+				const double du = B.x * A(p->s) + L - 16.40, dw = std::fabs(B.z) - 20.05;
+				if (du > 0) {
+					p->M.x -= du * A(p->s);
+					p->M.sx -= du * A(p->s);
+					B.x -= du * A(p->s);
+				}
+				if (dw > 0) {
+					const double g = sgn(B.z);
+					p->M.z -= dw * g;
+					p->M.sz -= dw * g;
+					B.z -= dw * g;
+				}
+			}
 		} else if (B.st == FREE) {
 			const double was = std::fabs(B.x);
 			roll(B, dt);
@@ -3741,7 +3756,9 @@ private:
 				p->sees = 0;
 				p->mark = nullptr;
 				const auto [X, Z] = spot(p);
-				const double e = H(X - x, Z - z), k = p->s != s && e < far + 1.6 ? (far + 1.6) / std::max(.5, e) : 1, px = cl(x + (X - x) * k + rn(-1, 1), -51.5, 51.5), pz = cl(z + (Z - z) * k + rn(-1, 1), -33, 33);
+				const double e = H(X - x, Z - z), k = p->s != s && e < far + 1.6 ? (far + 1.6) / std::max(.5, e) : 1, px_ = cl(x + (X - x) * k + rn(-1, 1), -51.5, 51.5), pz = cl(z + (Z - z) * k + rn(-1, 1), -33, 33);
+				double px = px_;
+				if (p->s != s && H(px - x, pz - z) < far) px = cl(x + (X > x ? 1 : -1) * (x + (X > x ? far : -far) > 51.5 || x + (X > x ? far : -far) < -51.5 ? -far : far), -51.5, 51.5); // the touchline has pushed him back to the ball
 				if (p->i)
 					coming(p, px, pz);
 				else
