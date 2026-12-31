@@ -141,6 +141,8 @@ static func of(p: Footballer, w: World) -> Dictionary:
 	var hair := ""
 	var extra := ""
 	var set_ := known(p)                                                     # what is known about him; behind the line stands what the manager has set
+	var face := set_.split(",")                                              # of the best known a head and the shape of the face as well
+	set_ = face[0]
 	if set_ != "":
 		tone = int(set_[0])
 		hair = set_[1]
@@ -172,6 +174,8 @@ static func of(p: Footballer, w: World) -> Dictionary:
 	if far:
 		head = [8, 21, 8, 21, 8][d.randi_range(0, 4)]
 	head = {"d": 1, "a": 2, "s": 23, "x": 22}.get(extra, head)
+	if face.size() == 7:
+		head = int(face[1])
 	if p.years(w.day) > 31 and extra == "" and set_ == "" and d.randf() < .14:
 		head = 22
 	var t: Vector3 = TONES[tone].lerp(TONES[clampi(tone + (1 if d.randf() < .5 else -1), 0, 6)], d.randf() * .35)
@@ -184,6 +188,15 @@ static func of(p: Footballer, w: World) -> Dictionary:
 	var shape := []
 	for k in 10:
 		shape.append(clampf(e.randfn(0, .52), -1, 1))
+	if face.size() == 7:                                                     # jaw, nose, chin, brow, length
+		var by := func(k: int) -> float: return (int(face[k]) - 2) * .5
+		for q: Array in [[0, 2], [2, 3], [3, 4], [4, 5], [1, 6]]:
+			shape[q[0]] = by.call(q[1])
+		for k in range(5, 10):
+			shape[k] *= .4
+		out["light"] = hair
+		out["dye"] = HAIRS[hair]
+		out["tone"] = TONES[tone]
 	out["shape"] = shape
 	var x_ := e.randf() + (.10 if p.years(w.day) > 26 else -.16 if p.years(w.day) < 21 else 0.0)
 	var b := 0 if x_ < .46 or far and x_ < .85 else 1 if x_ < .72 else 2 if x_ < .88 else 3 if x_ < .93 else 4 if x_ < 1.085 else 5

@@ -1,5 +1,5 @@
 # How well-known men look, from memory and roughly: name (and /club where two share it) | skin 0-6, hair b l n k r, style (d braids or locks, a big curls, s long, x shaven), beard 0-5.
-# skin: 0 palest, 1 light, 2 olive, 3 tan, 4 brown, 5 dark, 6 darkest. beard: 0 none, 1 stubble, 2 short, 3 full, 4 chin, 5 moustache. Then run make_looks.py. Everybody can be changed in the game.
+# skin: 0 palest, 1 light, 2 olive, 3 tan, 4 brown, 5 dark, 6 darkest. beard: 0 none, 1 stubble, 2 short, 3 full, 4 chin, 5 moustache. Then run make_looks.py. Everybody can be changed in the game. For the best known a third part: which head (0 to 23), then jaw, nose, chin, brow and length of face, 0 to 4, 2 is normal.
 Aleksandar Pavlovic|1n0
 Nicolò Barella|2n2
 Carlos Augusto|2k2
@@ -91,7 +91,7 @@ Lucas Chevalier|1l1
 Illia Zabarnyi|1l0
 Kees Smit|1b0
 Anatoliy Trubin|1n0
-Son Heung-Min|1k0
+Son Heung-Min|1k0|21 1 1 1 1 2
 Romeo Lavia|5k1
 Christoph Baumgartner|1n1
 Kristoffer Ajer|1b1
@@ -335,33 +335,33 @@ Illan Meslier|1n0
 Kepa Arrizabalaga|1n2
 Jaka Bijol|1l1
 # the very best known: as in facts.txt, with their beards
-Lionel Messi|1n3
-Mohamed Salah|3ka3
-Alisson Becker|1n3
-Virgil van Dijk|4k3
-Harry Kane|1l2
-Bruno Fernandes|2n2
-Luka Modric|1ls1
-Cristiano Ronaldo|2k0
-Erling Haaland|0b0
-Kylian Mbappé|5k0
-Jude Bellingham|3k1
-Lamine Yamal|4k0
-Vinícius Júnior|5k0
-Bukayo Saka|5k1
-Declan Rice|1n1
-Rodri|1n1
-Kevin De Bruyne|0r1
-Robert Lewandowski|1n1
-Antoine Griezmann|1b1
-Thibaut Courtois|1n2
+Lionel Messi|1n3|17 2 3 2 2 1
+Mohamed Salah|3ka3|2 1 3 2 3 3
+Alisson Becker|1n3|19 4 2 4 3 3
+Virgil van Dijk|4k3|15 4 3 4 3 4
+Harry Kane|1l2|9 2 3 4 3 4
+Bruno Fernandes|2n3|17 1 3 2 2 3
+Luka Modric|1ls1|23 0 3 2 3 3
+Cristiano Ronaldo|2k0|4 3 2 3 3 3
+Erling Haaland|0bs0|23 4 2 3 3 3
+Kylian Mbappé|4k0|14 2 2 2 2 1
+Jude Bellingham|3k1|20 2 2 2 2 3
+Lamine Yamal|4k0|13 1 2 1 1 2
+Vinícius Júnior|5k0|13 1 2 2 2 2
+Bukayo Saka|5k4|13 2 2 2 2 2
+Declan Rice|1l2|17 3 2 3 2 2
+Rodri|1n2|11 3 3 3 3 3
+Kevin De Bruyne|0b1|6 2 2 2 1 2
+Robert Lewandowski|1n1|18 3 3 3 3 3
+Antoine Griezmann|1l1|0 1 2 2 2 3
+Thibaut Courtois|1n1|19 2 3 3 2 4
 Jan Oblak|1l2
 Emiliano Martínez|2k2
 Ederson|2k2
-Achraf Hakimi|3k1
+Achraf Hakimi|3k2|7 2 2 2 3 2
 Marquinhos|3k1
 Antonio Rüdiger|5k1
-Casemiro|4k1
+Casemiro|3k1|7 4 2 4 3 2
 Theo Hernández|3b2
 Federico Dimarco|1n1
 Alessandro Bastoni|1n1
@@ -369,42 +369,55 @@ Hakan Çalhanoglu|2k2
 Lautaro Martínez|2k2
 Marcus Thuram|5k1
 Rafael Leão|5kd1
-Ousmane Dembélé|5k1
+Ousmane Dembélé|5k1|14 0 2 1 2 3
 Khvicha Kvaratskhelia|1n2
 Nuno Mendes|5k1
 Matheus Cunha|3k2
 Bruno Guimarães|3k1
 Moisés Caicedo|5k0
 Enzo Fernández|2n1
-Cole Palmer|2k0
-Phil Foden|1n0
-Marcus Rashford|4k1
+Cole Palmer|2k0|20 1 2 2 1 3
+Phil Foden|1l0|18 1 2 1 1 2
+Marcus Rashford|4k1|14 1 2 2 2 3
 Alexander Isak|5k1
 Viktor Gyökeres|1b2
-Martin Ødegaard|0b0
+Martin Ødegaard|0l0|0 1 2 1 1 2
 William Saliba|5k1
 Gabriel Magalhães|5k1
 David Raya|2k2
 Joshua Kimmich|1b1
-Jamal Musiala|4k0
-Florian Wirtz|1l0
+Jamal Musiala|4k0|13 0 2 1 1 3
+Florian Wirtz|1l0|11 1 2 1 1 3
 Manuel Neuer|0b1
 Dominik Szoboszlai|1n1
 Alexis Mac Allister|0r2
 Marc Cucurella|2na1
-Raphinha|3k1
-Pedri|2n1
+Raphinha|3k2|2 1 2 2 2 2
+Pedri|2n1|19 1 2 2 2 2
 Dani Olmo|2n1
 Ferran Torres|2n1
 Granit Xhaka|2k2
 Kai Havertz|1n0
 Pierre-Emerick Aubameyang|5k1
 Romelu Lukaku|5k2
-Sadio Mané|6k1
-N'Golo Kanté|6kx1
+Sadio Mané|6k0|3 2 2 2 2 2
+N'Golo Kanté|5kx0|22 1 2 1 2 1
 Omar Marmoush|3k1
 Mike Maignan|5k1
 Yassine Bounou|3k3
 Scott McTominay|1n1
-Victor Osimhen|5k0
+Victor Osimhen|6k0|3 1 2 2 3 3
 Jordan Pickford|0b0
+Gianluigi Donnarumma|1n3|11 4 3 4 3 4
+Ademola Lookman|5kd1|1 2 2 2 2 2
+Neymar|3k2|20 1 2 2 2 2
+Karim Benzema|3k3|7 2 2 3 3 2
+Paul Pogba|4k4|14 2 2 3 2 3
+Raheem Sterling|5k2|13 1 2 2 2 1
+Jadon Sancho|5k1|14 1 2 2 1 2
+Riyad Mahrez|3k2|7 0 3 2 3 3
+Kelechi Iheanacho|6k1|13 2 2 2 2 2
+Roberto Firmino|3k1|20 1 2 2 2 3
+Federico Valverde|1n1|18 2 2 3 2 3
+Trent Alexander-Arnold|4k2|20 1 2 2 2 3
+Ángel Di María|2k0|16 0 3 1 2 4

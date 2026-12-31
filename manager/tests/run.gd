@@ -304,7 +304,9 @@ func own_picture() -> void:
 	ok(known.size() > 450, "so many looks are known", known.size())
 	for q: Footballer in known:
 		var o := Looks.of(q, w)
-		var k := Looks.known(q)
+		var all := Looks.known(q).split(",")
+		var k := all[0]
+		ok(all.size() == 1 or all.size() == 7 and o.head == int(all[1]), "and the best known have the head chosen for them", [q.name, all])
 		ok(o.skin == int(k[0]) and o.key == k[1] and (not k[-1].is_valid_int() or k.length() < 3 or o.beards == int(k[-1])), "he looks as written", [q.name, k])
 	ended += 1
 

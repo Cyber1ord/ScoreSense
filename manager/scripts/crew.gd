@@ -182,9 +182,10 @@ func _make(m: Man, who: Dictionary, suit: int) -> void:
 		var b := Color8(int(facts.hair[0]), int(facts.hair[1]), int(facts.hair[2])).srgb_to_linear()
 		hue = Vector3(a.r / maxf(b.r, .004), a.g / maxf(b.g, .003), a.b / maxf(b.b, .002))
 		var most := maxf(hue.x, maxf(hue.y, hue.z))                          # darker is fine, lighter looks dyed
-		if most > 1.25:
-			hue *= 1.25 / most
-		hue = hue.lerp(Vector3.ONE * (hue.x + hue.y + hue.z) / 3.0, .45).clamp(Vector3.ONE * .10, Vector3.ONE * 1.4)
+		var cap: float = {"b": 5.0, "r": 2.6, "l": 1.9}.get(who.get("light", ""), 1.25)                   # a fair man under dark hair: there it has to be
+		if most > cap:
+			hue *= cap / most
+		hue = hue.lerp(Vector3.ONE * (hue.x + hue.y + hue.z) / 3.0, .45 if cap < 2.0 else .28).clamp(Vector3.ONE * .10, Vector3.ONE * maxf(1.4, cap))
 	var boot := Color(who.get("boot", Color.WHITE))
 	var f := tone / own
 	var at := m.i * 32
