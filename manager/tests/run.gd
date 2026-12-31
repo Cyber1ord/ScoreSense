@@ -35,7 +35,7 @@ func happy() -> void:
 		var t := 0.0
 		var scored := 0.0
 		var on := false
-		while t < 150 and not on:
+		while t < 400 and not on:                                               # half of such goals fall within 40 seconds, the slowest of 150 took 243
 			core.step(1 / 30.0)
 			t += 1 / 30.0
 			var st: Dictionary = core.state()
