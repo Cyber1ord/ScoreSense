@@ -579,6 +579,12 @@ private:
 	}
 	double wanted(int s) const { return goalsIn90[s] * (1.30 + .12 * std::max(0.0, goalsIn90[s] - 1.4)); } // measured over 420 matches: with 1.12 the pitch gave 15 % less than the rules
 	double better(int s) const { return cl(std::log(goalsIn90[s] / goalsIn90[1 - s]) * .75, -.85, .85); }
+	// the sliders from -1 to 1
+	double hunts(int s) const { return open ? cl((tactic[s].press - .5) * 2, -1, 1) : 0; }
+	double brk[2] = {0, 0}; // until when a side breaks: it has just won the ball and there is grass before it
+	double breaks(int s) const { return open && playing && own == s && time < brk[s] ? (tactic[s].ball == 2 ? 1 : tactic[s].ball == 1 ? 0 : .3) : 0; }
+	// nobody plays at one pace for ninety minutes: a side that has the ball safely looks up, and the moment it can break it is quick
+	double hurry(int s) const { return open ? cl((tactic[s].tempo - .5) * 2 - .22 + 1.2 * breaks(s), -1, 1) : 0; }
 	double edge(int s) const { return cl(push[s] - push[1 - s] + (s ? 1 : -1) * lean + (open ? .6 * better(s) : 0), -1, 1); } // -1 to 1: how much help this side gets just now
 	// how good is a shot from here? About the share of such shots that goes in
 	static double chance(double x, double z, double a) {
@@ -632,10 +638,11 @@ private:
 		if (alone(p) && d > 15.5 && dist(closest(men[1 - s], p->M.x, p->M.z), p->M.x, p->M.z) > 1.8) return false; // nobody in front of him but the keeper: first he goes nearer
 		if (late(given(s)) > -.5 && d > 14) return false; // somebody is about to bring him down
 		const double far_ = p->sk[Man::K_LONG], shy = (tactic[s].shot == 2 ? 1.45 : tactic[s].shot == 1 ? .62 : 1) * (1 - .22 * p->sk[Man::K_HUNGRY]) * (d > 18 ? 1 - .38 * far_ : 1);
+		if (tactic[s].shot == 1 && d > 14 && d < 32 && c > .011 && rnd() < .30) return true; // on sight means on sight
 		if (d < 14) return c > .018 * shy;
 		if (d < 20) return c > .045 * shy || (c > .022 * shy && rnd() < .22);
 		if (d < 26 + 3 * far_) return c > .040 * shy ? rnd() < .30 : c > .024 * shy && rnd() < .05;
-		return tactic[s].shot == 1 && d < 31 && c > .022 && rnd() < .14;
+		return false;
 	}
 	// he shoots: only now it is decided
 	Event *fate(int s, const Man *p, double c, bool nod) {
@@ -647,7 +654,7 @@ private:
 		const double r = rnd();
 		return addEvent(r < q ? GOAL : r < q + (1 - q) * cl(.36 + like * .8, .36, .62) ? SAVE : WIDE, s, clock);
 	}
-	static constexpr double FLOW = .0110; // the usual sum of chances of one side in a minute, measured over many matches
+	static constexpr double FLOW = .0142; // the usual sum of chances of one side in a minute, measured over many matches
 	void settle(Event *e) { // a penalty or a free kick: the same, as the boot comes to the ball
 		if (e->q <= 0) return;
 		const double r = rnd();
@@ -704,31 +711,32 @@ private:
 	std::pair<double, double> shaped(const Man *p, std::pair<double, double> o, double b) const {
 		const Tactic &t = tactic[p->s];
 		if (p->att) {
-			o.first += (t.attitude - .5) * (p->role == CB ? 8 : p->role == FB || p->role == WB || p->role == DM || p->role == HM ? 14 : 9);
+			o.first += (t.attitude - .5) * (p->role == CB ? 9 : p->role == FB || p->role == WB || p->role == DM || p->role == HM ? 22 : p->role == CM ? 20 : 11);
 			o.second *= (open ? 1.07 : 1) + (t.width - .5) * (open ? .74 : .34);
 			if (t.forwards && b > 34 && p->role != CB) { // the men behind the ball come along, or stay at home
 				const bool rear = p->role == FB || p->role == WB || p->role == DM || p->role == HM;
 				const double k = cl((b - 34) / 22, 0, 1);
-				o.first += k * (t.forwards == 2 ? (rear ? 11 : p->role == CM ? 8 : 3) : (rear ? -11 : p->role == CM ? -9 : -3));
+				o.first += k * (t.forwards == 2 ? (rear ? 16 : p->role == CM ? 14 : 5) : (rear ? -14 : p->role == CM ? -14 : -5));
 			}
 			o.first += p->duty == 3 ? 13 * cl((b - 20) / 25, 0, 1) : p->duty == 4 ? -11 : p->duty == 5 ? 5 : p->duty == 2 ? -3 : 0; // goes forward, holds, waits up front, tracks back
 			if ((t.way == 1 || t.way == 3) && b > 34 && p->role != CB) { // everybody a few steps towards the side he wants, and its full back comes along
 				const double d = t.way == 3 ? 1 : -1, k = cl((b - 34) / 22, 0, 1);
-				o.second = cl(o.second + d * 4.2 * k, -31, 31);
+				o.second = cl(o.second + d * 7.5 * k, -31, 31);
 				if ((p->role == FB || p->role == WB) && p->side * d > 0) o.first += 9 * k;
 			}
 		} else {
+			if (open) o.first += hunts(p->s) * (hunts(p->s) > 0 ? 8 : 4.5) * cl((b - 30) / 20, 0, 1); // who hunts moves up behind it, who waits lets them come
 			o.first += p->duty == 2 ? -8 : p->duty == 5 ? 13 : p->duty == 4 ? -3 : 0; // tracks back, stays up front, holds his place
-			o.first += (t.line - .5) * 13 * cl((b - 14) / 26, 0, 1) + (t.attitude - .5) * 5 * cl((b - 20) / 30, 0, 1);
+			o.first += (t.line - .5) * 13 * cl((b - 14) / 26, 0, 1) + (t.attitude - .5) * 7 * cl((b - 20) / 30, 0, 1);
 			o.second *= 1 + (t.width - .5) * (open ? .30 : .14);
 			const bool last_ = p->role == CB || p->role == FB || p->role == WB, front = p->role == ST || p->role == S2 || p->role == AM || p->role == WG || p->role == WM;
 			if (t.tight) { // the lines and the men in them move together, or apart
 				const double k = t.tight == 1 ? -1 : 1, l = back(b);
-				if (!last_) o.first += (o.first - l) * .26 * k;
-				o.second *= 1 + .15 * k;
+				if (!last_) o.first += (o.first - l) * .40 * k;
+				o.second *= 1 + .18 * k;
 			}
-			if (t.win) o.second *= t.win == 1 ? .86 : p->role == CB ? 1.04 : 1.16; // they shut the middle, or the wings
-			if (t.backs && front) o.first += (t.backs == 2 ? -9 : 9) * cl((62 - b) / 20, 0, 1);
+			if (t.win) o.second *= t.win == 1 ? .68 : p->role == CB ? 1.10 : 1.42; // they shut the middle, or the wings
+			if (t.backs && (front || p->role == CM)) o.first += (t.backs == 2 ? -14 : 12) * (p->role == CM ? .5 : 1) * cl((66 - b) / 20, 0, 1);
 			if (t.trap && last_ && b > 20) o.first = back(b) + 3 + (t.line - .5) * 13 * cl((b - 14) / 26, 0, 1); // one line, a step further up
 		}
 		return o;
@@ -782,10 +790,12 @@ private:
 			const double b1 = open && behind_ ? 50 + (b - 50) * (b < 50 ? .85 : .72) : b; // the team is long: the men behind the ball do not go up and down with every pass
 			std::tie(u, v) = shaped(p, attack(p->role, b1, w * (open ? .85 : 1), p->side, l, p->low), b);
 			if (tactic[s].range && p->role != CB) { // everybody comes a little closer to the ball, or keeps away from it
-				const double k = (tactic[s].range == 1 ? .56 : -.48) * cl((42 - H(u - b, v - w)) / 14, 0, 1);
+				const double k = (tactic[s].range == 1 ? .56 : -.70) * cl((42 - H(u - b, v - w)) / 14, 0, 1);
 				u += (b - u) * k;
 				v += (w - v) * k;
 			}
+			if (const double k = breaks(s); k > 0 && !behind_) u += 20 * k; // up with it, in the whole width
+			else if (k > 0 && (p->role == CM || p->role == WB || p->role == FB) && u > b - 22) u += 7 * k;
 			u = std::min(std::max(u + p->ou, 8.0), l - .7);
 			v = cl(v + p->ov, -31, 31);
 			if (playing && time > p->aimT) {
@@ -811,7 +821,12 @@ private:
 				const auto [mu, mv] = local(s, q->M.x, q->M.z);
 				const double g0 = H(mu, mv), g = g0 ? g0 : 1, gap = cl(mu * .05, .9, 3) * (1 + push[1 - s]), tu = mu - (mu / g) * gap, tv = mv - (mv / g) * gap * .9,
 							 k = p->duty == 1 ? cl(1.6 - mu / 80, .55, .96) * (1 - .3 * push[1 - s]) : cl(1.25 - mu / 62, .25, .95) * cl(1.5 - H(tu - u, tv - v) / 13, 0, 1) * (1 - .3 * push[1 - s]);
-				const double k1 = std::min(.98, k * (1 + .3 * p->sk[Man::K_SHADOW]));
+				double k1 = std::min(.98, k * (1 + .3 * p->sk[Man::K_SHADOW]));
+				if (open && playing) { // who hunts takes away the men round the ball as well: a short way out is no way out. Who waits stays in his line
+					const double near_ball = cl((30 - dist(q, B.x, B.z)) / 10, 0, 1), P = hunts(s);
+					if (P > 0 && H(tu - u, tv - v) < 18) k1 = std::max(k1, .92 * P * near_ball);
+					else if (P < 0 && b > 34) k1 *= 1 + .55 * P;
+				}
 				const bool step_ = tactic[s].trap && p->duty != 1 && (p->role == CB || p->role == FB || p->role == WB) && b > 22; // nobody leaves the line for one man
 				u += (tu - u) * k1 * (step_ ? .15 : 1);
 				v += (tv - v) * k1;
@@ -903,7 +918,7 @@ private:
 			if (p->att == v)
 				p->sees = 0;
 			else if (!p->sees)
-				p->sees = time + (p->i ? rn(.15, .6) + (v ? 0 : .5 * push[1 - p->s]) + (open ? cl((dist(p, B.x, B.z) - 18) * .05, 0, 1.3) : 0) : .1); // far away he first waits to see whether his side really has it
+				p->sees = time + (v && breaks(p->s) > .5 && p->i ? rn(.08, .3) : p->i ? rn(.15, .6) * (v ? 1 : 1 - .5 * hunts(p->s)) + (v ? 0 : .5 * push[1 - p->s]) + (open ? cl((dist(p, B.x, B.z) - 18) * .05, 0, 1.3) : 0) : .1); // far away he first waits to see whether his side really has it
 			else if (time > p->sees) {
 				p->att = v;
 				p->sees = 0;
@@ -982,7 +997,7 @@ private:
 					cover = v[i].second;
 					break;
 				}
-			hard = bu < (open ? 44 : 80) + (tactic[d].press - .5) * (open ? 62 : 46) || push[d] > .2 || time - lostT < 3.5 + (tactic[d].press - .5) * 5 || (tactic[d].win && bu < 80 && (tactic[d].win == 1 ? std::fabs(B.z) < 13 : std::fabs(B.z) > 17)); // where they want to win it they go in
+			hard = bu < (open ? 44 : 80) + (tactic[d].press - .5) * (open ? 74 : 46) || push[d] > .2 || time - lostT < 3.5 + hunts(d) * 3.4 || (tactic[d].win && bu < 80 && (tactic[d].win == 1 ? std::fabs(B.z) < 13 : std::fabs(B.z) > 17)); // where they want to win it they go in
 		} else
 			press = cover = nullptr;
 		if (B.p && B.p->i && B.st == FEET) {
@@ -1075,7 +1090,7 @@ private:
 			if (!q->i || q == p || q->run || q->M.act || q->job) continue;
 			const auto [u, w] = local(s, q->M.x, q->M.z);
 			const Role r = q->role;
-			if ((r == ST || r == WG || r == WM || r == S2 || r == AM || r == CM) && calm && line - u < 11 && line < 97 && line - bu < 40 && bu > 30 && rnd() < (.035 + .06 * push[s] + (tactic[s].attitude - .5) * .03) * (open ? 1.25 * (1 + .9 * q->sk[Man::K_SPEED]) : 1) * (open && next(s, OFFSIDE) ? 2.5 : 1)) {
+			if ((r == ST || r == WG || r == WM || r == S2 || r == AM || r == CM) && (calm || breaks(s) > 0) && line - u < 11 + 9 * breaks(s) && line < 97 && line - bu < 40 && bu > 30 - 12 * breaks(s) && rnd() < (.035 + .09 * breaks(s) + .06 * push[s] + (tactic[s].attitude - .5) * .03) * (open ? 1.25 * (1 + .9 * q->sk[Man::K_SPEED]) : 1) * (open && next(s, OFFSIDE) ? 2.5 : 1)) {
 				const bool deep = line > 86;
 				const double t = sgn(w ? w : 1) * std::max(0.0, std::fabs(w) - rn(4, deep ? 9 : 12)), uu = std::min(line + (deep ? rn(4, 7) : rn(7, 12)), 99.0);
 				const auto [x, z] = world(s, uu, t);
@@ -1438,7 +1453,7 @@ private:
 				const double k0 = H(g.first, g.second), k = k0 ? k0 : 1;
 				const auto [x, z] = world(p->s, g.first - (g.first / k) * 1.5, g.second - (g.second / k) * 1.5);
 				const double e = dist(p, x, z);
-				go(p, x, z, cl(e * 1.1, 1.5, hard == 0 ? 5 : p->top), NAN, e > 1 ? 2 : 0);
+				go(p, x, z, cl(e * (1.1 + .5 * std::max(0.0, hunts(p->s))), 1.5, hunts(p->s) > .2 ? p->top : hard == 0 ? 5 + 2 * std::min(0.0, hunts(p->s)) : p->top), NAN, e > 1 ? 2 : 0);
 				continue;
 			} // too late for the ball: he closes the receiver down
 			if (play && free_ && p == B.to && B.why == W_PASS && p->i && time - B.byT < 2.5) { // somebody else will be there sooner; but it was played to him, so he looks for it and comes
@@ -1461,9 +1476,10 @@ private:
 			if (play && p == cover && B.p && hard == 1) {
 				const auto g = local(p->s, B.x, B.z);
 				const double k0 = H(g.first, g.second), k = k0 ? k0 : 1;
-				const auto [x, z] = world(p->s, g.first - (g.first / k) * 6, g.second * .92 - (g.second / k) * 6);
+				const double off_ = 6 - 2.4 * std::max(0.0, hunts(p->s)), fast_ = 1 + .25 * std::max(0.0, hunts(p->s));
+				const auto [x, z] = world(p->s, g.first - (g.first / k) * off_, g.second * .92 - (g.second / k) * off_);
 				const double d = dist(p, x, z);
-				go(p, x, z, d > 9 ? 5.8 : d > 4 ? 4.4 : 2.4, d < 5 ? eye(p) : NAN, d > 4 ? 2 : 0);
+				go(p, x, z, (d > 9 ? 5.8 : d > 4 ? 4.4 : 2.4) * fast_, d < 5 ? eye(p) : NAN, d > 4 ? 2 : 0);
 				continue;
 			}
 			if (play && p->knowT > time && p->att && B.p && B.p->busy && !p->run) { // the ball is about to come: towards it, eyes on it
@@ -1500,12 +1516,14 @@ private:
 			const bool swift = play && time - (lostSet && lostT ? lostT : -9) < 4.5, goalward = (x - M.x) * A(p->s) < 0;
 			double v = !play ? (d > 14 ? 3.6 : d > 5 ? 2.2 : 1.4) : d > 16 ? 6.6 : d > 10 ? 5.4 : d > 6 ? 4.1 : d > 3 ? 2.6 : 1.4;
 			if (swift && d > 7) v = std::min(p->top, v + 1.4);
+			if (const double k = breaks(p->s); k > 0 && play && p->i && p->att && !goalward && d > 3 && p->role != CB && p->role != DM && p->role != HM) v = std::max(v, std::min(p->top, 5.2 + 3.4 * k));
+			if (play && p->i && !p->att && goalward && d > 4 && breaks(1 - p->s) > 0) v = std::max(v, std::min(p->top, 6.2)); // and the others run back
 			if (play && p->i && p->att && !goalward && d > 3) {
 				const double u = local(p->s, bx, 0).first;
 				if (u > 44 && p->role != CB && p->role != DM) v = std::min(p->top, v + cl((u - 44) / 18, 0, 1) * (1.6 + push[p->s]));
 			} // the attack goes on: up with it
 			if (play && !p->att && p->i) v *= 1 - .2 * push[1 - p->s];
-			if (!p->att && p->mark && local(p->s, p->mark->M.x, 0).first < 34 && d > .9) v = std::max(v, std::min(p->top, d * 2.1));
+			if (!p->att && p->mark && d > .9 && (local(p->s, p->mark->M.x, 0).first < 34 || p->duty == 1 || (hunts(p->s) > .2 && dist(p->mark, B.x, B.z) < 26))) v = std::max(v, std::min(p->top, d * 2.1));
 			if (!p->i) v = !play ? v : local(p->s, B.x, B.z).first > 42 && d < 7 ? cl(d * .7, 0, 2.05) : std::min(5.5, std::max(v, d * 2)); // the ball is far away: he strolls along with it
 			const bool urgent = !p->i || !play || (!p->att && p->mark && local(p->s, p->mark->M.x, 0).first < 34);
 			if (!p->i && play && local(p->s, B.x, B.z).first > 46) // the ball is with the others: he walks along with it, without stopping at every step
@@ -1613,10 +1631,10 @@ private:
 	void shut(Man *p) {
 		const Mover &q = B.p->M;
 		const auto g = local(p->s, B.x, B.z);
-		const double k0 = H(g.first, g.second), k = k0 ? k0 : 1, gap = hard == 1 ? cl(1.15 + H(q.vx, q.vz) * .12, 1.1, 1.9) : open ? 4.8 : 3.6;
+		const double k0 = H(g.first, g.second), k = k0 ? k0 : 1, gap = hard == 1 ? cl(1.15 + H(q.vx, q.vz) * .12, 1.1, 1.9) : open ? 4.8 - 1.8 * hunts(p->s) : 3.6;
 		const auto [x, z] = world(p->s, g.first - (g.first / k) * gap, g.second - (g.second / k) * gap);
 		const double d = dist(p, x, z);
-		if (d > 4.5) return go(p, x + q.vx * .35, z + q.vz * .35, hard == 1 ? cl(d * .95, 4.6, p->top) : cl(d * .5, 1.8, 4.2), NAN, hard == 1 ? 2 : 0);
+		if (d > 4.5) return go(p, x + q.vx * (.35 + .3 * std::max(0.0, hunts(p->s))), z + q.vz * (.35 + .3 * std::max(0.0, hunts(p->s))), hard == 1 ? cl(d * (.95 + .4 * std::max(0.0, hunts(p->s))), 4.6, p->top) : cl(d * .5, 1.8, 4.2 + 1.6 * hunts(p->s)), NAN, hard == 1 ? 2 : 0);
 		double X = q.vx * .92 + (x - p->M.x) * 1.7, Z = q.vz * .92 + (z - p->M.z) * 1.7;
 		const double v = H(X, Z), m = p->top * .95;
 		if (v > m) {
@@ -1710,9 +1728,10 @@ private:
 		if (T.pass == 1) f *= high ? .45 : D > 21 ? .62 : D < 15 ? 1.14 : 1;
 		if (T.way && u > 34) {
 			const double side = cl(w / 17, -1, 1), out = std::fabs(w);
-			f *= T.way == 1 ? 1 - .34 * side : T.way == 3 ? 1 + .34 * side : T.way == 2 ? 1 + .32 * cl(1 - out / 10, -1, 1) : 1 + .30 * cl((out - 9) / 11, -1, 1);
+			f *= T.way == 1 ? 1 - .58 * side : T.way == 3 ? 1 + .58 * side : T.way == 2 ? 1 + .32 * cl(1 - out / 10, -1, 1) : 1 + .30 * cl((out - 9) / 11, -1, 1);
 		}
-		if (T.ball == 2) f *= 1 + .22 * cl((u - (B.x * A(s) + L)) / 18, -1, 1);
+		const double on_ = (T.ball == 2 ? .22 : 0) + .30 * breaks(s) + .20 * std::max(0.0, hurry(s)); // forward, and at once
+		if (on_ > 0) f *= 1 + on_ * cl((u - (B.x * A(s) + L)) / 18, -1, 1);
 		return f;
 	}
 	// every pass he could play now: to the feet, into the path, over the top
@@ -1791,7 +1810,7 @@ private:
 						back_ *= 1 - far_back * (uB > 66 ? .80 : uB > 50 ? .62 : .36);
 					}
 					const double there = back_ * on * worth(s, X, Z), lose = .002 + .4 * worth(1 - s, X, Z);
-					const double val = called(T, s, X, Z, D, high) * (ok * std::sqrt(ok) * there * room(open) * (1 - .12 * turn) * (high ? (far_ ? .52 : .22) * (open < 3 ? .7 : 1) : 1) * (q == p->from ? (q->run ? 1.2 : .85) : 1) * (q->i ? 1 : .7) * (1 - bored * cl((8 - (X - B.x) * a) / 16, 0, .7)) - (1 - ok) * lose) * rn(.93, 1.07);
+					const double val = called(T, s, X, Z, D, high) * (ok * (hurry(s) < 0 ? std::pow(ok, .5 - 1.6 * hurry(s)) : std::sqrt(ok)) * there * room(open) * (1 - .12 * turn) * (high ? (far_ ? .52 : .22) * (open < 3 ? .7 : 1) : 1) * (q == p->from ? (q->run ? 1.2 : .85) : 1) * (q->i ? 1 : .7) * (1 - bored * cl((8 - (X - B.x) * a) / 16, 0, .7)) - (1 - ok) * lose) * rn(.93, 1.07);
 					double near_ = 1;
 					if (open_) {
 						const bool through = n > 0 && q->run && q->run->deep, wing = std::fabs(Z) > 17;
@@ -1799,7 +1818,7 @@ private:
 						if (D > 26 && T.pass != 2) near_ *= .45 + .4 * std::min(1.0, p->sk[Man::K_THROUGH]);
 						if (cp < 0 && !through && behind < 2) near_ *= wing ? 1 - .75 * cp : 1 + .25 * cp; // a wide team: the nearest one out there
 						if (cp > 0 && wing) near_ *= 1 - .35 * cp;
-						if (through) near_ *= 1.5 * (1 + .35 * p->vision + 1.8 * p->sk[Man::K_THROUGH] + .8 * q->sk[Man::K_SPEED]);
+						if (through) near_ *= 1.5 * (1 + 1.2 * breaks(s)) * (1 + .35 * p->vision + 1.8 * p->sk[Man::K_THROUGH] + .8 * q->sk[Man::K_SPEED]);
 						if (early && qu > line + .4) near_ *= 4; // he has started too soon, and the ball comes all the same
 						if (behind > 3 && (D > 13 || behind > 8)) { // never back into another part of the pitch
 							if (uB_ > 34) continue;
@@ -1843,7 +1862,7 @@ private:
 		}
 		if (!has) return {std::atan2(-M.x, -M.z), 2, 0, false};
 		const double u = local(s, M.x, M.z).first, space = std::min(bo, bw * 2), v = e < 2.4 ? 4.6 : space > 6 && u > 42 ? 6.9 : space > 4.5 ? 5.4 : 3.7;
-		const double v1 = u < 40 && e > 7 ? std::min(v, rn(2.2, 3.8)) : v;
+		const double v1 = breaks(s) > 0 && e > 4 ? std::max(v, 5.2 + 1.7 * breaks(s)) : u < 40 && e > 7 ? std::min(v, rn(2.2, 3.8)) : v;
 		const double fast_ = p->sk[Man::K_SPEED]; // a fast man with grass in front of him goes at them
 		if (fast_ > 0 && u > 38 && space > 4.2) {
 			if (e < 6 && H(M.vx, M.vz) > 6) skill(p, Man::K_SPEED);
@@ -1863,10 +1882,10 @@ private:
 		if (!p->i) return keep(p);
 		const auto [u, w] = local(s, B.x, B.z);
 		const Man *foe = closest(men[1 - s], M.x, M.z);
-		const double e = dist(foe, M.x, M.z), held = (t - p->got) * (1 + (tactic[s].tempo - .5) * .9), hot = e < 1.8 ? 1 : e < 3.2 ? .5 : 0, ps = push[s];
+		const double e = dist(foe, M.x, M.z), held = (t - p->got) * (1 + .75 * hurry(s)), hot = e < 1.8 ? 1 : e < 3.2 ? .5 : 0, ps = push[s];
 		const Ctl T = dribble(p);
 		// 1. a shot?
-		if (u > 72 && std::fabs(wrap(std::atan2(a * L - B.x, -B.z) - M.yaw)) < 2) {
+		if (u > (open && tactic[s].shot == 1 ? 68 : 72) && std::fabs(wrap(std::atan2(a * L - B.x, -B.z) - M.yaw)) < 2) {
 			const double c = chance(B.x, B.z, a) * std::pow(.62, blockers(B.x, B.z, s, a * L, 0));
 			if (open) {
 				if (dares(p, c, H(a * L - B.x, B.z))) return run(shot(p, fate(s, p, c, false)));
@@ -1897,6 +1916,10 @@ private:
 		const Pass *best = O.empty() ? nullptr : &O[0];
 		const double keepIt = worth(s, B.x + std::sin(T.d) * 4, B.z + std::cos(T.d) * 4) * room(T.open) * (1 - hot * .22) * cl(1.02 - held * (open && T.open > 3.4 && e > 2.2 ? ALONE : HOT), .3, 1.02) * (1 - ps * .1);
 		const bool forward = best && (best->X - B.x) * a > -2;
+		if (open && hurry(s) < -.1 && e > 3.4 && u < 74 && t - p->got < -hurry(s) * 2.6 && !(best && best->q->run && best->q->run->deep) && breaks(s) < .3) { // no hurry: he looks up first, and they have to come to him
+			p->C = Ctl{T.d, std::min(T.v, 3.4), T.open, false};
+			return;
+		}
 		if ((best && best->ok > .55 && best->val > keepIt * (open ? (!forward && u > 60 ? 1.1 : SHARE) : 1)) || (best && held > LONG_ + (e > 6 ? .8 : 0) && (!open || forward || (e < 2.6 && u < 60) || u < 45 || held > 4.5))) {
 			std::vector<const Pass *> good;
 			for (const Pass &x : O)
@@ -2312,7 +2335,7 @@ private:
 			const auto [u, w0] = local(p->s, x, z);
 			const double e = dist(closest(men[1 - p->s], x, z), x, z);
 			if (u > 80 && std::fabs(w0) < 18) return false; // there he wants to shoot
-			if (rnd() > ONCE * (1 + .5 * p->pass) * (e < 3 ? 1.35 : 1) * (1 + (tactic[p->s].tempo - .5) * .8) * (tactic[p->s].ball == 1 ? 1.15 : 1)) return false;
+			if (rnd() > ONCE * (1 + .5 * p->pass) * (e < 3 ? 1.35 : 1) * (1 + .75 * hurry(p->s)) * (tactic[p->s].ball == 1 ? 1.15 : 1)) return false;
 			const double bx_ = B.x, bz_ = B.z;
 			B.x = x;
 			B.z = z;
@@ -3600,6 +3623,13 @@ private:
 			N.turn++;
 			lostT = since = time;
 			lostSet = true;
+			if (open && playing) { // won, and not many of them are behind the ball: now, before they are back
+				const double bu = local(p->s, B.x, B.z).first;
+				int back_ = 0;
+				for (const Man *f : men[1 - p->s]) back_ += f->i && local(p->s, f->M.x, 0).first > bu + 3;
+				brk[1 - p->s] = 0;
+				brk[p->s] = bu < 70 && back_ <= (tactic[p->s].ball == 2 ? 8 : 6) ? time + (tactic[p->s].ball == 2 ? 7 : 5) : 0;
+			}
 		}
 		own = p->s;
 		const bool box = hands(p);
@@ -3902,6 +3932,10 @@ private:
 		j.face = std::atan2(q->M.x - p->M.x, q->M.z - p->M.z);
 		p->job = j;
 		co_yield .35;
+		p->job->easy = true; // where he is now he stands
+		p->job->x = p->M.x;
+		p->job->z = p->M.z;
+		for (int k = 0; k < 16 && (std::max(p->M.foot[1], p->M.foot[4]) > .16 || H(p->M.vx, p->M.vz) > .15); k++) co_yield .05; // both feet on the ground, then he throws
 		p->M.arms = A_THROW;
 		co_yield .1;
 		const double X = q->M.x + q->M.vx * T * .7, Z = cl(q->M.z + q->M.vz * T * .7, -32, 32);

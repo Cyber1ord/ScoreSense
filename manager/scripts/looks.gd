@@ -45,7 +45,7 @@ const PARTS := [["Face and hair", ["1", "2", "3", "4", "5", "6", "7", "8", "9", 
 	["Height", ["170 cm", "173 cm", "176 cm", "179 cm", "182 cm", "185 cm", "188 cm", "191 cm", "194 cm", "197 cm"]], ["Build", ["Thin", "Slim", "Normal", "Strong", "Heavy"]],
 	["Boots", ["White", "Black", "Lime", "Orange", "Blue", "Silver", "Pink", "Yellow"]],
 	["Haircut", ["As it grows", "Short sides", "Crop", "Bleached top", "High top", "Bun"]], ["Hair volume", ["Flat", "Normal", "Full", "Big", "Huge"]],
-	["Wears", ["Nothing more", "Long sleeves", "Sleeves, gloves", "Headband", "Wrist tape", "Sleeves, tape", "Black headband", "Black tape", "Black gloves"]]]
+	["Wears", ["Nothing more", "Long sleeves", "Sleeves, gloves", "Headband", "Wrist tape", "Sleeves, tape", "Band, black", "Tape, black", "Gloves, black"]]]
 const FULL := [-.004, 0.0, .010, .020, .033]                                 # metres
 const WEARS := [0, 1, 3, 4, 8, 9, 20, 24, 19]                                # see extras() in shaders/crew.gdshaderinc
 const KEEPER := 33                                                           # every keeper: long sleeves and gloves
@@ -159,7 +159,7 @@ static func dealt(id: int) -> int:
 
 
 ## head, cut, how full, what he wears: one throw of the dice
-static func _style(d: RandomNumberGenerator, from: Array, tone: int, far: bool, extra: String, age: float) -> Array:
+static func _style(d: RandomNumberGenerator, from: Array, tone: int, far: bool, extra: String, age: float, set_ := false) -> Array:
 	var head: int = from[d.randi_range(0, from.size() - 1)]
 	if far:
 		head = [8, 21, 8, 21, 0, 11][d.randi_range(0, 5)]
@@ -173,6 +173,9 @@ static func _style(d: RandomNumberGenerator, from: Array, tone: int, far: bool, 
 		cut = 1 if x < .36 else 2 if x < (.54 if dark else .43) else 3 if x < (.59 if dark else .455) else 4 if x < (.67 if dark else .475) else 5 if x < (.70 if dark else .52) else 0
 	x = d.randf()
 	var full := 0 if x < .15 else 1 if x < .52 else 2 if x < .80 else 3 if x < (.94 if dark else .985) else 4
+	if set_:                                                                 # how he wears his hair is known: only the plain cuts
+		cut = [0, 1, 1, 2, 2, 0][cut]
+		full = clampi(full, 1, 2)
 	if cut == 2 or head == 22:
 		full = mini(full, 1)
 	elif cut == 1 or cut == 3:
@@ -183,7 +186,7 @@ static func _style(d: RandomNumberGenerator, from: Array, tone: int, far: bool, 
 	x = d.randf()
 	var wears := 0
 	var long := head in [1, 23] or full >= 3 or cut == 5
-	if long and x < .16:
+	if long and x < .16 and not set_:
 		wears = 3 if d.randf() < .5 else 6
 	elif x > .80:
 		wears = 1
@@ -236,7 +239,7 @@ static func of(p: Footballer, w: World, deal := -1) -> Dictionary:
 		from = from.filter(func(x): return not x in [1, 2, 22, 23, 16])
 	var own := RandomNumberGenerator.new()
 	own.seed = hash(p.id * 97 + 1009 * (deal if deal >= 0 else dealt(p.id)))
-	var style := _style(own, from, tone, far, extra, p.years(w.first_day) if set_ == "" else 20.0)
+	var style := _style(own, from, tone, far, extra, p.years(w.first_day) if set_ == "" else 20.0, set_ != "")
 	var head: int = style[0]
 	if face.size() == 7:
 		head = int(face[1])
