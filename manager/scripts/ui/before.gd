@@ -5,6 +5,7 @@ var b := Figure.new()
 var front := Control.new()
 var chips: Array[Tap] = []
 var back := Tap.new("", "bare")
+var laws := Tap.new("Rules", "line", 11.5)                                   # above, on the right: the row below is full on the day of the match
 var m := PackedInt32Array()
 var sides: Array[Club] = []
 var kits := []
@@ -21,7 +22,7 @@ func _ready() -> void:
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	front.draw.connect(_front)
 	add(front)
-	for t: String in ["Change the team", "Study them", "Talk to the team", "Energy", "Only the result", "First eleven", "Rules"]:
+	for t: String in ["Change the team", "Study them", "Talk to the team", "Energy", "Only the result", "First eleven"]:
 		chips.append(add(Tap.new(t)) as Tap)
 	chips[0].tapped.connect(func(): g.go("tactics"))
 	chips[1].tapped.connect(func(): g.sheet(StudySheet.new()))
@@ -34,7 +35,9 @@ func _ready() -> void:
 		Beep.play("switch")
 		_t = 0
 		fresh())
-	chips[6].tapped.connect(func(): g.sheet(RulesSheet.new().about(m)))
+	add(laws)
+	laws.pad = 6
+	laws.tapped.connect(func(): g.sheet(RulesSheet.new().about(m)))
 	add(back)
 	back.sign_ = "back"
 	back.pad = 6
@@ -87,7 +90,7 @@ func fresh() -> void:
 		f.frame = Vector2(1.985 - (h - 58) / 194.0, 1.985)
 	a.turn_to = .36
 	b.turn_to = -.36
-	var some: Array = [chips[5], chips[0], chips[1], chips[2], chips[3], chips[6], chips[4]] if today else [chips[5], chips[0], chips[1], chips[6]]
+	var some: Array = [chips[5], chips[0], chips[1], chips[2], chips[3], chips[4]] if today else [chips[5], chips[0], chips[1]]
 	chips[5].text = Career.TWO[c.eleven]
 	chips[5].kind = "go" if c.eleven else "blue"
 	chips[5].sign_ = "squad"
@@ -105,6 +108,7 @@ func fresh() -> void:
 	chips[2].kind = "full" if c.spoke >= 0 and c.spoke_on == c.w.day else "line"
 	chips[2].queue_redraw()
 	back.at(10, 9, 34, 32)
+	laws.at(w - 70, 11, 58, 28)
 	front.queue_redraw()
 	super()
 
