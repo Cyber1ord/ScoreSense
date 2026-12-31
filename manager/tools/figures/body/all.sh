@@ -1,0 +1,1 @@
+cd /tmp/bd; python3 warp.py && python3 skin.py && python3 cut.py && python3 sim.py shorts 38 0.02 && python3 post.py shorts && python3 sim.py shirt 36 0.0 /tmp/bd/post_shorts.npz && python3 make.py && echo ALLDONE

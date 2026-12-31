@@ -48,9 +48,10 @@ void fragment() {
 			float a1 = place.y * 31.0 - side_ * 24.0 + 1.6 * sin(place.x * 17.0 + own), a2 = place.x * 34.0 + 2.1 * sin(place.y * 13.0 + own * 2.0);
 			float w1 = smoothstep(0.03, 0.12, side_) * (1.0 - smoothstep(0.15, 0.20, side_)) * (1.0 - 0.5 * down), w2 = down * down;
 			vec2 bow = vec2(-24.0 * sign(place.x), 31.0) * 0.0060 * cos(a1) * w1 + vec2(34.0, 9.0) * 0.0055 * cos(a2) * w2;
+			bow *= 0.30; // the real folds are in the cloth; these only make sure that no two men have the same ones
 			s += vec2(bow.x, -bow.y) * (1.0 + 1.1 * show);
 			crease = max(0.0, -sin(a1)) * w1 * 0.10 + max(0.0, -sin(a2)) * w2 * 0.09;
-			crease *= 1.0 + 1.3 * show;
+			crease *= 0.30 * (1.0 + 1.3 * show);
 		}
 		// dyed cloth is never as loud as paint; soaked with rain it is darker
 		a = mix(vec3(dot(a, vec3(0.3, 0.59, 0.11))), a, 0.93) * (0.84 - 0.20 * weather.x) * (1.0 - crease);

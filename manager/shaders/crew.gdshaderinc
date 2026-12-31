@@ -35,7 +35,8 @@ float beard_at(vec2 uv, float kind) {
 	float lip = 1.0 - smoothstep(0.050, 0.070, x); // the moustache has a clear line below the nose, the cheeks a softer one
 	float top = mix(0.400 - 0.118 * smoothstep(0.100, 0.192, x), 0.3755 + 0.10 * max(0.012 - x, 0.0), lip);
 	float foot = 0.505 - 0.052 * smoothstep(0.06, 0.20, x);
-	float on = smoothstep(top - mix(0.022, 0.006, lip), top + mix(0.044, 0.015, lip), y) * (1.0 - smoothstep(foot - 0.030, foot + 0.012, y)) * (1.0 - smoothstep(0.196, 0.232, x));
+	float on = smoothstep(top - mix(0.016, 0.006, lip), top + mix(0.078, 0.015, lip), y) * (1.0 - smoothstep(foot - 0.030, foot + 0.012, y)) * (1.0 - smoothstep(0.196, 0.232, x));
+	on *= 1.0 - 0.38 * hump(x - 0.135, 0.050) * (1.0 - smoothstep(0.40, 0.47, y)); // thinner on the cheeks than on the jaw
 	float lips = 1.0 - smoothstep(0.90, 1.34, length(vec2(x / 0.048, (y - 0.4062) / 0.0118)));
 	on *= 1.0 - lips;
 	on *= 1.0 - lip * (1.0 - smoothstep(0.398, 0.412, y)) * (0.06 + 0.16 * (1.0 - smoothstep(0.002, 0.008, x))); // above the lip it is thinner than on the chin, most of all in the middle
