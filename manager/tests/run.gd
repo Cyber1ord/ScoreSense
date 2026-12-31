@@ -330,6 +330,65 @@ func rulebook() -> void:
 	ended += 1
 
 
+## rivals, new managers at other clubs, questions of the papers
+func stories() -> void:
+	var w := World.fresh(31)
+	var by := {}
+	for q in w.clubs:
+		by[q.name] = q
+	ok(Rivals.much(by["Arsenal"], by["Tottenham Hotspur"]) == 3 and Rivals.much(by["Tottenham Hotspur"], by["Arsenal"]) == 3 and Rivals.much(by["Arsenal"], by["Everton"]) == 0, "rivals both ways")
+	ok(Rivals.called(by["Barcelona"], by["Real Madrid"]) == "El Clásico" and Rivals.list(by["Chelsea"], w).size() >= 3 and Rivals.list(by["Chelsea"], w)[0] != by["Chelsea"], "and their names")
+	var fouls := [0, 0]                                                      # hard, but fair for both
+	for k in 120:
+		for hot in 2:
+			var m := Contest.of(by["Arsenal"], by["Tottenham Hotspur"], w.day, w.dice)
+			m.hot = 1.0 + .39 * hot
+			m.finish()
+			fouls[hot] += m.sides[0].fouls + m.sides[1].fouls
+	ok(fouls[1] > fouls[0] * 1.15, "more fouls among rivals", fouls)
+	var c := Career.take(w, by["Chelsea"].i)
+	ok(c.boss(by["Arsenal"]) == c.boss(by["Arsenal"]) and c.boss(by["Arsenal"]).length() > 4 and c.boss(by["Arsenal"]) != c.boss(by["Everton"]), "every club has a manager", [c.boss(by["Arsenal"]), c.boss(by["Everton"])])
+	var there: Club = by["Everton"]
+	var was := [c.boss(there), Manner.of(there, w)]
+	c.vacant[there.i] = w.day - 1
+	c._jobs()
+	ok(c.boss(there) != was[0] and Manner.of(there, w) != was[1] and c.desk.any(func(q): return q.kind == "boss"), "a new man, another football", [was, c.boss(there), Manner.of(there, w)])
+	# a year of questions: with a reason, never too often, and never only good
+	var seen := {}
+	var last_ := -99
+	for d in 300:
+		c.trust = maxf(c.trust, 40)
+		if c.press.has("now"):
+			ok(w.day - last_ >= Press.REST or last_ == w.day, "not every day", [w.day, last_])
+			last_ = w.day
+			var k: int = c.press.now[0]
+			seen[k] = seen.get(k, 0) + 1
+			ok(not "%" in c.press.now[1] and c.press.now[1].length() > 20, "a whole question", c.press.now[1])
+			var trust := c.trust
+			var a: String = Press.answer(c, d % 3)
+			ok(a.length() > 20 and not c.press.has("now") and absf(c.trust - trust) <= 2.01 and c.press.words.size() == 3, "an answer", a)
+		if not c.match_today().is_empty():
+			c.club.plan.repair(c.club.men, w.day)
+			var m := c.kick_off(false)
+			m.finish()
+			c.full_time(m)
+			ok(not c.press.has("words"), "words last for one match")
+		c.next_day()
+	ok(seen.size() >= 2 and seen.values().reduce(func(a, b): return a + b, 0) in range(5, 34), "the papers come now and then", seen)
+	ok(c.bosses.size() > 5, "managers come and go", c.bosses.size())
+	# every point is written down, and the list explains what he has
+	ok(c.spent.size() > 20 and c.spent[0][3] == c.stars, "the last line is what he has now", [c.spent.size(), c.stars])
+	for k in c.spent.size() - 1:
+		ok(c.spent[k][3] - c.spent[k][2] == c.spent[k + 1][3], "no point comes from nowhere", [c.spent[k], c.spent[k + 1]])
+	for q: Array in Press.ALL:
+		for a: Array in q[2]:
+			ok(absf(a[1]) <= 6 and absf(a[2]) <= 3 and absf(a[3]) < .03 and a[4] < .03, "words are only words")
+	Keep.save("user://story.sav", c)
+	var e := Keep.read("user://story.sav")
+	ok(e.bosses == c.bosses and e.press == c.press and e.boss(e.w.clubs[there.i]) == c.boss(there), "it stays after saving")
+	ended += 1
+
+
 ## the engine eats memory for every picture on his phone where smooth edges meet a 3D scale or colours mended afterwards: neither may come back
 func no_eating() -> void:
 	var files := []
@@ -562,6 +621,7 @@ func _init() -> void:
 	laws()
 	own_picture()
 	rulebook()
+	stories()
 	no_eating()
 	happy()
 	full_groups()
@@ -570,7 +630,7 @@ func _init() -> void:
 	prizes()
 	assistant()
 	rivals()
-	ok(ended == 36, "every test came to its end", ended)
+	ok(ended == 37, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 

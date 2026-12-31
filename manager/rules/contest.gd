@@ -73,6 +73,7 @@ var added := 0
 var wing := PackedFloat32Array([0, 0])
 var old_v := PackedFloat32Array()
 var stale := true
+var hot := 1.0                                                               # rivals: harder tackles on both sides
 var resting := false                                                         # half time, and the break before extra time
 var cup := false
 var live := false                                                            # somebody watches: goals, shots and corners come from the pitch, nobody knows them before
@@ -1067,7 +1068,7 @@ func play() -> Array[Dictionary]:
 		if dice.randf() < 1.75 / 93.0 * (1 + .3 * it.plan.t(4)) * (1.9 if it.plan.calls[Plan.TRAP] == 1 else 1.0):
 			me.offsides += 0 if live else 1
 			tell(OFFSIDE, i, someone(me, TAKES, 0))
-		if dice.randf() < 10.8 / 93.0 * (1 + .18 * me.plan.t(1)):
+		if dice.randf() < 10.8 / 93.0 * hot * (1 + .18 * me.plan.t(1)):
 			foul(i)
 		win_ball(i, h if i == 0 else 1 - h)
 		tire(i)
@@ -1310,7 +1311,7 @@ func foul(i: int) -> void:
 		penalty(1 - i)
 	elif where < (.0125 + .040) * x:
 		free_kick(1 - i)
-	if dice.randf() > .175 or me.red >= 4:                                   # with fewer than seven men a match could not go on
+	if dice.randf() > .175 * minf(hot, 1.25) or me.red >= 4:                                   # with fewer than seven men a match could not go on
 		return
 	var who := someone(me, [.12, 1, 1.05, 1, 1.35, 1, .7, .65, .65, .75], 5)
 	if who == null:

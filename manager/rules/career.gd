@@ -145,6 +145,27 @@ var tally := [0, 0, 0, 0]                                                    # m
 var left := {}                                                               # club: the houses he has built there
 var vacant := {}                                                             # club: until when they look for a manager
 var invited := {}                                                            # club: until when they wait for his answer
+var bosses := {}                                                             # club: how often it has changed its manager
+var press := {}                                                              # now: the question that waits [number, words, man's id], day: when he spoke last, words: what it does to the next match
+
+
+## who sits on the bench of this club
+func boss(c: Club) -> String:
+	return Bosses.name_(c, w, bosses.get(c.i, 0))
+
+
+## the papers have a question for him: at most one every nine days, and only when there is a reason
+func _papers() -> void:
+	if press.has("now") or w.day - int(press.get("day", -99)) < Press.REST:
+		return
+	var q := Press.occasion(self)
+	if q.is_empty():
+		return
+	press.now = [q[0], q[1], q[2].id if q[2] else -1]
+	press.day = w.day
+	say("press", q[2], "The papers have a question", q[1], maxi(w.day + 1, next_match()[0]))
+
+
 
 
 ## what a club thinks of him: [2 they want him, 1 they would take him, 0 not yet, -1 it is his own], and in words
@@ -180,6 +201,12 @@ func _jobs() -> void:
 		for k: int in d.keys():
 			if d[k] < w.day:
 				d.erase(k)
+				if is_same(d, vacant) and k != club.i:                                  # they have found somebody, and he has ideas of his own
+					bosses[k] = int(bosses.get(k, 0)) + 1
+					var c := w.clubs[k]
+					var way := Bosses.comes(c, w, bosses[k])
+					if c.league == club.league or Rivals.much(c, club) > 0:
+						say("boss", null, "%s have a new manager" % c.name, "%s. %s" % [boss(c), Manner.ALL[way][1]], w.day + 9, {"club": k})
 	if Day.week(w.day) != 0 and not sacked:
 		return
 	for l in w.leagues:
@@ -269,6 +296,7 @@ func morning() -> void:
 			say("money", null, "%s have paid for %s" % [to_.short, b.man.last()], accept(b), w.day + 9)
 	bids = bids.filter(func(b): return b.until >= w.day and b.man.club == club.i)
 	_dues()
+	_papers()
 	var g := next_match()
 	var soon := not g.is_empty() and g[0] - w.day <= 3
 	if soon:
@@ -604,7 +632,7 @@ func sharpen(p: Footballer, k: int) -> String:
 		return "That is the highest level"
 	if stars < level_cost(now_):
 		return "You need %d points for that" % level_cost(now_)
-	stars -= level_cost(now_)
+	tally_("Skill of %s raised" % p.last(), -level_cost(now_))
 	p._level[k] = now_ + 1
 	return ""
 
@@ -622,7 +650,7 @@ func present() -> int:
 	if bonus >= BONUS[0]:
 		return 0
 	bonus = BONUS[0]
-	stars += BONUS[1]
+	tally_("Present", BONUS[1])
 	say("bonus", null, "%d bonus points" % BONUS[1], "For energy, training and special skills", w.day + 14)
 	return BONUS[1]
 
@@ -663,7 +691,7 @@ func care(kind: String, p: Footballer, money: bool) -> String:
 	else:
 		if stars < cost:
 			return "You need %d points for that" % cost
-		stars -= cost
+		tally_({"man": "Energy for %s" % p.last() if p else "Energy", "team": "Energy for the team", "form": "Form", "mood": "Mood"}.get(kind, "Treatment"), -cost)
 	treats.append([w.day, kind])
 	if treats.size() > 30:
 		treats.pop_front()
@@ -697,7 +725,7 @@ func buy_kit(k: int, money: bool) -> String:
 	else:
 		if stars < cost:
 			return "You need %d points for that" % cost
-		stars -= cost
+		tally_("Treatment kit", -cost)
 	kits[k] += 1
 	return ""
 
@@ -749,7 +777,7 @@ func teach(p: Footballer, k: int) -> String:
 		return "He needs %s %d for that" % [Footballer.SKILLS[Footballer.KNACKS[k][3]].to_lower(), Footballer.KNACKS[k][4]]
 	if stars < KNACK_COST:
 		return "You need %d points for that" % KNACK_COST
-	stars -= KNACK_COST
+	tally_("Special skill", -KNACK_COST)
 	p._own.append(k)
 	p._level[k] = 1
 	return ""
@@ -891,7 +919,7 @@ static func learnt(p: Footballer, minutes: int, mark: float, today: int, ground:
 func drink(m: Contest, side: int) -> String:
 	if stars < CARE.drink[0]:
 		return "You need %d points for that" % CARE.drink[0]
-	stars -= CARE.drink[0]
+	tally_("Drinks for the team", -CARE.drink[0])
 	var s := m.sides[side]
 	for j in 11:
 		if s.on[j]:
@@ -1006,6 +1034,10 @@ func kick_off(watched: bool) -> Contest:
 	me.coach = coach
 	var o := Contest.odds(c.sides[0].rate, c.sides[1].rate)
 	_words(me, o[0] if h == club else o[2])
+	if press.has("words"):
+		me.spirit += float(press.words[1])
+		c.sides[1 if h == club else 0].spirit += float(press.words[2])
+	c.hot = 1.0 + .13 * Rivals.much(h, a)
 	c.stale = true
 	return c
 
@@ -1074,7 +1106,7 @@ func full_time(c: Contest) -> Dictionary:
 		slip = {"crowd": n}
 		pay.call("Tickets", "Half of the tickets", Market.tidy(n * .42 * Money.price(club, l)))
 	elif i == 0:
-		var n := Money.crowd(club, it.club, l, w.dice)
+		var n := mini(int(club.seats * .998), int(Money.crowd(club, it.club, l, w.dice) * (1 + .10 * Rivals.much(club, it.club))))
 		slip = {"crowd": n}
 		pay.call("Tickets", "Tickets, %s people" % Money.dots(n), Market.tidy(n * Money.price(club, l)))
 	else:
@@ -1102,7 +1134,11 @@ func full_time(c: Contest) -> Dictionary:
 	for r: Array in rows:
 		sum += r[1]
 	var was := trust
-	trust = clampf(trust + (points - hoped) * (1.9 if points - hoped > 0 else 1.6), 0, 100)
+	var hate := Rivals.much(club, it.club)
+	trust = clampf(trust + (points - hoped) * (1.9 if points - hoped > 0 else 1.6) * (1 + .22 * hate), 0, 100)
+	press.erase("words")
+	press.erase("now")
+	desk = desk.filter(func(q): return q.kind != "press")
 	var more := 0
 	if points == 3:
 		more = 2 if running % 3 == 0 else 1
@@ -1118,14 +1154,14 @@ func full_time(c: Contest) -> Dictionary:
 		p.top = maxf(p.top, p.rating)
 		gains[p] = p.rating - was_
 	var bright := Career.earned(points, me.goals, it.goals, i == 1)
-	stars += bright
+	tally_("Match against %s" % it.club.short, bright)
 	tally[0] += 1
 	tally[1 if points == 3 else 2 if points == 1 else 3] += 1
 	repute = clampf(repute + clampf((points - hoped) * .05, -.10, .13), 40, 95)
 	var up := 0.0
 	for p in club.men:
 		var plays := me.marks.has(p)
-		var x := (points - hoped) * 1.4 + (1.2 if plays else -.9 * clampf((p.rating - club.level + 6) * .18, 0, 1.6))
+		var x := (points - hoped) * 1.4 * (1 + .25 * hate) + (1.2 if plays else -.9 * clampf((p.rating - club.level + 6) * .18, 0, 1.6))
 		if p.hurt > w.day:
 			x = maxf(x, 0)
 		p.mood = clampf(p.mood + x * .7 - (p.mood - 66) * .04, 5, 100)
@@ -1148,7 +1184,7 @@ func full_time(c: Contest) -> Dictionary:
 	var best := c.best()
 	slip.stars_of = awards.star(best[0]) if best[0] else 0
 	if best[0] and best[2] == i:
-		stars += 10
+		tally_("Man of the match", 10)
 		best[0].mood = minf(100, best[0].mood + 3)
 	slip.merge({"home": c.sides[0].club, "away": c.sides[1].club, "score": [c.sides[0].goals, c.sides[1].goals], "points": points, "rows": rows, "sum": sum, "packs": more, "trust": [roundi(was), roundi(trust)], "mood": "Up" if up > 1 else "Down" if up < -1 else "Same", "goals": goals, "best": best,
 		"stars": bright, "men": me.marks.keys().map(func(p): return [p, me.marks[p], p.energy, gains[p]]), "theirs": it.marks.keys().map(func(p): return [p, it.marks[p], p.energy]), "stats": [c.numbers(0), c.numbers(1)], "day": w.day, "ground": c.sides[0].club.ground})
@@ -1176,7 +1212,7 @@ func _after_cup(cup: Cup, g: PackedInt32Array, on_: int, me: Contest.Eleven, it:
 	if on_ > 0 and left == 2:
 		repute += {0: 1.0, 1: 2.2, 2: 1.6, 3: 1.2, 5: .6, 6: 1.2, 7: .3, 8: .8, 11: 2.0, 12: 1.4, 13: 1.7, 14: 1.2}[cup.rank]
 		trust = clampf(trust + (4 if cup.rank == 7 else 14 if cup.rank in Cup.ABROAD else 12 if cup.rank == 6 else 9 if cup.rank == 0 else 6), 0, 100)
-		stars += 150
+		tally_("%s won" % cup.name, 150)
 		honours.append([Day.year(w.day), "europe" if cup.rank == 8 or cup.rank in Cup.ABROAD else "cup", cup.name, club.short])
 		gift(cup.name, Career.gift_level(cup.rank))
 		for p in club.men:
@@ -1198,6 +1234,16 @@ func _after_cup(cup: Cup, g: PackedInt32Array, on_: int, me: Contest.Eleven, it:
 
 
 # ---------------------------------------------------------------- money
+var spent := []                                                              # every point that came or went, the last one first: [day, what for, how many, how many he had then]
+
+
+func tally_(what: String, x: int) -> void:
+	stars += x
+	spent.push_front([w.day, what, x, stars])
+	if spent.size() > 80:
+		spent.resize(80)
+
+
 func book(kind: String, x: float) -> void:
 	club.cash += x
 	var p := Day.parts(w.day)
@@ -1373,7 +1419,7 @@ func drill(p: Footballer, session: String) -> Array:
 		return ["He is too tired for that", null]
 	if stars < DRILL_COST:
 		return ["You need %d points for that" % DRILL_COST, null]
-	stars -= DRILL_COST
+	tally_("Special training", -DRILL_COST)
 	drilled[p.id] = w.day
 	var g := drill_gives(p, session)
 	for i in 9:
@@ -1394,7 +1440,7 @@ func send_star() -> String:
 		return "He is on the road"
 	if stars < STAR_COST:
 		return "You need %d points for that" % STAR_COST
-	stars -= STAR_COST
+	tally_("Star scout", -STAR_COST)
 	star = {"until": w.day + 1, "found": [], "seen": true, "yes": []}
 	return ""
 
@@ -1602,6 +1648,8 @@ func bid(p: Footballer, fee: float, wage: float, years: int, bonus: float, t := 
 			p.owed = [from.i, clampf(t.share, 0, Deal.SHARE)]
 	trust = clampf(trust + (1.5 if p.rating > club.level else 0.0), 0, 100)
 	grown[p.id] = p.rating
+	if fee > maxf(15e6, Market.worth(p, w.day) * .8):
+		press.new = [p.id, w.day]
 	club.plan.repair(club.men, w.day)
 	say("news", p, "%s is here" % p.last(), "He signed until %d. It takes him about ten matches, or Team shape in training, to know the others" % Day.year(p.until), w.day + 4)
 	return {"club": true, "man": true, "says": "“I am happy to be here.”"}

@@ -27,6 +27,7 @@ func build() -> void:
 			_fresh())
 		pay.append(t)
 	pay[0].sign_ = "points"
+	add(Tap.new("Points book", "bare", 11.5).at(box.position.x + 262, box.position.y + 8, 128, 32)).tapped.connect(func(): instead(PointsSheet.new()))
 	add(all)
 	all.tapped.connect(func(): _do("team", null, "Everybody has %d more energy" % int(Career.CARE.team[2])))
 	add(list)

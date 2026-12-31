@@ -161,7 +161,8 @@ func _front() -> void:
 	var land: String = c.w.leagues[sides[0].league].land
 	var late := League.hour(m) >= "17:00"
 	var kind := c.weather(m)
-	Look.put(front, "%s, %s. %s, %d°" % [c.title(m), c.ground(m), Weather.word(kind, late), Weather.degrees(land, m[0], m[1], late)], mid, 20, 12, Look.HAZE, null, 1)
+	var hate := Rivals.called(sides[0], sides[1])
+	Look.put(front, ("%s. " % hate if hate else "") + "%s, %s. %s, %d°" % [c.title(m), c.ground(m), Weather.word(kind, late), Weather.degrees(land, m[0], m[1], late)], mid, 20, 12, Look.HAZE, null, 1)
 	if m.size() > 5 and m[Cup.LEG] == 1:
 		_leg("First leg", "The second one is %s" % ("at home" if m[2] == c.club.i else "away"), mid)
 	if Weather.DOES[kind] and not (m.size() > 5 and m[Cup.LEG] > 0):
@@ -180,6 +181,8 @@ func _front() -> void:
 		x += 62 if k == 0 else -62
 		Look.put(front, s.name, x, 46, z, Look.CHALK, Look.head(), 0 if k == 0 else 2)
 		Look.stars(front, x, 68, Look.club_stars(s.level), 11.5, 0 if k == 0 else 2)
+		if s != c.club:
+			Look.put(front, "Manager: %s" % c.boss(s), x, 85, 10.6, Look.HAZE, null, 0 if k == 0 else 2)
 	for k in 2:                                                              # what each eleven is worth in one number
 		var worth := Plan.one(sides[k].plan.numbers())
 		var bx := Rect2(mid - 45 if k == 0 else mid + 9, 38, 36, 24)

@@ -65,7 +65,7 @@ func _month(c: Career) -> void:
 	if one.club == c.club.i:
 		one.mood = minf(100, one.mood + 10)
 		one.form = minf(1.5, one.form + .35)
-		c.stars += 40
+		c.tally_("Prize of the month", 40)
 		c.say("award", one, "%s is player of the month" % one.last(), "%s. 40 points for you" % text, c.w.day + 9)
 	else:
 		c.say("award", one, "Player of the month: %s" % one.last(), "%s, %s" % [c.w.clubs[one.club].short, text], c.w.day + 6)
@@ -89,7 +89,7 @@ func _month(c: Career) -> void:
 			top = k
 	if top == c.club.i:
 		won.append({"day": c.w.day, "kind": "boss", "id": -1, "name": "You", "club": c.club.short, "mine": true, "text": "%d points from %d matches in %s" % [sums[top][0], sums[top][1], name_]})
-		c.stars += 60
+		c.tally_("Prize of the season", 60)
 		c.trust = minf(100, c.trust + 3)
 		c.say("award", null, "You are manager of the month", "%d points from %d matches. 60 points for you" % [sums[top][0], sums[top][1]], c.w.day + 9)
 
@@ -115,7 +115,7 @@ func season(c: Career, s: Dictionary) -> void:
 		var kind: String = {"scorer": "boot", "keeper": "glove"}.get(k, k)
 		give(c, kind, p, {"boot": "%d goals" % p.goals, "glove": "%d matches without a goal against" % s.get("clean", 0), "maker": "%d assists" % p.helps}.get(kind, "%.1f on average" % p.mark()))
 		if p.club == c.club.i:
-			c.stars += 80
+			c.tally_("Prize of the season", 80)
 			p.mood = minf(100, p.mood + 12)
 	best.clear()
 

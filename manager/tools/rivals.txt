@@ -1,0 +1,94 @@
+# Matches that are more than a match. club | club | how much, 1 to 3 | what people call it (may be empty). Then run make_rivals.py
+Arsenal|Tottenham Hotspur|3|North London derby
+Manchester United|Manchester City|3|Manchester derby
+Liverpool|Everton|3|Merseyside derby
+Liverpool|Manchester United|3|North West derby
+Newcastle United|Sunderland|3|Tyne-Wear derby
+Aston Villa|Birmingham City|3|Second City derby
+Chelsea|Tottenham Hotspur|2|London derby
+Chelsea|Arsenal|2|London derby
+Chelsea|Fulham|2|West London derby
+Arsenal|Manchester United|2|
+Crystal Palace|Brighton & Hove Albion|3|M23 derby
+West Ham United|Tottenham Hotspur|2|London derby
+West Ham United|Millwall|3|
+Leeds United|Manchester United|3|Roses derby
+Nottingham Forest|Derby County|3|East Midlands derby
+Nottingham Forest|Leicester City|2|East Midlands derby
+Wolverhampton Wanderers|West Bromwich Albion|3|Black Country derby
+Brentford|Fulham|2|West London derby
+Queens Park Rangers|Fulham|2|West London derby
+Southampton|Portsmouth|3|South Coast derby
+AFC Bournemouth|Southampton|1|
+Ipswich Town|Norwich City|3|East Anglian derby
+Sheffield United|Sheffield Wednesday|3|Steel City derby
+Burnley|Blackburn Rovers|3|East Lancashire derby
+Bristol City|Bristol Rovers|3|Bristol derby
+Cardiff City|Swansea City|3|South Wales derby
+Coventry City|Leicester City|2|M69 derby
+Middlesbrough|Sunderland|2|
+Hull City|Leeds United|1|Yorkshire derby
+Barcelona|Real Madrid|3|El Clásico
+Real Madrid|Atlético Madrid|3|Madrid derby
+Barcelona|Espanyol|3|Barcelona derby
+Sevilla|Real Betis|3|Seville derby
+Athletic Club|Real Sociedad|3|Basque derby
+Valencia|Villarreal|2|
+Valencia|Levante|3|Valencia derby
+Deportivo|Celta Vigo|3|Galician derby
+AC Milan|Internazionale|3|Derby della Madonnina
+Juventus|Internazionale|3|Derby d'Italia
+Juventus|Torino|3|Derby della Mole
+AS Roma|Lazio|3|Derby della Capitale
+Genoa|Sampdoria|3|Derby della Lanterna
+Napoli|AS Roma|2|
+Juventus|Napoli|2|
+Juventus|Fiorentina|2|
+Borussia Dortmund|Schalke 04|3|Revierderby
+Bayern Munich|Borussia Dortmund|3|Der Klassiker
+Hamburg SV|Werder Bremen|3|Nordderby
+Hamburg SV|St. Pauli|3|Hamburg derby
+FC Cologne|Borussia Mönchengladbach|3|Rhine derby
+FC Cologne|Bayer Leverkusen|2|
+VfB Stuttgart|Karlsruher SC|2|
+Hertha Berlin|1. FC Union Berlin|3|Berlin derby
+Eintracht Frankfurt|Mainz|2|Rhine-Main derby
+Paris Saint-Germain|Marseille|3|Le Classique
+Lyon|Saint-Étienne|3|Rhône-Alpes derby
+Lille|Lens|3|Derby du Nord
+Nice|AS Monaco|2|Riviera derby
+Stade Rennais|Nantes|2|
+Ajax Amsterdam|Feyenoord Rotterdam|3|De Klassieker
+Ajax Amsterdam|PSV Eindhoven|2|
+Benfica|Sporting CP|3|Lisbon derby
+Benfica|FC Porto|3|O Clássico
+FC Porto|Sporting CP|2|
+Braga|Vitória de Guimaraes|3|Minho derby
+Celtic|Rangers|3|Old Firm
+Heart of Midlothian|Hibernian|3|Edinburgh derby
+Dundee|Dundee United|3|Dundee derby
+Club Brugge|Anderlecht|2|
+Galatasaray|Fenerbahce|3|Intercontinental derby
+Galatasaray|Besiktas|2|Istanbul derby
+Besiktas|Fenerbahce|2|Istanbul derby
+Olympiacos|Panathinaikos|3|Derby of the Eternal Enemies
+Boca Juniors|River Plate|3|Superclásico
+Independiente|Racing Club|3|Avellaneda derby
+Rosario Central|Newell's Old Boys|3|Rosario derby
+Flamengo|Fluminense|3|Fla-Flu
+Flamengo|Vasco da Gama|3|
+Corinthians|Palmeiras|3|Derby Paulista
+São Paulo|Corinthians|2|Majestoso
+Grêmio|Internacional|3|Grenal
+Atlético-MG|Cruzeiro|3|Clássico Mineiro
+Peñarol|Nacional|3|
+Millonarios|Independiente Santa Fe|2|
+Al Hilal|Al Nassr|3|Riyadh derby
+Al Ittihad|Al Ahli|3|Jeddah derby
+Al Ahly|Zamalek|3|Cairo derby
+Kaizer Chiefs|Orlando Pirates|3|Soweto derby
+LA Galaxy|LAFC|3|El Tráfico
+New York City FC|Red Bull New York|2|Hudson River derby
+Seattle Sounders FC|Portland Timbers|3|Cascadia
+América|Guadalajara|3|
+Cruz Azul|América|2|
