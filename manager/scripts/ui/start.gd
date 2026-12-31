@@ -13,6 +13,7 @@ var cards := Reel.new()
 var steps: Array[Tap] = []
 var back := Tap.new("", "bare")
 var look_for := Tap.new("", "dark")
+var fetch := Tap.new("Fetch a backup", "dark", 11.5)                         # on a new phone: the career comes from a file
 var move := false                                                            # he is a manager already and looks for another club in the same world
 var team := false                                                            # the chosen card shows the men instead of the shirts
 
@@ -22,6 +23,15 @@ func _ready() -> void:
 	add(chips)
 	add(back)
 	add(look_for)
+	add(fetch)
+	fetch.tapped.connect(func():
+		var me := g
+		if not Backup.can() or not Backup.fetch(func(found):
+				if found is Dictionary:
+					me.sheet(BackupSheet.new().about(found))
+				else:
+					me.say(found)):
+			g.say("This phone has no window for files that the game can use"))
 	back.sign_ = "back"
 	back.pad = 6
 	back.tapped.connect(func(): g.go("office"))
@@ -135,8 +145,11 @@ func fresh() -> void:
 	back.visible = mine
 	back.at(10, 13, 34, 32)
 	look_for.at(wd - 24 - 32, 15, 32, 28)
+	fetch.visible = g.c == null
+	fetch.pad = 9
+	fetch.at(wd - 24 - 32 - fetch.wide() - 8, 15, fetch.wide(), 28)
 	var x := (50.0 if mine else 24.0) + Look.width(_ask(), 22, Look.head()) + 22
-	chips.at(x, 15, wd - 24 - 40 - x, 28)
+	chips.at(x, 15, wd - 24 - 40 - x - (fetch.wide() + 8 if fetch.visible else 0.0), 28)
 	cards.at(24, 60, wd - 24, 302)
 	for q: Control in [chips, cards, look_for]:
 		q.visible = w != null

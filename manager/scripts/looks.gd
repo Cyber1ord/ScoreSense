@@ -97,6 +97,28 @@ static func _his(p: Footballer, w: World, out: Dictionary) -> void:
 	out.boot = Color(BOOTS[v[11]])
 
 
+## how thick he is at chest, belly and hips, arms, thighs and calves. A centre back is no winger: strength makes chest and arms, speed makes thighs, height makes him lean
+static func build(p: Footballer, w: World, broad := 1.0) -> PackedFloat32Array:
+	var e := RandomNumberGenerator.new()
+	e.seed = hash(p.id * 13 + 3)
+	var cm := float(p.cm if p.cm > 0 else 183)
+	var strong := clampf((p.s[Footballer.STR] - p.rating) / 14.0 + (p.s[Footballer.STR] - 66) / 40.0, -1, 1)
+	var fast := clampf((p.s[Footballer.PACE] - p.rating) / 14.0, -1, 1)
+	var lean: float = clampf((cm - 183) / 14.0, -1, 1) * .5 + [.10, 0, -.35, 0, -.25, 0, .15, .30, .30, -.15][p.pos]
+	var age := p.years(w.day)
+	var boy := clampf((21 - age) / 4.0, 0, 1)
+	var old := clampf((age - 31) / 6.0, 0, 1)
+	var own := e.randfn(0, .4)                                               # and some are just made like that
+	var x: float = strong * .8 - lean + own * .6 - boy * .5
+	var wide := broad - 1.0
+	return PackedFloat32Array([
+		clampf(1.06 + .075 * x + wide, .95, 1.20),
+		clampf(1.02 + .045 * x + .06 * old + .03 * own + wide, .93, 1.16),
+		clampf(1.17 + .13 * x + wide, .98, 1.35),
+		clampf(1.12 + .06 * x + .05 * fast + wide, 1.0, 1.28),
+		clampf(1.08 + .05 * x + .04 * fast, .98, 1.22)])
+
+
 static func _tall(cm: float) -> float:
 	return clampf(1.0 + (cm - 183) * .0052, .92, 1.09)
 
@@ -172,6 +194,7 @@ static func of(p: Footballer, w: World) -> Dictionary:
 	out["thick"] = BEARDS[b][1] * e.randf_range(.8, 1.05)
 	if "|" in p.looks:
 		_his(p, w, out)
+	out["build"] = build(p, w, float(out.broad))
 	_seen[p.id] = out
 	return out
 

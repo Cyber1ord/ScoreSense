@@ -408,6 +408,46 @@ const _EVEN := ["a", "a", "a", "a", "a", "a", "a", "a", "a", "c", "c", "c", "d",
 static var _plain := {}
 
 
+## how a name sounds more than how it is written: Christiano, Kristiano and Cristiano are one man, Mohammed and Muhamed as well
+static func bare(s: String) -> String:
+	var t := plain(s.strip_edges())
+	for q in [["ch", "k"], ["ck", "k"], ["ph", "f"], ["th", "t"], ["gh", "g"], ["c", "k"], ["q", "k"], ["y", "i"], ["z", "s"], ["w", "v"], ["ou", "u"], ["oo", "u"], ["ee", "i"], ["j", "i"], ["h", ""], ["-", " "], ["'", ""], [".", " "]]:
+		t = t.replace(q[0], q[1])
+	var out := ""
+	for ch in t:
+		if out == "" or out[-1] != ch:                                       # double letters count once
+			out += ch
+	return out
+
+
+static var _bares := {}
+
+
+## every word he has written is the beginning of a word of the name, in any order; from five letters on one letter may be wrong
+static func found(name_: String, words: String) -> bool:
+	if not _bares.has(name_):
+		_bares[name_] = bare(name_).split(" ", false)
+	var parts: PackedStringArray = _bares[name_]
+	if words.length() > 4 and "".join(parts).contains(words.replace(" ", "")):  # written in one word: debruyne
+		return true
+	for w in words.split(" ", false):
+		var ok := false
+		for p in parts:
+			if p.begins_with(w) or w.length() > 3 and p.contains(w) or w.length() > 4 and absi(p.length() - w.length()) < 2 and _nearly(p, w):
+				ok = true
+				break
+		if not ok:
+			return false
+	return true
+
+
+static func _nearly(a: String, b: String) -> bool:
+	var i := 0
+	while i < mini(a.length(), b.length()) and a[i] == b[i]:
+		i += 1
+	return a.substr(i + 1) == b.substr(i + 1) or a.substr(i) == b.substr(i + 1) or a.substr(i + 1) == b.substr(i)
+
+
 ## small letters without signs: Ødegaard is found with odegaard
 static func plain(s: String) -> String:
 	if _plain.has(s):

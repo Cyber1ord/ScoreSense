@@ -60,40 +60,8 @@ static func fresh(seed_: int, file := "res://data/world.json") -> World:
 		c.row = PackedInt32Array(x[10])
 		w.leagues[c.league].clubs.append(c.i)
 		w.clubs.append(c)
-	var year := Day.year(w.day)
 	for x: Array in d.players:
-		var p := Footballer.new()
-		p.club = int(x[0])
-		p.id = int(x[1])
-		p.name = x[2]
-		p.born = int(x[3])
-		p.nation = int(x[4])
-		p.pos = int(x[5])
-		p.also = PackedInt32Array(x[6])
-		p.top = x[8]
-		p.num = int(x[9])
-		p.cm = int(x[10])
-		p.apps = int(x[11])
-		p.goals = int(x[12])
-		p.helps = int(x[13])
-		if x.size() > 14:
-			p.looks = x[14]
-		p.played = p.apps
-		p.marks = p.apps * (6.55 + w.dice.randfn(0, .15))
-		p.shape(x[7])
-		var c := w.clubs[p.club]
-		var a := p.age(w.day)
-		var more := w.dice.randi_range(0, 4) if a < 30 else w.dice.randi_range(0, 2)
-		if p.rating > c.level and more == 0 and w.dice.randf() < .7:
-			more = 2
-		p.until = Day.of(year + 1 + more, 6, 30)
-		p.wage = int(Market.tidy(Market.fair(p.rating, w.leagues[c.league].rich) * clampf(w.dice.randfn(1, .14), .6, 1.5)))
-		p.bonus = int(Market.tidy(p.wage * .06))
-		p.energy = w.dice.randf_range(72, 97)
-		p.mood = clampf(w.dice.randfn(68, 9), 35, 95)
-		p.form = clampf(w.dice.randfn(.08, .55), -1.3, 1.3)
-		c.men.append(p)
-		w.men.append(p)
+		w._comes(x)
 	for x: Array in d.fixtures:
 		w.leagues[int(x[0])].games.append(PackedInt32Array([int(x[1]), int(x[2]), int(x[3]), -1, -1]))
 	w.sort_places()
@@ -113,6 +81,79 @@ static func fresh(seed_: int, file := "res://data/world.json") -> World:
 			l.over = true
 	Cup.real(w, d.get("cups", []))
 	return w
+
+
+## one line of the data becomes a man, at his club or without one
+func _comes(x: Array) -> Footballer:
+	var p := Footballer.new()
+	p.club = int(x[0])
+	p.id = int(x[1])
+	p.name = x[2]
+	p.born = int(x[3])
+	p.nation = int(x[4])
+	p.pos = int(x[5])
+	p.also = PackedInt32Array(x[6])
+	p.top = x[8]
+	p.num = int(x[9])
+	p.cm = int(x[10])
+	p.apps = int(x[11])
+	p.goals = int(x[12])
+	p.helps = int(x[13])
+	if x.size() > 14:
+		p.looks = x[14]
+	p.played = p.apps
+	p.marks = p.apps * (6.55 + dice.randfn(0, .15))
+	p.shape(x[7])
+	p.energy = dice.randf_range(72, 97)
+	p.mood = clampf(dice.randfn(68, 9), 35, 95)
+	p.form = clampf(dice.randfn(.08, .55), -1.3, 1.3)
+	men.append(p)
+	if p.club < 0:                                                            # a man without a club
+		free.append(p)
+		return p
+	var year := Day.year(day)
+	var c := clubs[p.club]
+	var a := p.age(day)
+	var more := dice.randi_range(0, 4) if a < 30 else dice.randi_range(0, 2)
+	if p.rating > c.level and more == 0 and dice.randf() < .7:
+		more = 2
+	p.until = Day.of(year + 1 + more, 6, 30)
+	p.wage = int(Market.tidy(Market.fair(p.rating, leagues[c.league].rich) * clampf(dice.randfn(1, .14), .6, 1.5)))
+	p.bonus = int(Market.tidy(p.wage * .06))
+	c.men.append(p)
+	return p
+
+
+## a career from before: the men who were missing in its data come to their clubs, or are free to be signed
+func join_late() -> void:
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json"))
+	var late := {}
+	for i in d.get("late", []):
+		late[int(i)] = true
+	for p in men:
+		late.erase(p.id)
+	for n in range(nations.size(), d.nations.size()):
+		nations.append(d.nations[n])
+	var at := {}
+	for c in clubs:
+		at[c.id] = c.i
+	for x: Array in d.players:
+		if not late.has(int(x[1])):
+			continue
+		if x[0] >= 0:
+			var c: int = at.get(int(d.clubs[int(x[0])][0]), -9)
+			if c < 0 or c == me and clubs[c].men.size() >= 40:
+				continue
+			x[0] = c
+		var p := _comes(x)
+		p.apps = 0
+		p.goals = 0
+		p.helps = 0
+		p.played = 0
+		p.marks = 0
+		p.num = 0
+	for c in clubs:
+		number(c)
 
 
 ## a career that began before there were cups: the guests and the new leagues come into the world, and the rounds up to today are played without him
@@ -441,12 +482,18 @@ func cup_match(c: Cup, g: PackedInt32Array) -> void:
 		for p in x.plan.xi:
 			if p:
 				p.cups += 1
+				p.in_cup(c.name, 0)
 				if p.banned > 0:
 					p.banned -= 1
 		for j in g[3 + k]:
 			var who := scorer(x)
 			if who:
 				who.cup_goals += 1
+				who.in_cup(c.name, 1)
+			if dice.randf() < .74:
+				var help := scorer(x, Contest.GIVES, 2)
+				if help and help != who:
+					help.in_cup(c.name, 2)
 		if dice.randf() < .11:
 			var p := x.plan.xi[dice.randi_range(0, 10)]
 			if p:
@@ -742,7 +789,7 @@ func turn(spring: bool) -> void:
 			var c: Club = clubs[k]
 			for p in c.men:
 				if p.apps > 0:
-					p.old.append([y, c.short, p.apps, p.goals, roundi(p.rating)])
+					p.old.append([y, c.short, p.apps, p.goals, roundi(p.rating), p.record(l.name)])
 					if p.old.size() > 8:
 						p.old.pop_front()
 				p.apps = 0
@@ -750,6 +797,7 @@ func turn(spring: bool) -> void:
 				p.helps = 0
 				p.cups = 0
 				p.cup_goals = 0
+				p.per = {}
 				p.marks = 0
 				p.played = 0
 				p.yellows = 0
@@ -852,6 +900,7 @@ func boy(c: Club, quality := -1.0) -> Footballer:
 func fill_free(want := 140) -> void:
 	var some := leagues.filter(func(l): return l.level < 9 and not l.clubs.is_empty())
 	free = free.filter(func(p): return p.club == -1)
+	var keepers := free.filter(func(p): return p.pos == 0).size()
 	while free.size() < want:
 		var l: League = some[dice.randi_range(0, some.size() - 1)]
 		var c := clubs[l.clubs[dice.randi_range(0, l.clubs.size() - 1)]]
@@ -863,6 +912,9 @@ func fill_free(want := 140) -> void:
 		var a := dice.randf_range(18.5, 36.5)
 		p.born = day - int(a * 365.25)
 		p.pos = [0, 1, 2, 2, 3, 4, 5, 5, 6, 7, 8, 9, 9][dice.randi_range(0, 12)]
+		if keepers < 6 and want - free.size() <= 6 - keepers:                # a few keepers are always among them
+			p.pos = 0
+		keepers += int(p.pos == 0)
 		p.cm = roundi(dice.randfn([190, 180, 188, 179, 183, 181, 178, 177, 177, 184][p.pos], 5))
 		var now := clampf(c.fame - dice.randf_range(2, 11) + (3.0 if a > 31 else 0.0), 45, 74)
 		p.top = clampf(now + maxf(0, 26 - a) * dice.randf_range(.3, 1.2), now, 80)

@@ -921,7 +921,7 @@ Oh no, he's missed the target!
 {c} | win it on penalties!
 It's all over! | {c} | win the shoot-out!
 It's decided! What a shoot-out that was!
-[through] 1 a
+[cup_through] 1 a
 {c} | are through to the next round.
 {c} | stay in the cup.
 [champions] 3 a

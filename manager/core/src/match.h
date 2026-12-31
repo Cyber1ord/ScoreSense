@@ -1110,12 +1110,24 @@ private:
 	}
 	// a pass is hit so that it still has pace when it comes: ten metres leave the foot with fifteen metres a second. end = into a run it comes softer
 	static double firm(double D, double end = 0) { return cl(rollSpeed(D, end ? end : cl(8.6 + D * .30, 10.4, 16.5)), 10.8, 25); }
-	// how long a man needs from standing (measured on our recorded men), and from the way he is moving now
+	// how long a man needs from standing (measured on our recorded men): he gains 4.4 metres a second in every second until he runs
+	static double stands(double d, double top) { return d < 5 ? std::sqrt(std::max(0.0, d) / 2.2) : 1.508 + (d - 5) / (7.5 + (top - 7.7) * .6); }
+	// and from the way he is moving now: he who runs already has that part of the way behind him, he who runs the other way has to stop first, and what goes sideways has to be turned
 	static double eta(const Man *p, double x, double z, double slack) {
 		const Mover &M = p->M;
 		const double dx = x - M.x, dz = z - M.z, D = H(dx, dz), d = D - slack;
 		if (d <= 0) return 0;
-		return std::max(.04, (d < 5 ? std::sqrt(d / 2.2) : 1.508 + (d - 5) / (7.5 + (p->top - 7.7) * .6)) - ((.18 * (M.vx * dx + M.vz * dz)) / D) * std::min(1.0, d / 1.5));
+		const double v = (M.vx * dx + M.vz * dz) / D, side = std::fabs(M.vx * dz - M.vz * dx) / D, turn = TURN * side * std::min(1.0, d / 1.5);
+		if (v < 0) return std::max(.04, -v / 6 + stands(d + v * v / 12, p->top) + turn);
+		const double t = std::min(v, 6.6) / 4.4;
+		return std::max(.04, stands(d + 2.2 * t * t, p->top) - t + turn);
+	}
+	// can he be there exactly then? A man who runs does not only need time to come, he must not be past it either. Where he will be if he does nothing, and how far he can change that until then: so many metres he will miss it by
+	static inline double TURNS = 5.4; // how much he can change his speed in a second
+	static double misses(const Man *p, double x, double z, double l) {
+		const Mover &M = p->M;
+		const double t = std::max(0.0, l - .05);
+		return std::max(0.0, H(x - M.x - M.vx * l, z - M.z - M.vz * l) - .5 * TURNS * t * t - .5);
 	}
 	void foresee() {
 		Ball b;
@@ -1137,12 +1149,20 @@ private:
 	}
 	Meet arrive(const Man *p, bool high) const {
 		const double t0 = time - pathT;
+		double late = 1e9, lx = 0, ly = 0, lz = 0;
 		for (int i = std::max(0, int(std::ceil(t0 / .08))); i < int(path_.size()); i++) {
 			const auto &[x, y, z] = path_[i];
 			if (y > (high ? 2.15 : .75) || std::fabs(x) > L + .5 || std::fabs(z) > W + .4) continue;
-			const double l = i * .08 - t0;
-			if (eta(p, x, z, .55) + (p == B.to ? 0 : .15) <= l + .04) return {x, y, z, time + l, false};
+			const double l = i * .08 - t0, e = std::max(eta(p, x, z, .55) - l, misses(p, x, z, l) * .22) + (p == B.to ? 0 : .15);
+			if (e <= .04) return {x, y, z, time + l, false};
+			if (e < late) {
+				late = e;
+				lx = x;
+				ly = y;
+				lz = z;
+			}
 		}
+		if (late < 1.2) return {lx, ly, lz, time + 4, true}; // he comes too late everywhere: he goes where he is the least late, not to the end of its way
 		const auto &[x, y, z] = path_.back();
 		return {cl(x, -L, L), y, cl(z, -W, W), time + std::max(4.0, eta(p, x, z, .5)), true};
 	}
@@ -1156,7 +1176,7 @@ private:
 				if (!p->i && !(local(s, B.x, B.z).first < 38)) continue;
 				const Meet m = arrive(p, false);
 				if (!p->i && (local(s, m.x, m.z).first > 15 || std::fabs(m.z) > 19)) continue;
-				const double t = m.t - (p == B.to ? .7 : 0) - (p == go_[s] ? .15 : 0);
+				const double t = m.t - (p == B.to ? (B.why == W_PASS ? 1.4 : .7) : 0) - (p == go_[s] ? .15 : 0); // it was meant for him: the others leave it to him
 				if (t < c) {
 					c = t;
 					first[s] = p;
@@ -1168,14 +1188,16 @@ private:
 		Man *q = B.to;
 		if (q && first[q->s] == q && B.aim && !q->meet->no) {
 			Man *f = first[1 - q->s];
-			if (!f || f->meet->t > q->meet->t + .5) {
+			if (!f || f->meet->t > q->meet->t + .3) {
+				const double before = f && !f->meet->no ? f->meet->t - time - .3 : 1e9; // a man steps in there: he has to have it before that, so he comes to meet it
 				const double t0 = time - pathT;
 				Meet b = *q->meet;
 				double c = 1e9;
 				for (int i = int(std::ceil(t0 / .08)); i < int(path_.size()); i++) {
 					const double l = i * .08 - t0;
 					if (l < q->meet->t - time || path_[i][1] > .75) continue;
-					const double l1 = std::max(.2, l), e = H(path_[i][0] - B.aim->first, path_[i][2] - B.aim->second) + SUITS * H((path_[i][0] - q->M.x) / l1 - q->M.vx, (path_[i][2] - q->M.z) / l1 - q->M.vz); // and so that he need not brake or turn for it
+					if (l > before && c < 1e8) break;
+					const double l1 = std::max(.2, l), e = H(path_[i][0] - B.aim->first, path_[i][2] - B.aim->second) + SUITS * H((path_[i][0] - q->M.x) / l1 - q->M.vx, (path_[i][2] - q->M.z) / l1 - q->M.vz) + 3 * misses(q, path_[i][0], path_[i][2], l); // and so that he need not brake or turn for it
 					if (e < c) {
 						c = e;
 						b = {path_[i][0], path_[i][1], path_[i][2], time + l, false};
@@ -1399,7 +1421,7 @@ private:
 				const double d = dist(p, m.x, m.z), l = m.t - time;
 				Man *rival = go_[1 - p->s];
 				if (p == B.to || !B.to || (p->s != B.to->s && rival && rival->meet && m.t < rival->meet->t + .3) || p->s == own) {
-					go(p, m.x, m.z, l > .12 ? cl((d / l) * 1.12, d > .5 ? 1.4 : 0, p->top) : p->top, d < 2.2 ? eye(p) : NAN, 2);
+					go(p, m.x, m.z, l > .12 && !m.no ? cl((d / l) * 1.12, d > .5 ? 1.4 : 0, p->top) : p->top, /* he who is late runs */ d < 2.2 ? eye(p) : NAN, 2);
 					continue;
 				}
 				Man *q = B.to;
@@ -1410,6 +1432,19 @@ private:
 				go(p, x, z, cl(e * 1.1, 1.5, hard == 0 ? 5 : p->top), NAN, e > 1 ? 2 : 0);
 				continue;
 			} // too late for the ball: he closes the receiver down
+			if (play && free_ && p == B.to && B.why == W_PASS && p->i && time - B.byT < 2.5) { // somebody else will be there sooner; but it was played to him, so he looks for it and comes
+				double best = 1e9, x = B.x, z = B.z;
+				for (int i = std::max(0, int(std::ceil((time - pathT) / .08))); i < int(path_.size()); i++) {
+					const double e = eta(p, path_[i][0], path_[i][2], .55) - (i * .08 - (time - pathT));
+					if (e < best && path_[i][1] < 1.2) {
+						best = e;
+						x = path_[i][0];
+						z = path_[i][2];
+					}
+				}
+				go(p, x, z, p->top * .8, dist(p, B.x, B.z) < 6 ? eye(p) : NAN, 2);
+				continue;
+			}
 			if (play && p == press && B.p) {
 				shut(p);
 				continue;
@@ -1720,7 +1755,7 @@ private:
 					}
 					const double tq = eta(q, X, Z, .5);
 					if (tq > t + .55) continue;
-					double ok = sig((t + .4 - tq) / .14);
+					double ok = sig((t + .4 - tq) / .14) / (1 + .8 * misses(q, X, Z, t));
 					for (const Man *f : F) { // can one of them get to its path in time?
 						if (high) {
 							const double m = eta(f, X, Z, 1.2) + .3 - t;
@@ -1807,6 +1842,7 @@ private:
 		}
 		return {bd, v1, bo, e < 3};
 	}
+	static inline double TURN = .06; // seconds for every metre a second that goes sideways
 	static inline double LEAD = .3, SUITS = .7; // how far into his way a running man gets it; how much he looks for the place that suits his run
 	static inline double ALONE = 1.2, HOT = 1.2, SHARE = .45, LONG_ = .6, ONCE = 1.2; // how fast he grows tired of keeping it: with grass before him, with a man on him; how good the pass must be; when he takes the best there is; how often he plays it on with his first touch
 	void onBall(Man *p) {
@@ -2144,12 +2180,40 @@ private:
 			const double t = x.t, ed = edge(s), er = (hot ? .03 * (1 - .22 * p->cool) : .014) * (1 - ed * (ed > 0 ? .6 : 1.2)) * (x.high ? 1.3 : 1) * (1 - .45 * (x.high && std::fabs(p->M.z) > 17 ? p->cross : p->pass)) * (x.n ? 1 - .45 * p->sk[Man::K_THROUGH] : 1);
 			const Mover &M = q->M;
 			double X = x.X, Z = x.Z, v = x.v;
-			if (!x.n && !x.high && !M.act) { // he looks once more: where will he be when it comes?
-				const double t1 = std::min(t, 1.1), lead = .62 + LEAD * cl((H(M.vx, M.vz) - 2) / 2, 0, 1), fx = M.x + M.vx * t1 * lead, fz = M.z + M.vz * t1 * lead;
-				X = cl(X + cl(fx - X, -5, 5) * .9, -51, 51);
-				Z = cl(Z + cl(fz - Z, -5, 5) * .9, -33, 33);
-				const double D2 = H(X - B.x, Z - B.z);
-				v = firm(D2);
+			if (!x.high && !M.act) { // he looks once more: where can his man have it when it comes, and before anybody else?
+				const double D0 = H(X - B.x, Z - B.z), t1 = std::min(t, 1.1), way = std::atan2(X - B.x, Z - B.z);
+				double best = -1e9, bx_ = X, bz_ = Z, bv = v;
+				auto look = [&](double x1, double z1, double like) {
+					x1 = cl(x1, -51, 51);
+					z1 = cl(z1, -33, 33);
+					const double D = H(x1 - B.x, z1 - B.z), turn = std::fabs(wrap(std::atan2(x1 - B.x, z1 - B.z) - way));
+					if (D < 3 || turn > .6) return;
+					for (const double soft : {0.0, 8.4, 6.8}) {
+						const double w = firm(D, soft), T1 = rollTime(w, D), tq = eta(q, x1, z1, .5);
+						double foe_ = 9;
+						for (const Man *f : men[1 - s]) {
+							if (f->M.act) continue;
+							for (const double u : {.25, .45, .65, .82, 1.0})
+								foe_ = std::min(foe_, eta(f, B.x + (x1 - B.x) * u, B.z + (z1 - B.z) * u, .7) + .24 - (u < 1 ? T1 * u : std::max(T1, tq)));
+						}
+						const double c = like - 1.6 * misses(q, x1, z1, T1) - 5 * std::max(0.0, tq - T1 + .04) - 4 * std::max(0.0, .18 - foe_) - (soft ? .10 : 0) - turn * .4;
+						if (c > best) {
+							best = c;
+							bx_ = x1;
+							bz_ = z1;
+							bv = w;
+						}
+					}
+				};
+				if (x.n) look(X, Z, .35);
+				const double run_ = H(M.vx, M.vz);
+				for (const double l : {1.0, .85, .7, .5, .3, .1}) look(M.x + M.vx * t1 * l, M.z + M.vz * t1 * l, (run_ > 2 ? .2 : .1) * l);
+				if (D0 > 0) look(M.x - (M.x - B.x) / D0 * 1.6, M.z - (M.z - B.z) / D0 * 1.6, .02); // to the near side of him, when a man stands behind him
+				if (best > -1e8) {
+					X = bx_;
+					Z = bz_;
+					v = bv;
+				}
 			}
 			const double g = std::atan2(X - B.x, Z - B.z) + rn(-er, er) * 1.7, D1 = H(X - B.x, Z - B.z) * rn(1 - er, 1 + er);
 			X = B.x + std::sin(g) * D1;

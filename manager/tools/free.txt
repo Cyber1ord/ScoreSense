@@ -1,0 +1,9 @@
+# Well-known men who have no club in the game: without a club when this was made (December 2026), or at one in a league the game does not have.
+# number (own, from 900000001)|name|born|nation|positions, the best first|rating|cm      then run the import again
+900000001|Karim Benzema|1987-12-19|France|ST|78|185
+900000002|Paul Pogba|1993-03-15|France|CM AM|72|191
+900000003|Raheem Sterling|1994-12-08|England|LW RW|72.5|170
+900000004|Jadon Sancho|2000-03-25|England|LW RW|76|180
+900000005|Riyad Mahrez|1991-02-21|Algeria|RW AM|77.5|179
+900000006|Kelechi Iheanacho|1996-10-03|Nigeria|ST AM|70|185
+900000007|Roberto Firmino|1991-10-02|Brazil|ST AM|73|181

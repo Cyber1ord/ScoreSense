@@ -6,6 +6,8 @@ class_name Stage extends Control
 var port := SubViewport.new()
 var view: MatchView
 var scale_ := .75
+var still := false                                                           # nothing moves: the last picture stays and the graphics chip rests
+var _drawn := true
 
 
 func _init(v: MatchView) -> void:
@@ -31,9 +33,10 @@ func _ready() -> void:
 
 func _process(_dt: float) -> void:
 	var on := is_instance_valid(view) and view.visible
-	if on != visible:
-		visible = on
-		port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	visible = on
+	if (on and not still) != _drawn:
+		_drawn = on and not still
+		port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _drawn else SubViewport.UPDATE_DISABLED
 	fit()
 
 
@@ -45,6 +48,8 @@ func fit(k := scale_) -> void:
 	var want := dots(get_window().size, k)
 	if port.size != want:
 		port.size = want
+		if still:                                                            # a new size is an empty picture
+			port.render_target_update_mode = SubViewport.UPDATE_ONCE
 		queue_redraw()
 
 

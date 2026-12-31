@@ -270,14 +270,27 @@ func _season(r: Rect2) -> void:
 	var some := [[str(who.apps), "Matches"], [str(who.goals), "Goals"], [str(who.cup_goals), "Cup goals"], [str(who.helps), "Assists"], ["%.1f" % who.mark() if who.played else "–", "Mark"], [str(who.yellows), "Yellow cards"]]
 	for k in 5:
 		_big(r.position.x + r.size.x * (k + .5) / 5, r.position.y + 34, some[k][0], some[k][1])
-	Look.put(front, "Seasons before", r.position.x + 14, r.position.y + 88, 11.4, Look.LAMP, Look.head())
+	var top := r.position.y + 78
+	Look.put(front, "By competition", r.position.x + 14, top, 11.4, Look.LAMP, Look.head())
+	for k in 3:
+		Look.put(front, ["Matches", "Goals", "Assists"][k], r.position.x + 14 + r.size.x * [.60, .75, .92][k], top, 10.2, Look.HAZE, null, 2)
+	var league := g.c.w.leagues[g.c.w.clubs[who.club].league].name if who.club >= 0 else "League"
+	var now := who.record(league)
+	if now.is_empty():
+		now = [[league, 0, 0, 0]]
+	now = now.slice(0, 5)
+	for k in now.size():
+		for i in 4:
+			Look.put(front, str(now[k][i]), r.position.x + 14 + r.size.x * [0.0, .60, .75, .92][i], top + 19 + k * 17, 11.6, Look.CHALK, Look.semi() if i in [0, 2] else null, 0 if i == 0 else 2, r.size.x * .5 if i == 0 else 0.0)
+	top += 19 + now.size() * 17 + 10
+	Look.put(front, "Seasons before", r.position.x + 14, top, 11.4, Look.LAMP, Look.head())
 	if who.old.is_empty():
-		Look.put(front, "This is the first one on record", r.position.x + 14, r.position.y + 110, 11.4, Look.HAZE)
-	var past := who.old.slice(-6)
+		Look.put(front, "This is the first one on record", r.position.x + 14, top + 20, 11.4, Look.HAZE)
+	var past := who.old.slice(-clampi(int((r.end.y - top - 14) / 18), 1, 6))
 	past.reverse()
 	for k in past.size():
 		var q: Array = past[k]
-		var y := r.position.y + 110 + k * 20
+		var y := top + 20 + k * 18
 		for i in 5:
 			Look.put(front, [str(q[0]), str(q[1]), "%d matches" % q[2], "%d goals" % q[3], "rating %d" % q[4]][i], r.position.x + 14 + r.size.x * [0, .13, .44, .64, .82][i], y, 11.4, Look.CHALK if i == 1 else Look.HAZE, Look.semi() if i == 1 else null)
 

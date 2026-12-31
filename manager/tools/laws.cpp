@@ -7,16 +7,18 @@
 #include <fstream>
 using namespace pm;
 int main(int n,char**v){ std::ifstream f(v[1],std::ios::binary); std::vector<char> b((std::istreambuf_iterator<char>(f)),{}); Moves D; D.load(reinterpret_cast<const uint8_t*>(b.data()),b.size());
- int G=atoi(v[2]); std::map<std::string,int> C; std::vector<double> hold; int show=10,so=8,sd=8,sn=10; double worst=0;
+ int G=atoi(v[2]); std::map<std::string,int> C; std::vector<double> hold; int show=10,so=8,sd=8,sn=10; double worst=0; int let=0,passes=0;
  const char*W[]={"kick-off","throw-in","goal kick","free kick","free kick (offside)","corner","after a goal"};
  for(int g=0;g<G;g++){ Match m(D,uint32_t(500+g)); m.open=true;m.live_list=true;m.rate=.26;m.goalsIn90[0]=m.goalsIn90[1]=1.335;m.setup("4-3-3","4-4-2");
-  double T=0,h0=-1,outq=0; bool in=false,oe=false,pl=false; Man*kicker=nullptr,*rest=nullptr; double kT=-1; std::set<Man*> offs; int calls=0; bool hadCall=false;
+  double T=0,h0=-1,outq=0; bool in=false,oe=false,pl=false; Man*kicker=nullptr,*rest=nullptr; double kT=-1; std::set<Man*> offs; Man*to=nullptr; double pT=-1,near_=99,slow=9; bool counted=false; int calls=0; bool hadCall=false;
   while(!m.done&&T<1500){ auto prev=m.B.st; Man*by=m.B.by,*bp=m.B.p; int why=m.B.why; double byT=m.B.byT; m.step(1/60.);T+=1/60.; auto&B=m.B;
    if(B.st==HAND&&B.p&&!B.p->i&&(m.playing||m.what!=1)){ double a=m.A(B.p->s),dx=52.5+B.x*a,over=std::max(dx-16.5,std::fabs(B.z)-20.16);
      if(!in){in=true;h0=T;oe=false;C["taken in the hands"]++; if(by&&by->s==B.p->s&&by!=B.p&&why==W_PASS)C["LAW: back-pass by hand"]++;}
      worst=std::max(worst,over); if(over>.0&&!oe){oe=true;C["LAW: held outside the box"]++; if(show-->0)printf("g%d %.1f' held %.1f m out after %.1f s playing %d\n",g,m.clock,over,T-h0,m.playing);} }
    else if(in){in=false;hold.push_back(T-h0);if(T-h0>8)C["LAW: held over 8 s"]++;}
    if(m.playing&&!m.call&&(std::fabs(B.z)>34.35||(std::fabs(B.x)>52.85&&std::fabs(B.z)>3.8))&&B.st!=HAND&&m.time>.1){ outq+=1/60.; if(outq>.5){outq=-99;C["LAW: play goes on with the ball out"]++; if(so-->0)printf("out: x %.1f z %.1f y %.1f st %d why %d busyShot %d\n",B.x,B.z,B.y,B.st,B.why,m.busyShot);} } else outq=0;
+   // a pass comes close to the man it is meant for, and he stands there and lets it go by: now and then a bad touch, never a habit
+   if(B.st==FREE&&B.to&&B.why==W_PASS&&m.playing){ if(B.byT!=pT){pT=B.byT;to=B.to;near_=99;counted=false;passes++;} if(B.y<1&&to==B.to){ double d=std::hypot(B.x-to->M.x,B.z-to->M.z); if(d<near_){near_=d;slow=std::hypot(to->M.vx,to->M.vz);} if(!counted&&near_<1.6&&d>near_+1.5&&slow<1.5&&!to->M.act){counted=true;let++;} } }
    int ty=m.call?-1:m.what;
    if(m.playing&&!pl){ Man*k=B.by&&B.st==FREE?B.by:B.p?B.p:B.by; int w=std::clamp(m.what,0,6); std::string nm=W[w]; C["restart: "+nm]++;
      if(k){ rest=k; double near=99; int inbox=0,half=0; double a=m.A(k->s); Man*nn=nullptr; for(Man*q:m.men[1-k->s]){ double d=std::hypot(q->M.x-B.x,q->M.z-B.z); if(q->i&&d<near){near=d;nn=q;} if(q->i&&52.5+q->M.x*a<16.5&&std::fabs(q->M.z)<20.1)inbox++; } for(int s=0;s<2;s++)for(Man*q:m.men[s])if(q!=k&&q->M.x*m.A(s)>.6)half++;
@@ -29,4 +31,4 @@ int main(int n,char**v){ std::ifstream f(v[1],std::ios::binary); std::vector<cha
    if(m.call&&!hadCall)C[std::string("called ")+std::to_string((int)m.call->k)]++; hadCall=(bool)m.call;
    for(int s=0;s<2;s++)if(m.men[s].size()>11)C["LAW: more than eleven"]++; } }
  for(auto&[k,x]:C)printf("  %-40s %5d  %.2f a match\n",k.c_str(),x,double(x)/G); std::sort(hold.begin(),hold.end()); if(hold.size())printf("held: half %.1f s, most %.1f; farthest out %.1f m\n",hold[hold.size()/2],hold.back(),worst);
- int bad=0; for(auto&[k,x]:C)if(k.rfind("LAW:",0)==0)bad+=x; printf("%d broken laws in %d matches\n",bad,G); return bad?1:0; }
+ int bad=0; for(auto&[k,x]:C)if(k.rfind("LAW:",0)==0)bad+=x; printf("%d of %d passes went by a man who stood there\n",let,passes); if(let>G*.4+2){bad++;printf("LAW: too many passes are let go by\n");} printf("%d broken laws in %d matches\n",bad,G); return bad?1:0; }

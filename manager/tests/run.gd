@@ -389,6 +389,168 @@ func stories() -> void:
 	ended += 1
 
 
+## a career in a file: everything is in it, and what is no backup touches nothing
+func whole_backup() -> void:
+	var c := Career.take(World.fresh(23), 3)
+	for d in 9:
+		c.next_day()
+	c.tally_("Test", 7)
+	var im := Image.create(40, 40, false, Image.FORMAT_RGB8)
+	var p: Footballer = c.club.men[4]
+	Photo.keep(p, Photo.cut(im, Vector2(.5, .5), 1))
+	var b := Backup.pack(c)
+	ok(b.size() > 100000 and b.size() < 12 << 20, "a file of a sensible size", b.size())
+	Photo.drop(p)
+	var x = Backup.open(b)
+	ok(x is Dictionary and x.career.w.day == c.w.day and x.career.club.name == c.club.name and x.career.stars == c.stars and x.what.club == c.club.name and x.faces.size() >= 1, "all of it comes back", x if x is String else "")
+	ok(Photo.of(p) == null, "looking at it changes nothing")
+	var other := Career.take(World.fresh(5), 8)
+	Backup.put(x, other)
+	ok(Photo.of(p) != null and Keep.read(Backup.HERE).club.name == c.club.name, "now it is here, with his pictures")
+	var before = Backup.open(FileAccess.get_file_as_bytes(Backup.LAST))
+	ok(before is Dictionary and before.career.club.name == other.club.name, "and the one before is still there")
+	Photo.drop(p)
+	for wrong: PackedByteArray in [PackedByteArray(), "no zip at all, only words, and enough of them to be longer than a hundred letters, so that the size alone does not say no".to_utf8_buffer(), b.slice(0, b.size() / 2), im.save_png_to_buffer()]:
+		ok(Backup.open(wrong) is String, "refused", wrong.size())
+	var z := ZIPPacker.new()                                                 # a file with names that lead out of the folder
+	z.open("user://bad.zip")
+	for q: Array in [["what.json", JSON.stringify(Backup.info(c)).to_utf8_buffer()], ["career.sav", "x".repeat(300).to_utf8_buffer()], ["faces/../../evil.webp", "x".to_utf8_buffer()], ["faces/1_ab.webp/x", "x".to_utf8_buffer()]]:
+		z.start_file(q[0])
+		z.write_file(q[1])
+		z.close_file()
+	z.close()
+	ok(Backup.open(FileAccess.get_file_as_bytes("user://bad.zip")) is String, "a broken career is refused")
+	ok(Photo.good_name("-12_ab3f.webp") and not Photo.good_name("../1_a.webp") and not Photo.good_name("1_a.webp.exe") and not Photo.good_name("career.sav"), "only names of pictures")
+	ok(Backup.name_(c).ends_with(".zip") and not "/" in Backup.name_(c), "a name for the file", Backup.name_(c))
+	for f: String in ["bad.zip", "backup.zip", "before_restore.zip", "career.sav", "career.sav.old"]:
+		if FileAccess.file_exists("user://" + f):
+			DirAccess.remove_absolute("user://" + f)
+	ended += 1
+
+
+## the same match with 60, 30 and wobbling pictures a second: the match runs in steps of its own, the pictures change nothing
+func same_match() -> void:
+	MatchCore.load_moves(FileAccess.get_file_as_bytes("res://data/motion.bin"))
+	var out := []
+	for way in 3:
+		var core := MatchCore.new()
+		core.start(77, {"rate": .27, "live": true, "open": true})
+		var shake := RandomNumberGenerator.new()
+		shake.seed = 9
+		var t := 0.0
+		var line := []
+		for mark in range(1, 13):
+			while t < mark * 15.0 - 1e-6:
+				var dt := minf([1 / 60.0, 1 / 30.0, shake.randf_range(.004, .05)][way], mark * 15.0 - t)
+				core.step(dt)
+				t += dt
+				core.messages()
+				if core.state().film:
+					core.film_over()
+			var st: Dictionary = core.state()
+			line.append([snappedf(st.ball.x, .4), snappedf(st.ball.z, .4), st.score, snappedf(st.clock, .1)])
+		out.append(line)
+	ok(out[0] == out[1], "30 pictures a second show the same match", [out[0][-1], out[1][-1]])
+	ok(out[0] == out[2], "and so does a phone that stumbles", [out[0][-1], out[2][-1]])
+	ended += 1
+
+
+## a name is found as he hears it, and nobody else instead
+func names_found() -> void:
+	for q: Array in [["Cristiano Ronaldo", "christiano"], ["Cristiano Ronaldo", "christiano ronaldo"], ["Cristiano Ronaldo", "ronaldo cristiano"], ["Cristiano Ronaldo", "RONALDO"], ["Cristiano Ronaldo", "cristano"], ["Martin Ødegaard", "odegard"], ["Mohamed Salah", "mohammed salah"], ["Mohamed Salah", "muhamed"], ["Kylian Mbappé", "mbape"], ["Vinícius Júnior", "vinicius"], ["Victor Osimhen", "osimen"], ["Kevin De Bruyne", "de bruyne"], ["Kevin De Bruyne", "debruyne"]]:
+		ok(Look.found(q[0], Look.bare(q[1])), "found", q)
+	for q: Array in [["Cristiano Ronaldo", "messi"], ["Lionel Messi", "ronaldo"], ["Mohamed Salah", "saliba"], ["Bukayo Saka", "salah"]]:
+		ok(not Look.found(q[0], Look.bare(q[1])), "somebody else", q)
+	var w := World.fresh(3)
+	for q in ["christiano ronaldo", "messi", "haaland", "mbappe", "osimhen", "salah", "bellingham", "vinicius", "benzema", "kante", "sterling", "mahrez", "sancho", "iheanacho"]:
+		ok(w.men.any(func(p): return Look.found(p.name, Look.bare(q))), "he is in the game", q)
+	# a career from before they were there: they come, once, and everybody else stays
+	var c := Career.take(World.fresh(4), 9)
+	var all := c.w.men.size()
+	var few := c.w.men.filter(func(p): return p.id < 900000000)
+	c.w.men.assign(few)
+	c.w.free.clear()
+	c.w.join_late()
+	ok(c.w.men.size() == all and c.w.free.size() >= 6, "they join a career that is under way", [c.w.men.size(), all, c.w.free.size()])
+	c.w.join_late()
+	ok(c.w.men.size() == all, "but not twice", c.w.men.size())
+	var kb: Footballer = c.w.free.filter(func(p): return p.name == "Karim Benzema")[0]
+	ok(kb.club == -1 and Market.wish(kb, c.club, c.w) > 0, "he can be asked", Market.wish(kb, c.club, c.w))
+	for d in 40:
+		c.trust = 80
+		c.next_day()
+	Keep.save("user://late.sav", c)
+	var r := Keep.read("user://late.sav")
+	ok(r.w.men.size() == c.w.men.size(), "and stay in the file", [r.w.men.size(), c.w.men.size()])
+	ended += 1
+
+
+## the words for a cup are never said in a league match, nor when a striker is through on goal
+func right_words() -> void:
+	var book: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/voice.json")).book
+	for k: String in book:
+		for x: Array in book[k]:
+			var s: String = x[3].to_lower()
+			ok(not ("next round" in s and not "points to play" in s or "in the cup" in s) or k == "cup_through", "a line for a cup stands under another name", [k, x[3]])
+	ok(book.cup_through.size() == 2 and book.through.size() > 4, "both have lines")
+	ended += 1
+
+
+## goals are counted for every competition by itself, and the parts make up the whole
+func goals_by_cup() -> void:
+	var c := Career.take(World.fresh(3), 5)
+	for d in 130:
+		if not c.match_today().is_empty():
+			c.club.plan.repair(c.club.men, c.w.day)
+			var m := c.kick_off(false)
+			m.finish()
+			c.full_time(m)
+		c.trust = 80
+		c.next_day()
+	var in_cups := 0
+	for p: Footballer in c.w.men:
+		var a := 0
+		var b := 0
+		for k in p.per:
+			a += p.per[k][0]
+			b += p.per[k][1]
+		in_cups += b
+		if a != p.cups or b != p.cup_goals:
+			ok(false, "the parts make up the whole", [p.name, p.per, p.cups, p.cup_goals])
+			break
+	ok(in_cups > 300, "there were goals in cups", in_cups)
+	Keep.save("user://per.sav", c)
+	var again := Keep.read("user://per.sav")
+	var same := true
+	for i in c.w.men.size():
+		same = same and c.w.men[i].per == again.w.men[i].per
+	ok(same, "and it is all in the file")
+	ended += 1
+
+
+## heat: one step at a time, never at once, and nothing at all on a phone that does not say how hot it is
+func warm_phone() -> void:
+	var was := Quality.level
+	Quality._cooled = 0
+	Quality.level = 1
+	ok(not Quality.cools(-1, 500000) and not Quality.cools(1, 500000), "cool or unknown: nothing happens")
+	ok(Quality.cools(2, 500000) and not Quality.cools(2, 560000) and Quality.cools(2, 640000), "one step in two minutes")
+	Quality._cooled = 0
+	Quality.level = 2
+	ok(not Quality.cools(2, 500000) and Quality.cools(4, 500000), "only a really hot phone goes further")
+	Quality._cooled = 0
+	Quality.level = 3
+	ok(not Quality.cools(5, 500000), "and it ends there")
+	Quality.level = was
+	Quality.saver = true
+	ok(Quality.pace() == 30, "the battery saver draws half as often")
+	Quality.saver = false
+	ok(Quality.pace() >= 60, "without it as often as before", Quality.pace())
+	Phone.look("test")
+	ok(Phone.heat() == -1 and Phone.battery() == -1, "a computer says nothing about heat")
+	ended += 1
+
+
 ## the engine eats memory for every picture on his phone where smooth edges meet a 3D scale or colours mended afterwards: neither may come back
 func no_eating() -> void:
 	var files := []
@@ -622,6 +784,12 @@ func _init() -> void:
 	own_picture()
 	rulebook()
 	stories()
+	whole_backup()
+	same_match()
+	warm_phone()
+	names_found()
+	right_words()
+	goals_by_cup()
 	no_eating()
 	happy()
 	full_groups()
@@ -630,7 +798,7 @@ func _init() -> void:
 	prizes()
 	assistant()
 	rivals()
-	ok(ended == 37, "every test came to its end", ended)
+	ok(ended == 43, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -1273,7 +1441,7 @@ func cups() -> void:
 	print("England in Europe: ", eng.map(func(q): return [w.clubs[q].short] + earned_[q]), " one more place: ", more_)
 	ok(eng.size() >= 7 and eng.size() <= 11, "between seven and eleven English clubs", eng.size())
 	ok(eng.filter(func(q): return earned_[q][0] == 1).size() >= 4 + int(more_.has("England")), "four places in the Champions League, five if it was earned")
-	ok(w.cups.filter(func(q): return q.rank == 7).size() >= 5 and w.cups.filter(func(q): return q.rank == 8).size() == 1, "the matches before the season", w.cups.filter(func(q): return q.rank in [7, 8]).map(func(q): return [q.name, Day.date(q.rounds[0].day), w.clubs[q.clubs[0]].short, w.clubs[q.clubs[1]].short]))
+	ok(w.cups.filter(func(q): return q.rank == 7).size() >= 5 and w.cups.filter(func(q): return q.rank == 8 and q.name == "UEFA Super Cup").size() == 1, "the matches before the season", w.cups.filter(func(q): return q.rank in [7, 8]).map(func(q): return [q.name, Day.date(q.rounds[0].day), w.clubs[q.clubs[0]].short, w.clubs[q.clubs[1]].short]))
 	print(w.cups.filter(func(q): return q.rank in [7, 8]).map(func(q): return [q.name, Day.date(q.rounds[0].day), w.clubs[q.clubs[0]].short, w.clubs[q.clubs[1]].short]))
 	for r: int in [1, 2, 3]:
 		var k: Cup = w.cups.filter(func(q): return q.rank == r)[0]
@@ -1471,9 +1639,13 @@ func continents() -> void:
 		ok(x.men.size() >= 18, "a squad for everybody", [x.name, x.men.size()])
 	var twice := {}
 	var seen := {}
+	var won := {}                                                            # the matches of the winners: [code, year]: winner
 	for k in 740:
 		var y := Day.year(w.day)
 		w.tick()
+		for q in w.cups:
+			if q.rank in [7, 8] and q.over and q.winner >= 0:
+				won[[q.code, Day.year(q.rounds[0].day)]] = [q.winner, q.clubs, q.rounds[0].games.size(), q.years.size()]
 		if Day.year(w.day) != y or k == 0 or Day.parts(w.day)[1] == 6 and Day.parts(w.day)[2] == 5 or Day.parts(w.day)[1] == 12 and Day.parts(w.day)[2] == 20:
 			for r in [11, 12, 13, 14]:
 				var q: Cup = by.call(r)
@@ -1509,6 +1681,11 @@ func continents() -> void:
 			ok(by.call(13).clubs.size() >= 24 and by.call(14).clubs.size() >= 20, "enough clubs in Africa", [by.call(13).clubs.size(), by.call(14).clubs.size()])
 			ok(w.cups.filter(func(q): return q.rank == 1)[0].clubs.size() == 36 and w.cups.filter(func(q): return q.rank == 1)[0].clubs.has(one.call(10207)) == false, "Europe stays among itself")
 	ok(seen.size() >= 7, "every year has its groups", seen)
+	ok(won.has(["conmebol.recopa", 2028]) and won[["conmebol.recopa", 2028]][2] == 2 and won.has(["caf.super", 2027]) and won.has(["uefa.super", 2027]), "the winners of the big cups meet", won.keys())
+	for code: String in ["bel.super", "tur.super", "bra.super", "arg.super", "nor.super", "eng.shield"]:
+		ok(won.keys().any(func(q): return q[0] == code), "a super cup in more countries", code)
+	for q: Array in won:
+		ok(won[q][1].size() == 2 and won[q][1].has(won[q][0]) and won[q][3] >= 1, "two clubs, one winner, and it is written down", [q, won[q]])
 	var busy := {}
 	for q in w.cups:
 		for r in q.rounds:

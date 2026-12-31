@@ -603,9 +603,9 @@ func pen(p: Footballer, side: int, kind: int, score: Vector2i) -> void:
 	say({Contest.GOAL: "so_in", Contest.SAVE: "so_saved"}.get(kind, "so_wide"), 8, {"n": p, "c": _club(side)}, 1.0)
 
 
-func decided(side: int, score: Vector2i) -> void:
+func decided(side: int, score: Vector2i, final := false) -> void:
 	_wait.clear()
-	chain([["so_won", 0], ["final", .5]], 9, {"c": _club(side)})
+	chain([["so_won", 0], ["cup_through", .5], ["final", .5]] if not final else [["so_won", 0], ["final", .5]], 9, {"c": _club(side)})
 
 
 func booked(p: Footballer, side: int, red: bool) -> void:
@@ -637,7 +637,8 @@ func half(score: Vector2i) -> void:
 	say("half_b", 1, {}, 16.0, .5)
 
 
-func full(score: Vector2i) -> void:
+## goes_on: the side that is in the next round now; -1 in a league, in a first leg and in a final
+func full(score: Vector2i, goes_on := -1) -> void:
 	_wait.clear()
 	var d := score.x - score.y
 	var s := {"c": _club(0 if d > 0 else 1), "s": "%d-%d" % [maxi(score.x, score.y), mini(score.x, score.y)]}
@@ -645,6 +646,9 @@ func full(score: Vector2i) -> void:
 	list.append(["draw" if d == 0 else "bigwin" if absi(d) >= 3 else "win", .3])
 	list.append(["final", .4])
 	list.append(["draw_b" if d == 0 else "full_big_b" if absi(d) >= 3 else "full_turn_b" if _from[0 if d > 0 else 1] > 0 else "full_narrow_b" if absi(d) == 1 and _dice.randf() < .7 else "end_b", .6])
+	if goes_on >= 0:                                     # only a cup match that sends somebody on
+		list.insert(2, ["cup_through", .3])
+		s.c = _club(goes_on)
 	chain(list, 8, s)
 
 

@@ -32,6 +32,7 @@ class MatchCore : public RefCounted {
 	struct Body {
 		double x = 0, z = 0, yaw = 0;
 		float broad = 1, tall = 1;
+		float part[5] = {1, 1, 1, 1, 1}; // how thick: chest, belly and hips, arms, thighs, calves
 		bool shown = false;
 	};
 	std::array<Body, ROWS> body;
@@ -143,6 +144,24 @@ class MatchCore : public RefCounted {
 			float m[3][4] = {{1 - 2 * (e * e + g * g), 2 * (a * e - g * w), 2 * (a * g + e * w), 0},
 				{2 * (a * e + g * w), 1 - 2 * (a * a + g * g), 2 * (e * g - a * w), 0},
 				{2 * (a * g - e * w), 2 * (e * g + a * w), 1 - 2 * (a * a + e * e), 0}};
+			static constexpr int PART[pm::NB] = {1, 1, 0, 0, -1, -1, 0, 2, 2, -1, 0, 2, 2, -1, 3, 4, -1, -1, 3, 4, -1, -1};
+			if (const int n = PART[b]; n >= 0 && o.part[n] != 1.f) { // thicker across the bone, as long as before along it
+				float ax[3] = {0, 1, 0};
+				if (n >= 2) {
+					float l = 0;
+					for (int k = 0; k < 3; k++) {
+						ax[k] = float(D.bind[b + 1][k] - D.bind[b][k]);
+						l += ax[k] * ax[k];
+					}
+					l = std::sqrt(l);
+					for (float &k : ax) k /= l;
+				}
+				const float u = o.part[n];
+				for (auto &r : m) {
+					const float d = (r[0] * ax[0] + r[1] * ax[1] + r[2] * ax[2]) * (1 - u);
+					for (int j = 0; j < 3; j++) r[j] = r[j] * u + d * ax[j];
+				}
+			}
 			for (int k = 0; k < 3; k++) {
 				m[k][3] = P[b * 3 + k] - (m[k][0] * D.bind[b][0] + m[k][1] * D.bind[b][1] + m[k][2] * D.bind[b][2]);
 				for (int j = 0; j < 4; j++) m[k][j] *= k == 1 ? o.tall : o.broad;
@@ -171,6 +190,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("open_events"), &MatchCore::open_events);
 		ClassDB::bind_method(D_METHOD("step", "dt"), &MatchCore::step);
 		ClassDB::bind_method(D_METHOD("build", "index", "broad", "tall"), &MatchCore::build);
+		ClassDB::bind_method(D_METHOD("shape", "index", "parts"), &MatchCore::shape);
 		ClassDB::bind_method(D_METHOD("place", "dt"), &MatchCore::place);
 		ClassDB::bind_method(D_METHOD("place_film", "at", "dt"), &MatchCore::place_film);
 		ClassDB::bind_method(D_METHOD("spots"), &MatchCore::spots);
@@ -271,6 +291,9 @@ public:
 	void build(int i, double broad, double tall) {
 		body[size_t(i)].broad = float(broad);
 		body[size_t(i)].tall = float(tall);
+	}
+	void shape(int i, const PackedFloat32Array &p) {
+		for (int k = 0; k < 5; k++) body[size_t(i)].part[k] = k < p.size() ? std::clamp(p[k], .75f, 1.35f) : 1.f;
 	}
 	void place(double dt) {
 		for (size_t i = 0; i < m->G_all.size() && i < ROWS; i++) {

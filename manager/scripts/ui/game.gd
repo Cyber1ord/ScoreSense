@@ -733,6 +733,7 @@ func keep_settings() -> void:
 	f.set_value("match", "camera", MatchView.camera)
 	f.set_value("match", "look", load("res://scripts/ui/match.gd").look_)
 	f.set_value("match", "quality", Quality.level)
+	f.set_value("match", "saver", Quality.saver)
 	f.set_value("match", "story", Quality.story)
 	f.set_value("menus", "gold", Look.gold)
 	f.set_value("match", "build", _build())
@@ -748,6 +749,7 @@ func read_settings() -> void:
 		Look.gold = bool(f.get_value("menus", "gold", false))
 		Music.on = bool(f.get_value("music", "on", true))
 		Music.next = posmod(int(f.get_value("music", "next", 0)), Music.SONGS.size())
+		Quality.saver = bool(f.get_value("match", "saver", false))
 		Quality.story = str(f.get_value("match", "story", ""))
 		load("res://scripts/ui/match.gd").look_ = clampi(int(f.get_value("match", "look", 0)), 0, 2)
 		Quality.level = int(f.get_value("match", "quality", 0)) if f.get_value("match", "build", "") == _build() else Quality.FIRST  # a new version tries the best picture again

@@ -7,6 +7,11 @@ const LEVELS := [
 	{"fps": 60, "msaa": Viewport.MSAA_2X, "shadow": 768, "scale": .56, "thin": true},
 	{"fps": 60, "msaa": Viewport.MSAA_DISABLED, "shadow": 768, "scale": .52, "thin": true},
 	{"fps": 30, "msaa": Viewport.MSAA_2X, "shadow": 1024, "scale": .75, "thin": false}]
+const COOL := 2                                                              # from this heat on it draws less before the phone slows down by itself
+static var saver := false                                                    # 30 pictures a second: his choice in the settings
+static var _began := -1                                                      # the battery at the kick-off
+static var _hot := 0                                                         # the hottest it has been
+static var _cooled := 0                                                      # when it last went down because of the heat
 const FIRST := 1                                                             # a phone that is not known yet starts here
 static var level := FIRST
 static var _slow := 0
@@ -47,16 +52,27 @@ static func watch(dt: float, view: MatchView, at := 0) -> bool:
 	if dt > .25:                                                             # he was in another app, or something was loaded
 		return false
 	_seen += 1
-	var quick: bool = LEVELS[level].fps == 60
+	var quick: bool = LEVELS[level].fps == 60 and not saver
 	_sum += dt
 	if dt > (.0235 if quick else .055):                                      # this one came late
 		_slow += 1
 	if _seen < (180 if quick else 120):
 		return false
 	_guard(view, int(MatchCore.memory()[0]), at)
+	Phone.look(FileAccess.get_file_as_string("res://data/build.txt") if FileAccess.file_exists("res://data/build.txt") else "")
+	if _began < 0:
+		_began = Phone.battery()
+	_hot = maxi(_hot, Phone.heat())
 	if _parts[0] > 0:
 		_times.append([at, _sum / _seen * 1000, _parts[1] / _parts[0], _parts[2] / _parts[0], _parts[3] / _parts[0]])
 		_parts = [0, 0.0, 0.0, 0.0]
+	if cools(Phone.heat(), Time.get_ticks_msec()):                           # before it stumbles: a cooler phone stays quick
+		_slow = 0
+		_seen = 0
+		_sum = 0.0
+		story += "%d' warm. " % at
+		_step(level + 1, view, at, .0167)
+		return true
 	# late ones make it stumble; and if all are a little late together, it is slow without a single one standing out
 	var mid := _sum / _seen
 	var bad := _slow > (27 if quick else 20) or mid > (.0195 if quick else .041)
@@ -81,7 +97,7 @@ static func watch(dt: float, view: MatchView, at := 0) -> bool:
 			_wait = minf(_wait * 2, 400)
 		_step(level + 1, view, at, mid)
 		return true
-	if not bad and level > 0 and _good > (_wait if level < 4 else minf(_wait, 25)):
+	if not bad and level > 0 and Phone.heat() < COOL and _good > (_wait if level < 4 else minf(_wait, 25)):
 		_step(level - 1, view, at, mid)
 		_tried = true
 		return true
@@ -103,9 +119,20 @@ static func _step(k: int, view: MatchView, at: int, mid: float) -> void:
 	Engine.max_fps = pace()
 
 
+## should it draw less because the phone is hot? One step in two minutes, and never down to 30 for that alone unless it is really hot
+static func cools(heat: int, now: int) -> bool:
+	if heat < COOL or level >= (3 if heat > COOL else 2) or _cooled and now - _cooled < 120000:
+		return false
+	_cooled = now
+	return true
+
+
 ## a new match tries a better step than the last one ended with: a phone that was warm then may be cool now
 static func better() -> void:
 	_vain = false
+	_began = -1
+	_hot = 0
+	_cooled = 0
 	_before = 0
 	_times = []
 	_parts = [0, 0.0, 0.0, 0.0]
@@ -119,10 +146,10 @@ static func better() -> void:
 
 ## 0 = as the screen beats. A limit of 60 on a screen of 60 gets in its way, and now and then a picture is lost
 static func pace() -> int:
-	if LEVELS[level].fps == 30:
+	if LEVELS[level].fps == 30 or saver:
 		return 30
 	var r := DisplayServer.screen_get_refresh_rate()
-	return 60 if is_finite(r) and r > 62 else 0
+	return 60 if is_finite(r) and r > 62 else 64                             # a phone that would draw more pictures than it can show only gets hot
 
 
 ## while a match runs: do not wait for the beat of the screen. A picture that is a little late would else wait a whole beat more, and with it everything behind it.
@@ -138,7 +165,7 @@ static func unbound(on: bool, view: MatchView = null) -> void:
 	if on:
 		_held = MatchCore.memory()[0]
 	elif _times.size():
-		story = "%s%+d MB. %s" % [summary(), int(MatchCore.memory()[0]) - _held, story]
+		story = "%s%+d MB. %s%s" % [summary(), int(MatchCore.memory()[0]) - _held, felt(), story]
 		_ports = []
 
 
@@ -167,6 +194,16 @@ static func _guard(view: MatchView, mb: int, at: int) -> void:
 	plain = true
 	view.stage.port.msaa_3d = Viewport.MSAA_DISABLED
 	story += "%d' smooth edges off: %+d MB. " % [at, mb - _held]
+
+
+## how much battery it took and how hot it was, if the phone tells
+static func felt() -> String:
+	var out := ""
+	if _began >= 0 and Phone.battery() >= 0:
+		out += "Battery %d to %d%%. " % [_began, Phone.battery()]
+	if Phone.heat() >= 0:
+		out += "Heat %d. " % _hot
+	return out
 
 
 ## the match in four parts: how long a picture took, and of that the match, the drawing and the graphics chip

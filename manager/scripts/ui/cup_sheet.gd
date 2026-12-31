@@ -7,6 +7,7 @@ var came := 0.0
 var list := Rows.new()
 var games: Array = []
 var chips: Array[Tap] = []
+var shooters := false                                                       # the list of who has scored in this cup
 
 
 func about(c: Cup, r: int, draw_ := false) -> CupSheet:
@@ -36,16 +37,26 @@ func _round(k: int) -> void:
 	if not show:
 		for i in cup.rounds.size():
 			if cup.rounds[i].drawn:
-				var t := add(Tap.new("Groups" if cup.rounds[i].has("groups") else "Table" if cup.rounds[i].table else cup.rounds[i].name, "full" if i == at else "line", 11).at(x, box.position.y + 44, 10, 26)) as Tap
+				var t := add(Tap.new("Groups" if cup.rounds[i].has("groups") else "Table" if cup.rounds[i].table else cup.rounds[i].name, "full" if i == at and not shooters else "line", 11).at(x, box.position.y + 44, 10, 26)) as Tap
 				t.pad = 9
 				t.at(x, box.position.y + 44, t.wide(), 26)
 				x += t.wide() + 6
-				t.tapped.connect(func(): _round(i))
+				t.tapped.connect(func(): shooters = false; _round(i))
 				chips.append(t)
+		var s := add(Tap.new("Scorers", "full" if shooters else "line", 11).at(x, box.position.y + 44, 10, 26)) as Tap
+		s.pad = 9
+		s.at(x, box.position.y + 44, s.wide(), 26)
+		s.tapped.connect(func(): shooters = true; _round(at))
+		chips.append(s)
 	list.at(box.position.x + 14, box.position.y + 78, box.size.x - 28, box.size.y - 90)
 	if show:
 		list.at(box.position.x + 14, box.position.y + 48, box.size.x - 28, box.size.y - 60)
-	if r.has("groups"):                                                      # his own group first
+	if shooters:
+		games = CupSheet.boot(g.c.w, cup)
+		list.columns = 1
+		list.high = 25
+		list.fill(games.size())
+	elif r.has("groups"):                                                    # his own group first
 		games = range(r.groups.size())
 		var mine := cup.group_of(g.c.club.i)
 		if mine > 0:
@@ -75,6 +86,18 @@ func _round(k: int) -> void:
 	queue_redraw()
 
 
+## who has scored in this cup, the best first: [player, goals, assists, matches]
+static func boot(w: World, c: Cup) -> Array:
+	var out := []
+	for i: int in c.clubs:
+		for p: Footballer in w.clubs[i].men:
+			var x: Array = p.per.get(c.name, [0, 0, 0])
+			if x[1] + x[2] > 0:
+				out.append([p, x[1], x[2], x[0]])
+	out.sort_custom(func(a, b): return a[1] * 100 + a[2] > b[1] * 100 + b[2])
+	return out.slice(0, 40)
+
+
 func _me(m: PackedInt32Array) -> bool:
 	return m[1] == g.c.club.i or m[2] == g.c.club.i
 
@@ -88,6 +111,19 @@ func _process(dt: float) -> void:
 func _row(on: CanvasItem, i: int, r: Rect2) -> void:
 	var w := g.c.w
 	var y := r.get_center().y
+	if shooters:
+		var q: Array = games[i]
+		var his := w.clubs[q[0].club]
+		var own := his == g.c.club
+		Look.box(on, Rect2(r.position + Vector2(0, 1), r.size - Vector2(4, 2)), Skinned.main if own else Look.hue(Color(0.189, 0.305, 0.400), Color(0.255, 0.277, 0.310), .75), 4)
+		var pen := Skinned.ink if own else Look.CHALK
+		Look.put(on, str(i + 1), 20, y, 12, pen, Look.head(), 1)
+		Look.shirt(on, his, Vector2(46, y), 16)
+		Look.put(on, q[0].name, 62, y, 12, pen, Look.semi(), 0, 190)
+		Look.put(on, his.short, 262, y, 11, pen if own else Look.HAZE, null, 0, 120)
+		for k in 3:
+			Look.put(on, "%d %s%s" % [q[[3, 2, 1][k]], ["match", "assist", "goal"][k], "" if q[[3, 2, 1][k]] == 1 else ["es", "s", "s"][k]], r.size.x - [168, 88, 16][k], y, 11 if k < 2 else 12.5, pen if k == 2 or own else Look.HAZE, Look.semi(), 2)
+		return
 	if cup.rounds[at].has("groups"):
 		_group(on, games[i], r)
 		return
@@ -167,6 +203,10 @@ func _last(m: PackedInt32Array) -> PackedInt32Array:
 
 
 func draw_inside() -> void:
+	if shooters:
+		if games.is_empty():
+			Look.put(self, "Nobody has scored in this cup yet", box.position.x + 20, box.position.y + 96, 12.5, Look.HAZE)
+		return
 	if cup.rounds[at].has("groups"):
 		var words := [["1–2", Look.FIT, Look.bold()], [" go through" if cup.rank != 12 else " go on, the second through a play-off", Look.HAZE]]
 		if cup.rank == 11:

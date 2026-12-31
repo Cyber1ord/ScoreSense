@@ -72,6 +72,7 @@ var goals := 0
 var helps := 0
 var cups := 0                                                                # matches in cups and in Europe, and goals there; the league counts its own
 var cup_goals := 0
+var per := {}                                                                # and what he did in each of them: {the cup's name: [matches, goals, assists]}
 var marks := 0.0                                                             # sum of the marks of this season
 var played := 0                                                              # matches with a mark
 var sale := false
@@ -273,3 +274,22 @@ static func surname(n: String) -> String:
 
 func mark() -> float:
 	return marks / played if played else 0.0
+
+
+## something in a cup is written down under the name of that cup
+func in_cup(name_: String, k: int) -> void:
+	if not per.has(name_):
+		per[name_] = [0, 0, 0]
+	per[name_][k] += 1
+
+
+## this season, one line for every competition: [name, matches, goals, assists]
+func record(league: String) -> Array:
+	var out := []
+	if apps + goals + helps > 0:
+		out.append([league, apps, goals, helps])
+	var names := per.keys()
+	names.sort_custom(func(a, b): return per[a][0] > per[b][0])
+	for k in names:
+		out.append([k] + per[k])
+	return out

@@ -75,6 +75,7 @@ var old_v := PackedFloat32Array()
 var stale := true
 var hot := 1.0                                                               # rivals: harder tackles on both sides
 var resting := false                                                         # half time, and the break before extra time
+var event_ := ""                                                             # the competition's name
 var cup := false
 var live := false                                                            # somebody watches: goals, shots and corners come from the pitch, nobody knows them before
 var brain := -1                                                              # the side whose manager thinks during the match, -1 = nobody
@@ -116,6 +117,7 @@ func terms(c: Cup, g: PackedInt32Array) -> void:
 	neutral = c.rounds[g[Cup.ROUND]].neutral
 	ko = c.decides(g)
 	cup = true
+	event_ = c.name
 	longer = c.longer(g)
 	if g[Cup.LEG] == 2:
 		var f := c.first(g)
@@ -1632,6 +1634,7 @@ func close(cup := false) -> void:
 			p.settled = minf(1, p.settled + .085 * clampf(share_ * 1.4, .25, 1) * float(Traits.SETTLES[Traits.man(p)[Traits.ADAPT] - 1]))
 			if cup:
 				p.cups += 1
+				p.in_cup(event_, 0)
 			else:
 				p.apps += 1
 				p.played += 1
@@ -1647,9 +1650,12 @@ func close(cup := false) -> void:
 		if e.kind == GOAL:
 			if e.by and cup:
 				e.by.cup_goals += 1
+				e.by.in_cup(event_, 1)
 			elif e.by:
 				e.by.goals += 1
-			if e.help and not cup:
+			if e.help and cup:
+				e.help.in_cup(event_, 2)
+			elif e.help:
 				e.help.helps += 1
 		elif e.kind == RED:
 			e.by.banned = 1 if sides[e.side].yellow.has(e.by) else dice.randi_range(2, 3)

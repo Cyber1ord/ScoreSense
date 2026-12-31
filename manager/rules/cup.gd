@@ -201,7 +201,12 @@ static func b_(g: PackedInt32Array) -> int:
 
 # ---------------------------------------------------------------- a new season
 const BIG_FIVE := ["England", "Spain", "Germany", "Italy", "France"]
-const SUPER := {"England": ["eng.shield", "Community Shield"], "Spain": ["esp.super", "Supercopa de España"], "Germany": ["ger.super", "DFL-Supercup"], "Italy": ["ita.super", "Supercoppa Italiana"], "France": ["fra.super", "Trophée des Champions"], "Netherlands": ["ned.super", "Johan Cruijff Shield"], "Portugal": ["por.super", "Supertaça"]}
+const SUPER := {"England": ["eng.shield", "Community Shield"], "Spain": ["esp.super", "Supercopa de España"], "Germany": ["ger.super", "DFL-Supercup"], "Italy": ["ita.super", "Supercoppa Italiana"], "France": ["fra.super", "Trophée des Champions"], "Netherlands": ["ned.super", "Johan Cruijff Shield"], "Portugal": ["por.super", "Supertaça"],
+	"Belgium": ["bel.super", "Belgian Super Cup"], "Turkey": ["tur.super", "Süper Kupa"], "Greece": ["gre.super", "Greek Super Cup"], "Russia": ["rus.super", "Russian Super Cup"], "Saudi Arabia": ["ksa.super", "Saudi Super Cup"], "Japan": ["jpn.super", "Japanese Super Cup"],
+	"Brazil": ["bra.super", "Supercopa do Brasil"], "Argentina": ["arg.super", "Supercopa Argentina"], "Chile": ["chi.super", "Supercopa de Chile"], "Uruguay": ["uru.super", "Supercopa Uruguaya"], "Colombia": ["col.super", "Superliga Colombiana"], "Ecuador": ["ecu.super", "Supercopa Ecuador"], "Peru": ["per.super", "Supercopa Peruana"], "China": ["chn.super", "Chinese Super Cup"], "Norway": ["nor.super", "Mesterfinalen"]}
+## the winners of the two cups of a part of the world meet: [code, name, part, the ranks of the two cups]
+const RECOPA := ["conmebol.recopa", "Recopa Sudamericana", SOUTH, 11, 12]
+const CAF_SUPER := ["caf.super", "CAF Super Cup", AFRICA, 13, 14]
 
 
 ## how well the clubs of each country do in Europe this season, points for each club: [[country, points]], the best first
@@ -317,12 +322,31 @@ static func europe(w: World) -> Dictionary:
 	for c in w.cups:
 		if c.winner >= 0 and c.rank in [1, 2]:
 			out.big.append(c.winner)
+	out.super = _supers(w, false)
+	out.caf = _two(w, CAF_SUPER)
+	return out
+
+
+## the champion against the winner of the cup, for the countries whose season has just ended. Who has won both meets the second of the table
+static func _supers(w: World, spring: bool) -> Dictionary:
+	var out := {}
+	for c in w.cups:
 		if c.winner >= 0 and c.rank == 0 and SUPER.has(c.land):
 			for l in w.leagues:
-				if l.level == 1 and l.land == c.land:
+				if l.level == 1 and l.land == c.land and (l.start[0] < 7) == spring:
 					var t := l.table(w)
-					out.super[c.land] = [t[0].i, c.winner if c.winner != t[0].i else t[1].i]
+					out[c.land] = [t[0].i, c.winner if c.winner != t[0].i else t[1].i]
 	return out
+
+
+## the winners of two cups, or nobody if one of them has not been played
+static func _two(w: World, q: Array) -> Array:
+	var out := []
+	for r: int in [q[3], q[4]]:
+		for c in w.cups:
+			if c.rank == r and c.over and c.winner >= 0 and not out.has(c.winner):
+				out.append(c.winner)
+	return out if out.size() == 2 else []
 
 
 # ---------------------------------------------------------------- Africa and South America
@@ -409,7 +433,7 @@ static func africa(w: World) -> Dictionary:
 
 ## what is played in South America in the year that begins now: the clubs, and what has been drawn already
 static func south(w: World) -> Dictionary:
-	var out := {"groups": [], "first": [], "second": [], "third": [], "late": [], "small": [], "round": []}
+	var out := {"groups": [], "first": [], "second": [], "third": [], "late": [], "small": [], "round": [], "super": _supers(w, true), "big": _two(w, RECOPA)}
 	if Day.year(w.day) == REAL.year:
 		var at := {}
 		for c in w.clubs:
@@ -672,7 +696,7 @@ static func season(w: World, spring: bool, abroad: Dictionary) -> void:
 			if l.level == 1 and l.land == land_:
 				return (l.start[0] < 7) == spring
 		return false
-	w.cups.assign(w.cups.filter(func(c): return not spring if c.rank in [11, 12] else spring if c.rank in [1, 2, 3, 8, 13, 14] else not mine.call(c.land)))
+	w.cups.assign(w.cups.filter(func(c): return not spring if c.rank in [11, 12] or c.code == RECOPA[0] else spring if c.rank in [1, 2, 3, 8, 13, 14] else not mine.call(c.land)))
 	var goes := {}
 	var known := {}
 	for c: Cup in old:
@@ -723,23 +747,35 @@ static func season(w: World, spring: bool, abroad: Dictionary) -> void:
 			c.rounds[0].join = c.clubs.duplicate()
 		c.rounds[0].draw = w.day
 	var one := {}                                                            # the matches before the season: one evening, one cup
+	for land_: String in abroad.get("super", {}):
+		for l in w.leagues:
+			if l.level == 1 and l.land == land_ and not l.games.is_empty():
+				one[SUPER[land_]] = [land_, 7, abroad.super[land_], maxi(w.day + (12 if spring else 25), l.games[0][0] - 6)]
+	if spring and abroad.get("big", []).size() == 2:                         # two matches, the second one at the winner of the bigger cup
+		var c := Cup.of(RECOPA[0], RECOPA[1], RECOPA[2], 8)
+		c.years = keep.call(c.code)
+		w.cups.append(c)
+		c.clubs = PackedInt32Array(abroad.big)
+		c.alive = c.clubs.duplicate()
+		var r := c.add(2, Cup.on(year, 2, 18, 3, true), 2, Cup.on(year, 2, 25, 3, true))
+		r.pairs = [[abroad.big[1], abroad.big[0]]]
+		r.join = c.clubs.duplicate()
+		r.draw = w.day
 	if not spring:
-		for land_: String in abroad.super:
-			for l in w.leagues:
-				if l.level == 1 and l.land == land_ and not l.games.is_empty():
-					one[SUPER[land_]] = [land_, 7, abroad.super[land_], maxi(w.day + 25, l.games[0][0] - 6)]
+		if abroad.get("caf", []).size() == 2:
+			one[[CAF_SUPER[0], CAF_SUPER[1]]] = [CAF_SUPER[2], 8, abroad.caf, Cup.on(year, 9, 19, 5)]
 		if abroad.big.size() == 2 and abroad.big[0] != abroad.big[1]:
 			one[["uefa.super", "UEFA Super Cup"]] = ["", 8, abroad.big, Cup.on(year, 8, 12, 2)]
-		for q: Array in one:
-			var c := Cup.of(q[0], q[1], one[q][0], one[q][1])
-			c.years = keep.call(c.code)
-			w.cups.append(c)
-			c.clubs = PackedInt32Array(one[q][2])
-			c.alive = c.clubs.duplicate()
-			var r := c.add(2, one[q][3])
-			r.drawn = true
-			r.drawn_on = w.day
-			r.games.append(PackedInt32Array([one[q][3], one[q][2][0], one[q][2][1], -1, -1, 0, 0, 0, 0, 0, 0]))
+	for q: Array in one:
+		var c := Cup.of(q[0], q[1], one[q][0], one[q][1])
+		c.years = keep.call(c.code)
+		w.cups.append(c)
+		c.clubs = PackedInt32Array(one[q][2])
+		c.alive = c.clubs.duplicate()
+		var r := c.add(2, one[q][3])
+		r.drawn = true
+		r.drawn_on = w.day
+		r.games.append(PackedInt32Array([one[q][3], one[q][2][0], one[q][2][1], -1, -1, 0, 0, 0, 0, 0, 0]))
 	for k in w.cups.size():
 		w.cups[k].i = k
 		for r in w.cups[k].rounds.size():
@@ -750,7 +786,7 @@ static func season(w: World, spring: bool, abroad: Dictionary) -> void:
 			c.draw(w)
 	var book := w.diary()
 	for c in w.cups:
-		if c.rank in [7, 8] and not c.over:
+		if c.rank in [7, 8] and not c.over and c.rounds[0].legs == 1:
 			var g: PackedInt32Array = c.rounds[0].games[0]
 			World._unnote(book, g)
 			g[DAY] = w.room(book, g, g[DAY])
@@ -1287,7 +1323,7 @@ func prize(left: int, l: League) -> float:
 		13: return {36: .12e6, 8: .8e6, 4: 1e6, 2: 5e6}.get(left, .3e6)
 		14: return {36: .06e6, 8: .45e6, 4: .6e6, 2: 1.8e6}.get(left, .1e6)
 	if rank == 8:
-		return 4.5e6
+		return {"conmebol.recopa": 1.7e6, "caf.super": .5e6}.get(code, 4.5e6)
 	if rank == 6:
 		return Market.tidy({4: 4e6, 2: 34e6}.get(left, 0.0) * pow(l.rich * 2.5, .8))
 	var x: float = {64: .16e6, 32: .28e6, 16: .45e6, 8: .85e6, 4: 1.6e6, 2: 4.2e6}.get(left, .08e6)

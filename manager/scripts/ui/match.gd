@@ -135,8 +135,10 @@ class Over extends Control:
 		var n: int = p.scored.get(man, 1)
 		var name_ := "%d  %s" % [int(p.live.core.man(int(p.view.st.get("star", 0))).num), man.last()]
 		var under: String = ["", "His first goal of the day", "Two goals today", "Three goals today", "Four goals today"][mini(n, 4)] if n < 5 else "%d goals today" % n
-		if man.goals + man.cup_goals + n > n:
-			under += ", %d this season" % (man.goals + man.cup_goals + n)
+		var c: Contest = p.live.c                                            # counted for this competition alone
+		var before: int = man.per.get(c.event_, [0, 0, 0])[1] if c.cup else man.goals
+		if before > 0:
+			under += ", %d in the %s" % [before + n, c.event_ if c.cup else p.g.c.w.leagues[c.sides[q[3]].club.league].name]
 		var wd := maxf(230, maxf(Look.width(name_, 19, Look.head()), Look.width(under, 12)) + 78)
 		var out := smoothstep(0.0, 1.0, clampf(p.plate_t / .45, 0, 1))
 		var ink := clampf((p.plate_t - .3) * 4, 0, 1)
@@ -861,7 +863,9 @@ func open(_what = null) -> void:
 			feast = {"kind": "europe" if cup.rank == 8 or cup.rank in Cup.ABROAD else "cup", "silver": cup.rank in [0, 3, 6, 7, 12, 14], "name": cup.name, "rank": cup.rank}
 		kind = "playoff" if cup.rank == 6 else "cup" if cup.rank in [7, 8] else "cup_final" if r.left == 2 and r.legs == 1 else "cup_table" if r.table else ["cup", "cup_first", "cup_second"][m[Cup.LEG]]
 	talk.hello(rows.find(h) + 1, rows.find(a) + 1, rows.size(), kind)
+	_stood = 0.0
 	Engine.max_fps = Quality.pace()
+	DisplayServer.screen_set_keep_on(true)
 	Quality.unbound(true, view)
 	live = l
 	loading = ""
@@ -1211,6 +1215,20 @@ func call_out(k: int, way: int) -> void:
 	g.say(SAID[k][way])
 
 
+var _stood := 0.0
+
+
+## the match is stopped: after half a second the last picture stays, 30 pictures a second are enough for the buttons, and after two minutes the screen may go dark
+func _rest(stop: bool, dt: float) -> void:
+	var was := _stood
+	_stood = _stood + dt if stop else 0.0
+	if (_stood > .5) != (was > .5):
+		view.stage.still = _stood > .5
+		Engine.max_fps = 30 if _stood > .5 else Quality.pace()
+	if (_stood > 120) != (was > 120):
+		DisplayServer.screen_set_keep_on(_stood <= 120)
+
+
 func finish() -> void:
 	var c := g.c
 	live.c.sides[live.mine].plan.v = kept_v
@@ -1224,6 +1242,7 @@ func finish() -> void:
 	g.keep_settings()
 	_clear()
 	Engine.max_fps = 60
+	DisplayServer.screen_set_keep_on(false)
 	Figure.calm_light()
 	Ground.dress(c.club)
 	g.go("after")
@@ -1237,6 +1256,7 @@ func _process(real: float) -> void:
 	_way_out()
 	var dt := pace_.even(real)
 	if showing >= 0:
+		_rest(false, real)
 		noise.hush(false)
 		view.show_match(minf(dt, .05))
 		if not view.clip_plays():
@@ -1244,6 +1264,7 @@ func _process(real: float) -> void:
 		return
 	var stop := paused or board != null or g.sheets.get_child_count() > 0 or goal.visible or half_ != null
 	_look_from(dt, stop)
+	_rest(stop and not goal.visible, real)
 	noise.hush(stop and not goal.visible)
 	var b: Vector3 = view.st.get("ball", Vector3.ZERO)
 	noise.breathe(dt, smoothstep(18, 47, absf(b.x)), int(view.st.get("own", 0)) == 0, talk.loud if talk else 0.0)
@@ -1290,8 +1311,6 @@ func _process(real: float) -> void:
 			fresh()
 			g.fresh_arc()
 		var far := 1.0 if not from_above and (int(view.st.get("view", 0)) in [2, 3, 4, 5, 6, 8, 9, 10] or view.st.get("film", false) or glad > 0) or live.over else 0.0
-		if look_ == 1 and flat.visible and view.st.get("film", false):       # from above there is nothing to show again
-			view.skip_film()
 		var see := int(view.st.get("view", 0))
 		if see in [3, 4, 10] and glad == 1:
 			glad = 2
@@ -1334,7 +1353,7 @@ func _process(real: float) -> void:
 ## from straight above, or in 3D? One picture fades into the other
 func _look_from(dt: float, stop: bool) -> void:
 	var st: Dictionary = view.st
-	var above := look_ == 1
+	var above: bool = look_ == 1 and not st.get("film", false)                    # a goal is shown again in 3D, however he watches
 	if look_ == 2 and st.has("ball"):
 		var b: Vector3 = st.ball
 		var u: float = b.x * st.attack * (1 if st.own == 0 else -1) + 52.5   # metres from the goal of those who have the ball
@@ -1498,9 +1517,9 @@ func _news() -> void:
 				var w := live.c.winner()
 				view.stadium.cheer(1.0, w)
 				if talk and live.pens:
-					talk.decided(w, live.spots())
+					talk.decided(w, live.spots(), not feast.is_empty())
 				elif talk:
-					talk.full(live.score)
+					talk.full(live.score, w if live.c.ko and feast.is_empty() else -1)
 				star_ = live.c.best()
 				if not feast.is_empty() and w >= 0:                                # somebody gets a cup
 					var s: Contest.Eleven = live.c.sides[w]

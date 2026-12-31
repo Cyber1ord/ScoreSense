@@ -227,13 +227,13 @@ func _all() -> void:
 		limit = c.club.cash
 	var oldest: int = AGES[age][1]
 	var born := day - (oldest + 1) * 365.25
-	var words := letters.to_lower()
+	var words := Look.bare(letters)
 	var some := []
 	for p in w.men:
 		if p.club == c.club.i or p.club < -1 or tab == 2 and p.club != -1:
 			continue
 		if words != "":
-			if not Look.plain(p.name).contains(words):
+			if not Look.found(p.name, words):
 				continue
 		else:
 			if tab == 1 and p.rating < least or (oldest < 99 and p.born < born) or (limit == 0.0 and p.club >= 0):

@@ -65,9 +65,12 @@ static func save(path: String, c: Career) -> bool:
 	var man := func(p): return index.get(p, -1)
 	var in_cups := PackedInt32Array()
 	in_cups.resize(n * 2)
+	var per := {}
 	for i in n:
 		in_cups[i * 2] = w.men[i].cups
 		in_cups[i * 2 + 1] = w.men[i].cup_goals
+		if not w.men[i].per.is_empty():
+			per[i] = w.men[i].per
 	var cups := w.cups.map(func(q): return [q.code, q.name, q.land, q.rank, q.clubs, q.alive, q.rounds, q.now, q.over, q.winner, q.second, q.years])
 	var knacks := {}
 	var levels := {}
@@ -84,7 +87,7 @@ static func save(path: String, c: Career) -> bool:
 	for p in w.men:
 		if p.settled < 1:
 			new_[index[p]] = p.settled
-	var data := {"strangers": new_, "terms": terms, "v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man), "knacks": knacks, "levels": levels, "cups": cups, "in_cups": in_cups,
+	var data := {"strangers": new_, "terms": terms, "v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man), "knacks": knacks, "levels": levels, "cups": cups, "in_cups": in_cups, "per": per, "late": true,
 		"job": {"stops": c.stops, "trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown, "told": c.told, "known": c.known, "honours": c.honours, "stars": c.stars, "bonus": c.bonus, "lessons": c.lessons, "treats": c.treats, "treated": c.treated, "kits": c.kits, "coach": c.coach, "awards": c.awards.pack(), "level": c.level, "habit": c.habit, "gifts": c.gifts, "saved": c.saved, "eleven": c.eleven, "other": {} if c.other.is_empty() else c.other.merged({"xi": c.other.xi.map(man), "bench": c.other.bench.map(man)}, true), "drilled": c.drilled, "star": {"until": c.star.until, "found": c.star.found.map(man), "seen": c.star.seen, "yes": c.star.yes}, "gala": _plain(c.gala, index), "scouts": c.scouts.map(func(s): return {"name": s.name, "task": s.task, "until": s.until, "found": s.found.map(man), "seen": s.seen}),
 			"extra": c.extra.map(func(x): return [index.get(x[0], -1), x[1]]), "bids": c.bids.map(func(x): return [index.get(x.man, -1), x.club, x.fee, x.until, x.asked, x.get("pay", 1), x.get("share", 0.0), x.get("door", false)]), "dues": c.dues, "desk": c.desk.map(func(m): return [m.kind, index.get(m.man, -1), m.title, m.text, m.day, m.until, m.data, m.seen]), "slip_day": c.slip.get("day", 0), "repute": c.repute, "past": c.past, "since": c.since, "tally": c.tally, "left": c.left, "vacant": c.vacant, "invited": c.invited, "bosses": c.bosses, "press": c.press, "spent": c.spent, "hall": c.hall.pack(), "coaches": c.coaches.pack(), "youth": c.youth.pack(index), "loans": c.loans.pack(index)}}
 	# first beside the old one, then in its place; the one before stays as well, in case the phone dies while it writes
@@ -238,6 +241,9 @@ static func _read(path: String) -> Career:
 	for i in in_cups.size() / 2:
 		w.men[i].cups = in_cups[i * 2]
 		w.men[i].cup_goals = in_cups[i * 2 + 1]
+	var per: Dictionary = d.get("per", {})
+	for i: int in per:
+		w.men[i].per = per[i]
 	for x: Array in d.get("cups", []):
 		var q := Cup.of(x[0], x[1], x[2], x[3])
 		q.i = w.cups.size()
@@ -286,6 +292,8 @@ static func _read(path: String) -> Career:
 		w.men[i]._level = d.levels[i]
 	for q in w.cups:
 		q.mend(w)
+	if not d.has("late"):
+		w.join_late()
 	w.sort_places()
 	var c := Career.new()
 	c.w = w

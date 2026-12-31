@@ -9,6 +9,12 @@ static func path(p: Footballer) -> String:
 	return "%s/%d_%x.webp" % [DIR, p.id, hash(p.name) & 0xffffff]
 
 
+## a name that path() could have made: numbers, a line, six letters at the most
+static func good_name(n: String) -> bool:
+	var r := RegEx.create_from_string("^-?[0-9]{1,12}_[0-9a-f]{1,6}\\.webp$")
+	return r.search(n) != null
+
+
 static func of(p: Footballer) -> Texture2D:
 	var f := path(p)
 	if not _have.has(f):

@@ -109,16 +109,21 @@ func build(clubs: Array, shadow := 2048, place := {}) -> void:
 		_mood.append([0.0, 0.0, 0.0, 0.0, 0.0])
 
 
+func _body(m: Man) -> void:
+	core.build(m.i, m.size.x, m.size.y)
+	core.shape(m.i, m.who.get("build", PackedFloat32Array([1.06, 1.02, 1.17, 1.12, 1.08])))
+
+
 ## somebody else plays as number i from now on
 func redress(i: int, who: Dictionary, keeper: bool) -> void:
 	crew.change(i, who, (0 if i < 11 else 1) + (2 if keeper else 0))
-	core.build(i, men[i].size.x, men[i].size.y)
+	_body(men[i])
 
 
 func start(c: MatchCore) -> void:
 	core = c
 	for m in men:
-		core.build(m.i, m.size.x, m.size.y)
+		_body(m)
 	_snap = true
 	_rest = 0
 
