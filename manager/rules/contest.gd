@@ -6,6 +6,7 @@ const HOME := 1.47                                                           # g
 const AWAY := 1.20
 const STEP := .046                                                           # one point more: so much more goals (as a power of e)
 const SHOTS := 11.4
+const HALTS := 3                                                             # stops for changes
 const TAKES := [.004, .11, .14, .11, .18, .44, .68, .80, .80, 1.08]          # who shoots, by position
 const GIVES := [.02, .42, .10, .42, .42, .85, 1.10, 1.0, 1.0, .50]           # who gives the last pass
 const RUNS := [.24, 1.06, .86, 1.06, 1.02, 1.10, 1.0, 1.08, 1.08, .95]       # how much a position costs
@@ -24,6 +25,8 @@ class Eleven:
 	var marks := {}                                                          # man: his mark
 	var power := PackedFloat32Array([60, 60, 60, 60])
 	var changes := 5
+	var halts := 0                                                           # how often the match was stopped for his changes: three times are allowed, half time does not count
+	var halted := -9                                                         # the minute of the last one
 	var goals := 0
 	var shots := 0
 	var on_goal := 0
@@ -70,6 +73,7 @@ var added := 0
 var wing := PackedFloat32Array([0, 0])
 var old_v := PackedFloat32Array()
 var stale := true
+var resting := false                                                         # half time, and the break before extra time
 var cup := false
 var live := false                                                            # somebody watches: goals, shots and corners come from the pitch, nobody knows them before
 var brain := -1                                                              # the side whose manager thinks during the match, -1 = nobody
@@ -137,7 +141,8 @@ func begin_extra() -> void:
 	length += 30 + dice.randi_range(1, 2)
 	how = 1
 	for s in sides:
-		s.changes += 1                                                       # one more man may come on
+		s.changes += 1                                                       # one more man may come on, and one more stop
+		s.halts -= 1
 
 
 func begin_pens() -> void:
@@ -909,7 +914,7 @@ func planned(i: int, ahead_: int, at: int) -> Array:
 			if p.id == x[1]:
 				on_ = p
 		for j in 11:
-			if on_ and me.on[j] and me.on[j].id == x[2] and me.changes > 0:
+			if on_ and me.on[j] and me.on[j].id == x[2] and left(i) > 0:
 				if me.hand:
 					return [j, on_]
 				swap(i, j, on_)
@@ -927,7 +932,7 @@ func coach_says(i: int, at: int) -> Array:
 		if me.coached[k] or at < int(me.coach.at[k]):
 			continue
 		me.coached[k] = true
-		out.append_array(relief(i, mini(int(me.coach.many[k]), me.changes - out.size()), int(me.coach.who), out))
+		out.append_array(relief(i, mini(int(me.coach.many[k]), left(i) - out.size()), int(me.coach.who), out))
 	return out
 
 
@@ -1305,7 +1310,7 @@ func foul(i: int) -> void:
 		penalty(1 - i)
 	elif where < (.0125 + .040) * x:
 		free_kick(1 - i)
-	if dice.randf() > .175:
+	if dice.randf() > .175 or me.red >= 4:                                   # with fewer than seven men a match could not go on
 		return
 	var who := someone(me, [.12, 1, 1.05, 1, 1.35, 1, .7, .65, .65, .75], 5)
 	if who == null:
@@ -1402,7 +1407,8 @@ func off(i: int, who: Footballer) -> void:
 		for p in me.bench:
 			if p.pos == 0:
 				gk = p
-		if gk and me.changes > 0:
+		if gk and left(i) > 0:
+			_halts(i)
 			me.changes -= 1
 			me.bench.erase(gk)
 			enter(i, 0, gk)
@@ -1428,15 +1434,30 @@ func enter(i: int, j: int, p: Footballer) -> void:
 		note(i, p, Footballer.SUB, 6 + p.level(Footballer.SUB))
 
 
+## how many men he may still change now: five in a match, at three stops. What is changed together, or at half time, costs no other stop
+func left(i: int) -> int:
+	var me := sides[i]
+	return me.changes if resting or me.halts < HALTS or minute - me.halted <= 1 else 0
+
+
+func _halts(i: int) -> void:
+	var me := sides[i]
+	if resting or minute - me.halted <= 1:
+		return
+	me.halts += 1
+	me.halted = minute
+
+
 ## a change: the man from the bench goes to place j
 func swap(i: int, j: int, p: Footballer) -> bool:
 	var me := sides[i]
-	if me.changes <= 0 or not me.bench.has(p):
+	if left(i) <= 0 or not me.bench.has(p):
 		return false
 	var out := me.on[j]
 	if out == null:
 		return false
 	out.energy = me.energy[j]
+	_halts(i)
 	me.changes -= 1
 	me.bench.erase(p)
 	enter(i, j, p)
@@ -1476,7 +1497,7 @@ func hurt(i: int, j: int, p: Footballer) -> void:
 	p.energy = me.energy[j]
 	if me.auto:
 		var q := reserve(me, j)
-		if q and me.changes > 0:
+		if q and left(i) > 0:
 			swap(i, j, q)
 			return
 	if not me.auto:
@@ -1528,7 +1549,7 @@ func manage(i: int) -> void:
 		elif d > 0 and minute >= 75:
 			me.plan.v[0] = maxf(.2, was - .13)
 		stale = true
-	if me.changes > 0 and minute >= 58 and (minute - 58) % 8 == i * 3:
+	for turn in (0 if left(i) <= 0 or minute < 58 or (minute - 58) % 8 != i * 3 else 1 if minute < 64 else 2):   # two men at one stop later on
 		var j := -1
 		var least := 1e9
 		for k in range(1, 11):

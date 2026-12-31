@@ -250,6 +250,10 @@ func _books() -> void:
 	Look.put(front, "Until June %d" % c.sponsor.until, x, y, 12.6, Look.CHALK, Look.semi())
 	y += 20
 	Look.lines(front, "%s a year, %s for every win" % [Money.text(c.sponsor.year), Money.text(c.sponsor.win, false)], x, y, d.size.x - 32, 12.2, Look.HAZE)
+	if c.owes() > 0 or c.gets() > 0:
+		y += 27
+		Look.put(front, "Later, for transfers", x, y, 12.2, Look.HAZE)
+		Look.parts(front, [["Pay " + Money.brief(c.owes()), Look.FLARE if c.owes() > 0 else Look.HAZE, Look.semi()], ["   Get " + Money.brief(c.gets()), Look.FIT if c.gets() > 0 else Look.HAZE, Look.semi()]], x, y + 18, 12.6)
 
 
 func _money(r: Rect2) -> void:

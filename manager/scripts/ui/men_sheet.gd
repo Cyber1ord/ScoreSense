@@ -57,7 +57,7 @@ func _look() -> void:
 		men.sort_custom(func(a, b): return a.pos < b.pos if a.pos != b.pos else a.rating > b.rating)
 	bench.fill(men.size(), true)
 	bench.chosen = men.find(keep) if keep else -1
-	var ready := out >= 0 and bench.chosen >= 0 and live.me().changes > 0
+	var ready := out >= 0 and bench.chosen >= 0 and live.changes() > 0
 	go.off = not ready
 	go.text = "%s off, %s on" % [live.me().on[out].last(), men[bench.chosen].last()] if ready else "Change"
 	go.at(box.end.x - 14 - go.wide(), box.end.y - 46, go.wide(), 34)
@@ -76,10 +76,10 @@ func _go() -> void:
 
 func draw_inside() -> void:
 	var y := box.position.y + 52
-	var n := live.me().changes
+	var n := live.changes()
 	Look.put(self, "Who goes off?", box.position.x + 18, y, 12.5, Look.HAZE)
 	Look.put(self, "Who comes on?", box.position.x + 322, y, 12.5, Look.HAZE)
-	Look.put(self, "%d change%s left" % [n, "" if n == 1 else "s"], box.position.x + 322, box.end.y - 29, 12.5, Look.CHALK if n > 0 else Look.FLARE, Look.semi())
+	Look.put(self, "%d change%s left" % [n, "" if n == 1 else "s"] if n > 0 or live.me().changes <= 0 else "Three stops used", box.position.x + 322, box.end.y - 29, 12.5, Look.CHALK if n > 0 else Look.FLARE, Look.semi())
 
 
 func _line(on_: CanvasItem, p: Footballer, r: Rect2, energy: float, place: int, note: String) -> void:

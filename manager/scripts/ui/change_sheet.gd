@@ -28,8 +28,8 @@ func build() -> void:
 	list.draw_row = _row
 	list.fill(men.size())
 	list.picked.connect(func(i):
-		if live.me().changes <= 0:
-			g.say("No changes left")
+		if live.changes() <= 0:
+			g.say(live.no_change())
 			return
 		var p := men[i]
 		live.swap(j, p)
@@ -51,7 +51,7 @@ func draw_inside() -> void:
 	var x := box.position.x + 18
 	var y := box.position.y
 	Look.parts(self, [["%s, energy " % Footballer.PLACE[out.pos], Look.HAZE], [str(roundi(m.energy[j])), Look.level(m.energy[j]), Look.semi()], [", mark %.1f%s" % [m.marks.get(out, 6.0), ", yellow card" if m.yellow.has(out) else ""], Look.HAZE]], x, y + 47, 12.5)
-	Look.put(self, "Who comes on?" if m.changes > 0 else "No changes left", x, y + 74, 12.5, Look.CHALK, Look.semi())
+	Look.put(self, "Who comes on?" if live.changes() > 0 else live.no_change(), x, y + 74, 12.5, Look.CHALK, Look.semi())
 	Look.put(self, "Here", box.end.x - 76, y + 74, 11.5, Look.HAZE, null, 2)
 	Look.put(self, "Energy", box.end.x - 24, y + 74, 11.5, Look.HAZE, null, 2)
 	if place == 0 and men.is_empty():

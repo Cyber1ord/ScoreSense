@@ -48,8 +48,11 @@ static func ask(p: Footballer, world: World) -> float:
 
 
 ## how sure his club is to say yes to a fee: 0 to 1
-static func club_says(p: Footballer, fee: float, world: World) -> float:
-	var x := fee / maxf(1, Market.ask(p, world))
+static func club_says(p: Footballer, fee: float, world: World, t := {}) -> float:
+	var door := Deal.clause(p, world)
+	if door > 0 and fee >= door and Deal.pay(t) == 1:
+		return 1.0
+	var x := Deal.value(p, fee, world, t) / maxf(1, Market.ask(p, world))
 	return clampf(1.0 / (1.0 + exp(-(x - .97) * 26)), 0, 1)
 
 
@@ -65,7 +68,7 @@ static func wish(p: Footballer, c: Club, world: World) -> float:
 
 
 ## does he want to come? About -2 (never) to 2 (at once)
-static func he_says(p: Footballer, c: Club, wage: float, years: int, bonus: float, world: World) -> float:
+static func he_says(p: Footballer, c: Club, wage: float, years: int, bonus: float, world: World, t := {}) -> float:
 	var want := Market.wish(p, c, world)
 	var x := 3.2 * log(maxf(1, wage + bonus * .45) / maxf(1, want))
 	var who := Traits.man(p)
@@ -79,7 +82,7 @@ static func he_says(p: Footballer, c: Club, wage: float, years: int, bonus: floa
 	x += (.12 * (years - 3) if a >= 28 else -.05 * absf(years - 4)) - (.5 if a + years > 38 else 0.0)
 	if p.club == c.i:
 		x += (p.mood - 60) * .018 + .35
-	return clampf(x + .35, -2, 2)
+	return clampf(x + .35 + Deal.pleases(p, world, t), -2, 2)
 
 
 ## what a club can spend in a year

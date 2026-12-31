@@ -201,6 +201,7 @@ func _ask() -> void:
 		"extra":
 			c.begin_extra()
 			core.go_on(1, -1)
+			c.resting = true
 			news.append({"k": "extra"})
 		"pens":
 			c.begin_pens()
@@ -285,6 +286,7 @@ func _hear(m: Dictionary) -> void:
 			_strong()
 		"cap":
 			if m.text == "Half time":
+				c.resting = true
 				news.append({"k": "half"})
 			elif m.text == "Penalty":
 				news.append({"k": "penalty", "side": m.side})
@@ -299,6 +301,8 @@ func _hear(m: Dictionary) -> void:
 					_skill(m.side, who, SKILLS[m.b])
 		"talk":
 			word = m.text
+			if m.text == "kickoff":
+				c.resting = false
 			if m.text == "foul" and m.side >= 0:
 				c.sides[m.side].fouls += 1
 			news.append({"k": "talk", "what": m.text, "side": m.side, "a": man.get(m.a), "b": man.get(m.b), "x": m.x})
@@ -326,6 +330,15 @@ func _who_is_on() -> void:
 # ---------------------------------------------------------------- what the manager does
 func me() -> Contest.Eleven:
 	return c.sides[mine]
+
+
+## how many men he may still change now, and why not
+func changes() -> int:
+	return c.left(mine)
+
+
+func no_change() -> String:
+	return "No changes left" if me().changes <= 0 else "You have stopped the match three times. At half time you may still change men" if half == 1 else "Your three stops for changes are used"
 
 
 func swap(j: int, p: Footballer) -> bool:
@@ -384,6 +397,7 @@ func arrange(shape: String, on: Array, own := []) -> void:
 
 
 func second_half() -> void:
+	c.resting = false
 	core.hold_half(false)
 
 

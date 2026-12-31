@@ -3,6 +3,7 @@ class_name World extends RefCounted
 var day := 0
 var clubs: Array[Club] = []
 var men: Array[Footballer] = []
+var shares := []                                                             # men sold on today of whose price he gets a part: [man, sum]
 var free: Array[Footballer] = []
 var leagues: Array[League] = []                                              # level 9: no league, only clubs that are guests in a cup
 var cups: Array[Cup] = []
@@ -895,6 +896,10 @@ func invent(nation: int) -> String:
 ## a man changes clubs
 func move(p: Footballer, to: Club, fee: float, wage: float, years: int, bonus := -1.0) -> void:
 	var from: Club = clubs[p.club] if p.club >= 0 else null
+	if fee > 0:                                                              # his own deals settle this themselves
+		var part := Deal.settle(p, fee)
+		if part and part[0] == me:
+			shares.append([p, part[1]])
 	if from:
 		from.men.erase(p)
 		from.cash += fee * .85
@@ -927,4 +932,6 @@ func release(p: Footballer) -> void:
 		clubs[p.club].due = 0
 	p.club = -1
 	p.sale = false
+	p.clause = 0.0
+	p.owed = []
 	free.append(p)

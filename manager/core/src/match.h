@@ -280,8 +280,13 @@ public:
 	struct Flag {
 		Man *q;
 		Event *e;
+		bool now = false; // he has touched it already
+		double x = 0, z = 0;
 	};
 	std::optional<Flag> flag;
+	std::vector<Man *> beyond; // who stood offside when a team-mate last played the ball. If one of them touches it next, the flag goes up
+	double beyondT = 0;
+	bool laid = false; // the ball lies ready for a free kick, a corner or the kick-off: the other side keeps its ten yards
 	int left_ = 0; // how often that has not helped
 	double lying = 0; // how long the ball has been still in play with nobody at it
 	struct Off { // the last pass to a man who stood offside: when it was played, to whom, and which way his side attacks
@@ -1578,7 +1583,28 @@ private:
 	}
 
 	// two bodies cannot be in one place: whoever gets too close is eased away
+	void tenYards(double dt) {
+		if (playing || !laid || what == 1 + C_GOALKICK) return;
+		const double far = what == 1 + C_THROWIN ? 2.1 : 9.3;
+		for (Man *p : men[1 - own]) {
+			if (!p->i || p->off || p->M.act || (p->job && far > 3 && p->M.arms == A_WALL)) continue;
+			const double dx = p->M.x - B.x, dz = p->M.z - B.z, d = std::max(H(dx, dz), .1), ux = dx / d, uz = dz / d, in = p->M.vx * ux + p->M.vz * uz;
+			if (d > far + .5) continue;
+			if (in < 0) { // no step nearer
+				p->M.vx -= in * ux;
+				p->M.vz -= in * uz;
+			}
+			if (d < far) {
+				const double m = std::min(far - d, dt * 2.2);
+				p->M.x += ux * m;
+				p->M.sx += ux * m;
+				p->M.z += uz * m;
+				p->M.sz += uz * m;
+			}
+		}
+	}
 	void apart(double dt) {
+		tenYards(dt);
 		const bool hug = view == V_PILE; // arm in arm they stand closer, and nobody pushes the scorer about
 		const double WIDE_ = hug ? .46 : .66;
 		for (Man *a : G_all) { // a man who slides is as long as he is tall: the others go round him
@@ -1837,10 +1863,38 @@ private:
 		if (u < 24 && hot == 1 && (!best || best->ok < .4) && rnd() < .4) return run(clearIt(p));
 		p->C = T;
 	}
+	// how far it is from here to the edge of the box in front of him or beside him. Less than nothing: outside
+	double room(const Man *p) const {
+		const auto [u, w] = local(p->s, p->M.x, p->M.z);
+		return std::min(16.5 - u, 20.16 - std::fabs(w));
+	}
+	// may he take this ball with his hands? Only inside his own box, never from the foot of a team-mate, and only where he can still stop before the line
+	bool hands(const Man *p) const {
+		if (p->i || (B.by && B.by != p && B.by->s == p->s && (B.why == W_PASS || B.why == W_THROW))) return false;
+		const auto [u, w] = local(p->s, B.x, B.z);
+		if (u > 16.1 || std::fabs(w) > 19.8) return false;
+		const auto [vu, vw] = std::pair{p->M.vx * A(p->s), p->M.vz};
+		const auto [pu, pw] = local(p->s, p->M.x, p->M.z);
+		return pu + std::max(0.0, vu) * .45 < 15.7 && std::fabs(pw) + std::max(0.0, vw * sgn(pw)) * .45 < 19.4;
+	}
+	// whatever carries him: with the ball in his hands he stays inside
+	void inside(Man *p) {
+		const double u = p->M.x * A(p->s) + L, w = std::fabs(p->M.z), over = u - 15.8, wide = w - 19.5;
+		if (over > 0) {
+			p->M.x -= over * A(p->s);
+			p->M.sx -= over * A(p->s);
+			if (p->M.vx * A(p->s) > 0) p->M.vx = 0;
+		}
+		if (wide > 0) {
+			p->M.z -= wide * sgn(p->M.z);
+			p->M.sz -= wide * sgn(p->M.z);
+			if (p->M.vz * p->M.z > 0) p->M.vz = 0;
+		}
+	}
 	// the keeper has it in his hands or at his feet
 	void keep(Man *p) {
 		if (time - p->got < (B.st == HAND ? 1.5 : .8)) {
-			p->C = Ctl{(A(p->s) * PI) / 2, B.st == HAND ? 1.2 : .8, 0, false};
+			p->C = Ctl{(A(p->s) * PI) / 2, B.st == HAND ? (room(p) > 2 ? 1.2 : 0) : .8, 0, false};
 			return;
 		}
 		const Pass *x = nullptr;
@@ -2029,7 +2083,20 @@ private:
 		}
 		co_return S->hit == 2;
 	}
+	void stood(Man *p) {
+		if (playing && std::find(beyond.begin(), beyond.end(), p) != beyond.end() && !flag) { // he plays it on at once
+			flag = Flag{p, addEvent(OFFSIDE, p->s, clock), true, B.x, B.z};
+			off_ = Off{beyondT, A(p->s), p, false};
+		}
+		beyond.clear();
+		beyondT = time;
+		if (!playing && (what == 1 + C_THROWIN || what == 1 + C_GOALKICK || what == 1 + C_CORNER)) return; // from these nobody is offside
+		const double l = offLine(p->s) + .3;
+		for (Man *q : men[p->s])
+			if (q != p && q->M.x * A(p->s) + L > l) beyond.push_back(q);
+	}
 	void off(Man *p) {
+		if (open) stood(p);
 		for (int s = 0; s < 2; s++)
 			for (Man *q : men[s]) q->ready = false;
 		B.st = FREE;
@@ -3259,6 +3326,7 @@ private:
 			B.z = a * g.a[1] + b * g.v[1] + c * g.b[1] + e * g.w[1];
 			B.y += (R - B.y) * std::min(1.0, dt * 14);
 		} else if (B.st == HAND && p) {
+			if (!p->i && what != 1 + C_THROWIN) inside(p);
 			const auto l = p->M.joint(9), r = p->M.joint(13);
 			const double c = std::cos(p->M.yaw), s = std::sin(p->M.yaw);
 			B.x = (l[0] + r[0]) / 2;
@@ -3374,7 +3442,7 @@ private:
 		for (int s = 0; s < 2; s++)
 			for (Man *p : men[s]) {
 				if (p->M.act || (p->job && p->job->air) || (p == B.by && time < B.byT + .4) || time < p->out) continue;
-				const bool box = !p->i && local(p->s, B.x, B.z).first < 16.5 && std::fabs(B.z) < 20;
+				const bool box = hands(p);
 				const double d = H(B.x - p->M.x - std::sin(p->M.yaw) * .2, B.z - p->M.z - std::cos(p->M.yaw) * .2) - (p == B.to ? .3 : 0) - (box ? .5 : 0) + (B.by && p->s != B.by->s ? .25 * push[B.by->s] - .4 * std::max(p->sk[Man::K_THIEF], p->sk[Man::K_SHADOW]) : 0);
 				if (d < .62 && d < c) {
 					c = d;
@@ -3434,13 +3502,18 @@ private:
 		if (B.by != p || B.why != W_NONE)
 			tell(!p->i && local(p->s, B.x, B.z).first < 16.5 && B.why != W_PASS ? "gathers" : B.why == W_PASS ? (passS == p->s ? "to" : "cut") : B.why == W_TACKLE ? "won" : "loose", p, B.by, alone(p) ? 2 : p->run && p->run->deep ? 1 : 0);
 		if (flag && flag->q != p) flag.reset();
+		if (open && !flag && std::find(beyond.begin(), beyond.end(), p) != beyond.end()) {
+			flag = Flag{p, addEvent(OFFSIDE, p->s, clock)};
+			off_ = Off{beyondT, A(p->s), p, false};
+		}
+		beyond.clear();
 		if (own != p->s) {
 			N.turn++;
 			lostT = since = time;
 			lostSet = true;
 		}
 		own = p->s;
-		const bool box = !p->i && local(p->s, B.x, B.z).first < 16.5 && std::fabs(B.z) < 20 && !(B.by && B.by->s == p->s && B.why == W_PASS);
+		const bool box = hands(p);
 		const double e = dist(closest(men[1 - p->s], p->M.x, p->M.z), p->M.x, p->M.z);
 		const bool bust = p->i && B.y > .88; // too high for a boot: with the chest
 		if (bust) {
@@ -3490,10 +3563,10 @@ private:
 	void rules() {
 		if (!playing || call || B.st == HAND) return;
 		const double ax = std::fabs(B.x), az = std::fabs(B.z);
-		if (flag && B.p == flag->q) {
+		if (flag && (B.p == flag->q || (flag->now && !busyShot))) {
 			const Flag f = *flag;
 			flag.reset();
-			return stop(Call{C_OFFSIDE, 1 - f.e->s, B.x, B.z, f.q, nullptr, f.e});
+			return stop(Call{C_OFFSIDE, 1 - f.e->s, f.now ? f.x : B.x, f.now ? f.z : B.z, f.q, nullptr, f.e});
 		}
 		if (az > W + .12 && ax < L + .1) {
 			const Man *p = B.p ? B.p : B.by;
@@ -3510,6 +3583,7 @@ private:
 	}
 	void stop(std::optional<Call> c) {
 		call = c;
+		laid = false;
 		what = c ? 1 + int(c->k) : 0;
 		if (c && c->k == C_THROWIN) tell("throw", nullptr, nullptr, 0, c->s);
 		if (c && c->k == C_GOALKICK) tell("goalkick", nullptr, nullptr, 0, c->s);
@@ -3529,6 +3603,7 @@ private:
 	void halt() {
 		stop(std::nullopt);
 		flag.reset();
+		beyond.clear();
 		busyShot = false;
 		B.to = nullptr;
 		B.aim.reset();
@@ -3647,6 +3722,7 @@ private:
 	void post(int s, double x, double z, double far) {
 		own = s;
 		since = time;
+		laid = true;
 		B.x = bx = x;
 		B.z = bz = z;
 		B.y = R;
@@ -3664,7 +3740,7 @@ private:
 				p->sees = 0;
 				p->mark = nullptr;
 				const auto [X, Z] = spot(p);
-				const double e = H(X - x, Z - z), k = p->s != s && e < far ? far / std::max(.5, e) : 1, px = cl(x + (X - x) * k + rn(-1, 1), -51.5, 51.5), pz = cl(z + (Z - z) * k + rn(-1, 1), -33, 33);
+				const double e = H(X - x, Z - z), k = p->s != s && e < far + 1.6 ? (far + 1.6) / std::max(.5, e) : 1, px = cl(x + (X - x) * k + rn(-1, 1), -51.5, 51.5), pz = cl(z + (Z - z) * k + rn(-1, 1), -33, 33);
 				if (p->i)
 					coming(p, px, pz);
 				else
@@ -4179,7 +4255,7 @@ private:
 			place(tk, a * rn(37.2, 37.8), a * sd * -rn(1.6, 2.2));
 			stay(tk, tk->M.x, tk->M.z, NAN);
 			if (k) {
-				place(k, a * 52.25, 0, (-a * PI) / 2);
+				place(k, a * 52.42, 0, (-a * PI) / 2);
 				k->set = true;
 				stay(k, k->M.x, 0, (-a * PI) / 2);
 			}

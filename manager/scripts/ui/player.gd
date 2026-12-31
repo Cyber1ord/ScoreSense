@@ -293,13 +293,13 @@ func _contract(r: Rect2) -> void:
 	var c := g.c
 	var left := who.until - c.w.day
 	var some := [["Contract until", "%s %d" % [Day.date(who.until), Day.year(who.until)], Look.CHALK if left >= 200 else Look.LAMP], ["Wage a week", Money.text(who.wage, false), Look.CHALK], ["For every win", Money.text(who.bonus, false), Look.CHALK], ["He is worth", Money.text(Market.worth(who, c.w.day)), Look.CHALK],
-		["He would ask for", Money.text(Market.wish(who, c.club, c.w), false) + " a week", Look.CHALK], ["Mood", load("res://scripts/ui/squad.gd").mood(who, c)[0], Look.CHALK if who.mood >= 48 else Look.LAMP]]
+		["He would ask for", Money.text(Market.wish(who, c.club, c.w), false) + " a week", Look.CHALK], ["Mood", load("res://scripts/ui/squad.gd").mood(who, c)[0], Look.CHALK if who.mood >= 48 else Look.LAMP], ["Release clause", Money.text(who.clause) if who.clause > 0 else "None", Look.LAMP if who.clause > 0 else Look.CHALK]]
 	for k in some.size():
-		var y := r.position.y + 26 + k * 33
+		var y := r.position.y + 24 + k * 29.5
 		Look.put(front, some[k][0], r.position.x + 18, y, 12, Look.HAZE, Look.semi())
 		Look.put(front, some[k][1], r.end.x - 18, y, 16, some[k][2], Look.head(), 2)
 		if k:
-			front.draw_line(Vector2(r.position.x + 14, y - 16.5), Vector2(r.end.x - 14, y - 16.5), Color(1, 1, 1, .10), 1)
+			front.draw_line(Vector2(r.position.x + 14, y - 14.7), Vector2(r.end.x - 14, y - 14.7), Color(1, 1, 1, .10), 1)
 
 
 ## how he became what he is, and what is to be expected

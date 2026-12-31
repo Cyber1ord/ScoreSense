@@ -73,6 +73,7 @@ jobs:
         run: |
           cd manager
           if [ -f tests/run.gd ]; then ~/engine/godot --headless --path . --script res://tests/run.gd; fi
+          g++ -w -std=c++20 -O2 -Icore/src tools/laws.cpp -o /tmp/laws && /tmp/laws data/motion.bin 16
       - name: Make the app
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/manager/manager.keystore

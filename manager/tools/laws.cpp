@@ -1,0 +1,32 @@
+// The laws of the game: whole matches are played without a picture, and nobody may break one.
+//   g++ -std=c++20 -O2 -Icore/src tools/laws.cpp -o /tmp/laws && /tmp/laws data/motion.bin 20
+#include <bits/stdc++.h>
+#define private public
+#include "match.h"
+#undef private
+#include <fstream>
+using namespace pm;
+int main(int n,char**v){ std::ifstream f(v[1],std::ios::binary); std::vector<char> b((std::istreambuf_iterator<char>(f)),{}); Moves D; D.load(reinterpret_cast<const uint8_t*>(b.data()),b.size());
+ int G=atoi(v[2]); std::map<std::string,int> C; std::vector<double> hold; int show=10,so=8,sd=8,sn=10; double worst=0;
+ const char*W[]={"kick-off","throw-in","goal kick","free kick","free kick (offside)","corner","after a goal"};
+ for(int g=0;g<G;g++){ Match m(D,uint32_t(500+g)); m.open=true;m.live_list=true;m.rate=.26;m.goalsIn90[0]=m.goalsIn90[1]=1.335;m.setup("4-3-3","4-4-2");
+  double T=0,h0=-1,outq=0; bool in=false,oe=false,pl=false; Man*kicker=nullptr,*rest=nullptr; double kT=-1; std::set<Man*> offs; int calls=0; bool hadCall=false;
+  while(!m.done&&T<1500){ auto prev=m.B.st; Man*by=m.B.by,*bp=m.B.p; int why=m.B.why; double byT=m.B.byT; m.step(1/60.);T+=1/60.; auto&B=m.B;
+   if(B.st==HAND&&B.p&&!B.p->i&&(m.playing||m.what!=1)){ double a=m.A(B.p->s),dx=52.5+B.x*a,over=std::max(dx-16.5,std::fabs(B.z)-20.16);
+     if(!in){in=true;h0=T;oe=false;C["taken in the hands"]++; if(by&&by->s==B.p->s&&by!=B.p&&why==W_PASS)C["LAW: back-pass by hand"]++;}
+     worst=std::max(worst,over); if(over>.0&&!oe){oe=true;C["LAW: held outside the box"]++; if(show-->0)printf("g%d %.1f' held %.1f m out after %.1f s playing %d\n",g,m.clock,over,T-h0,m.playing);} }
+   else if(in){in=false;hold.push_back(T-h0);if(T-h0>8)C["LAW: held over 8 s"]++;}
+   if(m.playing&&!m.call&&(std::fabs(B.z)>34.35||(std::fabs(B.x)>52.85&&std::fabs(B.z)>3.8))&&B.st!=HAND&&m.time>.1){ outq+=1/60.; if(outq>.5){outq=-99;C["LAW: play goes on with the ball out"]++; if(so-->0)printf("out: x %.1f z %.1f y %.1f st %d why %d busyShot %d\n",B.x,B.z,B.y,B.st,B.why,m.busyShot);} } else outq=0;
+   int ty=m.call?-1:m.what;
+   if(m.playing&&!pl){ Man*k=B.by&&B.st==FREE?B.by:B.p?B.p:B.by; int w=std::clamp(m.what,0,6); std::string nm=W[w]; C["restart: "+nm]++;
+     if(k){ rest=k; double near=99; int inbox=0,half=0; double a=m.A(k->s); Man*nn=nullptr; for(Man*q:m.men[1-k->s]){ double d=std::hypot(q->M.x-B.x,q->M.z-B.z); if(q->i&&d<near){near=d;nn=q;} if(q->i&&52.5+q->M.x*a<16.5&&std::fabs(q->M.z)<20.1)inbox++; } for(int s=0;s<2;s++)for(Man*q:m.men[s])if(q!=k&&q->M.x*m.A(s)>.6)half++;
+      if((w==3||w==4||w==5||w==0||w==6)&&near<8.9){C["LAW: opponent too near, "+nm]++; if(sn-->0)printf("near %s %.1f m at x %.1f z %.1f\n",nm.c_str(),near,B.x,B.z);} if(w==1&&near<2){C["LAW: opponent within 2 m, throw-in"]++;}
+      if(w==2&&inbox)C["LAW: opponent in the box, goal kick"]++; if((w==0||w==6)&&half)C["LAW: in the other half, "+nm]++; if(w==1&&(std::fabs(k->M.z)<33.6||std::fabs(k->M.z)>35.5))C["LAW: throw-in off the line"]++; } }
+   pl=m.playing;
+   if(rest&&B.p&&prev==FREE){ if(B.p==rest&&(B.by==rest)){C["LAW: taker touches it twice"]++;} rest=nullptr; } else if(rest&&B.by&&B.by!=rest)rest=nullptr;
+   if(B.st==FREE&&B.by&&B.byT!=byT){ offs.clear(); kicker=B.by; bool exempt=(rest==kicker&&(m.what==1||m.what==2||m.what==5)); if(!exempt){int s=kicker->s; double a=m.A(s),line=m.offLine(s)-52.5; for(Man*q:m.men[s])if(q!=kicker&&q->M.x*a>line+.35)offs.insert(q);} }
+   if(prev==FREE&&B.p&&kicker&&B.st!=FREE&&m.playing){ if(B.p->s==kicker->s&&offs.count(B.p)){C["he was offside and got it"]++; if(!(m.flag&&m.flag->q==B.p)&&!m.call){C["LAW: offside not given"]++; if(sd-->0)printf("offside g%d %.1f' why %d y %.1f taker role %d early %d what %d\n",g,m.clock,why,B.y,B.p->role,(int)(B.p->run&&B.p->run->early),m.what);} } kicker=nullptr;offs.clear(); }
+   if(m.call&&!hadCall)C[std::string("called ")+std::to_string((int)m.call->k)]++; hadCall=(bool)m.call;
+   for(int s=0;s<2;s++)if(m.men[s].size()>11)C["LAW: more than eleven"]++; } }
+ for(auto&[k,x]:C)printf("  %-40s %5d  %.2f a match\n",k.c_str(),x,double(x)/G); std::sort(hold.begin(),hold.end()); if(hold.size())printf("held: half %.1f s, most %.1f; farthest out %.1f m\n",hold[hold.size()/2],hold.back(),worst);
+ int bad=0; for(auto&[k,x]:C)if(k.rfind("LAW:",0)==0)bad+=x; printf("%d broken laws in %d matches\n",bad,G); return bad?1:0; }

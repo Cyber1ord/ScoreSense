@@ -65,6 +65,8 @@ var yellows := 0
 var until := 0                                                               # last day of the contract
 var wage := 0                                                                # euros a week
 var bonus := 0                                                               # euros for a win
+var clause := 0.0                                                           # for how much he may always leave, 0 = never; only his own club's men have it here, see Deal
+var owed := []                                                               # [club, share]: who gets a part when he is sold
 var apps := 0
 var goals := 0
 var helps := 0

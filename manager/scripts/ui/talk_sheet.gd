@@ -20,6 +20,8 @@ func build() -> void:
 	top = want * 2.2
 	title = p.name
 	words = "%s, %d. He earns %s a week until %d." % [Footballer.PLACE[p.pos], p.age(c.w.day), Money.text(p.wage, false), Day.year(p.until)]
+	if p.clause > 0:
+		words += " A new contract ends his release clause of %s." % Money.text(p.clause)
 	wage.value = clampf(want * 1.05 / top, 0, 1)
 	years.value = .5 if p.years(c.w.day) < 30 else .25
 	years.step = .25

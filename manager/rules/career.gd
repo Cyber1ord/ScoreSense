@@ -43,6 +43,7 @@ var seasons := []                                                            # [
 var honours := []                                                            # what he has won: [year, kind, name, club]
 var gala := {}                                                               # the season is over: who was the best, what it was for him. Until he has seen it
 var piece := 40.0                                                            # how well set pieces are known, 0 to 100
+var dues := []                                                               # what is still to be paid, by him (below 0) or to him: [day, sum, the man's name, the other club]
 var bids := []                                                               # offers for his men: {man, club, fee, until, asked}
 var grown := {}                                                              # man's id: rating at the start of the month
 var told := {}                                                               # man's id: how often his contract was brought up
@@ -99,6 +100,7 @@ func join(c: int) -> void:
 	desk.clear()
 	works.clear()
 	bids.clear()
+	dues.clear()
 	week.clear()
 	extra.clear()
 	energies.clear()
@@ -261,7 +263,12 @@ func say(kind: String, man: Footballer, title: String, text: String, until := 0,
 
 func morning() -> void:
 	desk = desk.filter(func(m): return m.until >= w.day and (m.man == null or m.man.club == club.i or m.kind in ["news", "gone", "scout", "loan"]))
+	for b: Dictionary in bids.duplicate():                                   # a release clause waits for nobody
+		if b.get("door", false) and b.until < w.day and b.man.club == club.i:
+			var to_ := w.clubs[b.club]
+			say("money", null, "%s have paid for %s" % [to_.short, b.man.last()], accept(b), w.day + 9)
 	bids = bids.filter(func(b): return b.until >= w.day and b.man.club == club.i)
+	_dues()
 	var g := next_match()
 	var soon := not g.is_empty() and g[0] - w.day <= 3
 	if soon:
@@ -290,6 +297,41 @@ func morning() -> void:
 		say("window", null, "The transfer window is open", "Until %s" % Day.date(o), w.day + 5)
 	elif o and o - w.day == 3:
 		say("window", null, "The window closes in three days", "Then not again before %s" % Day.date(World.opens(o + 1)), o)
+
+
+## what was agreed in earlier deals: payments on the first of July, and shares of men who were sold on
+func _dues() -> void:
+	for d: Array in dues.duplicate():
+		if d[0] <= w.day:
+			dues.erase(d)
+			book("Transfers", d[1])
+			say("money", null, "%s for %s" % ["You have paid" if d[1] < 0 else "Money", d[2]], "%s %s %s, as agreed" % [Money.text(absf(d[1])), "to" if d[1] < 0 else "from", w.clubs[d[3]].short], w.day + 6)
+	for x: Array in w.shares:
+		book("Transfers", x[1])
+		say("money", null, "%s has been sold on" % x[0].last(), "Your share is %s" % Money.text(x[1]), w.day + 8)
+	w.shares.clear()
+
+
+## what he owes to others for men he has bought
+func owes() -> float:
+	return -dues.reduce(func(a, d): return a + minf(0, d[1]), 0.0)
+
+
+## and what others still owe to him
+func gets() -> float:
+	return dues.reduce(func(a, d): return a + maxf(0, d[1]), 0.0)
+
+
+## more than this the board does not let him owe
+func may_owe() -> float:
+	return (Money.tv_year(league()) + sponsor.get("year", 0.0) + Money.shop(club, league())) * Deal.WAITS
+
+
+func _later(p: Footballer, fee: float, t: Dictionary, other: int, way: float) -> float:
+	var x := Deal.parts(fee, w.day, t)
+	for d: int in x[2]:
+		dues.append([d, way * x[1], p.last(), other])
+	return x[0]
 
 
 ## contracts that run out come up twice, half a year and ten weeks before the end; three or more in one message
@@ -1518,10 +1560,14 @@ func patience(p: Footballer) -> int:
 
 
 ## an offer to another club and its player. Gives {club: yes?, man: yes?, says}
-func bid(p: Footballer, fee: float, wage: float, years: int, bonus: float) -> Dictionary:
+func bid(p: Footballer, fee: float, wage: float, years: int, bonus: float, t := {}) -> Dictionary:
 	var from: Club = w.clubs[p.club] if p.club >= 0 else null
-	if fee > club.cash:
+	var cut := Deal.agent(p, fee, wage, t)
+	var x := Deal.parts(fee, w.day, t)
+	if x[0] + cut > club.cash:
 		return {"club": false, "man": false, "says": "You do not have that much."}
+	if x[1] > 0 and owes() + fee - x[0] > may_owe():
+		return {"club": false, "man": false, "says": "The board does not want to owe more than %s." % Money.text(Market.tidy(may_owe()))}
 	if from and World.window(w.day) == 0:
 		return {"club": false, "man": false, "says": "The window is closed until %s." % Day.date(World.opens(w.day))}
 	if club.men.size() >= 36:
@@ -1531,21 +1577,29 @@ func bid(p: Footballer, fee: float, wage: float, years: int, bonus: float) -> Di
 	if from:
 		var want := Market.ask(p, w)
 		var least := want * (.92 + float(hash(p.id + w.day / 7) % 100) / 1000.0)
-		if fee < least:
+		var door := Deal.clause(p, w)
+		if Deal.value(p, fee, w, t) < least and not (door > 0 and fee >= door and Deal.pay(t) == 1):
 			_refused(p)
-			var next := Market.tidy(maxf(want, fee * 1.04))
+			var next := Deal.fee_for(p, maxf(want, Deal.value(p, fee, w, t) * 1.04), w, t)
 			var why := "is too little for a boy of %d" % p.age(w.day) if p.age(w.day) < 21 else "is too little for one of our best men" if from.plan.xi.has(p) else "is not enough"
 			return {"club": false, "man": false, "price": next, "says": "“%s %s. Come back with %s.”" % [Money.text(fee), why, Money.text(next)] if fee > want * .6 else "“%s? Please do not waste our time.”" % Money.text(fee)}
-	var h := Market.he_says(p, club, wage, years, bonus, w)
+	var h := Market.he_says(p, club, wage, years, bonus, w, t)
 	if h < 0:
 		_refused(p)
 		var wish := Market.wish(p, club, w)
 		var says := "“I need at least %s a week.”" % Money.text(Market.tidy(wish * 1.08), false) if wage < wish * 1.02 else "“I want to play for a bigger club.”" if club.fame < p.rating - 4 else "“Give me a better contract and we can talk.”"
 		return {"club": true, "man": false, "says": says}
+	var part := Deal.settle(p, fee)
+	if part and part[0] == club.i:                                           # he had sold him with a share in the next sale
+		book("Transfers", part[1])
+	var now_ := _later(p, fee, t, from.i, -1.0) if from else fee
 	w.move(p, club, 0.0, wage, years, bonus)
-	book("Transfers", -fee)
+	book("Transfers", -now_ - cut)
+	p.clause = t.get("clause", 0.0)
 	if from:
 		from.cash += fee * .85
+		if t.get("share", 0.0) > 0:
+			p.owed = [from.i, clampf(t.share, 0, Deal.SHARE)]
 	trust = clampf(trust + (1.5 if p.rating > club.level else 0.0), 0, 100)
 	grown[p.id] = p.rating
 	club.plan.repair(club.men, w.day)
@@ -1571,6 +1625,8 @@ func renew(p: Footballer, wage: float, years: int, bonus: float) -> Dictionary:
 		return {"man": false, "says": "“I need at least %s a week.”" % Money.text(Market.tidy(Market.wish(p, club, w) * 1.05), false) if p.mood > 40 else "“I am not happy here. Let me play, then we talk.”"}
 	p.wage = int(wage)
 	p.bonus = int(bonus)
+	p.clause = 0.0                                                           # with the old contract the door closes
+	bids = bids.filter(func(b): return not (b.man == p and b.get("door", false)))
 	var y := Day.year(w.day) + years + (0 if Day.parts(w.day)[1] < 7 else 0)
 	p.until = maxi(Day.of(y, 6, 30), p.until)
 	p.mood = minf(100, p.mood + 7)
@@ -1604,8 +1660,33 @@ func visitors() -> void:
 		return
 	var fee := Market.tidy(minf(who.cash, price * w.dice.randf_range(.72, 1.12)))
 	var until := w.day + w.dice.randi_range(3, 6)
-	bids.append({"man": p, "club": who.i, "fee": fee, "until": until, "asked": 0})
+	var r := w.dice.randf()
+	var t := {"pay": 1 if r < .62 else 2 if r < .86 else 3, "share": 0.0}
+	if p.years(w.day) < 24 and p.top > p.rating + 2 and w.dice.randf() < .4:
+		t.share = [.10, .15, .20][w.dice.randi_range(0, 2)]
+	if t.pay > 1 or t.share > 0:
+		fee = Market.tidy(minf(who.cash, Deal.fee_for(p, fee, w, t)))
+	bids.append({"man": p, "club": who.i, "fee": fee, "until": until, "asked": 0, "pay": t.pay, "share": t.share})
 	say("offer", p, "%s want %s" % [who.short, p.last()], "%s, answer by %s" % [Money.text(fee), Day.WEEK[Day.week(until)]], until, {"club": who.i})
+
+
+## a man with a release clause: when he is worth it, somebody pays, and nobody asks his club. Only a new contract keeps him
+func _doors() -> void:
+	if World.window(w.day) == 0 or club.men.size() <= 14:
+		return
+	for p in club.men:
+		if p.clause <= 0 or w.moved.has(p) or not loans.of(p).is_empty() or bids.any(func(b): return b.man == p):
+			continue
+		var x: float = Market.worth(p, w.day) / p.clause
+		if x < .8 or w.dice.randf() > .015 + .09 * clampf(x - .8, 0, 1):
+			continue
+		for k in 80:
+			var c := w.clubs[w.dice.randi_range(0, w.clubs.size() - 1)]
+			if c.i != club.i and c.cash > p.clause and c.fame > p.rating - 6 and c.fame < p.rating + 7 and c.men.size() < 34:
+				var until := w.day + 3
+				bids.append({"man": p, "club": c.i, "fee": p.clause, "until": until, "asked": 0, "pay": 1, "share": 0.0, "door": true})
+				say("offer", p, "%s pay the release clause of %s" % [c.short, p.last()], "%s. A new contract before %s keeps him" % [Money.text(p.clause), Day.WEEK[Day.week(until + 1)]], until, {"club": c.i})
+				break
 
 
 ## he takes an offer: does the player go?
@@ -1615,12 +1696,20 @@ func accept(b: Dictionary) -> String:
 	var wage := Market.tidy(Market.wish(p, to, w) * 1.06)
 	if Market.he_says(p, to, wage, 4 if p.years(w.day) < 30 else 2, 0, w) < -.55 and not p.sale:
 		bids.erase(b)
+		if b.get("door", false):
+			p.mood = minf(100, p.mood + 4)
 		return "%s does not want to go to %s." % [p.last(), to.short]
 	var star := p.rating > club.level + 1.5
 	hall.note(self, p)
+	var part := Deal.settle(p, b.fee)                                        # the club he came from may have a share in it
+	var now_ := _later(p, b.fee, b, to.i, 1.0)
 	w.move(p, to, 0.0, wage, 4 if p.years(w.day) < 30 else 2)
 	to.cash -= b.fee
-	book("Transfers", b.fee)
+	book("Transfers", now_ - (part[1] if part and part[0] != club.i else 0.0))
+	if part and part[0] != club.i:
+		w.clubs[part[0]].cash += part[1]
+	if b.get("share", 0.0) > 0:
+		p.owed = [club.i, b.share]
 	bids.erase(b)
 	extra = extra.filter(func(x): return x[0] != p)
 	club.plan.repair(club.men, w.day)
@@ -1818,6 +1907,7 @@ func next_day() -> void:
 	_lessons()
 	pay_day()
 	visitors()
+	_doors()
 	var before := league()
 	var was_over := before.over
 	var parts := Day.parts(w.day + 1)

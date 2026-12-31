@@ -1529,7 +1529,7 @@ func shown_energy(i: int) -> float:
 ## a man is hurt and the assistant looks after the changes: he sends the best one for his place
 func _coach_helps(p: Footballer) -> bool:
 	var j := live.me().on.find(p)
-	if j < 0 or live.me().changes <= 0:
+	if j < 0 or live.changes() <= 0:
 		return false
 	var x := live.c.reserve(live.me(), j)
 	if x == null or not live.swap(j, x):
@@ -1543,7 +1543,7 @@ func _legs() -> void:
 	if g.c.coach.on or card.visible or live.over or break_ or live.pens or live.clock < 46:
 		return
 	var m := live.me()
-	if m.changes <= 0:
+	if live.changes() <= 0:
 		return
 	var worst := -1
 	for j in range(1, 11):
@@ -1560,7 +1560,7 @@ func _offer(p: Footballer, _place: int, title_: String, hurt: bool) -> void:
 	if j < 0:
 		return
 	var q := live.c.reserve(m, j)
-	if q == null or m.changes <= 0:
+	if q == null or live.changes() <= 0:
 		if hurt:
 			card.ask(title_, "%s. No change left: he limps on." % (p.what.left(1).to_upper() + p.what.substr(1)), "All right", "Tactics", func(): pass, show_board)
 		return

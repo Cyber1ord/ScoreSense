@@ -711,14 +711,14 @@ func may_come(p: Footballer, out: Footballer) -> bool:
 			n += 1
 	if not m.on.has(out):                                                    # he was only just put there
 		n -= 1
-	if n >= m.changes:
-		g.say("No changes left")
+	if n >= live.changes():
+		g.say(live.no_change() if n == 0 else "No changes left")
 		return false
 	return true
 
 
 func changes_left() -> int:
-	var n := live.me().changes
+	var n := live.changes()
 	for q in now_.xi:
 		if q and not live.me().on.has(q):
 			n -= 1

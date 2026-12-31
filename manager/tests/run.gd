@@ -145,6 +145,129 @@ func details_count() -> void:
 	ended += 1
 
 
+## the terms of a deal: every euro is paid once, on the day that was agreed, and nothing is for nothing
+func terms() -> void:
+	var w := World.fresh(12)
+	var c := Career.take(w, 5)
+	w.day = Day.of(2027, 1, 5)
+	c.club.cash = 90e6
+	var some := w.men.filter(func(p): return p.club >= 0 and p.club != 5 and p.rating > 72 and p.rating < 79 and p.years(w.day) < 27 and Market.ask(p, w) < 30e6 and Market.ask(p, w) > 6e6 and Deal.clause(p, w) == 0 and w.leagues[w.clubs[p.club].league].code == "eng.2")
+	ok(some.size() > 3, "men to buy", some.size())
+	var p: Footballer = some[0]
+	var ask := Market.ask(p, w)
+	ok(Deal.value(p, 10e6, w) == 10e6 and Deal.value(p, 10e6, w, {"pay": 3}) < 10e6 and Deal.value(p, 10e6, w, {"share": .2}) > 10e6, "who waits wants more, a share is worth something")
+	for t: Dictionary in [{}, {"pay": 2}, {"pay": 3, "share": .1}, {"share": .2}]:
+		var f := Deal.fee_for(p, ask, w, t)
+		ok(absf(Deal.value(p, f, w, t) / ask - 1) < .02, "the fee for these terms", [t, f, ask])
+		var x := Deal.parts(f, w.day, t)
+		ok(absf(x[0] + x[1] * x[2].size() - f) < 1 and x[2].size() == Deal.pay(t) - 1 and x[2].all(func(d): return d > w.day + 90), "the parts make the fee", [t, x])
+	var wage := Market.wish(p, c.club, w) * 1.4
+	var low := wage * .55                                                    # with a good wage he says yes anyway
+	ok(Market.he_says(p, c.club, low, 4, 0, w, {"clause": Market.worth(p, w.day) * 1.3}) > Market.he_says(p, c.club, low, 4, 0, w), "a door he can leave by pleases him")
+	ok(Market.he_says(p, c.club, low, 4, 0, w, {"agent": .1}) > Market.he_says(p, c.club, low, 4, 0, w, {"agent": 0.0}), "so does his agent")
+	# he buys in three parts, with a share and a clause
+	var t := {"pay": 3, "share": .1, "clause": Market.tidy(Market.worth(p, w.day) * 1.5), "agent": .05}
+	var fee := Deal.fee_for(p, ask * 1.06, w, t)
+	var from := p.club
+	var r := c.bid(p, fee, wage, 4, 0, t)
+	ok(r.club and r.man and p.club == 5, "bought in three parts", r)
+	var x := Deal.parts(fee, w.day, t)
+	ok(absf(90e6 - c.club.cash - x[0] - Deal.agent(p, fee, wage, t)) < 1, "today only the first part and the agent", [90e6 - c.club.cash, x])
+	ok(absf(c.owes() - x[1] * 2) < 1 and c.dues.size() == 2 and p.owed == [from, .1] and p.clause == t.clause, "the rest is written down", [c.owes(), p.owed])
+	# after saving it is all still there
+	ok(Keep.save("user://terms.sav", c), "saved")
+	var again := Keep.read("user://terms.sav")
+	var q: Footballer = again.w.men[w.men.find(p)]
+	ok(again.dues == c.dues and q.owed == p.owed and q.clause == p.clause, "terms in the save")
+	# the day comes
+	var day := w.day
+	w.day = x[2][0]
+	var cash := c.club.cash
+	c._dues()
+	ok(absf(cash - c.club.cash - x[1]) < 1 and c.dues.size() == 1, "paid on the day")
+	c._dues()
+	ok(absf(cash - c.club.cash - x[1]) < 1, "and only once")
+	w.day = day
+	# the board does not let him owe for ever
+	c.club.cash = 900e6
+	var big: Footballer = w.men.filter(func(m): return m.club >= 0 and m.club != 5 and Market.ask(m, w) > c.may_owe() * 1.6)[0]
+	ok("board" in c.bid(big, Market.ask(big, w) * 1.3, 900000, 4, 0, {"pay": 3}).says, "there is a limit to debts", c.may_owe())
+	# sold on: the old club gets its share, and he gets paid in parts as well
+	c.club.cash = 50e6
+	var b := {"man": p, "club": w.clubs.filter(func(k): return k.i != 5 and k.i != from and k.fame > c.club.fame)[0].i, "fee": 20e6, "until": w.day + 3, "asked": 0, "pay": 2, "share": .15}
+	p.sale = true
+	c.bids.append(b)
+	c.accept(b)
+	ok(p.club == b.club and absf(c.club.cash - (50e6 + 10e6 - 2e6)) < 1 and absf(c.gets() - 10e6) < 1, "half now, a tenth to the club he came from", [c.club.cash, c.gets()])
+	ok(p.owed == [5, .15] and p.clause == 0, "and a share of the next sale for him")
+	w.move(p, w.clubs[from], 30e6, 50000, 3)
+	cash = c.club.cash
+	c._dues()
+	ok(absf(c.club.cash - cash - 4.5e6) < 1 and w.shares.is_empty() and p.owed.is_empty(), "his share when they sell him on", c.club.cash - cash)
+	# a release clause: somebody pays, only a new contract keeps the man
+	var m: Footballer = c.club.men.filter(func(k): return not w.moved.has(k))[2]
+	m.clause = Market.tidy(Market.worth(m, w.day) * .5)
+	w.day = Day.of(2027, 1, 12)
+	for k in 400:
+		c._doors()
+	var d := c.bids.filter(func(k): return k.man == m)
+	ok(d.size() == 1 and d[0].get("door", false) and d[0].fee == m.clause, "somebody pays his clause", c.bids.size())
+	if d.size() == 1:
+		var s := c.renew(m, Market.wish(m, c.club, w) * 1.6, 4, 0)
+		ok(s.man and m.clause == 0 and not c.bids.any(func(k): return k.man == m), "a new contract closes the door", s)
+		m.clause = d[0].fee
+		c.bids.append(d[0])
+		w.day += 5
+		c.morning()
+		ok(not c.bids.has(d[0]) and (m.club != 5 or m.clause > 0), "or he decides without asking anybody", m.club)
+	# and other clubs have such men too
+	var doors := w.men.filter(func(k): return k.club >= 0 and k.club != 5 and Deal.clause(k, w) > 0)
+	ok(doors.size() > w.men.size() * .12 and doors.size() < w.men.size() * .3, "every fifth man has a clause", doors.size())
+	var o: Footballer = doors.filter(func(k): return w.clubs[k.club].men.size() > 0)[0]
+	ok(Market.club_says(o, Deal.clause(o, w), w) == 1.0 and Market.club_says(o, Deal.clause(o, w) * .4, w) < .5, "who pays it gets a yes")
+	ended += 1
+
+
+## the laws that the numbers have to keep: five changes at three stops, half time costs none, and two yellow cards are a red one. What happens on the pitch is watched by tools/laws.cpp
+func laws() -> void:
+	var w := World.fresh(17)
+	for k in 60:
+		var m := Contest.of(w.clubs[k % 20], w.clubs[(k * 7 + 3) % 20 if (k * 7 + 3) % 20 != k % 20 else (k + 1) % 20], w.day, w.dice)
+		m.finish()
+		for i in 2:
+			var at := {}
+			var cards := {}
+			for e in m.events:
+				if e.side != i:
+					continue
+				if e.kind == Contest.SWAP:
+					at[e.minute] = at.get(e.minute, 0) + 1
+				elif e.kind == Contest.CARD:
+					ok(not cards.has(e.by), "nobody gets a second yellow card and stays", e.minute)
+					cards[e.by] = true
+			var stops := 0
+			var last := -9
+			var men := 0
+			var minutes := at.keys()
+			minutes.sort()
+			for z: int in minutes:
+				men += at[z]
+				if z - last > 1:
+					stops += 1
+					last = z
+			ok(men <= 5 and stops <= 3, "five changes at three stops", [men, stops])
+	var m := Contest.of(w.clubs[1], w.clubs[2], w.day, w.dice)
+	m.sides[0].auto = false
+	for z in [20, 30, 40]:
+		m.minute = z
+		ok(m.swap(0, 9, m.sides[0].bench.filter(func(p): return p.pos != 0)[0]), "a change", z)
+	m.minute = 50
+	ok(m.left(0) == 0 and not m.swap(0, 9, m.sides[0].bench.filter(func(p): return p.pos != 0)[0]), "no fourth stop")
+	m.resting = true
+	ok(m.left(0) == 2 and m.swap(0, 9, m.sides[0].bench.filter(func(p): return p.pos != 0)[0]) and m.sides[0].halts == 3, "but at half time")
+	ended += 1
+
+
 ## the engine eats memory for every picture on his phone where smooth edges meet a 3D scale or colours mended afterwards: neither may come back
 func no_eating() -> void:
 	var files := []
@@ -373,6 +496,8 @@ func _init() -> void:
 	gift()
 	made_of()
 	details_count()
+	terms()
+	laws()
 	no_eating()
 	happy()
 	full_groups()
@@ -381,7 +506,7 @@ func _init() -> void:
 	prizes()
 	assistant()
 	rivals()
-	ok(ended == 32, "every test came to its end", ended)
+	ok(ended == 34, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 

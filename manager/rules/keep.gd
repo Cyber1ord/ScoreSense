@@ -76,13 +76,17 @@ static func save(path: String, c: Career) -> bool:
 			knacks[i] = w.men[i]._own
 		if not w.men[i]._level.is_empty():
 			levels[i] = w.men[i]._level
+	var terms := {}
+	for i in n:
+		if w.men[i].clause > 0 or w.men[i].owed:
+			terms[i] = [w.men[i].clause, w.men[i].owed]
 	var new_ := {}
 	for p in w.men:
 		if p.settled < 1:
 			new_[index[p]] = p.settled
-	var data := {"strangers": new_, "v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man), "knacks": knacks, "levels": levels, "cups": cups, "in_cups": in_cups,
+	var data := {"strangers": new_, "terms": terms, "v": VERSION, "whole": whole, "broken": broken, "words": words, "also": also, "old": old, "sale": sale, "clubs": clubs, "leagues": leagues, "nations": w.nations, "names": w.names, "day": w.day, "first": w.first_day, "me": w.me, "ids": w.ids, "news": w.news, "dice": w.dice.state, "moved": w.moved.keys().map(man), "knacks": knacks, "levels": levels, "cups": cups, "in_cups": in_cups,
 		"job": {"stops": c.stops, "trust": c.trust, "packs": c.packs, "running": c.running, "week": c.week, "energies": c.energies, "house": c.house, "works": c.works, "books": c.books, "sponsor": c.sponsor, "aims": c.aims, "talks": c.talks, "boys": c.boys, "sacked": c.sacked, "seasons": c.seasons, "piece": c.piece, "grown": c.grown, "told": c.told, "known": c.known, "honours": c.honours, "stars": c.stars, "bonus": c.bonus, "lessons": c.lessons, "treats": c.treats, "treated": c.treated, "kits": c.kits, "coach": c.coach, "awards": c.awards.pack(), "level": c.level, "habit": c.habit, "gifts": c.gifts, "saved": c.saved, "eleven": c.eleven, "other": {} if c.other.is_empty() else c.other.merged({"xi": c.other.xi.map(man), "bench": c.other.bench.map(man)}, true), "drilled": c.drilled, "star": {"until": c.star.until, "found": c.star.found.map(man), "seen": c.star.seen, "yes": c.star.yes}, "gala": _plain(c.gala, index), "scouts": c.scouts.map(func(s): return {"name": s.name, "task": s.task, "until": s.until, "found": s.found.map(man), "seen": s.seen}),
-			"extra": c.extra.map(func(x): return [index.get(x[0], -1), x[1]]), "bids": c.bids.map(func(x): return [index.get(x.man, -1), x.club, x.fee, x.until, x.asked]), "desk": c.desk.map(func(m): return [m.kind, index.get(m.man, -1), m.title, m.text, m.day, m.until, m.data, m.seen]), "slip_day": c.slip.get("day", 0), "repute": c.repute, "past": c.past, "since": c.since, "tally": c.tally, "left": c.left, "vacant": c.vacant, "invited": c.invited, "hall": c.hall.pack(), "coaches": c.coaches.pack(), "youth": c.youth.pack(index), "loans": c.loans.pack(index)}}
+			"extra": c.extra.map(func(x): return [index.get(x[0], -1), x[1]]), "bids": c.bids.map(func(x): return [index.get(x.man, -1), x.club, x.fee, x.until, x.asked, x.get("pay", 1), x.get("share", 0.0), x.get("door", false)]), "dues": c.dues, "desk": c.desk.map(func(m): return [m.kind, index.get(m.man, -1), m.title, m.text, m.day, m.until, m.data, m.seen]), "slip_day": c.slip.get("day", 0), "repute": c.repute, "past": c.past, "since": c.since, "tally": c.tally, "left": c.left, "vacant": c.vacant, "invited": c.invited, "hall": c.hall.pack(), "coaches": c.coaches.pack(), "youth": c.youth.pack(index), "loans": c.loans.pack(index)}}
 	# first beside the old one, then in its place; the one before stays as well, in case the phone dies while it writes
 	var f := FileAccess.open_compressed(path + ".new", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
@@ -311,7 +315,12 @@ static func _read(path: String) -> Career:
 			c.extra.append([w.men[x[0]], x[1]])
 	for x: Array in j.bids:
 		if x[0] >= 0:
-			c.bids.append({"man": w.men[x[0]], "club": x[1], "fee": x[2], "until": x[3], "asked": x[4]})
+			c.bids.append({"man": w.men[x[0]], "club": x[1], "fee": x[2], "until": x[3], "asked": x[4], "pay": x[5] if x.size() > 5 else 1, "share": x[6] if x.size() > 6 else 0.0, "door": x[7] if x.size() > 7 else false})
+	c.dues = j.get("dues", [])
+	var terms: Dictionary = d.get("terms", {})
+	for i: int in terms:
+		w.men[i].clause = terms[i][0]
+		w.men[i].owed = terms[i][1]
 	for x: Array in j.desk:
 		c.desk.append({"kind": x[0], "man": man.call(x[1]), "title": x[2], "text": x[3], "day": x[4], "until": x[5], "data": x[6], "seen": x[7]})
 	if j.slip_day:
