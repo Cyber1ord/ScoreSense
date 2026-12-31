@@ -4,6 +4,7 @@ const TABS := ["Skills", "Character", "Season", "Growth", "Contract"]
 const FOOT := 54.0
 var man := Figure.new()
 var who: Footballer
+var own: Texture2D                                                           # his picture, when the manager has chosen one
 var front := Control.new()
 var tab := 0
 var tabs: Array[Tap] = []
@@ -73,6 +74,8 @@ func open(what = null) -> void:
 func _show(p: Footballer) -> void:
 	who = p
 	man.wear(p, g.c.w, g.c.club.home_kit if p.pos else Kits.keeper(g.c.club.home_kit, g.c.club.away_kit, 0))
+	own = Photo.of(p)
+	man.visible = own == null
 	man.turn = 1.1
 	man.turn_to = .22
 	man.smile = clampf((p.mood - 45) / 60.0, 0, .7)
@@ -112,6 +115,8 @@ func fresh() -> void:
 	var w := wide()
 	var e := edge()
 	front.size = size
+	own = Photo.of(who)
+	man.visible = own == null
 	man.at(e * .5 - 70, 44, 205, h - FOOT - 44)
 	man.frame = Vector2(.86, 1.99)
 	var tw := (w - 17 - e) / TABS.size()
@@ -164,6 +169,11 @@ func _front() -> void:
 	var w := wide()
 	var h := high()
 	var e := edge()
+	if own:
+		var z := minf(160, e - 132)
+		var r := Rect2(118 + (e - 132 - z) * .5, 82, z, z)
+		Look.picture(front, own, r, 7)
+		Look.ring(front, r, Color(1, 1, 1, .75), 7, 1.6)
 	Look.badge(front, Vector2(47, 80), 31, who.rating, who.pos)
 	Look.stars(front, 15, 125, Look.man_stars(who.rating), 13)
 	Look.form(front, Vector2(24, 146), who.form, 15)

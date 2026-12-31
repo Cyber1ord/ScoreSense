@@ -21,7 +21,7 @@ func _ready() -> void:
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	front.draw.connect(_front)
 	add(front)
-	for t: String in ["Change the team", "Study them", "Talk to the team", "Energy", "Only the result", "First eleven"]:
+	for t: String in ["Change the team", "Study them", "Talk to the team", "Energy", "Only the result", "First eleven", "Rules"]:
 		chips.append(add(Tap.new(t)) as Tap)
 	chips[0].tapped.connect(func(): g.go("tactics"))
 	chips[1].tapped.connect(func(): g.sheet(StudySheet.new()))
@@ -34,6 +34,7 @@ func _ready() -> void:
 		Beep.play("switch")
 		_t = 0
 		fresh())
+	chips[6].tapped.connect(func(): g.sheet(RulesSheet.new().about(m)))
 	add(back)
 	back.sign_ = "back"
 	back.pad = 6
@@ -86,7 +87,7 @@ func fresh() -> void:
 		f.frame = Vector2(1.985 - (h - 58) / 194.0, 1.985)
 	a.turn_to = .36
 	b.turn_to = -.36
-	var some: Array = [chips[5], chips[0], chips[1], chips[2], chips[3], chips[4]] if today else [chips[5], chips[0], chips[1]]
+	var some: Array = [chips[5], chips[0], chips[1], chips[2], chips[3], chips[6], chips[4]] if today else [chips[5], chips[0], chips[1], chips[6]]
 	chips[5].text = Career.TWO[c.eleven]
 	chips[5].kind = "go" if c.eleven else "blue"
 	chips[5].sign_ = "squad"

@@ -48,6 +48,7 @@ const HAIR_KEYS := ["b", "l", "n", "k", "r"]
 const BOOTS := ["#ffffff", "#161616", "#d8ff3e", "#ff5a1f", "#19c3ff", "#c9d0d8", "#ff2d6f", "#ffd21f"]
 const BEARDS := [[0, 0.0], [1, .22], [1, .58], [1, .80], [2, .62], [3, .70]]  # [where, how much]
 static var _seen := {}
+static var _book := {}                                                      # tools/looks.txt: how well-known men look, by their number
 
 
 ## he looks different from now on: everything drawn of him is thrown away
@@ -100,6 +101,13 @@ static func _tall(cm: float) -> float:
 	return clampf(1.0 + (cm - 183) * .0052, .92, 1.09)
 
 
+## what is known about how he looks: skin, hair, a style, and how his beard is; "" = nothing
+static func known(p: Footballer) -> String:
+	if _book.is_empty():
+		_book = JSON.parse_string(FileAccess.get_file_as_string("res://data/looks.json"))
+	return _book.get(str(p.id), p.looks.get_slice("|", 0))
+
+
 static func of(p: Footballer, w: World) -> Dictionary:
 	if _seen.has(p.id):
 		return _seen[p.id]
@@ -110,11 +118,11 @@ static func of(p: Footballer, w: World) -> Dictionary:
 	var tone := 1
 	var hair := ""
 	var extra := ""
-	var set_ := p.looks.get_slice("|", 0)                                    # what is known about him; behind the line stands what the manager has set
+	var set_ := known(p)                                                     # what is known about him; behind the line stands what the manager has set
 	if set_ != "":
 		tone = int(set_[0])
 		hair = set_[1]
-		extra = set_.substr(2)
+		extra = set_.substr(2, 1) if set_.length() > 2 and not set_[2].is_valid_int() else ""
 	else:
 		var share: Array = LANDS.get(land, EAST if land in EUROPE else AFRICA if not far else [.05, .50, .45, .0, .0, .0, .0])
 		var x := d.randf()
@@ -157,6 +165,8 @@ static func of(p: Footballer, w: World) -> Dictionary:
 	out["shape"] = shape
 	var x_ := e.randf() + (.10 if p.years(w.day) > 26 else -.16 if p.years(w.day) < 21 else 0.0)
 	var b := 0 if x_ < .46 or far and x_ < .85 else 1 if x_ < .72 else 2 if x_ < .88 else 3 if x_ < .93 else 4 if x_ < 1.085 else 5
+	if set_.length() > 2 and set_[-1].is_valid_int():
+		b = int(set_[-1])
 	out["beards"] = b
 	out["beard"] = BEARDS[b][0]
 	out["thick"] = BEARDS[b][1] * e.randf_range(.8, 1.05)

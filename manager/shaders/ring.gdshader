@@ -10,6 +10,7 @@ uniform vec3 tint2 : source_color = vec3(1.0); // and a pattern in the second co
 uniform int motif = 0;
 uniform vec2 slide = vec2(0.0);
 uniform float hazy = 1.0;
+global uniform float soft;
 uniform float own_light = 0.0; // 1: it shines by itself, the sun changes nothing
 varying vec3 tone;
 varying vec3 place;
@@ -18,7 +19,7 @@ void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	vec4 t = texture(pic, UV + slide);
+	vec4 t = texture(pic, UV + slide, soft * show * 0.55);
 	if (t.a < 0.5) { discard; }
 	vec3 c = tone * mix(vec3(1.0), t.rgb, has_pic);
 	// where the picture is a pure grey between two marks it is a seat and takes the colour

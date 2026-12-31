@@ -32,7 +32,8 @@ func _ready() -> void:
 
 ## the face of a player in his club's shirt
 static func face(p: Footballer) -> Texture2D:
-	return _find("f%d %d" % [p.id, p.club], "face", p, [], "")
+	var own := Photo.of(p)
+	return own if own else _find("f%d %d" % [p.id, p.club], "face", p, [], "")
 
 
 ## 0 = home, 1 = away

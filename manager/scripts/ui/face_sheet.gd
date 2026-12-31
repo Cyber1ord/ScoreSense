@@ -35,6 +35,21 @@ func build() -> void:
 			t.sign_ = "back" if side == 0 else "next"
 			t.tapped.connect(_step.bind(k, -1 if side == 0 else 1))
 	var y := box.end.y - 43
+	var had := Photo.of(who) != null
+	add(Tap.new("Remove picture" if had else "Choose picture", "blue").at(box.position.x + 24, y, 138, 32)).tapped.connect(func():
+		if had:
+			Photo.drop(who)
+			g.say("%s has his face of the game again" % who.last())
+			close()
+			return
+		if not Photo.choose(func(x):
+				if not is_instance_valid(self):
+					return
+				if x is Image:
+					instead(PhotoSheet.new().about(who, x))
+				else:
+					g.say(x)):
+			g.say("This phone cannot open its pictures from here"))
 	add(Tap.new("Turn him", "blue").at(box.position.x + LEFT, y, 92, 32)).tapped.connect(func(): man.turn_to = 0.0 if absf(man.turn_to) > .9 else man.turn_to + .75)
 	add(Tap.new("Surprise me", "blue").at(box.position.x + LEFT + 100, y, 104, 32)).tapped.connect(func():
 		for k in Looks.PARTS.size():

@@ -25,7 +25,9 @@ var far := 1.0 ## 1 under the roof, 0 at the camera's own place
 var rest := false ## nobody looks at it: no picture for the shadows either
 var walk := 0.0 ## how far the camera has come along the two teams, 1 = to the last man
 var lod := 0
-var low := false                                                             # the camera lies on the grass beside the ball
+var _replays := 0                                                            # the cameras take turns
+var _wait := 0.0
+var _grass := false                                                          # the camera lies on the grass: a dark stand behind them, a bright edge around them
 var _b := Vector3(0, 0.112, 0)
 var _p := Vector3(0, 18, 66)
 var _t := Vector3(0, 1, 0)
@@ -188,7 +190,7 @@ func keep_clip() -> Dictionary:
 
 func play_clip(c: Dictionary) -> void:
 	core.load_film(c.film)
-	_film = {"t": c.from, "end": c.to, "shot": c.shot, "cam": "side" if int(c.shot.w) % 2 else "behind", "clip": true}
+	_film = {"t": c.from, "end": c.to, "shot": c.shot, "cam": ["side", "behind", "low"][int(c.shot.w) % 3], "clip": true}
 	_snap = true
 
 
@@ -208,7 +210,8 @@ func _play_film(dt: float) -> void:
 		return
 	if _film.is_empty():
 		var s: Vector4 = st.shot
-		_film = {"t": s.w - 1.9, "end": s.w + 1.75, "shot": s, "cam": "behind" if _dice.randf() < 0.5 else "side"}
+		_film = {"t": s.w - 1.9, "end": s.w + 1.75, "shot": s, "cam": ["behind", "side", "low"][_replays % 3]}
+		_replays += 1
 		_snap = true
 	_film.t += dt * (0.62 if _film.has("clip") else 0.52)
 	var span := core.film_span()
@@ -402,6 +405,15 @@ func _shoot(dt: float) -> void:
 		m = "man"
 	elif CAMERAS[camera][1]:
 		m = "close"
+	# before a free kick: from the grass over the ball into the face of the man who takes it, then from behind him
+	if m != "spot":
+		_wait = 0.0
+	elif not st.play and _wait < 1.4 and Vector2(52.5 - absf(_b.x), _b.z).length() > 13.5:
+		_wait += dt
+		m = "kneel"
+	else:
+		_wait = 9.0
+	_grass = m == "kneel"
 	var p := Vector3.ZERO
 	var l := Vector3.ZERO
 	var wide := 10.0
@@ -522,6 +534,15 @@ func _shoot(dt: float) -> void:
 			wide = 40 * a * tan(tall / 2)
 			slow = 3.0
 			fast = 4.0
+		"kneel":
+			var way := (Vector3(st.attack * (1 if st.own == 0 else -1) * 52.5, 0, 0) - Vector3(_b.x, 0, _b.z)).normalized()
+			var aside := Vector3(-way.z, 0, way.x) * (-signf(_b.z) if absf(_b.z) > 2 else 1.0)
+			var he := men[star].position if star >= 0 else Vector3(_b.x, 0, _b.z) - way * 3.2
+			p = Vector3(_b.x, .40, _b.z) + way * 3.0 + aside * .9
+			l = (he + Vector3(_b.x, 0, _b.z)) * .5 + Vector3(0, .74, 0)
+			wide = 1.5 + 1.25 * a
+			slow = 9.0
+			fast = 9.0
 		"hero", "face": # a cut to his face while he cheers, or before a penalty, on a side where nobody stands in the way
 			var g := men[star]
 			var h := core.joint(star, 5, Vector3(0, 0.08, 0.02))
@@ -572,6 +593,15 @@ func _shoot(dt: float) -> void:
 				p = Vector3(x - _film.way * lerpf(7, 2.2, u), lerpf(12, 7.5, u), near + lerpf(27, 17, u))
 				l = Vector3(x - _film.way * lerpf(4, .4, u), .8, mid)
 				wide = lerpf(16 + 7 * a, 5 + 5.5 * a, u)
+			elif _film.cam == "low":                                          # on the grass beside the one who shoots. It stays there and looks after the ball
+				var from := Vector3(s.x, 0, s.y)
+				var on := signf(s.y) if absf(s.y) > 9 else 1.0
+				p = Vector3(clampf(s.x - s.z * 2.4, -51, 51), .55, clampf(s.y + on * 6.2, -36, 36.5))
+				var gone := Vector2(_b.x - from.x, _b.z - from.z).length()
+				var off_ := smoothstep(1.5, 12.0, gone)
+				l = Vector3(_b.x, lerpf(.95, maxf(.8, _b.y * .7), off_), _b.z)
+				wide = lerpf(4.6, 7.5, off_) * maxf(1, p.distance_to(l) / 9.0)
+				_grass = true
 			elif _film.cam == "behind":
 				p = Vector3(s.z * 58.1, 3.5, -c * 6.8)
 				l = Vector3(g - s.z * clampf(away * 0.75, 0, 18), 0.9 + _b.y * 0.25, clampf(_b.z * 0.8, -10, 10))
@@ -581,19 +611,9 @@ func _shoot(dt: float) -> void:
 				l = Vector3(g - s.z * clampf(away * 0.62, 0, 13), 0.7 + _b.y * 0.2, clampf(_b.z * 0.72 - c * 0.6, -7.5, 7.5))
 				wide = 7 + 6.5 * a
 			fast = 6.0
-	if low:
-		m = "low"
-		var way := 1.0 if _b.x > 0 else -1.0
-		p = _b + Vector3(way * 2.6, 0, 6.2)
-		p.y = .62
-		l = _b + Vector3(0, 0, -.4)
-		l.y = .92
-		wide = 4.7
-		fast = 9.0
-		slow = 7.0
 	ball.scale = Vector3.ONE * (1.08 if m == "tv" else 1.0)
 	var f := minf(66, rad_to_deg(atan(wide / a / 2 / p.distance_to(l)) * 2))
-	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row", "off", "feast", "pile", "low"]
+	var hard := ["party", "hero", "face", "spot", "corner", "man", "film", "row", "off", "feast", "pile", "kneel"]
 	if _snap or (_last != "" and _last != m and (m in hard or _last in hard)):
 		_p = p
 		_t = l
@@ -617,12 +637,13 @@ func _shoot(dt: float) -> void:
 		p = Vector3(lerpf(47, p.x, e), lerpf(27, p.y, e) - sin(e * PI) * 5, lerpf(30, p.z, e))
 		l = Vector3(lerpf(-24, l.x, e), lerpf(12, l.y, e), lerpf(-30, l.z, e))
 		f = lerpf(44, f, e)
-	stadium.out_of_focus(1.7 if m == "low" else 1.0 if m == "hero" or m == "face" else 0.35 if m == "party" else 0.55 * (1 - far) if m == "row" else 0.5 if m == "off" else 0.0)
+	_grass = _grass and far <= 0
+	stadium.out_of_focus(1.7 if _grass or m == "hero" or m == "face" else 1.45 if m == "party" or m == "pile" else 0.55 * (1 - far) if m == "row" else 0.5 if m == "off" else 0.0)
 	cam.look_at_from_position(p, l)
 	cam.fov = f
 	stadium.seen_from(p, l, f)
 	var half := p.distance_to(l) * tan(deg_to_rad(f) / 2) * a
-	var r := clampf(half * 1.2 + 3, 3.4 if m == "hero" or m == "face" else 5.0 if m == "low" else 9.0, 30)
+	var r := clampf(half * 1.2 + 3, 3.4 if m == "hero" or m == "face" else 5.0 if _grass else 9.0, 30)
 	var step := 2 * r / shade.size.x
 	shade.aim(Vector3(snappedf(l.x, step), 0.9, snappedf(l.z - (2 if m == "tv" else 0), step)), 2 * r)
 	# how tall everybody stands in the picture. Who is not in it is not drawn; if his shadow could be, the simplest figure is enough
@@ -632,6 +653,9 @@ func _shoot(dt: float) -> void:
 	for q in men:
 		var to := q.position + Vector3(0, 0.9, 0) - p
 		var deep := to.dot(ahead_)
+		if m == "film" and _film.get("cam", "") == "low" and to.length() < 3.6:       # who runs past close to the glass would fill the whole picture
+			q.px = 0.0
+			continue
 		var out := deep < -1.5 or absf(to.dot(beside)) > maxf(deep, 0) * tan(deg_to_rad(f) / 2) * a + 1.6
 		q.px = px * 1.8 / maxf(0.5, to.length()) if not out else 1.0 if Vector2(q.position.x - l.x, q.position.z - l.z).length() < r * 1.5 + 2 else 0.0
 	var man := int(st.owner)

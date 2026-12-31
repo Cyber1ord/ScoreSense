@@ -268,6 +268,68 @@ func laws() -> void:
 	ended += 1
 
 
+## a picture he has chosen: any kind of file, turned the right way up, cut, kept and taken away again
+func own_picture() -> void:
+	var p := Footballer.new()
+	p.id = 987654
+	p.name = "A Man"
+	var im := Image.create(300, 200, false, Image.FORMAT_RGB8)
+	im.fill(Color.RED)
+	im.fill_rect(Rect2i(0, 0, 150, 200), Color.BLUE)
+	for b: PackedByteArray in [im.save_png_to_buffer(), im.save_jpg_to_buffer(.95), im.save_webp_to_buffer()]:
+		var x := Photo.read(b)
+		ok(x != null and x.get_size() == Vector2i(300, 200) and x.get_pixel(20, 20).b > .8, "every kind of picture is read")
+	ok(Photo.read("something else altogether".to_utf8_buffer()) == null and Photo.read(PackedByteArray()) == null, "what is no picture is refused")
+	# the camera's note about how to hold it: before the picture stands a block with one entry
+	var jpg := im.save_jpg_to_buffer(.95)
+	for way in [1, 3, 6, 8]:
+		var note := PackedByteArray([0xff, 0xe1, 0, 34]) + "Exif".to_ascii_buffer() + PackedByteArray([0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, way, 0, 0, 0, 0, 0, 0])
+		var x := Photo.read(jpg.slice(0, 2) + note + jpg.slice(2))
+		ok(x != null and (x.get_width() == 300) == (way in [1, 3]), "turned upright", way)
+		if x and way == 6:
+			ok(x.get_pixel(100, 20).b > .8 and x.get_pixel(100, 280).r > .8, "and the right way round")
+	for at: Vector2 in [Vector2(0, 0), Vector2(1, 1), Vector2(.5, .4)]:
+		for near in [1.0, 2.0, 5.0]:
+			var r := Photo.square(im, at, near)
+			ok(Rect2i(0, 0, 300, 200).encloses(r) and r.size.x == r.size.y, "the square lies in the picture", [at, near, r])
+	Photo.drop(p)
+	ok(Photo.of(p) == null, "nobody has one before")
+	ok(Photo.keep(p, Photo.cut(im, Vector2(.2, .5), 2)) and Photo.of(p) != null and Photo.of(p).get_size() == Vector2(Photo.SIDE, Photo.SIDE), "it is kept")
+	ok(Studio.face(p) == Photo.of(p), "and shown where his face is shown")
+	Photo.drop(p)
+	ok(Photo.of(p) == null and not FileAccess.file_exists(Photo.path(p)), "and taken away")
+	# what is known about how well-known men look
+	var w := World.fresh(4)
+	var known := w.men.filter(func(q): return Looks.known(q) != "")
+	ok(known.size() > 450, "so many looks are known", known.size())
+	for q: Footballer in known:
+		var o := Looks.of(q, w)
+		var k := Looks.known(q)
+		ok(o.skin == int(k[0]) and o.key == k[1] and (not k[-1].is_valid_int() or k.length() < 3 or o.beards == int(k[-1])), "he looks as written", [q.name, k])
+	ended += 1
+
+
+## the page of rules says what the game does, for every kind of match
+func rulebook() -> void:
+	var c := Career.take(World.fresh(14), 1)
+	var kinds := {}
+	for l in c.w.leagues:
+		ok(Rulebook.ladder(l).length() > 10 and not "%" in Rulebook.ladder(l), "every league says who goes up and down", l.name)
+		if l.up >= 2 and l.land in Cup.PLAY_OFFS:
+			ok("play for one more" in Rulebook.ladder(l), "play-offs", l.name)
+	for d in 330:
+		var m := c.next_match()
+		if m.is_empty():
+			break
+		var r := Rulebook.of(c, m)
+		ok(r.size() >= 6 and r.all(func(x): return x[0] and x[1].length() > 12 and not "%" in x[1]), "rules for a match", [c.title(m), r])
+		kinds[r[0][1]] = c.title(m)
+		c.trust = 90
+		c.next_day()
+	ok(kinds.size() >= 3, "league and cups have rules of their own", kinds)
+	ended += 1
+
+
 ## the engine eats memory for every picture on his phone where smooth edges meet a 3D scale or colours mended afterwards: neither may come back
 func no_eating() -> void:
 	var files := []
@@ -498,6 +560,8 @@ func _init() -> void:
 	details_count()
 	terms()
 	laws()
+	own_picture()
+	rulebook()
 	no_eating()
 	happy()
 	full_groups()
@@ -506,7 +570,7 @@ func _init() -> void:
 	prizes()
 	assistant()
 	rivals()
-	ok(ended == 34, "every test came to its end", ended)
+	ok(ended == 36, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 

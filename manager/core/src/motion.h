@@ -606,7 +606,7 @@ struct Mover {
 	int style = 0;
 	float lean[4] = {1, 0, 0, 0};
 	double real[2] = {0, 0}, rest_[2] = {0, 0}; // how fast he really moved in the last step, and what of it still fades after a change
-	double ph = 0, rv = 3, since = 0, quick = 1, pitch = 0, roll = 0, twist = 0, lastdt = -1; // where he is in his double step, the speed it shows, how long already
+	double ph = 0, rv = 3, since = 0, quick = 1, pitch = 0, roll = 0, twist = 0, drive = 0, lastdt = -1; // where he is in his double step, the speed it shows, how long already
 	float foot[6] = {}, was[6] = {}; // where his feet are and where they were a picture ago, in the stadium
 	double x = 0, z = 0, yaw = 0, sx = 0, sz = 0, syaw = 0, vx = 0, vz = 0, ax = 0, az = 0, sw = 0, gx = 0, gz = 0, gyaw = 0, f = 0, t = 0, rate = 1, agile = .24;
 	int mir = 0;
@@ -1057,18 +1057,21 @@ struct Mover {
 	// he leans: into a bend, forward when he speeds up, back when he brakes. And his chest turns to what he watches
 	void bend(double dt) {
 		const double c = std::cos(yaw), s = std::sin(yaw), ux = ax * c - az * s, uz = ax * s + az * c, sp = std::hypot(vx, vz);
-		double P = 0, S = 0, tw = 0;
+		double P = 0, S = 0, tw = 0, hard = 0;
 		if (!act) {
 			const double k = run ? 1 : .45 * cl((sp - 1) / 1.5, 0, 1);
 			P = cl(std::atan(uz / 9.81) * .8, -.27, .34) * k;
 			S = cl(std::atan(ux / 9.81) * .95, -.42, .42) * k + tilt;
 			if (!run && sp < 1.5) tw = cl(lyaw * .9, -.42, .42); // his chest helps the neck
+			hard = run ? cl((sp - 4.2) / 3.6, 0, 1) : 0; // the faster he runs, the further his chest goes before his feet
+			P += .055 * hard;
 			if (run) tw = cl(wrap(gyaw - yaw), -.8, .8) * .6 * cl(1.35 - sp * .1, .30, 1);
 		}
 		const double e = 1 - std::exp(-dt * 9);
 		pitch += (P - pitch) * e;
 		roll += (S - roll) * e;
 		twist += (tw - twist) * (1 - std::exp(-dt * 5));
+		drive += (hard - drive) * (1 - std::exp(-dt * 4));
 		const double a = pitch / 2, b = -roll / 2, ca = std::cos(a), sa = std::sin(a), cb = std::cos(b), sb = std::sin(b);
 		lean[0] = float(cb * ca);
 		lean[1] = float(cb * sa);
@@ -1080,6 +1083,15 @@ struct Mover {
 			std::memcpy(q, t, 16);
 			qv(v, lean, h[0], h[1], h[2]);
 			std::memcpy(h, v, 12);
+		}
+		if (drive > .01) { // from hip to neck he bends forward, and the neck brings his eyes up again
+			for (int j = 1; j < 5; j++) {
+				const double g = (j < 4 ? .040 : -.095) * drive;
+				const float x_[4] = {float(std::cos(g / 2)), float(std::sin(g / 2)), 0, 0};
+				float t[4];
+				qm(t, x_, q + j * 4);
+				std::memcpy(q + j * 4, t, 16);
+			}
 		}
 		if (std::fabs(twist) > .005) {
 			const float y[4] = {float(std::cos(twist / 6)), 0, float(std::sin(twist / 6)), 0};
