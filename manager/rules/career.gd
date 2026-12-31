@@ -39,6 +39,7 @@ var talks := {}                                                              # m
 var slip := {}                                                               # what the last match brought
 var boys := {}                                                               # ids of the club's own boys
 var sacked := false
+var wished: Array[Footballer] = []                                           # the men on his list
 var seasons := []                                                            # [year, league, place, points]
 var honours := []                                                            # what he has won: [year, kind, name, club]
 var gala := {}                                                               # the season is over: who was the best, what it was for him. Until he has seen it
@@ -1590,6 +1591,15 @@ func _search(task: Dictionary) -> Array:
 
 # ---------------------------------------------------------------- transfers
 ## what the scouts think he can become: the truth, blurred by how good they are
+## on his list, or off it again
+func wish_for(p: Footballer) -> bool:
+	if wished.has(p):
+		wished.erase(p)
+		return false
+	wished.append(p)
+	return true
+
+
 func could_reach(p: Footballer) -> Vector2i:
 	if p.top < p.rating + .5:
 		return Vector2i(roundi(p.rating), roundi(p.rating))

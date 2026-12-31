@@ -800,7 +800,8 @@ func _init() -> void:
 	prizes()
 	assistant()
 	rivals()
-	ok(ended == 43, "every test came to its end", ended)
+	await market()
+	ok(ended == 44, "every test came to its end", ended)
 	print("%d checks, %d wrong, %.1f s" % [n, bad, (Time.get_ticks_msec() - t) / 1000.0])
 	quit(1 if bad else 0)
 
@@ -1999,4 +2000,62 @@ func rivals() -> void:
 	m.finish()
 	c.full_time(m)
 	ok(c.slip.why.size() <= 3 and c.slip.why.all(func(q): return q[1].length() > 6 and q[1].length() < 90), "the match is explained: %s" % str(c.slip.why))
+	ended += 1
+
+
+## the transfer market: every filter does what it says, his list and the done deals are saved, one search finds everything
+func market() -> void:
+	var g: Game = load("res://game.tscn").instantiate()
+	g.opt = {"club": "Chelsea", "seed": "3", "days": "2"}
+	root.add_child(g)
+	for k in 6:
+		await process_frame
+	g.go("transfers")
+	await process_frame
+	var t = g.pages["transfers"]
+	var w := g.c.w
+	var names := func() -> Array: return t.found.map(func(x): return x[0])
+	var land := w.nations.find("Nigeria")
+	t.only("nation", land)
+	ok(t.found.size() > 50 and names.call().all(func(p): return p.nation == land and p.club != g.c.club.i), "one nation: %d men" % t.found.size())
+	var club: Club = w.clubs.filter(func(x): return x.name == "Real Madrid")[0]
+	t.only("club", club.i)
+	ok(t.found.size() == club.men.size() and names.call().all(func(p): return p.club == club.i), "the whole squad of a club: %d of %d" % [t.found.size(), club.men.size()])
+	t.only("league", club.league)
+	ok(t.found.size() > 300 and names.call().all(func(p): return w.clubs[p.club].league == club.league), "one league: %d men" % t.found.size())
+	t.nation = land
+	t.search()
+	ok(names.call().all(func(p): return p.nation == land and w.clubs[p.club].league == club.league), "two filters together: %d men" % t.found.size())
+	t.wider()
+	t.ends = 1
+	t.search()
+	ok(t.found.size() > 20 and names.call().all(func(p): return p.club < 0 or p.until - w.day <= 330), "contracts that end: %d men" % t.found.size())
+	t.only("club", club.i)
+	var p: Footballer = t.found[0][0]
+	ok(g.c.wish_for(p) and g.c.wished == [p], "on his list")
+	var goes: Footballer = club.men[5]
+	var fee_to: Club = w.clubs.filter(func(x): return x.league == club.league and x != club)[0]
+	w.move(goes, fee_to, 12e6, goes.wage, 3)
+	ok(w.swaps.back() == [w.day, goes, club.i, fee_to.i, 12e6], "a done deal is written down")
+	Keep.save("user://test_market.sav", g.c)
+	var d := Keep.read("user://test_market.sav")
+	ok(d.wished.size() == 1 and d.wished[0].id == p.id, "his list is saved")
+	ok(d.w.swaps.size() == w.swaps.size() and d.w.swaps.back()[1].id == goes.id and d.w.swaps.back()[3] == fee_to.i, "and the done deals")
+	ok(not g.c.wish_for(p) and g.c.wished.is_empty(), "and off it again")
+	var s := SearchSheet.new().about(t)
+	g.sheet(s)
+	await process_frame
+	for q: Array in [["brazil", "nation"], ["real madrid", "club"], ["la liga", "league"]]:
+		s.line.text = q[0]
+		s._look()
+		ok(s.some.any(func(x): return x[0] == q[1]), "the search finds a %s" % q[1])
+	s.line.text = "mbape"
+	s._look()
+	var most := 0
+	while s.at >= 0 and most < 3000:
+		most += 1
+		await process_frame
+	ok(s.found.size() > 0 and s.found[0].name == "Kylian Mbappé", "and the best player with this name, in %d pictures" % most)
+	g.queue_free()
+	await process_frame
 	ended += 1

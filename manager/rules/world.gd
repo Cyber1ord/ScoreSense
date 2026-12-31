@@ -14,6 +14,7 @@ var dice := RandomNumberGenerator.new()
 var me := -1                                                                 # the club of the person who plays; -1 = nobody plays
 var by_place: Array = []                                                     # for each position the men who play there
 var moved := {}                                                              # men who changed clubs in this window
+var swaps := []                                                              # the last hundred men who changed clubs: [day, man, from (-1 none), to, fee]
 var news := []                                                               # [day, text] of the big transfers and champions
 var ids := -1000000
 var first_day := 0
@@ -973,6 +974,9 @@ func move(p: Footballer, to: Club, fee: float, wage: float, years: int, bonus :=
 	p.settled = .2
 	strangers[p] = true
 	moved[p] = true
+	swaps.append([day, p, from.i if from else -1, to.i, fee])
+	if swaps.size() > 100:
+		swaps.pop_front()
 	number(to)
 	if fee >= 25e6:
 		news.append([day, "%s goes from %s to %s for €%dm" % [p.name, from.short if from else "nowhere", to.short, roundi(fee / 1e6)]])
