@@ -1263,7 +1263,7 @@ struct Mover {
 		double P = 0, S = 0, tw = 0, hard = 0;
 		if (!act) {
 			const double k = run ? 1 : .45 * cl((sp - 1) / 1.5, 0, 1);
-			P = cl(std::atan(uz / 9.81) * .8, -.27, .34) * k;
+			P = cl(std::atan(uz / 9.81) * .8, -.30, .34) * k;
 			S = cl(std::atan(ux / 9.81) * .95, -.42, .42) * k + tilt;
 			if (!run && sp < 1.5) tw = cl(lyaw * .9, -.42, .42); // his chest helps the neck
 			hard = run ? cl((sp - 4.2) / 3.6, 0, 1) : 0; // the faster he runs, the further his chest goes before his feet
@@ -1352,6 +1352,41 @@ struct Mover {
 			chain(st, W, P);
 			std::memcpy(W + 12, foot_[sd], 16);
 			reach(W, P, st, double(ankle[sd][0]) + (sd ? -.07 : .07) * set, ankle[sd][1], ankle[sd][2], .25);
+		}
+	}
+	// he brakes: his hips sink and stay behind, his arms go out. And who steps back or sideways at some speed does it low, on bent knees, like a defender
+	double braking = 0, guard = 0;
+	void sink(double dt) {
+		const double sp = std::hypot(vx, vz), slows = sp > .6 ? -(ax * vx + az * vz) / sp : 0, off = std::fabs(wrap(std::atan2(vx, vz) - yaw));
+		const double b = act ? 0 : cl((slows - 3.5) / 7, 0, 1) * cl((sp - .6) / 1.6, 0, 1), g = act || run || off < .7 ? 0 : cl((sp - 1.3) / 1.5, 0, 1) * (1 - set);
+		braking += (b - braking) * (1 - std::exp(-dt * (b > braking ? 13 : 5)));
+		guard += (g - guard) * (1 - std::exp(-dt * (g > guard ? 6 : 4)));
+		const double k = std::max(braking, guard);
+		if (k < .01) return;
+		float W[20], P[15], foot_[2][4], ankle[2][3];
+		for (int sd = 0; sd < 2; sd++) {
+			chain(14 + sd * 4, W, P);
+			std::memcpy(foot_[sd], W + 12, 16);
+			std::memcpy(ankle[sd], P + 6, 12);
+		}
+		h[1] -= float(.085 * braking + .095 * guard * (1 - braking));
+		h[2] -= float(.050 * braking + .030 * guard * (1 - braking));
+		auto turn = [&](int j, double deg, double x_, double z_) {
+			const double a = deg * PI / 360;
+			const float r_[4] = {float(std::cos(a)), float(std::sin(a) * x_), 0, float(std::sin(a) * z_)};
+			float t_[4];
+			qm(t_, r_, q + j * 4);
+			std::memcpy(q + j * 4, t_, 16);
+		};
+		turn(0, 9 * guard, 1, 0);
+		for (int j = 1; j < 4; j++) turn(j, 5 * guard - 1.5 * braking, 1, 0);
+		turn(4, -12 * guard, 1, 0);
+		for (int sd = 0; sd < 2; sd++) turn(7 + sd * 4, 17 * k, 0, sd ? -1 : 1);
+		for (int sd = 0; sd < 2; sd++) {
+			const int st = 14 + sd * 4;
+			chain(st, W, P);
+			std::memcpy(W + 12, foot_[sd], 16);
+			reach(W, P, st, double(ankle[sd][0]) + (sd ? -.045 : .045) * k, ankle[sd][1], double(ankle[sd][2]) + .03 * braking, .25);
 		}
 	}
 	// the ball on his chest: he goes under it, leans back with his arms out, gives way as it comes, and is upright again when it drops to his feet
@@ -1473,6 +1508,7 @@ struct Mover {
 		calm(dt);
 		bend(dt);
 		crouch(dt);
+		sink(dt);
 		swell(dt);
 		head(dt);
 		wave(dt);
@@ -1686,7 +1722,7 @@ struct Mover {
 			} else if (L.on)
 				L.on = false;
 			if (!L.on) {
-				const double e = std::exp(-dt * 11);
+				const double e = std::exp(-dt * (run ? 11 + 2.2 * std::max(0.0, rv - 3) : 11)); // the faster he runs, the sooner the foot is free
 				L.ox *= e;
 				L.oz *= e;
 			}
@@ -1696,7 +1732,7 @@ struct Mover {
 				const Touch &H = *tch;
 				const double u = H.t < H.at ? H.t / H.at : std::max(0.0, 1 - (H.t - H.at) / (H.d - H.at));
 				w = u * u * (3 - 2 * u);
-				const double ex = H.x - wx - L.ox, ez = H.z - wz - L.oz, l = std::hypot(ex, ez), r = l > .1 ? std::min(l - .09, .34) / l : 0;
+				const double ex = H.x - wx - L.ox, ez = H.z - wz - L.oz, l = std::hypot(ex, ez), r = l > .1 ? std::min(l - .09, run ? .42 : .56) / l : 0;
 				ax_ = ex * r * w;
 				az_ = ez * r * w;
 				ay_ = std::max(-.22, std::max(.05, H.y - .02) - (double(P[10]) - rest)) * w;
@@ -1709,13 +1745,13 @@ struct Mover {
 			// the standing foot touches the grass, the other one stays above it
 			const double gap = rest - double(P[10]), low_ = run && on && w < .05 ? cl(gap, -.16, .2) : std::max(0.0, gap);
 			L.gy += (low_ - L.gy) * (1 - std::exp(-dt * 40));
-			const double gx_ = L.ox + L.tx, gz_ = L.oz + L.tz, up = L.ty + (run ? L.gy : 0), dx = gx_ * c - gz_ * s, dz = gx_ * s + gz_ * c, lo = double(P[10]) + up - rest, dy = (lo < 0 ? -lo : 0) + up;
+			const double gx_ = L.ox + L.tx, gz_ = L.oz + L.tz, up = L.ty + (run ? L.gy : 0), dx = gx_ * c - gz_ * s, dz = gx_ * s + gz_ * c, lo = double(P[10]) + up - rest, soft_ = .003 + .024 * (1 - L.flat), dy = (lo < -soft_ ? -lo : lo < soft_ ? (soft_ - lo) * (soft_ - lo) / (4 * soft_) : 0) + up; // it meets the grass softly
 			// the body goes on over the standing foot: before the leg is stretched the heel comes up and he rolls over his toes
 			double want_ = 0, tx_ = P[6] + dx, ty_ = P[7] + dy, tz_ = P[8] + dz;
 			if (run && on && w < .05) {
-				const double full = .982 * (std::hypot(std::hypot(P[3] - P[0], P[4] - P[1]), P[5] - P[2]) + std::hypot(std::hypot(P[6] - P[3], P[7] - P[4]), P[8] - P[5]));
+				const double full = .968 * (std::hypot(std::hypot(P[3] - P[0], P[4] - P[1]), P[5] - P[2]) + std::hypot(std::hypot(P[6] - P[3], P[7] - P[4]), P[8] - P[5]));
 				const double fx = P[6] - P[9], fy = P[7] - P[10], fz = P[8] - P[11];
-				for (; want_ < .85; want_ += .03) {
+				for (; want_ < 1.05; want_ += .03) {
 					const double cs = std::cos(want_), sn = std::sin(want_), hx = tx_ - fx + fx - P[0], hy = ty_ - fy + (fy * cs - fz * sn) - P[1], hz = tz_ - fz + (fy * sn + fz * cs) - P[2];
 					if (hx * hx + hy * hy + hz * hz <= full * full) break;
 				}
@@ -1741,6 +1777,16 @@ struct Mover {
 		auto len = [](double a, double b, double c) { return std::sqrt(a * a + b * b + c * c); };
 		const double l1 = len(kx - hx, ky - hy, kz - hz), l2 = len(ax_ - kx, ay_ - ky, az_ - kz), mx = (l1 + l2) * .9985;
 		double ex = tx - hx, ey = ty - hy, ez = tz - hz, d = len(ex, ey, ez);
+		if (run && !act) { // a leg is never thrown out dead straight: the last bit comes slower and slower
+			const double a = .955 * (l1 + l2), rest = mx - a;
+			if (d > a) {
+				const double to = a + rest * (1 - std::exp(-(d - a) / rest));
+				ex *= to / d;
+				ey *= to / d;
+				ez *= to / d;
+				d = to;
+			}
+		}
 		if (d > mx) {
 			ex *= mx / d;
 			ey *= mx / d;

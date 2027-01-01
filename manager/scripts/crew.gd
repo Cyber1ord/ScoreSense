@@ -182,9 +182,11 @@ func _make(m: Man, who: Dictionary, suit: int) -> void:
 		var b := Color8(int(facts.hair[0]), int(facts.hair[1]), int(facts.hair[2])).srgb_to_linear()
 		hue = Vector3(a.r / maxf(b.r, .004), a.g / maxf(b.g, .003), a.b / maxf(b.b, .002))
 		var most := maxf(hue.x, maxf(hue.y, hue.z))                          # darker is fine, lighter looks dyed
-		var cap: float = {"b": 5.0, "r": 2.6, "l": 1.9}.get(who.get("light", ""), 1.25)                   # a fair man under dark hair: there it has to be
+		var cap: float = {"b": 3.9, "r": 2.5, "l": 1.9}.get(who.get("light", ""), 1.25)                   # a fair man under dark hair: there it has to be
 		if most > cap:
 			hue *= cap / most
+		if maxf(hue.x, maxf(hue.y, hue.z)) > 1.0:                             # brown made fair turns to brass: less colour and no green in it
+			hue = hue.lerp(Vector3.ONE * (hue.x + hue.y + hue.z) / 3.0, .30) * Vector3(1.0, .93, 1.06)
 		hue = hue.lerp(Vector3.ONE * (hue.x + hue.y + hue.z) / 3.0, .45 if cap < 2.0 else .28).clamp(Vector3.ONE * .10, Vector3.ONE * maxf(1.4, cap))
 	var boot := Color(who.get("boot", Color.WHITE))
 	var f := tone / own
@@ -198,14 +200,15 @@ func _make(m: Man, who: Dictionary, suit: int) -> void:
 	if who.has("name"):
 		_name(m.i, who.name)
 	var both := {"crew": sheet, "wear": wear, "man": m.i}
+	var photo := "%02d" % int(facts.get("pic", n))                               # a newer face wears the skin and the hair of a photographed one
 	var s := People.shapes("head" + h)
-	var skin := look("skin", both.merged({"colour": pic("h%s_c" % h), "relief": pic("h%s_n" % h), "hairy": 1.0, "shapes": s, "moving": s.get_meta("moving"), "kinds": s.get_meta("kinds")}))
+	var skin := look("skin", both.merged({"colour": pic("h%s_c" % photo), "relief": pic("h%s_n" % photo), "hairy": 1.0, "shapes": s, "moving": s.get_meta("moving"), "kinds": s.get_meta("kinds")}))
 	m.head = _own("head" + h, skin, 3)
-	var plain := look("skin", both.merged({"colour": pic("h%s_c" % h), "relief": pic("h%s_n" % h), "hairy": 1.0, "shapes": s, "moving": 0, "kinds": 0}))  # nobody sees from the stand that he smiles
+	var plain := look("skin", both.merged({"colour": pic("h%s_c" % photo), "relief": pic("h%s_n" % photo), "hairy": 1.0, "shapes": s, "moving": 0, "kinds": 0}))  # nobody sees from the stand that he smiles
 	m.small = _own("head" + h + "_far", plain, 1)
 	m.tiny = _own("head" + h + "_tiny", plain, 1)
-	m.tufts = _own("head" + h + "_tufts", look("tufts", both.merged({"colour": pic("h%s_o" % h)})), 3) if not int(who.get("cut", 0)) in [1, 2, 3] and ResourceLoader.exists("res://people/head" + h + "_tufts.res") else null
-	m.hair = _own("hair" + h, look("hair", both.merged({"colour": pic("h%s_c" % h)})), 3) if who.get("hair", true) and not int(who.get("cut", 0)) in [1, 2, 3] and ResourceLoader.exists("res://people/hair%s.res" % h) else null
+	m.tufts = _own("head" + h + "_tufts", look("tufts", both.merged({"colour": pic("h%s_o" % photo)})), 3) if not int(who.get("cut", 0)) in [1, 2, 3] and ResourceLoader.exists("res://people/head" + h + "_tufts.res") else null
+	m.hair = _own("hair" + h, look("hair", both.merged({"colour": pic("h%s_c" % photo)})), 3) if who.get("hair", true) and not int(who.get("cut", 0)) in [1, 2, 3] and ResourceLoader.exists("res://people/hair%s.res" % h) else null
 	_shown = {}
 
 

@@ -3387,14 +3387,21 @@ private:
 			const double sp = H(M.vx, M.vz), h = sp > .5 ? std::atan2(M.vx, M.vz) : M.yaw, hx = std::sin(h), hz = std::cos(h);
 			B.x += B.vx * dt;
 			B.z += B.vz * dt;
-			const double f = std::exp(-.7 * dt);
+			const double ahead_ = H(B.x - M.x, B.z - M.z), away = p->i && !M.act && ahead_ > .98;
+			const double f = std::exp(-(away ? 1.9 : .7) * dt);
 			B.vx *= f;
 			B.vz *= f;
 			settle(dt);
+			if (away) { // it has run away from him a little: he goes after it, it does not come back by itself
+				const double v_ = std::max(2.6, std::min(4.5, std::hypot(M.gx, M.gz)));
+				M.gx = (B.x - M.x) / ahead_ * v_;
+				M.gz = (B.z - M.z) / ahead_ * v_;
+			}
 			const double rx = B.x - M.x, rz = B.z - M.z, ah = rx * hx + rz * hz, sd = std::fabs(rx * hz - rz * hx), nr = .44 + .045 * sp, fa = .62 + .17 * sp;
-			if (!B.pre && (ah < nr + .05 || sd > .3 + .03 * sp || ah > fa * 1.7) && B.tt > .16) {
-				B.pre = time + .09;
-				if (p->i) M.touch(B.x + B.vx * .09, R, B.z + B.vz * .09, .27, .09);
+			if (!B.pre && !away && (ah < nr + .05 || sd > .3 + .03 * sp || ah > fa * 1.7) && B.tt > .16) {
+				const double far_ = cl((H(rx, rz) - .55) / .5, 0, 1), in = .09 + .08 * far_; // a ball further away takes his leg longer
+				B.pre = time + in;
+				if (p->i) M.touch(B.x + B.vx * in, R, B.z + B.vz * in, in + .19, in);
 			}
 			if (B.pre && time >= B.pre) {
 				B.pre = 0;

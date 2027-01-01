@@ -38,7 +38,7 @@ const HEADS := [
 
 ## what he can set for a man himself: [name, what there is]. Kept behind the letters of his looks as numbers: "1n|5,1,2,…"
 const FIVE := ["Slim", "Narrow", "Normal", "Broad", "Heavy"]
-const PARTS := [["Face and hair", ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24"]],
+const PARTS := [["Face and hair", ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "50", "51", "52", "53", "54"]],
 	["Skin", ["Palest", "Light", "Olive", "Tan", "Brown", "Dark", "Darkest"]], ["Hair colour", ["Blond", "Light", "Brown", "Black", "Red"]],
 	["Beard", ["None", "Stubble", "Short", "Full", "Chin", "Moustache"]], ["Jaw", FIVE], ["Nose", ["Small", "Short", "Normal", "Long", "Large"]],
 	["Chin", ["Soft", "Short", "Normal", "Strong", "Square"]], ["Brow", ["Flat", "Soft", "Normal", "Strong", "Heavy"]], ["Length of face", ["Round", "Short", "Normal", "Long", "Longest"]],
@@ -159,6 +159,17 @@ static func dealt(id: int) -> int:
 
 
 ## head, cut, how full, what he wears: one throw of the dice
+## the newer faces that wear the skin and the hair of this photographed head
+static var _newer := {}
+static func faces(head: int) -> Array:
+	if _newer.is_empty():
+		var all := Crew.heads()
+		for k in all.size():
+			if all[k].has("pic"):
+				_newer.get_or_add(int(all[k].pic), []).append(k)
+	return _newer.get(head, [])
+
+
 static func _style(d: RandomNumberGenerator, from: Array, tone: int, far: bool, extra: String, age: float, set_ := false) -> Array:
 	var head: int = from[d.randi_range(0, from.size() - 1)]
 	if far:
@@ -243,6 +254,8 @@ static func of(p: Footballer, w: World, deal := -1) -> Dictionary:
 	var head: int = style[0]
 	if face.size() == 7:
 		head = int(face[1])
+	var all: Array = [head] + faces(head)                                    # the photographed man and the newer faces that wear his skin and hair
+	head = all[own.randi_range(0, all.size() - 1)]
 	var t: Vector3 = TONES[tone].lerp(TONES[clampi(tone + (1 if d.randf() < .5 else -1), 0, 6)], d.randf() * .35)
 	var c: Color = HAIRS[hair]
 	c = c.darkened(d.randf() * .25)

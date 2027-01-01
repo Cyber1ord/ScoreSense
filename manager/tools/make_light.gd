@@ -10,9 +10,11 @@ func _init() -> void:
 	var body := People.mesh("body_far").surface_get_arrays(0)
 	# skin, cloth and boots each on their own: fingers must not eat the triangles of the shorts, and skin under cloth is not needed at all
 	_keep(_one(_one(_few(_only(body, 0), 250), _few(_only(body, 1), 680)), _few(_only(body, 2), 90)), "body_tiny")
-	for k in 24:
+	for k in 54:
 		var n := "head%02d" % k
 		if ResourceLoader.exists("res://people/%s_far.res" % n):
+			if k > 23:                                                       # finer heads: from the stand they need no more than the others
+				_keep(_few(People.mesh(n + "_far").surface_get_arrays(0), 820), n + "_far")
 			_keep(_few(People.mesh(n + "_far").surface_get_arrays(0), 190), n + "_tiny")
 	_keep(_one(_one(_only(body, 0), _only(body, 1)), _only(body, 2)), "body_seen")
 	var both := _one(body, People.mesh("head00_far").surface_get_arrays(0))
