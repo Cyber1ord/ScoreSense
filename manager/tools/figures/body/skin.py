@@ -25,7 +25,7 @@ def hands(X,curl,together,thumb):
     return X
 rest=hands(P,(12,17,11),.80,(10,8,10)); fist=hands(P,(58,76,46),.95,(20,26,30)); flat=hands(P,(3,5,4),.35,(-6,0,0)); np.save('/tmp/bd/rest.npy',rest)
 F=z['f']; al=lambda p:np.where(p[:,1]>.70,(np.abs(p[:,0])-.2104)*2.521-(p[:,1]-1.4281)*2.429,0)
-A=al(rest)*(np.abs(rest[:,0])>.2); arm=(A>.50)&(np.abs(rest[:,0])>.24)&(rest[:,1]>.7); leg=(rest[:,1]<.70)&(rest[:,1]>.355)&(np.abs(rest[:,0])<.25)&(z['v'][:,[14,15,18,19]].sum(1)>.9)
+A=al(rest)*(np.abs(rest[:,0])>.2); arm=(A>.50)&(np.abs(rest[:,0])>.24)&(rest[:,1]>.7); leg=(rest[:,1]<.685)&(rest[:,1]>.355)&(np.abs(rest[:,0])<.25)&(z['v'][:,[14,15,18,19]].sum(1)>.9)
 hand=arm&((z['v'][:,9]+z['v'][:,13])>.5)
 keep=(arm[F].all(1)|leg[F].all(1))&z['inb'][F].all(1); F=F[keep]; UV=z['u'][keep]; isH=hand[F].sum(1)>=3
 print('faces',len(F)*2,'hands',isH.sum()*2)
@@ -73,4 +73,6 @@ for f,u in zip(F,cu):
 V=np.array(V); T=np.array(T); U=np.array(U); w=z['v'][V]; b=np.argsort(-w,1)[:,:4]; ww=np.take_along_axis(w,b,1); ww/=ww.sum(1,keepdims=True)
 body=F; all_=np.r_[z['f'][z['inb'][z['f']].all(1)][:,[0,1,2]],z['f'][z['inb'][z['f']].all(1)][:,[0,2,3]]]
 N=bp.smooth(rest,all_); dF=fist-rest; dO=flat-rest; m=dict(p=rest[V],u=np.c_[U[:,0],1-U[:,1]],b=b,w=ww,i=T,n=N[V]); m['d']=np.concatenate([dF[V],dO[V]],1); m['dn']=np.stack([(bp.smooth(fist,all_)-N)[V],(bp.smooth(flat,all_)-N)[V]])
+# under the cloth the limb is a little thinner, so that it never comes through
+sm=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1)); pp=m['p']; isleg=np.abs(pp[:,0])<.25; inn=np.where(isleg&(pp[:,1]>.5),.017*sm(.588,.640,pp[:,1]),0)+np.where(~isleg&(pp[:,1]>.9),.008*(1-sm(.58,.72,al(pp))),0); m['p']=pp-inn[:,None]*m['n']
 np.savez('/tmp/bd/skin.npz',**m); print('points',len(V),'faces',len(T))

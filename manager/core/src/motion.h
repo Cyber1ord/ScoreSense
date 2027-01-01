@@ -469,6 +469,148 @@ public:
 		return {best, cost};
 	}
 
+	// ---- how a footballer runs at this speed. The recorded men jog well, but at a sprint they lift their knees and swing their arms like joggers.
+	// Every recorded double step is measured once; what is missing is added to it, so each man keeps his own way of running
+	struct Form { double trunk = 0, knee = 0, fold = 0, arm = 1, mid[2] = {0, 0}; }; // radians to add; arm: times as far around its middle
+	mutable std::vector<std::vector<Form>> form;
+	static double want(const double (&t)[4], double v) { // wanted at 3, 4.6, 6.5 and 8.7 metres a second
+		static constexpr double at[4] = {3, 4.6, 6.5, 8.7};
+		int i = v < at[1] ? 0 : v < at[2] ? 1 : 2;
+		return t[i] + (t[i + 1] - t[i]) * cl((v - at[i]) / (at[i + 1] - at[i]), 0, 1);
+	}
+	void limb(const float *Q, int top, int mid_, int low_, double &a, double &b) const { // angles of upper and lower part, forward = more, seen from the side
+		float W[4], t[4], v3[3];
+		int way[NB], n_ = 0;
+		for (int j = mid_; j >= 0; j = PAR[j]) way[n_++] = j;
+		std::memcpy(W, Q, 16);
+		for (int k = n_ - 2; k >= 0; k--) {
+			qm(t, W, Q + way[k] * 4);
+			if (way[k] == mid_) { // W is still the upper part
+				qv(v3, W, D_(mid_, 0), D_(mid_, 1), D_(mid_, 2));
+				a = std::atan2(v3[2], -v3[1]);
+				qv(v3, t, D_(low_, 0), D_(low_, 1), D_(low_, 2));
+				b = std::atan2(v3[2], -v3[1]);
+			}
+			std::memcpy(W, t, 16);
+		}
+		(void)top;
+	}
+	double D_(int j, int c) const { return off[j * 3 + c]; }
+	void measure() const {
+		form.resize(run.size());
+		for (size_t s = 0; s < run.size(); s++)
+			for (const Clip *e : run[s]) {
+				double tr = 0, up = -9, fold = -9, lo[2] = {9, 9}, hi[2] = {-9, -9};
+				for (int i = e->a; i < e->end(); i++) {
+					const float *Q = &q[size_t(i) * 88];
+					float W[4], t[4], v3[3];
+					double x = 0, y = 0;
+					std::memcpy(W, Q, 16);
+					for (int j = 1; j < 5; j++) {
+						qv(v3, W, D_(j, 0), D_(j, 1), D_(j, 2));
+						y += v3[1];
+						x += v3[2];
+						qm(t, W, Q + j * 4);
+						std::memcpy(W, t, 16);
+					}
+					tr += std::atan2(x, y) / e->l;
+					for (int sd = 0; sd < 2; sd++) {
+						double a_, b_;
+						limb(Q, 14 + sd * 4, 15 + sd * 4, 16 + sd * 4, a_, b_);
+						up = std::max(up, a_);
+						fold = std::max(fold, wrap(a_ - b_));
+						limb(Q, 7 + sd * 4, 8 + sd * 4, 9 + sd * 4, a_, b_);
+						lo[sd] = std::min(lo[sd], a_);
+						hi[sd] = std::max(hi[sd], a_);
+					}
+				}
+				static constexpr double G = PI / 180, TR[4] = {10, 13, 16, 17}, UP[4] = {38, 52, 69, 78}, FO[4] = {96, 114, 130, 136}, AR[4] = {58, 78, 98, 112};
+				Form F;
+				F.trunk = cl(.8 * (want(TR, e->v) * G - tr), -.04, .14);
+				F.knee = cl(.85 * (want(UP, e->v) * G - up), -.05, .35);
+				F.fold = cl(.8 * (want(FO, e->v) * G - fold), -.10, .35);
+				F.arm = cl(1 + .8 * (want(AR, e->v) * G / std::max(.3, ((hi[0] - lo[0]) + (hi[1] - lo[1])) / 2) - 1), .85, 1.6);
+				for (int sd = 0; sd < 2; sd++) F.mid[sd] = (lo[sd] + hi[sd]) / 2;
+				form[s].push_back(F);
+			}
+	}
+	static void about(float *Q, const float *W, int j, double a) { // turns part j, and all that hangs on it, by a around the line from hip to hip. W = the turn of the part before it
+		const float r_[4] = {float(std::cos(a / 2)), float(std::sin(a / 2)), 0, 0};
+		float t[4], u[4];
+		qm(t, r_, W);
+		qm(u, t, Q + j * 4);
+		qc(Q + j * 4, W, u);
+		qn(Q + j * 4);
+	}
+	void better(int style, size_t i, double u, double v, double ph, float *Q, float *H) const {
+		if (form.empty()) measure();
+		const Form &A = form[style][i], &B = form[style][i + 1];
+		auto mix = [&](double a, double b) { return a + (b - a) * u; };
+		const double much = cl((v - 1.8) / 1.0, 0, 1), lean_ = mix(A.trunk, B.trunk) * much, kn = mix(A.knee, B.knee) * much, fo = mix(A.fold, B.fold) * much, ar = 1 + (mix(A.arm, B.arm) - 1) * much;
+		auto hump = [](double x, double at, double wide) { // 1 at `at`, 0 further away than `wide`, around the double step
+			double d = x - at;
+			d -= std::round(d);
+			d = std::fabs(d) / wide;
+			return d < 1 ? .5 + .5 * std::cos(PI * d) : 0;
+		};
+		float W[4], t[4];
+		// the legs first: they hang on the hips, which stay as they are
+		for (int sd = 0; sd < 2; sd++) {
+			const double x = ph + (sd ? .5 : 0);
+			const int st = 14 + sd * 4;
+			about(Q, Q, st, -kn * hump(x, .71, .24));
+			qm(W, Q, Q + st * 4);
+			about(Q, W, st + 1, fo * hump(x, .55, .26));
+			// the foot has pushed off: at once the heel comes up and the thigh comes through. In the recordings, made slower than a match is played,
+			// the leg trails behind him far too long
+			{
+				static constexpr int NK = 10;
+				static constexpr double AT[NK] = {.165, .22, .28, .34, .40, .46, .52, .58, .64, .70}, TH[NK] = {-22, -24, -20, -10, 4, 20, 36, 51, 63, 69}, KN[NK] = {.14, .24, .44, .65, .82, .94, 1, .98, .90, .78};
+				const double y = x - std::floor(x);
+				if (y > AT[0] && y < AT[NK - 1]) {
+					int k = 0;
+					while (k + 2 < NK && y > AT[k + 1]) k++;
+					const double g = (y - AT[k]) / (AT[k + 1] - AT[k]), up_ = cl((y - AT[0]) / .07, 0, 1), dn_ = cl((AT[NK - 1] - y) / .14, 0, 1), fast = cl((v - 2.6) / 4.2, 0, 1);
+					const double w = (.30 + .55 * fast) * up_ * up_ * (3 - 2 * up_) * dn_ * dn_ * (3 - 2 * dn_) * much;
+					static constexpr double UP_[4] = {38, 52, 69, 78}, FO_[4] = {96, 114, 130, 136};
+					const double th_ = (TH[k] + (TH[k + 1] - TH[k]) * g) * PI / 180, peak = want(UP_, v) / 69, kn_ = (KN[k] + (KN[k + 1] - KN[k]) * g) * want(FO_, v) * PI / 180;
+					double a_, b_;
+					limb(Q, st, st + 1, st + 2, a_, b_);
+					const double d = w * ((th_ > 0 ? th_ * peak : th_) - a_), e = w * (kn_ - wrap(a_ - b_));
+					about(Q, Q, st, -d);
+					qm(W, Q, Q + st * 4);
+					about(Q, W, st + 1, e);
+				}
+			}
+		}
+		// from the hips he leans forward, and his neck brings his eyes up again
+		std::memcpy(W, Q, 16);
+		for (int j = 1; j < 5; j++) {
+			about(Q, W, j, j < 4 ? lean_ * (j == 1 ? .5 : .25) : -lean_ * .75);
+			qm(t, W, Q + j * 4);
+			std::memcpy(W, t, 16);
+			if (j == 3)
+				for (int sd = 0; sd < 2; sd++) { // the arms hang on the chest: they swing around their own middle, not around the new lean
+					const int c_ = 6 + sd * 4;
+					float C[4];
+					qm(C, W, Q + c_ * 4);
+					double a_, b_;
+					limb(Q, c_ + 1, c_ + 2, c_ + 3, a_, b_);
+					const double m_ = mix(A.mid[sd], B.mid[sd]), more = cl((a_ + lean_ - m_) * (ar - 1), -.5, .5);
+					about(Q, C, c_ + 1, -more - lean_ * .7);
+					// his elbows stay bent, the more the faster he runs
+					const double least = (62 + 22 * cl((v - 3) / 4, 0, 1)) * PI / 180, bent = wrap(b_ - a_), miss = least - bent;
+					if (miss > -.35) {
+						const double soft_ = miss > .35 ? miss : (miss + .35) * (miss + .35) / 1.4; // no corner where it begins
+						qm(C, W, Q + c_ * 4);
+						qm(t, C, Q + (c_ + 1) * 4);
+						about(Q, t, c_ + 2, -cl(soft_, 0, 1.35) * much);
+					}
+				}
+		}
+		// he springs: lowest over the standing foot, highest between two steps
+		H[1] += float((.010 + .006 * hump(v / 10, .5, .4)) * much * std::cos(4 * PI * (ph - .31)));
+	}
 	// one picture of a run: which man's way of running, how fast, how far through the double step (0 to 1; at 0 the left foot is under him)
 	void stride(int style, double v, double ph, float *Q, float *H) const {
 		const auto &S = run[style];
@@ -499,6 +641,7 @@ public:
 			for (int j = 0; j < 4; j++) o += h[at[j] * 3 + c] * g[j];
 			H[c] = float(o);
 		}
+		better(style, i, u, v, ph, Q, H);
 	}
 	// the clock of a run: seconds of a double step, and how long a foot stands
 	std::pair<double, double> clock(int style, double v) const {

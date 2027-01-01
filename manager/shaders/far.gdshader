@@ -19,7 +19,7 @@ void vertex() {
 	rims = COLOR.ba * 0.05;
 	line_ = row;
 	part = floor(COLOR.g * 10.0 + 0.5); // 1 to 4 kit, 5 boots, 6 skin
-	open = part < 4.5 ? 0.50 + 0.50 * COLOR.r : 0.36 + 0.64 * COLOR.r;
+	open = part < 4.5 ? 0.50 + 0.50 * COLOR.r : part < 5.5 ? 0.62 + 0.38 * COLOR.r : 0.36 + 0.64 * COLOR.r;
 	vec4 a = texelFetch(wear, ivec2(0, row), 0), b = texelFetch(wear, ivec2(1, row), 0);
 	suit = int(a.w + 0.5);
 	number = int(floor(b.w + 0.5));
@@ -47,7 +47,7 @@ void fragment() {
 			s = (texture(relief, UV).xy * 2.0 - 1.0) * 1.35;
 		} else {
 			print = 0.0;
-			a = part > 5.5 ? texture(bare, UV).rgb * tint : tint * 0.42;
+			a = part > 5.5 ? texture(bare, UV).rgb * tint : tint * 0.66;
 			if (extra != 0 && arm > 0.5) { vec4 on_ = arm_cloth(arm, extra, sleeve[suit], boots_); a = mix(a, on_.rgb * 0.88, on_.a); }
 		}
 		float side = FRONT_FACING ? 1.0 : -1.0;

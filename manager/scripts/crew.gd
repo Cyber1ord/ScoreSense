@@ -93,7 +93,7 @@ func _prepare() -> void:
 		dress(_suits)
 	var boots := look("boots", both)
 	var cast := look("cast", both)
-	for x in [["kit", cloth, "kit"], ["skin", skin, "skin"], ["boots", boots, "boots"], ["kit_mid", cloth, "kit_mid"], ["skin_mid", skin, "skin_mid"], ["boots_mid", boots, "boots_mid"], ["far", far, "body_far"], ["tiny", far, "body_tiny"], ["cast", cast, "cast_far"], ["cast_near", cast, "cast_near"]]:
+	for x in [["kit", cloth, "kit"], ["skin", skin, "skin"], ["boots", boots, "boots"], ["kit_mid", cloth, "kit_mid"], ["skin_mid", skin, "skin_mid"], ["boots_mid", boots, "boots_mid"], ["far", far, "body_seen"], ["tiny", far, "body_tiny"], ["cast", cast, "cast_far"], ["cast_near", cast, "cast_near"]]:
 		var o := MultiMeshInstance3D.new()
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
